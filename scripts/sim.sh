@@ -31,17 +31,25 @@ resolve() {
   local udid
   udid="$(xcrun simctl list devices available -j |
     /usr/bin/python3 -c '
-import json, sys
-data = json.load(sys.stdin)["devices"]
+import json, re, sys
+
+def rank(runtime, name):
+    # Newest runtime first, then the highest-numbered iPhone, then Pro over base.
+    # Models without a number (iPhone SE) sort last: they have the smallest screen
+    # and make the least representative screenshots.
+    version = [int(p) for p in re.findall(r"\d+", runtime)]
+    model = re.search(r"iPhone (\d+)", name)
+    tier = 2 if "Pro Max" in name else 1 if "Pro" in name else 0
+    return (version, int(model.group(1)) if model else -1, tier)
+
 best = None
-for runtime, devices in data.items():
+for runtime, devices in json.load(sys.stdin)["devices"].items():
     if "iOS" not in runtime:
         continue
     for d in devices:
         if not d.get("isAvailable") or "iPhone" not in d["name"]:
             continue
-        # Prefer the newest runtime, then the longest (usually top-of-line) name.
-        key = (runtime, d["name"])
+        key = rank(runtime, d["name"])
         if best is None or key > best[0]:
             best = (key, d["udid"])
 print(best[1] if best else "")

@@ -43,14 +43,23 @@ targets:
     dependencies:
       - target: Deco
 
+  DecoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Deco
+
 schemes:
   Deco:
     build:
       targets:
         Deco: all
         DecoTests: [test]
+        DecoUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [DecoTests]
+      targets: [DecoTests, DecoUITests]

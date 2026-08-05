@@ -1,4 +1,4 @@
-.PHONY: help setup project build run test e2e screenshot logs loop clean
+.PHONY: help setup project build run test screenshot logs loop clean
 
 # Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
 # DEVELOPER_DIR at it works for every tool here without root.
@@ -16,7 +16,7 @@ help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install toolchain (idempotent)
-	brew install xcodegen xcbeautify maestro
+	brew install xcodegen xcbeautify
 
 project: ## Regenerate Deco.xcodeproj from project.yml (run after adding files)
 	@xcodegen generate --quiet
@@ -38,15 +38,12 @@ run: build ## Boot simulator, install, relaunch. Prints the new PID.
 	xcrun simctl install $$udid "$(APP)"; \
 	xcrun simctl launch $$udid $(BUNDLE_ID)
 
-test: project ## Unit tests
+test: project ## Unit + UI tests (XCUITest drives the app by identifier)
 	@set -o pipefail; xcodebuild test \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination "id=$(SIM)" \
 		-derivedDataPath $(DERIVED) \
 		| xcbeautify --quiet
-
-e2e: run ## Maestro E2E flows
-	@maestro test Maestro/
 
 screenshot: ## Capture the current screen to artifacts/screen.png
 	@mkdir -p $(ARTIFACTS)

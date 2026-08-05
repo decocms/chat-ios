@@ -14,8 +14,7 @@ make build       # compile; only errors and warnings reach stdout
 make run         # boot simulator, install, relaunch, print PID
 make screenshot  # artifacts/screen.png — then Read that file
 make loop        # run + screenshot in one step
-make test        # unit tests
-make e2e         # Maestro flows in Maestro/
+make test        # unit tests + XCUITest UI tests
 make logs        # os_log stream for subsystem cx.deco.ios
 ```
 
@@ -34,8 +33,8 @@ session, or UI automation richer than a screenshot. Install **AXe**
    `project.yml` is the source of truth; `Deco.xcodeproj` is generated and gitignored.
    Never hand-edit the pbxproj.
 2. **Every interactive or assertable view gets an `accessibilityIdentifier`,
-   declared as a case in `App/Core/A11y.swift`.** AXe and Maestro address the UI
-   through those identifiers. Coordinate taps are flaky and will waste your turns.
+   declared as a case in `App/Core/A11y.swift`.** The UI tests and AXe address the
+   UI through those identifiers. Coordinate taps are flaky and waste your turns.
 3. **One simulator, pinned.** `scripts/sim.sh` resolves and boots it, writing the
    UDID to `.simulator`. Override with `SIM_UDID=… make run`. Do not boot others.
 4. **`make run` terminates the old process first.** Launching over a running app
@@ -46,10 +45,10 @@ session, or UI automation richer than a screenshot. Install **AXe**
 ## Verification before you call something done
 
 - `make build` clean.
-- `make test` green.
+- `make test` green — and the UI test for the milestone genuinely covers it. A UI
+  test that would still pass with the feature removed is worse than none; break it
+  on purpose once to confirm it bites.
 - `make loop` + read the screenshot — does it actually look right?
-- A Maestro flow covering the milestone exists and passes (`Maestro/mN-*.yml`).
-- Drive the new UI through AXe by identifier, not coordinates.
 
 ## Layout
 
@@ -60,8 +59,8 @@ App/
   Core/                networking, auth, models, streaming, A11y identifiers
   Features/            Rooms, Chat, Tasks, Sandbox, Settings
   DesignSystem/        tokens and shared components (lands M2)
-Tests/                 unit tests (swift-testing)
-Maestro/               E2E flows, one per milestone
+Tests/                 unit tests (XCTest)
+UITests/               XCUITest flows, one per milestone
 scripts/               simulator resolution and boot
 ```
 
@@ -85,7 +84,13 @@ Sandboxes: `SANDBOX_START` / `SANDBOX_DELETE`, preview opens in
 
 ## Current state
 
-M0 (harness) is written but **not yet verified**: this machine runs macOS 14.3.1,
-which caps Xcode at 15.x, so there is no iOS 18 SDK and no simulator here yet.
-Nothing below M0 has been observed passing. First task once Xcode is installed:
-run `make build`, `make test`, `make e2e` and fix whatever the harness got wrong.
+**M0 is verified.** `make build`, `make test` (2 unit + 1 UI), and `make loop` all
+pass on Xcode 15.4 / iOS 17.5 simulator, iPhone 15 Pro Max. The screen has been
+looked at. Next up is M1: Google sign-in via `ASWebAuthenticationSession` against
+Studio's OAuth, token in the Keychain, org picker — plus an env-injected token so
+the UI tests can get past login unattended.
+
+Toolchain ceiling: macOS 14.3.1 caps Xcode at 15.4, which means iOS 17.5 SDK and
+Swift 5. Upgrading macOS unlocks Xcode 16+ — then raise `deploymentTarget` and
+`SWIFT_VERSION` in `project.yml`, switch tests to swift-testing, and delete the
+`objectVersion` sed in the Makefile.
