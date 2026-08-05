@@ -1,0 +1,14 @@
+# XcodeGen owns the project — project.yml is the source of truth.
+*.xcodeproj
+
+# Build output lives inside the repo so git worktrees stay independent.
+.build/
+DerivedData/
+artifacts/
+
+# Machine-local pinned simulator
+.simulator
+
+.DS_Store
+xcuserdata/
+*.xcuserstate
