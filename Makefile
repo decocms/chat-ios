@@ -1,4 +1,4 @@
-.PHONY: help setup project build run test screenshot logs loop clean
+.PHONY: help setup project build run test device screenshot logs loop clean
 
 # Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
 # DEVELOPER_DIR at it works for every tool here without root.
@@ -49,6 +49,29 @@ screenshot: ## Capture the current screen to artifacts/screen.png
 	@mkdir -p $(ARTIFACTS)
 	@xcrun simctl io $(SIM) screenshot --type=png $(ARTIFACTS)/screen.png
 	@echo "$(ARTIFACTS)/screen.png"
+
+device: project ## Build, sign and install on a connected iPhone. Needs TEAM=<id>.
+ifndef TEAM
+	$(error TEAM is unset. Xcode > Settings > Accounts > add your Apple ID, then \
+	  find the 10-character team id there. A free Apple ID works — the cert just \
+	  expires every 7 days. Usage: make device TEAM=ABCDE12345)
+endif
+	@set -o pipefail; xcodebuild build \
+		-project Deco.xcodeproj -scheme $(SCHEME) \
+		-destination 'generic/platform=iOS' \
+		-derivedDataPath $(DERIVED) \
+		-allowProvisioningUpdates \
+		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
+		CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=$(TEAM) \
+		| xcbeautify --quiet
+	@udid=$$(xcrun devicectl list devices 2>/dev/null | awk '/available/ {print $$3; exit}'); \
+	if [ -z "$$udid" ]; then \
+		echo "No device found. Plug the iPhone in, trust this Mac, and enable"; \
+		echo "Settings > Privacy & Security > Developer Mode."; exit 1; \
+	fi; \
+	app="$(DERIVED)/Build/Products/Debug-iphoneos/Deco.app"; \
+	xcrun devicectl device install app --device $$udid "$$app"; \
+	xcrun devicectl device process launch --device $$udid $(BUNDLE_ID)
 
 logs: ## Tail this app's os_log output (Ctrl-C to stop)
 	@xcrun simctl spawn $(SIM) log stream --level debug \
