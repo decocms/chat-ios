@@ -30,6 +30,11 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # The OAuth redirect target. Must stay byte-identical to
+        # StudioOAuth.redirectURI — the server matches redirect_uri exactly.
+        CFBundleURLTypes:
+          - CFBundleURLName: cx.deco.ios.oauth
+            CFBundleURLSchemes: [cx.deco.ios]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cx.deco.ios

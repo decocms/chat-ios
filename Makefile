@@ -10,6 +10,7 @@ BUNDLE_ID := cx.deco.ios
 DERIVED   := $(CURDIR)/.build/DerivedData
 APP       := $(DERIVED)/Build/Products/Debug-iphonesimulator/Deco.app
 ARTIFACTS := $(CURDIR)/artifacts
+SETTLE    ?= 2
 SIM        = $(shell ./scripts/sim.sh)
 
 help: ## Show this help
@@ -47,6 +48,9 @@ test: project ## Unit + UI tests (XCUITest drives the app by identifier)
 
 screenshot: ## Capture the current screen to artifacts/screen.png
 	@mkdir -p $(ARTIFACTS)
+	@# Let the launch fade and any entry animation finish first. Without this you
+	@# capture a half-transparent frame and "judge" a screen nobody will ever see.
+	@sleep $(SETTLE)
 	@xcrun simctl io $(SIM) screenshot --type=png $(ARTIFACTS)/screen.png
 	@echo "$(ARTIFACTS)/screen.png"
 
