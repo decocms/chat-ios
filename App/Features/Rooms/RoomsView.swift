@@ -24,17 +24,13 @@ private struct RoomRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: room.symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 36, height: 36)
-                .background(.quaternary, in: .rect(cornerRadius: 10))
+            RoomIconView(icon: room.icon, isRepo: room.isRepo)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(room.name)
+                Text(room.title)
                     .font(.body.weight(.medium))
-                if let lastMessage = room.lastMessage {
-                    Text(lastMessage)
+                if let subtitle = room.subtitle {
+                    Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

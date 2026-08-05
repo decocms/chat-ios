@@ -2,7 +2,13 @@
 
 # Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
 # DEVELOPER_DIR at it works for every tool here without root.
-DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+#
+# Checked by content rather than `?=`: an inherited DEVELOPER_DIR pointing at
+# CommandLineTools would satisfy `?=` and then fail with "unable to find utility
+# simctl", because CommandLineTools ships no simulator platform.
+ifeq ($(wildcard $(DEVELOPER_DIR)/Platforms/iPhoneSimulator.platform),)
+DEVELOPER_DIR := /Applications/Xcode.app/Contents/Developer
+endif
 export DEVELOPER_DIR
 
 SCHEME    := Deco
@@ -33,11 +39,12 @@ build: project ## Build for simulator. Only errors/warnings reach stdout.
 		-derivedDataPath $(DERIVED) \
 		| xcbeautify --quiet
 
-run: build ## Boot simulator, install, relaunch. Prints the new PID.
+run: build ## Boot simulator, install, relaunch. TOKEN=<t> skips login.
 	@udid=$(SIM); \
 	xcrun simctl terminate $$udid $(BUNDLE_ID) >/dev/null 2>&1 || true; \
 	xcrun simctl install $$udid "$(APP)"; \
-	xcrun simctl launch $$udid $(BUNDLE_ID)
+	SIMCTL_CHILD_DECO_ACCESS_TOKEN="$(TOKEN)" \
+		xcrun simctl launch $$udid $(BUNDLE_ID)
 
 test: project ## Unit + UI tests (XCUITest drives the app by identifier)
 	@set -o pipefail; xcodebuild test \

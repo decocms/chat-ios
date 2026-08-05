@@ -39,8 +39,10 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Rooms"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["rooms.list"].exists,
                       "rooms.list identifier not found")
-        XCTAssertTrue(app.staticTexts["decocms/studio"].exists)
-        XCTAssertTrue(app.staticTexts["Growth"].exists)
+        // A repo room shows its slug; a plain agent room shows only its name.
+        XCTAssertTrue(app.staticTexts["deco-ios"].exists)
+        XCTAssertTrue(app.staticTexts["decocms/deco-ios"].exists)
+        XCTAssertTrue(app.staticTexts["Automation Manager"].exists)
     }
 
     private func launch(accessToken: String?) -> XCUIApplication {

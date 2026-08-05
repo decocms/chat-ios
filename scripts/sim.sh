@@ -7,8 +7,12 @@
 #   3. newest available iPhone -> written to .simulator so every later run matches
 set -euo pipefail
 
-# Works when invoked directly, not just through the Makefile.
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+# Works when invoked directly, not just through the Makefile. Validated by
+# content: an inherited DEVELOPER_DIR pointing at CommandLineTools survives `:-`
+# and then fails with "unable to find utility simctl".
+if [[ ! -d "${DEVELOPER_DIR:-}/Platforms/iPhoneSimulator.platform" ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pin="$root/.simulator"
