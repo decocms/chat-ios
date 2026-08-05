@@ -1,16 +1,16 @@
 name: Deco
 options:
   bundleIdPrefix: cx.deco
+  # Xcode 15.4 is the ceiling on macOS 14.3 (iOS 17.5 SDK, Swift 5.10).
+  # Raise to iOS 18 + Swift 6 once the OS and Xcode are upgraded.
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "17.0"
   createIntermediateGroups: true
-  generateEmptyDirectories: true
   defaultConfig: Debug
 
 settings:
   base:
-    SWIFT_VERSION: "6.0"
-    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_VERSION: "5.0"
     # Simulator-only for now — no Apple Developer account yet.
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
@@ -22,14 +22,18 @@ targets:
     platform: iOS
     sources:
       - path: App
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Deco
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cx.deco.ios
         TARGETED_DEVICE_FAMILY: "1" # iPhone only
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Deco
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
 
   DecoTests:
     type: bundle.unit-test

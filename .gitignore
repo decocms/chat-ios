@@ -1,5 +1,6 @@
 # XcodeGen owns the project — project.yml is the source of truth.
 *.xcodeproj
+App/Info.plist
 
 # Build output lives inside the repo so git worktrees stay independent.
 .build/

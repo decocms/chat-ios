@@ -1,5 +1,10 @@
 .PHONY: help setup project build run test e2e screenshot logs loop clean
 
+# Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
+# DEVELOPER_DIR at it works for every tool here without root.
+DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+export DEVELOPER_DIR
+
 SCHEME    := Deco
 BUNDLE_ID := cx.deco.ios
 DERIVED   := $(CURDIR)/.build/DerivedData
@@ -15,6 +20,10 @@ setup: ## Install toolchain (idempotent)
 
 project: ## Regenerate Deco.xcodeproj from project.yml (run after adding files)
 	@xcodegen generate --quiet
+	@# ponytail: XcodeGen 2.46 always stamps objectVersion 77 (Xcode 16+) and Xcode
+	@# 15.4 refuses to open it. We use explicit source groups, not Xcode 16
+	@# synchronized folders, so 56 is an honest downgrade. Delete once Xcode >= 16.
+	@sed -i '' 's/objectVersion = 77;/objectVersion = 56;/' Deco.xcodeproj/project.pbxproj
 
 build: project ## Build for simulator. Only errors/warnings reach stdout.
 	@set -o pipefail; xcodebuild build \
