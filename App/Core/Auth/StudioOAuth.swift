@@ -20,7 +20,27 @@ struct StudioOAuth {
     static let scope = "openid profile email offline_access"
 
     var baseURL = URL(string: "https://studio.decocms.com")!
-    var session: URLSession = .shared
+    var session: URLSession = Self.makeSession()
+
+    /// Deliberately cookie-free, and that is load-bearing rather than tidiness.
+    ///
+    /// The registration response carries a Cloudflare `__cf_bm` cookie.
+    /// `URLSession.shared` stores it and replays it on the token request; Better
+    /// Auth sees *any* Cookie, concludes the caller is a browser, and enforces its
+    /// CSRF origin check — which a native client cannot satisfy. The result is a
+    /// `403 MISSING_OR_NULL_ORIGIN` on the very last step of an otherwise
+    /// successful sign-in.
+    ///
+    /// An OAuth client has no business carrying ambient cookies, so the fix is to
+    /// hold none. Where a cookie *is* required later — the desktop session bridge
+    /// wants `better-auth.session_token` — it goes on that request explicitly.
+    static func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }
 
     // MARK: - Step 1: dynamic client registration
 

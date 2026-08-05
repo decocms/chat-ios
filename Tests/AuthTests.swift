@@ -104,6 +104,20 @@ final class StudioOAuthTests: XCTestCase {
         }
     }
 
+    // MARK: Transport
+
+    /// Regression guard for a 403 MISSING_OR_NULL_ORIGIN that killed the last step
+    /// of sign-in. Registration returns a Cloudflare `__cf_bm` cookie; a
+    /// cookie-storing session replays it on the token request, Better Auth reads
+    /// any Cookie as "this is a browser" and enforces a CSRF origin check that a
+    /// native client cannot satisfy. Holding no cookies is what prevents it.
+    func testSessionCarriesNoCookies() {
+        let configuration = StudioOAuth().session.configuration
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+    }
+
     // MARK: Form encoding
 
     func testFormEncodingPercentEncodesReservedCharacters() {
