@@ -11,10 +11,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    # Simulator-only for now — no Apple Developer account yet.
-    CODE_SIGNING_ALLOWED: "NO"
+    # Ad-hoc signed rather than unsigned, even on the simulator. The Keychain
+    # rejects an app with no entitlements (-34018 errSecMissingEntitlement), and
+    # entitlements only take effect if something signs them in. No Apple
+    # Developer account is needed for "-"; `make device` overrides these.
+    CODE_SIGNING_ALLOWED: "YES"
     CODE_SIGNING_REQUIRED: "NO"
-    CODE_SIGN_IDENTITY: ""
+    CODE_SIGN_IDENTITY: "-"
 
 targets:
   Deco:
@@ -39,10 +42,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cx.deco.ios
         TARGETED_DEVICE_FAMILY: "1" # iPhone only
+        CODE_SIGN_ENTITLEMENTS: App/Deco.entitlements
 
   DecoTests:
     type: bundle.unit-test
     platform: iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
     sources:
       - path: Tests
     dependencies:
@@ -51,6 +58,9 @@ targets:
   DecoUITests:
     type: bundle.ui-testing
     platform: iOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
     sources:
       - path: UITests
     dependencies:
