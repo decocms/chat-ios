@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Renders whichever of Studio's two icon forms a room carries.
-struct RoomIconView: View {
-    let icon: RoomIcon?
+struct StudioIconView: View {
+    let icon: StudioIcon?
     let isRepo: Bool
 
     private static let side: CGFloat = 38

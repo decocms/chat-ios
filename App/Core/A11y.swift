@@ -10,10 +10,16 @@ enum A11y {
         static let error = "auth.error"
     }
 
-    enum Rooms {
+    enum Repos {
         /// Navigation titles are asserted by their visible text, not an identifier.
-        static let title = "Rooms"
+        static let title = "Repos"
+        static let list = "repos.list"
+        static func row(_ repoID: String) -> String { "repos.row.\(repoID)" }
+    }
+
+    enum Rooms {
         static let list = "rooms.list"
         static func row(_ roomID: String) -> String { "rooms.row.\(roomID)" }
+        static func attention(_ roomID: String) -> String { "rooms.attention.\(roomID)" }
     }
 }

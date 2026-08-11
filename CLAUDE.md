@@ -1,7 +1,8 @@
 # deco iOS — agent playbook
 
-Native SwiftUI client for deco Studio. Rooms (one per repo/agent), chat with
-teammates and agents, kick off tasks, drive sandboxes remotely.
+Native SwiftUI client for deco Studio. Rooms live inside repos and a room is a
+branch; inside one you chat with teammates and agents, work the task kanban, and
+see a preview of the branch. The whole Studio cycle, on the phone.
 
 This file is the contract for working here unattended. Read it before touching code.
 
@@ -15,6 +16,7 @@ make run         # boot simulator, install, relaunch, print PID
 make screenshot  # artifacts/screen.png — then Read that file
 make loop        # run + screenshot in one step
 make test        # unit tests + XCUITest UI tests
+make uishots     # screenshots of screens behind navigation
 make logs        # os_log stream for subsystem cx.deco.ios
 ```
 
@@ -57,8 +59,8 @@ project.yml            XcodeGen manifest — the project definition
 Makefile               every command you need
 App/
   Core/                networking, auth, models, streaming, A11y identifiers
-  Features/            Rooms, Chat, Tasks, Sandbox, Settings
-  DesignSystem/        tokens and shared components (lands M2)
+  Features/            Auth, Repos, Rooms (Chat, Tasks, Preview to come)
+  DesignSystem/        tokens and shared components
 Tests/                 unit tests (XCTest)
 UITests/               XCUITest flows, one per milestone
 scripts/               simulator resolution and boot
@@ -69,8 +71,11 @@ scripts/               simulator resolution and boot
 Studio API on `decocms.com` (`/api/:org/...`). Semantics follow
 [decocms/studio#5254](https://github.com/decocms/studio/pull/5254):
 
-- A **room** is an agent; a code agent's room is its repo. Threads nest one level
-  inside a room.
+- **Rooms live inside repos, and a room is a branch.** `main` is always a repo's
+  first room. Repos come from virtual MCPs carrying `metadata.githubRepo`; a
+  virtual MCP without one is a plain agent, not a repo.
+- Inside a room: chat with teammates and agents, tasks on a kanban, and a preview
+  of the work on that branch.
 - `@agent` in a message **hands the turn** to that agent; authorship rides in
   `metadata.agent` on the user message.
 - `metadata.shared` on a thread opens it to the org. Mirror the server's
@@ -84,11 +89,18 @@ Sandboxes: `SANDBOX_START` / `SANDBOX_DELETE`, preview opens in
 
 ## Current state
 
-**M0 is verified.** `make build`, `make test` (2 unit + 1 UI), and `make loop` all
-pass on Xcode 15.4 / iOS 17.5 simulator, iPhone 15 Pro Max. The screen has been
-looked at. Next up is M1: Google sign-in via `ASWebAuthenticationSession` against
-Studio's OAuth, token in the Keychain, org picker — plus an env-injected token so
-the UI tests can get past login unattended.
+M0 (harness), M1 (sign-in) and the repos -> rooms navigation are built and
+verified: 35 tests green, both screens looked at.
+
+Two caveats that matter before you build on this:
+
+- **Sign-in has not yet been observed succeeding end to end.** Two failures were
+  found and fixed against production (a cookie tripping Better Auth's CSRF check,
+  then a missing Keychain entitlement); the next attempt is untested.
+- **Everything on screen is sample data.** No Studio call is wired up yet.
+
+Next: the org picker, which needs the desktop session bridge because an MCP bearer
+alone cannot list organizations, then real repos and rooms, then chat.
 
 Toolchain ceiling: macOS 14.3.1 caps Xcode at 15.4, which means iOS 17.5 SDK and
 Swift 5. Upgrading macOS unlocks Xcode 16+ — then raise `deploymentTarget` and

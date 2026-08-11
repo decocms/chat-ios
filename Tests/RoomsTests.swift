@@ -2,11 +2,11 @@ import XCTest
 
 @testable import Deco
 
-final class RoomDecodingTests: XCTestCase {
+final class RepoDecodingTests: XCTestCase {
     /// Verbatim from a live COLLECTION_VIRTUAL_MCP_LIST response, trimmed to the
     /// fields the app reads. Decoding is tested against the server's real shape
     /// rather than one invented to match the model.
-    private let repoRoomJSON = """
+    private let repoJSON = """
     {
       "id": "vir_watbpRDty_KY24VgudDjl",
       "title": "deco-ios",
@@ -26,46 +26,81 @@ final class RoomDecodingTests: XCTestCase {
     }
     """
 
-    private func decode(_ json: String) throws -> Room {
-        try JSONDecoder().decode(Room.self, from: Data(json.utf8))
+    private func decode(_ json: String) throws -> Repo {
+        try JSONDecoder().decode(Repo.self, from: Data(json.utf8))
     }
 
-    func testDecodesRepoRoom() throws {
-        let room = try decode(repoRoomJSON)
-        XCTAssertEqual(room.id, "vir_watbpRDty_KY24VgudDjl")
-        XCTAssertEqual(room.title, "deco-ios")
-        XCTAssertTrue(room.isRepo)
-        XCTAssertEqual(room.repository?.slug, "decocms/deco-ios")
-        XCTAssertEqual(room.subtitle, "decocms/deco-ios")
+    func testDecodesRepo() throws {
+        let repo = try decode(repoJSON)
+        XCTAssertEqual(repo.id, "vir_watbpRDty_KY24VgudDjl")
+        XCTAssertEqual(repo.title, "deco-ios")
+        XCTAssertEqual(repo.slug, "decocms/deco-ios")
     }
 
-    func testAgentWithoutRepositoryIsNotARepoRoom() throws {
-        let room = try decode("""
+    /// A virtual MCP without a githubRepo is a plain agent, not a repo, so it has
+    /// no slug to show.
+    func testAgentWithoutRepositoryHasNoSlug() throws {
+        let repo = try decode("""
         {"id": "vir_y0", "title": "Hackathon OS", "icon": "icon://Trophy01?color=lime",
          "metadata": {"instructions": null, "runtime": {"env": []}}}
         """)
-        XCTAssertFalse(room.isRepo)
-        XCTAssertNil(room.repository)
-        XCTAssertNil(room.subtitle)
+        XCTAssertNil(repo.slug)
+        XCTAssertNil(repo.repository)
     }
 
     func testMissingMetadataDecodesRatherThanThrowing() throws {
-        let room = try decode(#"{"id": "vir_x", "title": "Bare"}"#)
-        XCTAssertFalse(room.isRepo)
-        XCTAssertNil(room.icon)
-        XCTAssertFalse(room.pinned)
+        let repo = try decode(#"{"id": "vir_x", "title": "Bare"}"#)
+        XCTAssertNil(repo.slug)
+        XCTAssertNil(repo.icon)
     }
 
-    /// Studio has rooms with a null title in real data, so this must not throw.
+    /// Studio has rows with a null title in real data, so this must not throw.
     func testNullTitleFallsBack() throws {
-        let room = try decode(#"{"id": "vir_x", "title": null}"#)
-        XCTAssertEqual(room.title, "Untitled")
+        XCTAssertEqual(try decode(#"{"id": "vir_x", "title": null}"#).title, "Untitled")
     }
 }
 
-final class RoomIconTests: XCTestCase {
+final class RoomOrderingTests: XCTestCase {
+    private func room(_ branch: String) -> Room {
+        Room(repoID: "r", branch: branch, summary: nil, openTasks: 0, needsAttention: false)
+    }
+
+    /// main is a repo's first room, wherever it arrives in the payload.
+    func testDefaultBranchSortsFirst() {
+        let ordered = [room("zeta"), room("alpha"), room("main")].inRoomOrder()
+        XCTAssertEqual(ordered.map(\.branch), ["main", "alpha", "zeta"])
+    }
+
+    func testRemainingRoomsAreAlphabetical() {
+        let ordered = [room("fix/b"), room("feat/a"), room("main")].inRoomOrder()
+        XCTAssertEqual(ordered.map(\.branch), ["main", "feat/a", "fix/b"])
+    }
+
+    func testOrderingIsStableWhenThereIsNoDefaultBranch() {
+        let ordered = [room("beta"), room("alpha")].inRoomOrder()
+        XCTAssertEqual(ordered.map(\.branch), ["alpha", "beta"])
+    }
+
+    func testOnlyTheDefaultBranchIsTheFirstRoom() {
+        XCTAssertTrue(room("main").isDefault)
+        XCTAssertFalse(room("mainline").isDefault)
+        XCTAssertFalse(room("feature/main").isDefault)
+    }
+
+    /// Room ids must be unique per repo and survive a refetch, so they are derived
+    /// from repo and branch rather than from list position.
+    func testIdentityCombinesRepoAndBranch() {
+        XCTAssertEqual(room("feat/x").id, "r#feat/x")
+        XCTAssertNotEqual(
+            Room(repoID: "a", branch: "main", summary: nil, openTasks: 0, needsAttention: false).id,
+            Room(repoID: "b", branch: "main", summary: nil, openTasks: 0, needsAttention: false).id
+        )
+    }
+}
+
+final class StudioIconTests: XCTestCase {
     func testParsesIconToken() {
-        guard case let .token(name, color) = RoomIcon(raw: "icon://Globe01?color=sky") else {
+        guard case let .token(name, color) = StudioIcon(raw: "icon://Globe01?color=sky") else {
             return XCTFail("expected a token icon")
         }
         // The name lands in the URL *host*, not the path — the easy thing to get
@@ -75,7 +110,7 @@ final class RoomIconTests: XCTestCase {
     }
 
     func testParsesTokenWithoutColor() {
-        guard case let .token(name, color) = RoomIcon(raw: "icon://Zap") else {
+        guard case let .token(name, color) = StudioIcon(raw: "icon://Zap") else {
             return XCTFail("expected a token icon")
         }
         XCTAssertEqual(name, "Zap")
@@ -85,14 +120,14 @@ final class RoomIconTests: XCTestCase {
     /// The other form that shows up in real data: an uploaded image.
     func testParsesRemoteImageURL() {
         let raw = "https://studio.decocms.com/api/deco-studio/files/connection-icons/09368c.jpg"
-        guard case let .remote(url) = RoomIcon(raw: raw) else {
+        guard case let .remote(url) = StudioIcon(raw: raw) else {
             return XCTFail("expected a remote icon")
         }
         XCTAssertEqual(url.absoluteString, raw)
     }
 
     func testRejectsUnknownSchemeSoTheViewCanFallBack() {
-        XCTAssertNil(RoomIcon(raw: "data:image/png;base64,AAAA"))
-        XCTAssertNil(RoomIcon(raw: ""))
+        XCTAssertNil(StudioIcon(raw: "data:image/png;base64,AAAA"))
+        XCTAssertNil(StudioIcon(raw: ""))
     }
 }

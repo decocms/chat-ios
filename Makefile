@@ -1,4 +1,4 @@
-.PHONY: help setup project build run test device screenshot logs loop clean
+.PHONY: help setup project build run test device screenshot uishots logs loop clean
 
 # Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
 # DEVELOPER_DIR at it works for every tool here without root.
@@ -92,3 +92,11 @@ loop: run screenshot ## The agent loop: build, launch, capture. Read the PNG aft
 
 clean:
 	@rm -rf .build artifacts Deco.xcodeproj
+
+uishots: test ## Copy screenshots the UI tests captured into artifacts/
+	@mkdir -p $(ARTIFACTS)
+	@found=$$(find ~/Library/Developer/CoreSimulator/Devices/$$(cat .simulator)/data \
+		-name 'deco-ui-*.png' 2>/dev/null); \
+	if [ -z "$$found" ]; then echo "no UI screenshots found"; exit 1; fi; \
+	echo "$$found" | while read -r f; do cp "$$f" $(ARTIFACTS)/; done; \
+	ls $(ARTIFACTS)/deco-ui-*.png
