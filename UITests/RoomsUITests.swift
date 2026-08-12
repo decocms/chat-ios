@@ -70,6 +70,9 @@ final class DecoUITests: XCTestCase {
         let app = XCUIApplication()
         if let accessToken {
             app.launchEnvironment["DECO_ACCESS_TOKEN"] = accessToken
+            // The screen is under test, not Studio, and an injected token is not
+            // a real one — so the board renders from samples.
+            app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         }
         app.launch()
         return app

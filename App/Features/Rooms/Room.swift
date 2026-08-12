@@ -21,6 +21,9 @@ struct Room: Identifiable, Hashable, Decodable {
     let sortOrder: Double
     let threads: [ThreadRef]
     let createdAt: Date?
+    /// The repo this task is about. Studio is adding this to the task itself;
+    /// until then a task reaches its repo only through a run's thread or a PR.
+    let repository: Repository?
 
     var isAgentAssigned: Bool { assigneeId == Self.superAgentID }
 
@@ -41,6 +44,9 @@ struct Room: Identifiable, Hashable, Decodable {
     private enum CodingKeys: String, CodingKey {
         case id, title, description, status, priority
         case assigneeId, assignedBy, dueDate, sortOrder, threads, createdAt
+        // The repo field is still landing server-side, so all three spellings
+        // Studio already uses elsewhere are accepted rather than guessing one.
+        case repository, githubRepo, repoOwner, repoName
     }
 
     init(from decoder: Decoder) throws {
@@ -61,13 +67,37 @@ struct Room: Identifiable, Hashable, Decodable {
         sortOrder = try c.decodeIfPresent(Double.self, forKey: .sortOrder) ?? 0
         threads = try c.decodeIfPresent([ThreadRef].self, forKey: .threads) ?? []
         createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt).flatMap(Date.fromISO)
+        repository = Self.decodeRepository(from: c)
+    }
+
+    /// Tries each shape in turn: a `repository` object, the `githubRepo` object
+    /// threads carry, then the flat `repoOwner`/`repoName` pair the PR rows use.
+    private static func decodeRepository(
+        from c: KeyedDecodingContainer<CodingKeys>
+    ) -> Repository? {
+        if let nested = try? c.decodeIfPresent(Repository.self, forKey: .repository) {
+            return nested
+        }
+        if let nested = try? c.decodeIfPresent(Repository.self, forKey: .githubRepo) {
+            return nested
+        }
+        // `try?` around `decodeIfPresent` yields String?? — flattened here so the
+        // pair is only accepted when both halves are actually present.
+        let owner = (try? c.decodeIfPresent(String.self, forKey: .repoOwner)) ?? nil
+        let name = (try? c.decodeIfPresent(String.self, forKey: .repoName)) ?? nil
+        if let owner, let name {
+            return Repository(owner: owner, name: name)
+        }
+        return nil
     }
 
     init(id: String, title: String, description: String? = nil,
          status: Status = .triage, priority: Priority = .medium,
          assigneeId: String? = nil, assignedBy: String? = nil, dueDate: Date? = nil,
-         sortOrder: Double = 0, threads: [ThreadRef] = [], createdAt: Date? = nil)
+         sortOrder: Double = 0, threads: [ThreadRef] = [], createdAt: Date? = nil,
+         repository: Repository? = nil)
     {
+        self.repository = repository
         self.id = id
         self.title = title
         self.description = description
@@ -80,6 +110,14 @@ struct Room: Identifiable, Hashable, Decodable {
         self.threads = threads
         self.createdAt = createdAt
     }
+}
+
+/// A GitHub repository, in the shape Studio uses wherever one appears.
+struct Repository: Hashable, Decodable {
+    let owner: String
+    let name: String
+
+    var slug: String { "\(owner)/\(name)" }
 }
 
 extension Room {

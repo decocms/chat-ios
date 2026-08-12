@@ -8,8 +8,16 @@ import Security
 /// Stored as one JSON blob so the access and refresh tokens can never drift out
 /// of sync with each other.
 struct TokenStore {
-    private let service = "cx.deco.ios.tokens"
-    private let account = "studio"
+    private let service: String
+    private let account: String
+
+    /// The service is injectable so tests can use their own keychain entry.
+    /// They cannot share this one: the tests clear the store around every case,
+    /// and running them against the default would sign the real user out.
+    init(service: String = "cx.deco.ios.tokens", account: String = "studio") {
+        self.service = service
+        self.account = account
+    }
 
     private var query: [String: Any] {
         [

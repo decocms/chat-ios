@@ -9,7 +9,11 @@ import XCTest
 /// A mocked store would have stayed green through that, so these tests talk to
 /// the actual Keychain and run in the app host, where the entitlements apply.
 final class TokenStoreTests: XCTestCase {
-    private let store = TokenStore()
+    /// Deliberately not the app's own entry. These tests clear the store around
+    /// every case, and pointing them at the default signed the real user out on
+    /// every `make test` — the session vanished between runs and looked like a
+    /// Keychain bug.
+    private let store = TokenStore(service: "cx.deco.ios.tokens.tests")
 
     override func setUp() {
         super.setUp()
@@ -48,5 +52,18 @@ final class TokenStoreTests: XCTestCase {
         try store.save(tokens())
         store.clear()
         XCTAssertNil(store.load())
+    }
+}
+
+extension TokenStoreTests {
+    /// The regression guard for the above: the test store and the app's store
+    /// must not be the same Keychain entry.
+    func testTestStoreIsIsolatedFromTheAppsStore() throws {
+        let app = TokenStore()
+        let existing = app.load()
+        defer { if let existing { try? app.save(existing) } }
+
+        try store.save(tokens(access: "test-only"))
+        XCTAssertNotEqual(app.load()?.accessToken, "test-only")
     }
 }

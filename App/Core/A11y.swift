@@ -19,6 +19,10 @@ enum A11y {
         static func column(_ status: String) -> String { "rooms.column.\(status)" }
         static func blocked(_ roomID: String) -> String { "rooms.blocked.\(roomID)" }
         static func agent(_ roomID: String) -> String { "rooms.agent.\(roomID)" }
+        static let loading = "rooms.loading"
+        static let empty = "rooms.empty"
+        static let error = "rooms.error"
+        static let orgPicker = "rooms.orgPicker"
     }
 
     /// Inside one room.

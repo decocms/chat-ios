@@ -255,3 +255,76 @@ final class MarkdownPreviewTests: XCTestCase {
         XCTAssertEqual(preview("###"), "")
     }
 }
+
+final class TaskRepositoryTests: XCTestCase {
+    private func decode(_ json: String) throws -> Room {
+        try JSONDecoder().decode(Room.self, from: Data(json.utf8))
+    }
+
+    /// Studio is adding the repo to the task itself. The field name is not settled,
+    /// so the three spellings already used elsewhere in Studio are all accepted —
+    /// whichever lands, the board shows the repo without another release.
+    func testAcceptsNestedRepositoryObject() throws {
+        let room = try decode(#"""
+        {"id":"b","title":"T","repository":{"owner":"decocms","name":"deco-ios"}}
+        """#)
+        XCTAssertEqual(room.repository?.slug, "decocms/deco-ios")
+    }
+
+    /// The spelling threads already use in `metadata.githubRepo`.
+    func testAcceptsGithubRepoObject() throws {
+        let room = try decode(#"""
+        {"id":"b","title":"T",
+         "githubRepo":{"url":"https://github.com/decocms/studio",
+                       "owner":"decocms","name":"studio","installationId":1}}
+        """#)
+        XCTAssertEqual(room.repository?.slug, "decocms/studio")
+    }
+
+    /// The flat pair the PR rows use.
+    func testAcceptsFlatOwnerAndName() throws {
+        let room = try decode(#"""
+        {"id":"b","title":"T","repoOwner":"deco-sites","repoName":"decocms-tanstack"}
+        """#)
+        XCTAssertEqual(room.repository?.slug, "deco-sites/decocms-tanstack")
+    }
+
+    /// Until the server ships it, a task simply has no repo — not a crash.
+    func testAbsentRepositoryIsNil() throws {
+        XCTAssertNil(try decode(#"{"id":"b","title":"T"}"#).repository)
+    }
+
+    func testHalfAFlatPairIsIgnored() throws {
+        XCTAssertNil(try decode(#"{"id":"b","title":"T","repoOwner":"decocms"}"#).repository)
+    }
+}
+
+final class OrganizationTests: XCTestCase {
+    private func decode(_ json: String) throws -> Organization {
+        try JSONDecoder().decode(Organization.self, from: Data(json.utf8))
+    }
+
+    /// Verbatim shape from Better Auth's organization list.
+    func testDecodesOrganization() throws {
+        let org = try decode(#"""
+        {"id":"Mxt5kTw54","name":"Deco","slug":"deco","logo":"https://x/y.png","metadata":null}
+        """#)
+        XCTAssertEqual(org.slug, "deco")
+        XCTAssertFalse(org.isArchived)
+    }
+
+    /// metadata arrives as a JSON *string* on this endpoint, and the endpoint does
+    /// not filter archived orgs — so the app has to, or it lists dead orgs.
+    func testArchivedIsReadFromStringEncodedMetadata() throws {
+        let org = try decode(#"""
+        {"id":"o","name":"Old","slug":"old","metadata":"{\"archived\":true}"}
+        """#)
+        XCTAssertTrue(org.isArchived)
+    }
+
+    func testUnparseableMetadataIsNotArchived() {
+        XCTAssertFalse(Organization.archived(from: "not json"))
+        XCTAssertFalse(Organization.archived(from: nil))
+        XCTAssertFalse(Organization.archived(from: #"{"other":true}"#))
+    }
+}

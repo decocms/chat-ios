@@ -5,15 +5,68 @@ import SwiftUI
 /// Columns are sections rather than horizontal lanes: a phone has one column of
 /// space, and swiping sideways to find work hides most of it.
 struct RoomsView: View {
-    let rooms: [Room]
+    @State private var model: BoardModel
 
-    init(rooms: [Room] = Room.samples) {
-        self.rooms = rooms
+    init(accessToken: String) {
+        _model = State(initialValue: BoardModel(accessToken: accessToken))
     }
 
     var body: some View {
         NavigationStack {
-            List {
+            content
+                .navigationTitle(A11y.Rooms.title)
+                .navigationDestination(for: Room.self) { RoomView(room: $0) }
+                .toolbar { orgPicker }
+        }
+        .task { await model.load() }
+    }
+
+    @MainActor @ViewBuilder private var content: some View {
+        switch model.state {
+        case .loading:
+            ProgressView().accessibilityIdentifier(A11y.Rooms.loading)
+        case let .failed(message):
+            StatusMessage(symbol: "exclamationmark.triangle", title: "Couldn't load the board",
+                          detail: message, retry: { Task { await model.load() } })
+                .accessibilityIdentifier(A11y.Rooms.error)
+        case .empty:
+            StatusMessage(symbol: "tray", title: "No rooms yet",
+                          detail: "Tasks you or your agents create will show up here.")
+                .accessibilityIdentifier(A11y.Rooms.empty)
+        case let .ready(rooms):
+            board(rooms)
+        }
+    }
+
+    /// `@MainActor` explicitly: a `ToolbarContent` computed property does not
+    /// inherit the view body's isolation, so reading the model here would
+    /// otherwise be a cross-actor access.
+    @MainActor @ToolbarContentBuilder private var orgPicker: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if model.organizations.count > 1 {
+                Menu {
+                    ForEach(model.organizations) { org in
+                        Button {
+                            Task { await model.select(org) }
+                        } label: {
+                            if org.id == model.organization?.id {
+                                Label(org.name, systemImage: "checkmark")
+                            } else {
+                                Text(org.name)
+                            }
+                        }
+                    }
+                } label: {
+                    Text(model.organization?.name ?? "Org")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier(A11y.Rooms.orgPicker)
+            }
+        }
+    }
+
+    private func board(_ rooms: [Room]) -> some View {
+        List {
                 ForEach(rooms.byColumn(), id: \.status) { column in
                     if !column.rooms.isEmpty {
                         Section {
@@ -29,11 +82,39 @@ struct RoomsView: View {
                     }
                 }
             }
-            .listStyle(.plain)
-            .accessibilityIdentifier(A11y.Rooms.list)
-            .navigationTitle(A11y.Rooms.title)
-            .navigationDestination(for: Room.self) { RoomView(room: $0) }
+        .listStyle(.plain)
+        .accessibilityIdentifier(A11y.Rooms.list)
+        .refreshable { await model.load() }
+    }
+}
+
+/// Loading, empty and error all read as one deliberate screen rather than a
+/// blank page — the empty state especially, which is otherwise where an app
+/// looks broken.
+private struct StatusMessage: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    var retry: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 32))
+                .foregroundStyle(.tertiary)
+            Text(title).font(.headline)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let retry {
+                Button("Try again", action: retry)
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
+            }
         }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -71,6 +152,12 @@ private struct RoomRow: View {
                         .foregroundStyle(.purple)
                         .accessibilityIdentifier(A11y.Rooms.agent(room.id))
                 }
+            }
+
+            if let slug = room.repository?.slug {
+                Text(slug)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
             }
 
             if let lastMessage = room.lastMessage {
@@ -123,5 +210,5 @@ extension Room.Priority {
 }
 
 #Preview {
-    RoomsView()
+    RoomsView(accessToken: "preview")
 }
