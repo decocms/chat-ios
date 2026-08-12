@@ -92,12 +92,13 @@ Sandboxes: `SANDBOX_START` / `SANDBOX_DELETE`, preview opens in
 M0 (harness), M1 (sign-in) and the repos -> rooms navigation are built and
 verified: 35 tests green, both screens looked at.
 
-Two caveats that matter before you build on this:
+**Sign-in is proven end to end** against production: registration, Google, the
+custom-scheme callback, the PKCE exchange, and the Keychain write. Relaunching
+with no injected token lands straight on Repos, which only happens if the token
+came back out of the Keychain — so the restore path is proven too.
 
-- **Sign-in has not yet been observed succeeding end to end.** Two failures were
-  found and fixed against production (a cookie tripping Better Auth's CSRF check,
-  then a missing Keychain entitlement); the next attempt is untested.
-- **Everything on screen is sample data.** No Studio call is wired up yet.
+One caveat: **everything on screen is still sample data.** No Studio call is
+wired up yet, and a real access token now sits unused in the Keychain.
 
 Next: the org picker, which needs the desktop session bridge because an MCP bearer
 alone cannot list organizations, then real repos and rooms, then chat.

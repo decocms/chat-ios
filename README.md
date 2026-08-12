@@ -28,7 +28,7 @@ Early. Honestly: a working harness, sign-in, and two screens of navigation.
 | | |
 |---|---|
 | ✅ | Build / run / screenshot / test loop, all from `make` |
-| ✅ | Sign-in — OAuth 2.1 + PKCE against Studio, tokens in the Keychain |
+| ✅ | Sign-in — OAuth 2.1 + PKCE against Studio, proven end to end, tokens in the Keychain |
 | ⚠️ | Repos → rooms navigation renders, but from **sample data** — nothing is fetched yet |
 | 📋 | Org picker, and the three surfaces inside a room: chat, tasks, preview |
 
