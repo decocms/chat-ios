@@ -1,51 +1,207 @@
 import Foundation
 
-/// A room is a branch of a repo — the place the work on that branch is discussed.
-/// `main` is always a repo's first room and cannot be closed; every other room
-/// arrives with its branch and archives when the branch merges.
+/// A room is a task on the board. The work and the conversation about it are the
+/// same object: the card carries the status, the agent doing it, its runs and its
+/// pull requests, and the timeline underneath is where people and agents talk.
 ///
-/// Inside a room live the three surfaces of a Studio cycle: the conversation with
-/// teammates and agents, the tasks, and the preview of what has been built.
-struct Room: Identifiable, Hashable {
-    /// The default branch. Kept as a constant because "is this the first room"
-    /// is asked in both ordering and UI, and a stray literal would drift.
-    static let defaultBranch = "main"
+/// Decoded from `TASK_BOARD_ITEM_LIST`.
+struct Room: Identifiable, Hashable, Decodable {
+    /// The assignee that means "the Super Agent", not a person. Studio uses the
+    /// same sentinel in `assigneeId` and in a comment's `authorId`.
+    static let superAgentID = "super-agent"
 
-    let repoID: String
-    let branch: String
-    let summary: String?
-    let openTasks: Int
-    /// Something in this room is waiting on a person — Studio marks the
-    /// underlying thread `requires_action`.
-    let needsAttention: Bool
+    let id: String
+    let title: String
+    let description: String?
+    let status: Status
+    let priority: Priority
+    let assigneeId: String?
+    let assignedBy: String?
+    let dueDate: Date?
+    let sortOrder: Double
+    let threads: [ThreadRef]
+    let createdAt: Date?
 
-    /// Unique within a repo, and stable across refetches, unlike an index.
-    var id: String { "\(repoID)#\(branch)" }
+    var isAgentAssigned: Bool { assigneeId == Self.superAgentID }
 
-    var isDefault: Bool { branch == Self.defaultBranch }
-}
+    /// A run is waiting on a human. This is the board's "Blocked" badge, and the
+    /// only thing worth interrupting someone for.
+    var isBlocked: Bool { threads.contains { $0.status == .requiresAction } }
 
-extension [Room] {
-    /// `main` first, then the rest alphabetically. Ordering lives here rather than
-    /// in the view so the list cannot reorder itself between refreshes.
-    func inRoomOrder() -> [Room] {
-        sorted { lhs, rhs in
-            if lhs.isDefault != rhs.isDefault { return lhs.isDefault }
-            return lhs.branch.localizedStandardCompare(rhs.branch) == .orderedAscending
-        }
+    /// The card's second line is literally the agent's latest message. Agents
+    /// write Markdown, so the leading syntax is stripped — a card showing
+    /// "## Today's News Roundup" reads as broken rather than as a heading.
+    var lastMessage: String? {
+        threads.first { $0.lastMessage?.isEmpty == false }?
+            .lastMessage.map(String.strippingMarkdownForPreview)
+    }
+
+    var hasPreview: Bool { threads.contains { $0.hasPreview } }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, description, status, priority
+        case assigneeId, assignedBy, dueDate, sortOrder, threads, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Untitled"
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        // Decoded via the raw string on purpose: `decodeIfPresent(Status.self)`
+        // *throws* on a value it doesn't recognise, so a status added to Studio
+        // later would drop the card off the board instead of parking it.
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+            .flatMap(Status.init(rawValue:)) ?? .triage
+        priority = try c.decodeIfPresent(String.self, forKey: .priority)
+            .flatMap(Priority.init(rawValue:)) ?? .none
+        assigneeId = try c.decodeIfPresent(String.self, forKey: .assigneeId)
+        assignedBy = try c.decodeIfPresent(String.self, forKey: .assignedBy)
+        dueDate = try c.decodeIfPresent(String.self, forKey: .dueDate).flatMap(Date.fromISO)
+        sortOrder = try c.decodeIfPresent(Double.self, forKey: .sortOrder) ?? 0
+        threads = try c.decodeIfPresent([ThreadRef].self, forKey: .threads) ?? []
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt).flatMap(Date.fromISO)
+    }
+
+    init(id: String, title: String, description: String? = nil,
+         status: Status = .triage, priority: Priority = .medium,
+         assigneeId: String? = nil, assignedBy: String? = nil, dueDate: Date? = nil,
+         sortOrder: Double = 0, threads: [ThreadRef] = [], createdAt: Date? = nil)
+    {
+        self.id = id
+        self.title = title
+        self.description = description
+        self.status = status
+        self.priority = priority
+        self.assigneeId = assigneeId
+        self.assignedBy = assignedBy
+        self.dueDate = dueDate
+        self.sortOrder = sortOrder
+        self.threads = threads
+        self.createdAt = createdAt
     }
 }
 
 extension Room {
-    static func samples(repoID: String = "vir_deco_ios") -> [Room] {
-        [
-            Room(repoID: repoID, branch: "vibegui/rooms-are-branches",
-                 summary: "Mario pushed 3 commits", openTasks: 2, needsAttention: true),
-            Room(repoID: repoID, branch: Room.defaultBranch,
-                 summary: "Harness is green — build, run, screenshot",
-                 openTasks: 0, needsAttention: false),
-            Room(repoID: repoID, branch: "fix/keychain-entitlement",
-                 summary: "Preview ready", openTasks: 1, needsAttention: false),
-        ]
+    /// The kanban columns, in board order. Note the label/value mismatch on
+    /// `triage`, which Studio shows as "Backlog" — the wire value is not the name.
+    enum Status: String, Decodable, CaseIterable, Hashable {
+        case triage
+        case todo
+        case inProgress = "in_progress"
+        case inReview = "in_review"
+        case done
+
+        var label: String {
+            switch self {
+            case .triage: "Backlog"
+            case .todo: "To Do"
+            case .inProgress: "In Progress"
+            case .inReview: "In Review"
+            case .done: "Done"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .triage: "tray"
+            case .todo: "circle"
+            case .inProgress: "circle.dotted"
+            case .inReview: "eye"
+            case .done: "checkmark.circle.fill"
+            }
+        }
+
+        /// Studio's automated transitions only ever move forward.
+        var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    }
+
+    enum Priority: String, Decodable, Hashable {
+        case none, low, medium, high, urgent
+
+        /// `none` is deliberately not shown — the board hides that pill.
+        var isWorthShowing: Bool { self != .none }
+
+        var label: String { rawValue.capitalized }
+    }
+
+    /// One agent run attached to this task. A task can accumulate several.
+    struct ThreadRef: Hashable, Decodable {
+        enum Status: String, Decodable, Hashable {
+            case inProgress = "in_progress"
+            case requiresAction = "requires_action"
+            case failed, completed, expired
+
+            var label: String {
+                switch self {
+                case .inProgress: "Running"
+                case .requiresAction: "Needs input"
+                case .failed: "Error"
+                case .completed: "Completed"
+                case .expired: "Expired"
+                }
+            }
+        }
+
+        let threadId: String
+        let virtualMcpId: String?
+        let status: Status?
+        let title: String?
+        let lastMessage: String?
+        let hasPreview: Bool
+        let hasMessages: Bool
+
+        /// Declared here, not inherited: without it these keys resolve against
+        /// `Room.CodingKeys` in the enclosing scope and fail to compile.
+        private enum CodingKeys: String, CodingKey {
+            case threadId, virtualMcpId, status, title, lastMessage
+            case hasPreview, hasMessages
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            threadId = try c.decode(String.self, forKey: .threadId)
+            virtualMcpId = try c.decodeIfPresent(String.self, forKey: .virtualMcpId)
+            // Same reason as the board status: an unknown run state must not
+            // throw away the whole room.
+            status = try c.decodeIfPresent(String.self, forKey: .status)
+                .flatMap(Status.init(rawValue:))
+            title = try c.decodeIfPresent(String.self, forKey: .title)
+            lastMessage = try c.decodeIfPresent(String.self, forKey: .lastMessage)
+            hasPreview = try c.decodeIfPresent(Bool.self, forKey: .hasPreview) ?? false
+            hasMessages = try c.decodeIfPresent(Bool.self, forKey: .hasMessages) ?? false
+        }
+
+        init(threadId: String, virtualMcpId: String? = nil, status: Status? = nil,
+             title: String? = nil, lastMessage: String? = nil,
+             hasPreview: Bool = false, hasMessages: Bool = false)
+        {
+            self.threadId = threadId
+            self.virtualMcpId = virtualMcpId
+            self.status = status
+            self.title = title
+            self.lastMessage = lastMessage
+            self.hasPreview = hasPreview
+            self.hasMessages = hasMessages
+        }
+    }
+}
+
+extension [Room] {
+    /// Grouped into the board's columns, each ordered by `sortOrder` descending —
+    /// Studio's manual rank, which is roughly newest-first.
+    func byColumn() -> [(status: Room.Status, rooms: [Room])] {
+        Room.Status.allCases.map { status in
+            (status, filter { $0.status == status }
+                .sorted { $0.sortOrder > $1.sortOrder })
+        }
+    }
+}
+
+extension Date {
+    static func fromISO(_ string: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: string) ?? ISO8601DateFormatter().date(from: string)
     }
 }

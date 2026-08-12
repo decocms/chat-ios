@@ -9,7 +9,7 @@ struct DecoApp: App {
             Group {
                 switch auth.state {
                 case .signedIn:
-                    ReposView()
+                    RoomsView()
                 case .signedOut, .signingIn, .failed:
                     LoginView(auth: auth)
                 }

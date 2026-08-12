@@ -17,50 +17,53 @@ final class DecoUITests: XCTestCase {
             app.buttons["auth.signIn"].waitForExistence(timeout: 10),
             "sign-in button never appeared"
         )
-        XCTAssertFalse(app.navigationBars["Repos"].exists, "repos shown while signed out")
+        XCTAssertFalse(app.navigationBars["Rooms"].exists, "board shown while signed out")
     }
 
     /// M1: an injected token gets the UI tests past the browser, which is what
     /// makes the signed-in screens testable unattended at all.
-    func testInjectedTokenSkipsLoginAndShowsRepos() {
+    func testInjectedTokenSkipsLoginAndShowsBoard() {
         let app = launch(accessToken: "test-token")
 
         XCTAssertTrue(
-            app.navigationBars["Repos"].waitForExistence(timeout: 10),
-            "Repos navigation title never appeared"
+            app.navigationBars["Rooms"].waitForExistence(timeout: 10),
+            "Rooms navigation title never appeared"
         )
         XCTAssertFalse(app.buttons["auth.signIn"].exists, "login shown despite a token")
     }
 
-    func testReposListRenders() {
+    /// M2: rooms are the board's tasks, grouped into kanban columns.
+    func testBoardGroupsRoomsIntoColumns() {
         let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.navigationBars["Rooms"].waitForExistence(timeout: 10))
 
-        XCTAssertTrue(app.navigationBars["Repos"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["repos.list"].exists,
-                      "repos.list identifier not found")
-        XCTAssertTrue(app.staticTexts["deco-ios"].exists)
-        XCTAssertTrue(app.staticTexts["decocms/deco-ios"].exists)
-        captureScreen("repos")
+        // "Backlog", not "Triage" — the wire value and the label differ.
+        XCTAssertTrue(app.staticTexts["BACKLOG"].exists, "triage column not labelled Backlog")
+        XCTAssertTrue(app.staticTexts["IN REVIEW"].exists)
+
+        let blocked = app.descendants(matching: .any)["rooms.blocked.board_ljMrfQ78lpTRGBMoyXszj"]
+        XCTAssertTrue(blocked.exists, "a run needing input is not flagged on the board")
+        captureScreen("board")
     }
 
-    /// M2: rooms live inside a repo, one per branch, and main is the first of them.
-    func testOpeningARepoShowsItsRoomsWithMainFirst() {
+    /// M2: opening a room shows the conversation — comments and activity as one
+    /// timeline — plus a composer.
+    func testOpeningARoomShowsItsTimelineAndComposer() {
         let app = launch(accessToken: "test-token")
 
-        let repo = app.buttons["repos.row.vir_deco_ios"]
-        XCTAssertTrue(repo.waitForExistence(timeout: 10), "repo row never appeared")
-        repo.tap()
+        let room = app.buttons["rooms.row.board_9JY4ONKijlBFcm_fXCMj8"]
+        XCTAssertTrue(room.waitForExistence(timeout: 10), "room row never appeared")
+        room.tap()
 
-        let rooms = app.descendants(matching: .any)["rooms.list"]
-        XCTAssertTrue(rooms.waitForExistence(timeout: 10), "rooms.list never appeared")
-
-        let main = app.staticTexts["main"]
-        let branch = app.staticTexts["fix/keychain-entitlement"]
-        XCTAssertTrue(main.exists, "the default branch has no room")
-        XCTAssertTrue(branch.exists)
-        // main is the repo's first room, so it sits above the other branches.
-        XCTAssertLessThan(main.frame.minY, branch.frame.minY)
-        captureScreen("rooms")
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"]
+            .waitForExistence(timeout: 10), "timeline never appeared")
+        // An agent comment and a reviewer's activity note share one list.
+        XCTAssertTrue(app.descendants(matching: .any)["room.comment.cmt_1"].exists,
+                      "agent comment missing from the timeline")
+        XCTAssertTrue(app.descendants(matching: .any)["room.activity.act_3"].exists,
+                      "review activity missing from the timeline")
+        XCTAssertTrue(app.descendants(matching: .any)["room.composer"].exists, "no composer")
+        captureScreen("room")
     }
 
     private func launch(accessToken: String?) -> XCUIApplication {

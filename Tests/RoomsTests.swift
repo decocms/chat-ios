@@ -2,132 +2,256 @@ import XCTest
 
 @testable import Deco
 
-final class RepoDecodingTests: XCTestCase {
-    /// Verbatim from a live COLLECTION_VIRTUAL_MCP_LIST response, trimmed to the
-    /// fields the app reads. Decoding is tested against the server's real shape
-    /// rather than one invented to match the model.
-    private let repoJSON = """
+final class RoomDecodingTests: XCTestCase {
+    /// Verbatim from a live TASK_BOARD_ITEM_LIST response. Testing against the
+    /// server's real shape stops the fixtures from drifting into agreeing with
+    /// the model by construction.
+    private let itemJSON = """
     {
-      "id": "vir_watbpRDty_KY24VgudDjl",
-      "title": "deco-ios",
-      "icon": "icon://Globe01?color=sky",
-      "pinned": false,
-      "status": "active",
-      "metadata": {
-        "instructions": null,
-        "githubRepo": {
-          "url": "https://github.com/decocms/deco-ios",
-          "owner": "decocms",
-          "name": "deco-ios",
-          "installationId": 120173638,
-          "connectionId": "conn_TDbbvJkSRxwtsJ4z2HRf_"
+      "id": "board_9JY4ONKijlBFcm_fXCMj8",
+      "organizationId": "yAdMUAsdpXrhJtjInQj3x59Znqew5C0c",
+      "title": "Otimizar o FCP no post para abaixo de 1.8s",
+      "description": null,
+      "status": "in_review",
+      "priority": "medium",
+      "assigneeId": "super-agent",
+      "assignedBy": "58mT1BHHC6FUO9jyYqkVI3aNvCWFPWUm",
+      "dueDate": null,
+      "sortOrder": -1784299964.148,
+      "retryAttempts": 0,
+      "tags": [],
+      "threads": [
+        {
+          "threadId": "thrd_aM9U3CgZz6ftiaY3ZmrNq",
+          "virtualMcpId": "decopilot_yAdMUAsdpXrhJtjInQj3x59Znqew5C0c",
+          "status": "requires_action",
+          "title": "QA Agent: Otimizar o FCP",
+          "lastMessage": "I'll start by finding the PR and its repository.",
+          "hasPreview": true,
+          "hasMessages": true,
+          "createdAt": "2026-08-06T23:58:00.271Z"
         }
-      }
+      ],
+      "createdBy": "58mT1BHHC6FUO9jyYqkVI3aNvCWFPWUm",
+      "createdAt": "2026-07-17T14:52:44.148Z",
+      "updatedAt": "2026-07-17T15:13:08.946Z"
     }
     """
 
-    private func decode(_ json: String) throws -> Repo {
-        try JSONDecoder().decode(Repo.self, from: Data(json.utf8))
+    private func decode(_ json: String) throws -> Room {
+        try JSONDecoder().decode(Room.self, from: Data(json.utf8))
     }
 
-    func testDecodesRepo() throws {
-        let repo = try decode(repoJSON)
-        XCTAssertEqual(repo.id, "vir_watbpRDty_KY24VgudDjl")
-        XCTAssertEqual(repo.title, "deco-ios")
-        XCTAssertEqual(repo.slug, "decocms/deco-ios")
+    func testDecodesBoardItem() throws {
+        let room = try decode(itemJSON)
+        XCTAssertEqual(room.id, "board_9JY4ONKijlBFcm_fXCMj8")
+        XCTAssertEqual(room.status, .inReview)
+        XCTAssertEqual(room.priority, .medium)
+        XCTAssertEqual(room.sortOrder, -1_784_299_964.148, accuracy: 0.001)
+        XCTAssertNotNil(room.createdAt)
     }
 
-    /// A virtual MCP without a githubRepo is a plain agent, not a repo, so it has
-    /// no slug to show.
-    func testAgentWithoutRepositoryHasNoSlug() throws {
-        let repo = try decode("""
-        {"id": "vir_y0", "title": "Hackathon OS", "icon": "icon://Trophy01?color=lime",
-         "metadata": {"instructions": null, "runtime": {"env": []}}}
+    /// The sentinel is how an agent is represented — there is no author type.
+    func testSuperAgentAssigneeIsRecognised() throws {
+        XCTAssertTrue(try decode(itemJSON).isAgentAssigned)
+    }
+
+    /// The card's second line is the agent's own last message.
+    func testLastMessageComesFromTheRun() throws {
+        XCTAssertEqual(try decode(itemJSON).lastMessage,
+                       "I'll start by finding the PR and its repository.")
+    }
+
+    /// A run in requires_action is the only thing worth interrupting someone for.
+    func testRequiresActionMarksTheRoomBlocked() throws {
+        XCTAssertTrue(try decode(itemJSON).isBlocked)
+    }
+
+    func testPreviewIsDetectedFromAnyRun() throws {
+        XCTAssertTrue(try decode(itemJSON).hasPreview)
+    }
+
+    /// A status the app has never heard of must not drop the card off the board.
+    func testUnknownStatusFallsBackToTriage() throws {
+        let room = try decode(#"{"id":"board_x","title":"T","status":"parked"}"#)
+        XCTAssertEqual(room.status, .triage)
+    }
+
+    /// Same protection one level down: an unrecognised run state must not throw
+    /// away the room that contains it.
+    func testUnknownThreadStatusDecodesAsNil() throws {
+        let room = try decode("""
+        {"id":"board_x","title":"T",
+         "threads":[{"threadId":"t1","status":"paused","hasPreview":false}]}
         """)
-        XCTAssertNil(repo.slug)
-        XCTAssertNil(repo.repository)
+        XCTAssertEqual(room.threads.count, 1)
+        XCTAssertNil(room.threads[0].status)
+        XCTAssertFalse(room.isBlocked)
     }
 
-    func testMissingMetadataDecodesRatherThanThrowing() throws {
-        let repo = try decode(#"{"id": "vir_x", "title": "Bare"}"#)
-        XCTAssertNil(repo.slug)
-        XCTAssertNil(repo.icon)
-    }
-
-    /// Studio has rows with a null title in real data, so this must not throw.
-    func testNullTitleFallsBack() throws {
-        XCTAssertEqual(try decode(#"{"id": "vir_x", "title": null}"#).title, "Untitled")
+    func testMissingOptionalsDecode() throws {
+        let room = try decode(#"{"id":"board_x","title":"T"}"#)
+        XCTAssertEqual(room.priority, .none)
+        XCTAssertTrue(room.threads.isEmpty)
+        XCTAssertFalse(room.isBlocked)
+        XCTAssertFalse(room.isAgentAssigned)
     }
 }
 
-final class RoomOrderingTests: XCTestCase {
-    private func room(_ branch: String) -> Room {
-        Room(repoID: "r", branch: branch, summary: nil, openTasks: 0, needsAttention: false)
+final class BoardColumnTests: XCTestCase {
+    private func room(_ id: String, _ status: Room.Status, sortOrder: Double = 0) -> Room {
+        Room(id: id, title: id, status: status, sortOrder: sortOrder)
     }
 
-    /// main is a repo's first room, wherever it arrives in the payload.
-    func testDefaultBranchSortsFirst() {
-        let ordered = [room("zeta"), room("alpha"), room("main")].inRoomOrder()
-        XCTAssertEqual(ordered.map(\.branch), ["main", "alpha", "zeta"])
+    /// Every column is present and in board order, so the board never reshuffles
+    /// itself as items move between lanes.
+    func testColumnsAreAlwaysInBoardOrder() {
+        let columns = [room("a", .done), room("b", .triage)].byColumn()
+        XCTAssertEqual(columns.map(\.status),
+                       [.triage, .todo, .inProgress, .inReview, .done])
     }
 
-    func testRemainingRoomsAreAlphabetical() {
-        let ordered = [room("fix/b"), room("feat/a"), room("main")].inRoomOrder()
-        XCTAssertEqual(ordered.map(\.branch), ["main", "feat/a", "fix/b"])
+    func testRoomsAreGroupedIntoTheirColumn() {
+        let columns = [room("a", .done), room("b", .triage), room("c", .done)].byColumn()
+        XCTAssertEqual(columns.first { $0.status == .done }?.rooms.map(\.id), ["a", "c"])
+        XCTAssertEqual(columns.first { $0.status == .todo }?.rooms.count, 0)
     }
 
-    func testOrderingIsStableWhenThereIsNoDefaultBranch() {
-        let ordered = [room("beta"), room("alpha")].inRoomOrder()
-        XCTAssertEqual(ordered.map(\.branch), ["alpha", "beta"])
+    /// sortOrder is Studio's manual rank, highest first.
+    func testRoomsSortByRankDescendingWithinAColumn() {
+        let columns = [
+            room("low", .todo, sortOrder: 1),
+            room("high", .todo, sortOrder: 9),
+        ].byColumn()
+        XCTAssertEqual(columns.first { $0.status == .todo }?.rooms.map(\.id), ["high", "low"])
     }
 
-    func testOnlyTheDefaultBranchIsTheFirstRoom() {
-        XCTAssertTrue(room("main").isDefault)
-        XCTAssertFalse(room("mainline").isDefault)
-        XCTAssertFalse(room("feature/main").isDefault)
+    /// The wire value and the label differ for exactly one column, and shipping
+    /// "Triage" where Studio says "Backlog" would be a quiet inconsistency.
+    func testTriageIsLabelledBacklog() {
+        XCTAssertEqual(Room.Status.triage.label, "Backlog")
+        XCTAssertEqual(Room.Status.triage.rawValue, "triage")
     }
 
-    /// Room ids must be unique per repo and survive a refetch, so they are derived
-    /// from repo and branch rather than from list position.
-    func testIdentityCombinesRepoAndBranch() {
-        XCTAssertEqual(room("feat/x").id, "r#feat/x")
-        XCTAssertNotEqual(
-            Room(repoID: "a", branch: "main", summary: nil, openTasks: 0, needsAttention: false).id,
-            Room(repoID: "b", branch: "main", summary: nil, openTasks: 0, needsAttention: false).id
+    /// Studio's automated transitions only move forward; rank encodes that.
+    func testColumnRankIncreasesAlongTheBoard() {
+        XCTAssertLessThan(Room.Status.triage.rank, Room.Status.todo.rank)
+        XCTAssertLessThan(Room.Status.inProgress.rank, Room.Status.inReview.rank)
+        XCTAssertLessThan(Room.Status.inReview.rank, Room.Status.done.rank)
+    }
+}
+
+final class RoomMessageTests: XCTestCase {
+    /// Verbatim from a live TASK_BOARD_COMMENT_LIST response.
+    func testDecodesComment() throws {
+        let json = """
+        {"id":"cmt_xx3GTes_jj1acpX1DO-gp",
+         "taskBoardItemId":"board_9JY4ONKijlBFcm_fXCMj8",
+         "parentId":null,"authorId":"super-agent",
+         "body":"PR: https://github.com/deco-sites/x/pull/267",
+         "resolved":false,
+         "createdAt":"2026-08-06T13:27:40.833Z","updatedAt":"2026-08-06T13:27:40.833Z"}
+        """
+        let comment = try JSONDecoder().decode(
+            RoomMessage.Comment.self, from: Data(json.utf8)
+        )
+        XCTAssertTrue(comment.isFromAgent)
+        XCTAssertFalse(comment.isReply)
+        XCTAssertNotNil(comment.createdAt)
+    }
+
+    func testHumanAuthorIsNotAnAgent() throws {
+        let json = #"{"id":"cmt_1","authorId":"gs5vcnW1Wk","body":"ok","resolved":false}"#
+        let comment = try JSONDecoder().decode(
+            RoomMessage.Comment.self, from: Data(json.utf8)
+        )
+        XCTAssertFalse(comment.isFromAgent)
+    }
+
+    /// activity.data mixes strings, numbers and booleans per action, so every
+    /// value is flattened rather than modelled per action.
+    func testDecodesActivityWithMixedValueTypes() throws {
+        let json = """
+        {"id":"act_1","action":"review_approved","actorId":null,
+         "occurredAt":"2026-08-06T13:27:40.833Z",
+         "data":{"reviewer":"qa","notes":"Looks right.","verified":true,"retry":1}}
+        """
+        let activity = try JSONDecoder().decode(
+            RoomMessage.Activity.self, from: Data(json.utf8)
+        )
+        XCTAssertEqual(activity.reviewer, "qa")
+        XCTAssertEqual(activity.notes, "Looks right.")
+        XCTAssertEqual(activity.data["verified"], "true")
+        // A whole number must not read as "1.0".
+        XCTAssertEqual(activity.data["retry"], "1")
+    }
+
+    func testActivitySummariesAreHumanReadable() {
+        func summary(_ action: String, _ data: [String: String]) -> String {
+            RoomMessage.Activity(id: "a", action: action, data: data).summary
+        }
+        XCTAssertEqual(summary("status_changed", ["to": "in_review"]), "Moved to In Review")
+        XCTAssertEqual(summary("status_changed", ["reason": "rerun"]), "Re-ran the task")
+        XCTAssertEqual(summary("assignee_changed", ["to": "super-agent"]),
+                       "Handed to the Super Agent")
+        XCTAssertEqual(summary("review_approved", ["reviewer": "code_review"]),
+                       "Code review approved")
+    }
+
+    /// An action the app has never seen must still say something.
+    func testUnknownActionStillReads() {
+        XCTAssertEqual(
+            RoomMessage.Activity(id: "a", action: "promoted_to_production").summary,
+            "Promoted To Production"
         )
     }
+
+    /// The two endpoints are one conversation: an agent's write-up is a comment,
+    /// a reviewer's verdict is activity. Split, either one tells half the story.
+    func testTimelineMergesCommentsAndActivityByTime() {
+        let early = Date(timeIntervalSince1970: 100)
+        let late = Date(timeIntervalSince1970: 300)
+        let middle = Date(timeIntervalSince1970: 200)
+
+        let timeline = RoomMessage.timeline(
+            comments: [
+                .init(id: "c1", authorId: "super-agent", body: "first", createdAt: early),
+                .init(id: "c2", authorId: "human", body: "last", createdAt: late),
+            ],
+            activity: [.init(id: "a1", action: "status_changed", occurredAt: middle)]
+        )
+        XCTAssertEqual(timeline.map(\.id), ["c1", "a1", "c2"])
+    }
 }
 
-final class StudioIconTests: XCTestCase {
-    func testParsesIconToken() {
-        guard case let .token(name, color) = StudioIcon(raw: "icon://Globe01?color=sky") else {
-            return XCTFail("expected a token icon")
-        }
-        // The name lands in the URL *host*, not the path — the easy thing to get
-        // wrong here, and it silently yields an empty name if you read .path.
-        XCTAssertEqual(name, "Globe01")
-        XCTAssertEqual(color, "sky")
+final class MarkdownPreviewTests: XCTestCase {
+    private func preview(_ markdown: String) -> String {
+        String.strippingMarkdownForPreview(markdown)
     }
 
-    func testParsesTokenWithoutColor() {
-        guard case let .token(name, color) = StudioIcon(raw: "icon://Zap") else {
-            return XCTFail("expected a token icon")
-        }
-        XCTAssertEqual(name, "Zap")
-        XCTAssertNil(color)
+    /// The bug this exists for: a heading rendered as literal "##" on a card.
+    func testStripsHeadingMarkers() {
+        XCTAssertEqual(preview("## Today's News Roundup"), "Today's News Roundup")
     }
 
-    /// The other form that shows up in real data: an uploaded image.
-    func testParsesRemoteImageURL() {
-        let raw = "https://studio.decocms.com/api/deco-studio/files/connection-icons/09368c.jpg"
-        guard case let .remote(url) = StudioIcon(raw: raw) else {
-            return XCTFail("expected a remote icon")
-        }
-        XCTAssertEqual(url.absoluteString, raw)
+    func testTakesTheFirstLineWithContent() {
+        XCTAssertEqual(preview("\n\n## Heading\n\nBody text"), "Heading")
     }
 
-    func testRejectsUnknownSchemeSoTheViewCanFallBack() {
-        XCTAssertNil(StudioIcon(raw: "data:image/png;base64,AAAA"))
-        XCTAssertNil(StudioIcon(raw: ""))
+    func testStripsBulletsQuotesAndEmphasis() {
+        XCTAssertEqual(preview("- **Done:** shipped"), "Done: shipped")
+        XCTAssertEqual(preview("> quoted"), "quoted")
+        XCTAssertEqual(preview("`code` first"), "code first")
+    }
+
+    /// Prose without Markdown must survive untouched.
+    func testLeavesPlainProseAlone() {
+        XCTAssertEqual(preview("I'll start by finding the PR."),
+                       "I'll start by finding the PR.")
+    }
+
+    func testEmptyInputDoesNotCrash() {
+        XCTAssertEqual(preview(""), "")
+        XCTAssertEqual(preview("###"), "")
     }
 }

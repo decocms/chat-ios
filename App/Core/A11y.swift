@@ -10,16 +10,24 @@ enum A11y {
         static let error = "auth.error"
     }
 
-    enum Repos {
-        /// Navigation titles are asserted by their visible text, not an identifier.
-        static let title = "Repos"
-        static let list = "repos.list"
-        static func row(_ repoID: String) -> String { "repos.row.\(repoID)" }
-    }
-
+    /// The board: rooms grouped into kanban columns.
     enum Rooms {
+        /// Navigation titles are asserted by their visible text, not an identifier.
+        static let title = "Rooms"
         static let list = "rooms.list"
         static func row(_ roomID: String) -> String { "rooms.row.\(roomID)" }
-        static func attention(_ roomID: String) -> String { "rooms.attention.\(roomID)" }
+        static func column(_ status: String) -> String { "rooms.column.\(status)" }
+        static func blocked(_ roomID: String) -> String { "rooms.blocked.\(roomID)" }
+        static func agent(_ roomID: String) -> String { "rooms.agent.\(roomID)" }
+    }
+
+    /// Inside one room.
+    enum Room {
+        static let title = "room.title"
+        static let timeline = "room.timeline"
+        static let composer = "room.composer"
+        static let send = "room.send"
+        static func comment(_ id: String) -> String { "room.comment.\(id)" }
+        static func activity(_ id: String) -> String { "room.activity.\(id)" }
     }
 }

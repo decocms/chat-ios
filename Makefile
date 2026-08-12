@@ -93,7 +93,13 @@ loop: run screenshot ## The agent loop: build, launch, capture. Read the PNG aft
 clean:
 	@rm -rf .build artifacts Deco.xcodeproj
 
-uishots: test ## Copy screenshots the UI tests captured into artifacts/
+uishots: ## Copy screenshots the UI tests captured into artifacts/
+	@# Stale PNGs from earlier runs live on in the simulator's sandbox and would
+	@# otherwise be copied out as if they were current.
+	@find ~/Library/Developer/CoreSimulator/Devices/$$(cat .simulator)/data \
+		-name 'deco-ui-*.png' -delete 2>/dev/null || true
+	@rm -f $(ARTIFACTS)/deco-ui-*.png
+	@$(MAKE) --no-print-directory test
 	@mkdir -p $(ARTIFACTS)
 	@found=$$(find ~/Library/Developer/CoreSimulator/Devices/$$(cat .simulator)/data \
 		-name 'deco-ui-*.png' 2>/dev/null); \
