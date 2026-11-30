@@ -67,21 +67,25 @@ ifndef TEAM
 	  find the 10-character team id there. A free Apple ID works — the cert just \
 	  expires every 7 days. Usage: make device TEAM=ABCDE12345)
 endif
-	@set -o pipefail; xcodebuild build \
-		-project Deco.xcodeproj -scheme $(SCHEME) \
-		-destination 'generic/platform=iOS' \
-		-derivedDataPath $(DERIVED) \
-		-allowProvisioningUpdates \
-		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
-		CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=$(TEAM) \
-		| xcbeautify --quiet
-	@udid=$$(xcrun devicectl list devices 2>/dev/null | awk '/available/ {print $$3; exit}'); \
+	@# The physical device's UDID itself: a name with spaces shifts awk's columns.
+	@# Any paired state ("available", "connected (no DDI)"), not just one word.
+	@udid=$$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && !/unavailable/' \
+		| grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' | head -1); \
 	if [ -z "$$udid" ]; then \
 		echo "No device found. Plug the iPhone in, trust this Mac, and enable"; \
 		echo "Settings > Privacy & Security > Developer Mode."; exit 1; \
 	fi; \
-	app="$(DERIVED)/Build/Products/Debug-iphoneos/Deco.app"; \
-	xcrun devicectl device install app --device $$udid "$$app"; \
+	set -o pipefail; \
+	xcodebuild build \
+		-project Deco.xcodeproj -scheme $(SCHEME) \
+		-destination "id=$$udid" \
+		-derivedDataPath $(DERIVED) \
+		-allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES \
+		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+		DEVELOPMENT_TEAM=$(TEAM) \
+		| xcbeautify --quiet && \
+	xcrun devicectl device install app --device $$udid "$(DERIVED)/Build/Products/Debug-iphoneos/Deco.app" && \
 	xcrun devicectl device process launch --device $$udid $(BUNDLE_ID)
 
 logs: ## Tail this app's os_log output (Ctrl-C to stop)
