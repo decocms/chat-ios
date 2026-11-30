@@ -19,9 +19,11 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     let readID: Int
     let isDM: Bool
     let busyUntil: Double?
+    /// The room icon's version (nil = none): `/api/books/<id>/icon?v=<icon>`.
+    var icon: Double? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, title, dm
+        case id, title, dm, icon
         case updatedAt = "updated_at"
         case lastHumanID = "last_human_id"
         case lastAgentID = "last_agent_id"
@@ -53,7 +55,10 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
         busyUntil = try? c.decodeIfPresent(Double.self, forKey: .busyUntil)
+        icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
     }
+
+    var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 
     enum Unread: Equatable {
         case none

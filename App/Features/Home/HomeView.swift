@@ -140,11 +140,7 @@ private struct RoomRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Avatar.color(for: book.id).opacity(0.15))
-                .overlay(Text(String(book.title.first ?? "#")).font(.headline)
-                    .foregroundStyle(Avatar.color(for: book.id)))
-                .frame(width: 40, height: 40)
+            RoomIcon(book: book, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title.isEmpty ? "Sem título" : book.title)
                     .font(.body.weight(book.unread == .none ? .regular : .semibold))
@@ -180,4 +176,31 @@ extension Me {
         Book(id: "f94aedb83899", title: "chat-ux", updatedAt: Date().timeIntervalSince1970 * 1000 - 86_400_000,
              lastHumanID: 5, lastAgentID: 5, readID: 5),
     ])
+}
+
+/// The room's own icon when it has one (as the web's rail), else its initial.
+struct RoomIcon: View {
+    let book: Book
+    var size: CGFloat = 40
+    @State private var image: UIImage?
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size / 4)
+            .fill(Avatar.color(for: book.id).opacity(0.15))
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Text(String(book.title.first ?? "#")).font(.headline).foregroundStyle(Avatar.color(for: book.id))
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size / 4))
+            .task(id: book.icon) {
+                guard let path = book.iconPath else { image = nil; return }
+                image = RemoteImages.shared.cached(path)
+                if image == nil { image = await RemoteImages.shared.load(path) }
+            }
+            .accessibilityHidden(true)
+    }
 }

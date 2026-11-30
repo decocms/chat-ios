@@ -114,3 +114,12 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(MarkdownBlock.parse("```\nx"), [.code("x")])
     }
 }
+
+final class RoomIconTests: XCTestCase {
+    func testIconPathFollowsTheWeb() throws {
+        let book = try JSONDecoder().decode(Book.self, from: Data(#"{"id":"k3j9x2ab","title":"iOS","icon":1796074475981}"#.utf8))
+        XCTAssertEqual(book.iconPath, "/api/books/k3j9x2ab/icon?v=1796074475981")
+        let plain = try JSONDecoder().decode(Book.self, from: Data(#"{"id":"k","title":"x","icon":null}"#.utf8))
+        XCTAssertNil(plain.iconPath)
+    }
+}

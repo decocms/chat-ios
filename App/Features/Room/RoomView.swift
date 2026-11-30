@@ -49,7 +49,8 @@ struct RoomView: View {
     private var header: some View {
         Button { showThreads = true } label: {
             VStack(spacing: 0) {
-                HStack(spacing: 3) {
+                HStack(spacing: 5) {
+                    if model.thread == RoomModel.main { RoomIcon(book: model.book, size: 20) }
                     Text(model.threadTitle).font(.headline).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                         .foregroundStyle(Theme.mutedForeground)
