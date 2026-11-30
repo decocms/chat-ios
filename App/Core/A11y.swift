@@ -29,6 +29,15 @@ enum A11y {
         static let send = "room.send"
         static let sendError = "room.sendError"
         static let offline = "room.offline"
+        static let presence = "room.presence"
+        static let title = "room.title"
+        static let threads = "room.threads"
+        static let threadTabs = "room.threadTabs"
+        static let older = "room.older"
+        static let replyBar = "room.replyBar"
+        static func thread(_ id: String) -> String { "room.thread.\(id)" }
         static func message(_ id: Int) -> String { "room.message.\(id)" }
+        static func quote(_ id: Int) -> String { "room.quote.\(id)" }
+        static func reaction(_ id: Int, _ emoji: String) -> String { "room.reaction.\(id).\(emoji)" }
     }
 }

@@ -5,6 +5,8 @@ struct Me: Decodable, Equatable {
     let email: String
     let name: String?
     let books: [Book]
+    /// Your photo's version, for /api/avatar (nil = none).
+    var avatar: Double? = nil
 }
 
 /// A room ("book" on the wire).
@@ -73,8 +75,14 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
 /// One message (shared/room.ts `MessageSchema`).
 struct Message: Decodable, Equatable, Identifiable {
+    struct File: Decodable, Equatable {
+        let id: String
+        let name: String
+        let type: String
+    }
+
     let id: Int
-    let thread: String
+    var thread: String
     let author: String
     let ts: Double
     var text: String
@@ -83,15 +91,23 @@ struct Message: Decodable, Equatable, Identifiable {
     let agentName: String?
     let replyTo: Int?
     let tag: String?
+    /// emoji → who reacted ("<email>#agent" = that person's Claude).
+    var reactions: [String: [String]]
+    var files: [File]
+    var edited: Bool
+    var deleted: Bool
+    /// Reminders, @vibe notes: a discreet line, not a message.
+    let quiet: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, thread, author, ts, text, kind, via, tag
+        case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
         case agentName = "agent_name"
         case replyTo = "reply_to"
     }
 
     init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
-         kind: String? = nil, via: String? = nil, agentName: String? = nil, replyTo: Int? = nil, tag: String? = nil) {
+         kind: String? = nil, via: String? = nil, agentName: String? = nil, replyTo: Int? = nil, tag: String? = nil,
+         reactions: [String: [String]] = [:], files: [File] = []) {
         self.id = id
         self.thread = thread
         self.author = author
@@ -102,6 +118,11 @@ struct Message: Decodable, Equatable, Identifiable {
         self.agentName = agentName
         self.replyTo = replyTo
         self.tag = tag
+        self.reactions = reactions
+        self.files = files
+        edited = false
+        deleted = false
+        quiet = false
     }
 
     init(from decoder: Decoder) throws {
@@ -114,20 +135,91 @@ struct Message: Decodable, Equatable, Identifiable {
         kind = try c.decodeIfPresent(String.self, forKey: .kind)
         via = try c.decodeIfPresent(String.self, forKey: .via)
         agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
-        replyTo = try c.decodeIfPresent(Int.self, forKey: .replyTo)
+        replyTo = try? c.decodeIfPresent(Int.self, forKey: .replyTo)
         tag = try c.decodeIfPresent(String.self, forKey: .tag)
+        reactions = (try? c.decodeIfPresent([String: [String]].self, forKey: .reactions)) ?? [:]
+        files = (try? c.decodeIfPresent([File].self, forKey: .files)) ?? []
+        edited = ((try? c.decodeIfPresent(Double.self, forKey: .edited)) ?? nil) != nil
+        deleted = ((try? c.decodeIfPresent(Double.self, forKey: .deleted)) ?? nil) != nil
+        quiet = ((try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? nil) == true
     }
 
     var isAgent: Bool { kind == "agent" }
     var date: Date { Date(timeIntervalSince1970: ts / 1000) }
 }
 
+/// A thread ("epic" on the wire) with its tasks.
+struct Epic: Decodable, Equatable, Identifiable {
+    struct Task: Decodable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let done: Bool
+        let owner: String?
+    }
+
+    let id: String
+    let title: String
+    let tasks: [Task]
+    let owner: String?
+    let status: String?
+    let done: Bool
+    let created: Double
+
+    enum CodingKeys: String, CodingKey { case id, title, tasks, owner, status, done, created }
+
+    init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false, created: Double = 0) {
+        self.id = id
+        self.title = title
+        self.tasks = tasks
+        self.owner = owner
+        self.status = status
+        self.done = done
+        self.created = created
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        tasks = (try? c.decodeIfPresent([Task].self, forKey: .tasks)) ?? []
+        owner = try? c.decodeIfPresent(String.self, forKey: .owner)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) == true
+        created = ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil) ?? 0
+    }
+
+    /// The web's epicStatus, simplified: an explicit status wins, else done flag.
+    var isDone: Bool { status == "done" || (status == nil && done) }
+    var tasksDone: Int { tasks.filter(\.done).count }
+}
+
 /// The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the
 /// fields this app draws so far.
-struct RoomSnapshot: Decodable {
-    struct BookInfo: Decodable { let title: String? }
-    let me: String?
-    let book: BookInfo?
-    let messages: [Message]
-    let names: [String: String]?
+struct RoomSnapshot: Decodable, Equatable {
+    struct BookInfo: Decodable, Equatable { let title: String? }
+    var me: String?
+    var book: BookInfo?
+    var messages: [Message]
+    var names: [String: String]?
+    var epics: [Epic]?
+    var members: [String]?
+    var online: [String]?
+    var avatars: [String: Double]?
+    /// Threads with a line you haven't seen.
+    var unread: [String]?
+    /// Threads sent whole: no older page to ask for.
+    var full: [String]?
+
+    init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
+         epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = []) {
+        self.me = me
+        book = BookInfo(title: title)
+        self.messages = messages
+        self.names = names
+        self.epics = epics
+        self.members = members
+        self.online = online
+        self.unread = unread
+        self.full = full
+    }
 }

@@ -14,6 +14,9 @@ enum Theme {
     static let destructive = Color(hex: 0xDF2225)
     static let brandLime = Color(hex: 0xD0EC1A)
     static let brandGreen = Color(hex: 0x07401A)
+    /// The brand green as text: dark on light, lime on dark.
+    static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
+    static let highlight = dynamic(0xE6EDFC, 0x1B2A4A)
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
@@ -31,27 +34,39 @@ extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
 
-/// A person's face: their initial on a colour picked from the email, so the same
-/// person always gets the same colour. ponytail: photos (`/api/avatar/<email>`) next.
+/// A person's face: their photo when the room knows a version of it, else their
+/// initial on a colour picked from the email (the same person, the same colour).
 struct Avatar: View {
     let email: String
     let name: String
     var isAgent = false
+    var photoVersion: Double?
     var size: CGFloat = 32
+    @State private var photo: UIImage?
 
     var body: some View {
         ZStack {
-            Circle().fill(isAgent ? Theme.brandGreen : Self.color(for: email))
-            if isAgent {
-                Image(systemName: "sparkle").font(.system(size: size * 0.45, weight: .bold))
-                    .foregroundStyle(Theme.brandLime)
+            if let photo, !isAgent {
+                Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                Text(String(name.first ?? "?").uppercased())
-                    .font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(.white)
+                Circle().fill(isAgent ? Theme.brandGreen : Self.color(for: email))
+                if isAgent {
+                    Text("✻").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(Theme.brandLime)
+                } else {
+                    Text(String(name.first ?? "?").uppercased())
+                        .font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(.white)
+                }
             }
         }
         .frame(width: size, height: size)
+        .clipShape(Circle())
         .accessibilityHidden(true)
+        .task(id: photoVersion) {
+            guard let photoVersion, !isAgent else { return }
+            let path = RemoteImages.avatarPath(email, version: photoVersion)
+            photo = RemoteImages.shared.cached(path)
+            if photo == nil { photo = await RemoteImages.shared.load(path) }
+        }
     }
 
     private static let palette: [UInt32] = [0x216BF2, 0x6F5FE0, 0x009A41, 0xC56E00, 0xDF2225, 0x0B8A8A, 0xB0398C]

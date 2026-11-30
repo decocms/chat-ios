@@ -43,22 +43,67 @@ final class DecoUITests: XCTestCase {
 
     /// Room: the conversation, agents named as their person's, and posting.
     func testRoomShowsMessagesAndPosts() {
-        let app = launch(accessToken: "test-token")
-        let row = app.buttons["home.row.5eb8262ac56f"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.2"].waitForExistence(timeout: 10), "messages never appeared")
+        let app = openSampleRoom()
         XCTAssertTrue(app.staticTexts["claude-2 de Gui"].exists, "agent not named as Gui's")
+        XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
-        XCTAssertTrue(composer.exists, "no composer")
         XCTAssertFalse(app.buttons["room.send"].isEnabled, "send enabled with an empty draft")
         composer.tap()
         composer.typeText("oi do iPhone")
         app.buttons["room.send"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.4"].waitForExistence(timeout: 5), "posted message not shown")
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.6"].waitForExistence(timeout: 5), "posted message not shown")
         captureScreen("room")
+    }
+
+    /// Threads: the drawer lists them with progress and news; opening one shows
+    /// only its messages and writes into it.
+    func testThreadDrawerOpensAThread() {
+        let app = openSampleRoom()
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.5"].exists, "a thread's line leaked into main")
+        app.buttons["room.title"].tap()
+        let thread = app.buttons["room.thread.a5671a52"]
+        XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
+        XCTAssertTrue(app.staticTexts["1/2 tarefas"].exists, "no task progress")
+        captureScreen("threads")
+        thread.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 5), "thread's message not shown")
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.2"].exists, "main's lines shown in a thread")
+        XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "header doesn't name the thread")
+    }
+
+    /// Reply by swiping right, then the posted reply quotes the original.
+    func testSwipeToReplyQuotesTheOriginal() {
+        let app = openSampleRoom()
+        let message = app.descendants(matching: .any)["room.message.2"]
+        let start = message.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 0)))
+        XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].waitForExistence(timeout: 3), "swipe didn't start a reply")
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("respondendo")
+        app.buttons["room.send"].tap()
+        XCTAssertTrue(app.buttons["room.quote.6"].waitForExistence(timeout: 5), "reply has no quote")
+        XCTAssertFalse(app.descendants(matching: .any)["room.replyBar"].exists, "reply bar stayed after sending")
+    }
+
+    /// Reactions: a chip with the count; tapping it adds yours.
+    func testTappingAReactionTogglesYours() {
+        let app = openSampleRoom()
+        let chip = app.buttons["room.reaction.3.👍"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        XCTAssertEqual(chip.label, "👍 1")
+        chip.tap()
+        XCTAssertEqual(app.buttons["room.reaction.3.👍"].label, "👍 2, sua reação")
+    }
+
+    private func openSampleRoom() -> XCUIApplication {
+        let app = launch(accessToken: "test-token")
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 10), "messages never appeared")
+        return app
     }
 
     private func launch(accessToken: String?) -> XCUIApplication {

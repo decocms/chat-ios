@@ -1,23 +1,21 @@
 import Foundation
 
-/// What the room socket pushes, the part this app applies so far
-/// (shared/events.ts; protocol notes in decocms/chat-desktop `docs/socket.md`).
+/// What the room and person sockets push, the part this app applies so far
+/// (shared/events.ts, shared/person.ts; notes in decocms/chat-desktop `docs/socket.md`).
 enum RoomEvent: Equatable {
-    case state(title: String?, me: String?, messages: [Message], names: [String: String])
+    case state(RoomSnapshot)
     case message(Message)
     case edited(id: Int, text: String, deleted: Bool)
+    case reactions(id: Int, reactions: [String: [String]])
+    case moved(id: Int, thread: String)
+    case epics([Epic])
+    case online([String])
+    case members(members: [String], names: [String: String], avatars: [String: Double])
+    case older(thread: String, messages: [Message], more: Bool)
+    /// /ws-me: something in /api/me changed.
+    case meChanged
     /// The answer to a command sent with an id: nil = ok, else the refusal.
     case reply(id: String, error: String?)
-
-    static func == (lhs: RoomEvent, rhs: RoomEvent) -> Bool {
-        switch (lhs, rhs) {
-        case let (.state(a, b, c, d), .state(e, f, g, h)): a == e && b == f && c == g && d == h
-        case let (.message(a), .message(b)): a == b
-        case let (.edited(a, b, c), .edited(d, e, f)): a == d && b == e && c == f
-        case let (.reply(a, b), .reply(c, d)): a == c && b == d
-        default: false
-        }
-    }
 
     /// One JSON-RPC 2.0 text frame → an event, or nil for what the app ignores.
     static func parse(_ data: Data) -> RoomEvent? {
@@ -26,30 +24,47 @@ enum RoomEvent: Equatable {
             let error = (frame["error"] as? [String: Any])?["message"] as? String
             return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"))
         }
-        guard let method = frame["method"] as? String,
-              let params = frame["params"] as? [String: Any] else { return nil }
+        guard let method = frame["method"] as? String else { return nil }
+        let params = frame["params"] as? [String: Any] ?? [:]
         func decode<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {
             guard let value, let json = try? JSONSerialization.data(withJSONObject: value) else { return nil }
             return try? JSONDecoder().decode(type, from: json)
         }
         switch method {
         case "state":
-            guard let snapshot = decode(RoomSnapshot.self, params) else { return nil }
-            return .state(title: snapshot.book?.title, me: snapshot.me,
-                          messages: snapshot.messages, names: snapshot.names ?? [:])
+            return decode(RoomSnapshot.self, params).map(RoomEvent.state)
         case "msg":
             return decode(Message.self, params["m"]).map(RoomEvent.message)
         case "msgEdit":
             guard let id = params["id"] as? Int else { return nil }
-            return .edited(id: id, text: params["text"] as? String ?? "",
-                           deleted: params["deleted"] as? Bool ?? false)
+            return .edited(id: id, text: params["text"] as? String ?? "", deleted: params["deleted"] != nil && !(params["deleted"] is NSNull))
+        case "reactions":
+            guard let id = params["id"] as? Int else { return nil }
+            return .reactions(id: id, reactions: decode([String: [String]].self, params["reactions"]) ?? [:])
+        case "moved":
+            guard let id = params["id"] as? Int, let thread = params["thread"] as? String else { return nil }
+            return .moved(id: id, thread: thread)
+        case "epics":
+            return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+        case "online":
+            return decode([String].self, params["online"]).map(RoomEvent.online)
+        case "members":
+            return .members(members: decode([String].self, params["members"]) ?? [],
+                            names: decode([String: String].self, params["names"]) ?? [:],
+                            avatars: decode([String: Double].self, params["avatars"]) ?? [:])
+        case "older":
+            guard let thread = params["thread"] as? String else { return nil }
+            return .older(thread: thread, messages: decode([Message].self, params["messages"]) ?? [],
+                          more: params["more"] as? Bool ?? false)
+        case "me":
+            return .meChanged
         default:
             return nil
         }
     }
 }
 
-/// One room's WebSocket (`/ws/<room>?t=<thread>`), as the person.
+/// One of the person's WebSockets (`/ws/<room>?t=<thread>` or `/ws-me`).
 ///
 /// Reconnects on its own, backing off 1 s doubling to 30 s and reset by any
 /// frame, as the desktop and the web do; pings every 25 s.
@@ -68,10 +83,11 @@ final class RoomSocket {
     var onEvent: (RoomEvent) -> Void = { _ in }
     var onConnected: (Bool) -> Void = { _ in }
 
-    init(origin: URL, roomID: String, thread: String = "main", token: @escaping () async throws -> String) {
-        var components = URLComponents(url: origin.appending(path: "/ws/\(roomID)"), resolvingAgainstBaseURL: false)!
+    /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
+    init(origin: URL, path: String, thread: String? = nil, token: @escaping () async throws -> String) {
+        var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
         components.scheme = origin.scheme == "http" ? "ws" : "wss"
-        components.queryItems = [URLQueryItem(name: "t", value: thread)]
+        if let thread { components.queryItems = [URLQueryItem(name: "t", value: thread)] }
         url = components.url!
         self.token = token
     }

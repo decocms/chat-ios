@@ -17,8 +17,30 @@ final class HomeModel {
     private(set) var state: State = .loading
     private(set) var me: Me?
     private let api: ChatAPI
+    private var live: RoomSocket?
+    private var reload: Task<Void, Never>?
 
     init(api: ChatAPI) { self.api = api }
+
+    /// The person's channel (/ws-me): `me` means /api/me changed. Refetch at most
+    /// every 300 ms, and once on every (re)connect, as the desktop does.
+    func goLive(auth: AuthModel) {
+        guard live == nil, !Self.usesSampleData else { return }
+        let socket = RoomSocket(origin: auth.origin, path: "/ws-me", token: auth.accessToken)
+        socket.onEvent = { [weak self] event in if event == .meChanged { self?.scheduleLoad() } }
+        socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
+        live = socket
+        socket.start()
+    }
+
+    private func scheduleLoad() {
+        guard reload == nil else { return }
+        reload = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            reload = nil
+            await load()
+        }
+    }
 
     /// Rooms, newest activity first (a phone list, not the desktop rail's order).
     var rooms: [Book] { (me?.books ?? []).sorted { $0.updatedAt > $1.updatedAt } }
@@ -50,6 +72,7 @@ struct HomeView: View {
     init(auth: AuthModel) {
         self.auth = auth
         _model = State(initialValue: HomeModel(api: ChatAPI(origin: auth.origin, token: auth.accessToken)))
+        RemoteImages.shared.configure(origin: auth.origin, token: auth.accessToken)
     }
 
     var body: some View {
@@ -64,14 +87,17 @@ struct HomeView: View {
                             Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                                 .accessibilityIdentifier(A11y.Home.signOut)
                         } label: {
-                            Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?", size: 30)
+                            Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?", photoVersion: model.me?.avatar, size: 30)
                         }
                         .accessibilityIdentifier(A11y.Home.account)
                     }
                 }
         }
         .tint(Theme.foreground)
-        .task { await model.load() }
+        .task {
+            await model.load()
+            model.goLive(auth: auth)
+        }
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path) { _, now in if now.isEmpty { Task { await model.load() } } }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
