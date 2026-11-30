@@ -8,8 +8,8 @@ struct DecoApp: App {
         WindowGroup {
             Group {
                 switch auth.state {
-                case let .signedIn(accessToken):
-                    RoomsView(accessToken: accessToken)
+                case .signedIn:
+                    HomeView(auth: auth)
                 case .signedOut, .signingIn, .failed:
                     LoginView(auth: auth)
                 }

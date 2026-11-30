@@ -10,28 +10,25 @@ enum A11y {
         static let error = "auth.error"
     }
 
-    /// The board: rooms grouped into kanban columns.
-    enum Rooms {
-        /// Navigation titles are asserted by their visible text, not an identifier.
-        static let title = "Rooms"
-        static let list = "rooms.list"
-        static func row(_ roomID: String) -> String { "rooms.row.\(roomID)" }
-        static func column(_ status: String) -> String { "rooms.column.\(status)" }
-        static func blocked(_ roomID: String) -> String { "rooms.blocked.\(roomID)" }
-        static func agent(_ roomID: String) -> String { "rooms.agent.\(roomID)" }
-        static let loading = "rooms.loading"
-        static let empty = "rooms.empty"
-        static let error = "rooms.error"
-        static let orgPicker = "rooms.orgPicker"
+    /// Home: your rooms.
+    enum Home {
+        static let list = "home.list"
+        static func row(_ roomID: String) -> String { "home.row.\(roomID)" }
+        static func unread(_ roomID: String) -> String { "home.unread.\(roomID)" }
+        static let loading = "home.loading"
+        static let empty = "home.empty"
+        static let error = "home.error"
+        static let account = "home.account"
+        static let signOut = "home.signOut"
     }
 
     /// Inside one room.
     enum Room {
-        static let title = "room.title"
         static let timeline = "room.timeline"
         static let composer = "room.composer"
         static let send = "room.send"
-        static func comment(_ id: String) -> String { "room.comment.\(id)" }
-        static func activity(_ id: String) -> String { "room.activity.\(id)" }
+        static let sendError = "room.sendError"
+        static let offline = "room.offline"
+        static func message(_ id: Int) -> String { "room.message.\(id)" }
     }
 }

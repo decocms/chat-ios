@@ -1,63 +1,62 @@
 import SwiftUI
 
+/// The web's LoginPage: the mark, one line, "Entrar com a deco".
 struct LoginView: View {
     let auth: AuthModel
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-
-            VStack(spacing: 12) {
-                Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: 44, weight: .medium))
-                    .foregroundStyle(.primary)
-                Text("deco")
-                    .font(.system(size: 34, weight: .bold))
-                Text("Rooms for your repos, your team, and your agents.")
+            VStack(spacing: 14) {
+                Image("Mark")
+                    .resizable().scaledToFit()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                Text("deco.chat")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(Theme.foreground)
+                Text("Salas pra você, seu time e seus agents.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.mutedForeground)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier(A11y.Auth.title)
 
             Spacer()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 if case let .failed(message) = auth.state {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier(A11y.Auth.error)
+                    VStack(spacing: 4) {
+                        Text("Não deu pra entrar.").font(.footnote.weight(.semibold))
+                        Text(message).font(.footnote)
+                    }
+                    .foregroundStyle(Theme.destructive)
+                    .multilineTextAlignment(.center)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(A11y.Auth.error)
                 }
-
                 Button {
                     Task { await auth.signIn() }
                 } label: {
                     HStack(spacing: 8) {
-                        if auth.state == .signingIn {
-                            ProgressView().tint(.white)
-                        }
-                        Text(auth.state == .signingIn ? "Signing in…" : "Continue with Studio")
+                        if auth.state == .signingIn { ProgressView().tint(Theme.primaryForeground) }
+                        Text(auth.state == .signingIn ? "Entrando…" : "Entrar com a deco")
                     }
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.primary))
+                    .foregroundStyle(Theme.primaryForeground)
                 }
-                .buttonStyle(.borderedProminent)
                 .disabled(auth.state == .signingIn)
                 .accessibilityIdentifier(A11y.Auth.signIn)
-
-                Text("Uses your existing deco Studio account.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Text("Usa sua conta deco (Studio).")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
         }
+        .background(Theme.background)
     }
-}
-
-#Preview {
-    LoginView(auth: AuthModel())
 }

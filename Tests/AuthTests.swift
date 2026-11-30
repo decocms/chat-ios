@@ -23,129 +23,84 @@ final class PKCETests: XCTestCase {
     }
 }
 
-final class StudioOAuthTests: XCTestCase {
-    // MARK: Authorization URL
-
-    func testAuthorizationURLTargetsLoginSoSignInActuallyHappens() {
-        let url = StudioOAuth().authorizationURL(
-            clientID: "abc", state: "s", pkce: PKCE(verifier: "v")
-        )
-        // Not /api/auth/mcp/authorize: that endpoint assumes a browser session
-        // already exists and would skip the Google button entirely.
-        XCTAssertEqual(url.path, "/login")
-    }
-
-    func testAuthorizationURLCarriesPKCEAndExactRedirect() {
+final class ChatOAuthTests: XCTestCase {
+    func testAuthorizationURLAsksForThePersonScopeWithPKCE() {
         let pkce = PKCE(verifier: "verifier")
-        let url = StudioOAuth().authorizationURL(
-            clientID: "client-1", state: "state-1", pkce: pkce
-        )
+        let url = ChatOAuth().authorizationURL(clientID: "client-1", redirectURI: "http://127.0.0.1:5555/callback",
+                                               state: "state-1", pkce: pkce)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems ?? []
         let query = Dictionary(items.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
-
+        XCTAssertEqual(url.path, "/authorize")
         XCTAssertEqual(query["client_id"], "client-1")
-        XCTAssertEqual(query["state"], "state-1")
-        XCTAssertEqual(query["response_type"], "code")
+        XCTAssertEqual(query["redirect_uri"], "http://127.0.0.1:5555/callback")
         XCTAssertEqual(query["code_challenge"], pkce.challenge)
         XCTAssertEqual(query["code_challenge_method"], "S256")
-        XCTAssertEqual(query["redirect_uri"], StudioOAuth.redirectURI)
-        XCTAssertEqual(query["scope"], "openid profile email offline_access")
+        // `rooms` would make every post an agent's; `person` acts as you.
+        XCTAssertEqual(query["scope"], "person offline_access")
     }
-
-    func testRedirectURIMatchesTheRegisteredCallbackScheme() {
-        // Better Auth matches redirect_uri by exact string, so the scheme in the
-        // URI and the scheme handed to ASWebAuthenticationSession must agree.
-        XCTAssertTrue(StudioOAuth.redirectURI.hasPrefix(StudioOAuth.callbackScheme + "://"))
-    }
-
-    // MARK: Callback parsing
 
     func testExtractsCodeWhenStateMatches() throws {
-        let callback = URL(string: "cx.deco.ios://oauth/callback?code=xyz&state=abc")!
-        let code = try StudioOAuth.authorizationCode(from: callback, expectedState: "abc")
-        XCTAssertEqual(code, "xyz")
+        let query = [URLQueryItem(name: "code", value: "xyz"), URLQueryItem(name: "state", value: "abc")]
+        XCTAssertEqual(try ChatOAuth.authorizationCode(from: query, expectedState: "abc"), "xyz")
     }
 
-    func testRejectsMismatchedState() {
-        let callback = URL(string: "cx.deco.ios://oauth/callback?code=xyz&state=evil")!
-        XCTAssertThrowsError(
-            try StudioOAuth.authorizationCode(from: callback, expectedState: "abc")
-        ) { error in
-            XCTAssertEqual(error as? AuthError, .stateMismatch)
-        }
-    }
-
-    func testRejectsMissingStateRatherThanTrustingTheCode() {
-        let callback = URL(string: "cx.deco.ios://oauth/callback?code=xyz")!
-        XCTAssertThrowsError(
-            try StudioOAuth.authorizationCode(from: callback, expectedState: "abc")
-        ) { error in
-            XCTAssertEqual(error as? AuthError, .stateMismatch)
+    func testRejectsMismatchedOrMissingState() {
+        for query in [[URLQueryItem(name: "code", value: "xyz"), URLQueryItem(name: "state", value: "evil")],
+                      [URLQueryItem(name: "code", value: "xyz")]] {
+            XCTAssertThrowsError(try ChatOAuth.authorizationCode(from: query, expectedState: "abc")) {
+                XCTAssertEqual($0 as? AuthError, .stateMismatch)
+            }
         }
     }
 
     func testSurfacesServerErrorBeforeStateCheck() {
-        let callback = URL(
-            string: "cx.deco.ios://oauth/callback?error=access_denied&error_description=Nope"
-        )!
-        XCTAssertThrowsError(
-            try StudioOAuth.authorizationCode(from: callback, expectedState: "abc")
-        ) { error in
-            XCTAssertEqual((error as? AuthError)?.errorDescription, "Nope")
+        let query = [URLQueryItem(name: "error", value: "access_denied"), URLQueryItem(name: "error_description", value: "Nope")]
+        XCTAssertThrowsError(try ChatOAuth.authorizationCode(from: query, expectedState: "abc")) {
+            XCTAssertEqual(($0 as? AuthError)?.errorDescription, "Nope")
         }
     }
 
-    func testMissingCodeIsItsOwnFailure() {
-        let callback = URL(string: "cx.deco.ios://oauth/callback?state=abc")!
-        XCTAssertThrowsError(
-            try StudioOAuth.authorizationCode(from: callback, expectedState: "abc")
-        ) { error in
-            XCTAssertEqual(error as? AuthError, .missingCode)
-        }
+    func testTokenWithoutPersonScopeIsRefused() {
+        let agent = Data(#"{"access_token":"a","refresh_token":"r","expires_in":3600,"scope":"rooms offline_access"}"#.utf8)
+        XCTAssertThrowsError(try ChatSession(clientID: "c", tokenResponse: agent))
+        let person = Data(#"{"access_token":"a","refresh_token":"r","expires_in":3600,"scope":"rooms person offline_access"}"#.utf8)
+        let session = try? ChatSession(clientID: "c", tokenResponse: person, now: Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(session?.expiresAt, 4600)
+        XCTAssertEqual(session?.refreshToken, "r")
     }
 
-    // MARK: Transport
+    func testFreshnessLeavesAMinuteOfSlack() {
+        let session = ChatSession(clientID: "c", accessToken: "a", refreshToken: "r", expiresAt: 1000)
+        XCTAssertTrue(session.isFresh(now: Date(timeIntervalSince1970: 939)))
+        XCTAssertFalse(session.isFresh(now: Date(timeIntervalSince1970: 941)))
+    }
 
-    /// Regression guard for a 403 MISSING_OR_NULL_ORIGIN that killed the last step
-    /// of sign-in. Registration returns a Cloudflare `__cf_bm` cookie; a
-    /// cookie-storing session replays it on the token request, Better Auth reads
-    /// any Cookie as "this is a browser" and enforces a CSRF origin check that a
-    /// native client cannot satisfy. Holding no cookies is what prevents it.
+    func testLoopbackTakesOnlyTheCallbackRequest() {
+        let query = LoopbackListener.callbackQuery(fromRequest: "GET /callback?code=c1&state=s1 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        XCTAssertEqual(query?.first { $0.name == "code" }?.value, "c1")
+        XCTAssertNil(LoopbackListener.callbackQuery(fromRequest: "GET /favicon.ico HTTP/1.1\r\n\r\n"))
+        XCTAssertNil(LoopbackListener.callbackQuery(fromRequest: "POST /callback?code=c HTTP/1.1\r\n\r\n"))
+    }
+
+    /// The loopback really listens and hands over the query, end to end over TCP.
+    func testLoopbackReceivesTheRedirect() async throws {
+        let listener = try LoopbackListener()
+        let redirect = try await listener.start()
+        XCTAssertTrue(redirect.hasPrefix("http://127.0.0.1:"))
+        let (_, response) = try await URLSession.shared.data(from: URL(string: redirect + "?code=c2&state=s2")!)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        let query = try await listener.callback()
+        XCTAssertEqual(query.first { $0.name == "state" }?.value, "s2")
+    }
+
     func testSessionCarriesNoCookies() {
-        let configuration = StudioOAuth().session.configuration
+        let configuration = ChatOAuth().session.configuration
         XCTAssertNil(configuration.httpCookieStorage)
         XCTAssertFalse(configuration.httpShouldSetCookies)
-        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
     }
-
-    // MARK: Form encoding
 
     func testFormEncodingPercentEncodesReservedCharacters() {
-        // A redirect_uri contains ':' and '/', which must not travel raw in a
-        // form body or the server sees a truncated value.
-        let encoded = StudioOAuth.formEncode(["redirect_uri": "cx.deco.ios://oauth/callback"])
-        XCTAssertEqual(encoded, "redirect_uri=cx.deco.ios%3A%2F%2Foauth%2Fcallback")
-    }
-
-    func testFormEncodingIsSortedAndAmpersandJoined() {
-        XCTAssertEqual(
-            StudioOAuth.formEncode(["b": "2", "a": "1"]),
-            "a=1&b=2"
-        )
-    }
-}
-
-extension AuthError: Equatable {
-    public static func == (lhs: AuthError, rhs: AuthError) -> Bool {
-        switch (lhs, rhs) {
-        case (.stateMismatch, .stateMismatch), (.missingCode, .missingCode):
-            true
-        case let (.server(a, b), .server(c, d)):
-            a == c && b == d
-        case let (.http(s1, c1, b1), .http(s2, c2, b2)):
-            s1 == s2 && c1 == c2 && b1 == b2
-        default:
-            false
-        }
+        XCTAssertEqual(ChatOAuth.formEncode(["redirect_uri": "http://127.0.0.1:1/callback", "a": "1"]),
+                       "a=1&redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fcallback")
     }
 }

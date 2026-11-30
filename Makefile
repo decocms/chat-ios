@@ -58,7 +58,7 @@ screenshot: ## Capture the current screen to artifacts/screen.png
 	@# Let the launch fade and any entry animation finish first. Without this you
 	@# capture a half-transparent frame and "judge" a screen nobody will ever see.
 	@sleep $(SETTLE)
-	@xcrun simctl io $(SIM) screenshot --type=png $(ARTIFACTS)/screen.png
+	@xcrun simctl io $(SIM) screenshot --display=1 --type=png $(ARTIFACTS)/screen.png
 	@echo "$(ARTIFACTS)/screen.png"
 
 device: project ## Build, sign and install on a connected iPhone. Needs TEAM=<id>.
