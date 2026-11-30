@@ -29,6 +29,10 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: deco.chat
+        # Portuguese first, like the web; system strings and dates follow it.
+        # ponytail: English comes with the i18n requirement (system.i18n).
+        CFBundleDevelopmentRegion: pt-BR
+        CFBundleLocalizations: [pt-BR]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:

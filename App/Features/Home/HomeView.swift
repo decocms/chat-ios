@@ -42,8 +42,23 @@ final class HomeModel {
         }
     }
 
+    enum Filter: String { case all, unread }
+    var filter: Filter = .all
+    var query = ""
+
     /// Rooms, newest activity first (a phone list, not the desktop rail's order).
     var rooms: [Book] { (me?.books ?? []).sorted { $0.updatedAt > $1.updatedAt } }
+    var unreadCount: Int { rooms.filter { $0.unread != .none }.count }
+
+    /// What the list shows: the chip's filter, then the search (accent- and
+    /// case-insensitive, as the web's `fold`).
+    var shown: [Book] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return rooms.filter { book in
+            (filter == .all || book.unread != .none)
+                && (q.isEmpty || book.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+        }
+    }
 
     func load() async {
         if Self.usesSampleData {
@@ -77,21 +92,13 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
-                .navigationTitle("Salas")
-                .navigationDestination(for: Book.self) { RoomView(book: $0, auth: auth) }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            if let me = model.me { Text(me.email) }
-                            Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
-                                .accessibilityIdentifier(A11y.Home.signOut)
-                        } label: {
-                            Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?", photoVersion: model.me?.avatar, size: 30)
-                        }
-                        .accessibilityIdentifier(A11y.Home.account)
-                    }
-                }
+            VStack(spacing: 0) {
+                header
+                content
+            }
+            .background(Theme.background)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Book.self) { RoomView(book: $0, auth: auth) }
         }
         .tint(Theme.foreground)
         .task {
@@ -103,10 +110,77 @@ struct HomeView: View {
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
     }
 
+    /// The PWA's phone home bar (web HomePanel): a 28 pt title, your account on
+    /// the right, a search pill, and the filter chips under it.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Conversas")
+                    .font(.system(size: 28, weight: .bold)).tracking(-0.4)
+                    .foregroundStyle(Theme.foreground)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Menu {
+                    if let me = model.me { Text(me.email) }
+                    Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
+                        .accessibilityIdentifier(A11y.Home.signOut)
+                } label: {
+                    Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
+                           photoVersion: model.me?.avatar, size: 34)
+                }
+                .accessibilityLabel("Conta")
+                .accessibilityIdentifier(A11y.Home.account)
+            }
+            .frame(height: 56)
+
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
+                TextField("Buscar", text: $model.query)
+                    .font(.system(size: 17))
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier(A11y.Home.search)
+                if !model.query.isEmpty {
+                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .foregroundStyle(Theme.mutedForeground)
+                        .accessibilityLabel("Limpar busca")
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background(Capsule().fill(Theme.muted))
+
+            if model.unreadCount > 0 {
+                HStack(spacing: 8) {
+                    chip("Todas", count: nil, filter: .all)
+                    chip("Não lidas", count: model.unreadCount, filter: .unread)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func chip(_ label: String, count: Int?, filter: HomeModel.Filter) -> some View {
+        let on = model.filter == filter
+        return Button { model.filter = filter } label: {
+            HStack(spacing: 5) {
+                Text(label)
+                if let count { Text("\(count)").monospacedDigit() }
+            }
+            .font(.system(size: 15, weight: .medium))
+            .padding(.horizontal, 14).frame(height: 32)
+            .background(Capsule().fill(on ? Theme.primary : Theme.muted))
+            .foregroundStyle(on ? Theme.primaryForeground : Theme.mutedForeground)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(A11y.Home.chip(filter.rawValue))
+    }
+
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().accessibilityIdentifier(A11y.Home.loading)
+            ProgressView().frame(maxHeight: .infinity).accessibilityIdentifier(A11y.Home.loading)
         case let .failed(message):
             ContentUnavailableView {
                 Label("Não deu pra carregar suas salas", systemImage: "wifi.exclamationmark")
@@ -121,14 +195,21 @@ struct HomeView: View {
                                    description: Text("Salas que você criar ou para as quais for convidado aparecem aqui."))
                 .accessibilityIdentifier(A11y.Home.empty)
         case .ready:
-            List(model.rooms) { book in
+            List(model.shown) { book in
                 NavigationLink(value: book) { RoomRow(book: book) }
                     .accessibilityIdentifier(A11y.Home.row(book.id))
                     .listRowBackground(Theme.background)
+                    .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .scrollDismissesKeyboard(.immediately)
+            .overlay {
+                if model.shown.isEmpty {
+                    Text(model.query.isEmpty ? "Tudo lido." : "Nenhuma conversa com \u{201C}\(model.query)\u{201D}.")
+                        .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                }
+            }
             .refreshable { await model.load() }
             .accessibilityIdentifier(A11y.Home.list)
         }

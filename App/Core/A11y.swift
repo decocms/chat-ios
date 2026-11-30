@@ -20,6 +20,8 @@ enum A11y {
         static let error = "home.error"
         static let account = "home.account"
         static let signOut = "home.signOut"
+        static let search = "home.search"
+        static func chip(_ id: String) -> String { "home.chip.\(id)" }
     }
 
     /// Inside one room.

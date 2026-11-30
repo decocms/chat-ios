@@ -17,13 +17,13 @@ final class DecoUITests: XCTestCase {
             app.buttons["auth.signIn"].waitForExistence(timeout: 10),
             "sign-in button never appeared"
         )
-        XCTAssertFalse(app.navigationBars["Salas"].exists, "rooms shown while signed out")
+        XCTAssertFalse(app.staticTexts["Conversas"].exists, "home shown while signed out")
     }
 
     /// An injected token gets the UI tests past the browser, onto Salas.
     func testInjectedTokenSkipsLoginAndShowsRooms() {
         let app = launch(accessToken: "test-token")
-        XCTAssertTrue(app.navigationBars["Salas"].waitForExistence(timeout: 10), "Salas never appeared")
+        XCTAssertTrue(app.staticTexts["Conversas"].waitForExistence(timeout: 10), "home never appeared")
         XCTAssertFalse(app.buttons["auth.signIn"].exists, "login shown despite a token")
     }
 
@@ -39,6 +39,21 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["home.unread.e557920a4fe6"].exists, "agent-only news shown as a count")
         XCTAssertFalse(app.descendants(matching: .any)["home.unread.f94aedb83899"].exists, "unread on a read room")
         captureScreen("home")
+    }
+
+    /// Home: "Não lidas" keeps only rooms with news; the search narrows by title.
+    func testHomeFiltersAndSearch() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 10))
+        app.buttons["home.chip.unread"].tap()
+        XCTAssertFalse(app.buttons["home.row.f94aedb83899"].exists, "a read room under Não lidas")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].exists)
+        app.buttons["home.chip.all"].tap()
+        let search = app.textFields["home.search"]
+        search.tap()
+        search.typeText("desktop")
+        XCTAssertTrue(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].exists, "search didn't narrow the list")
     }
 
     /// Room: the conversation, agents named as their person's, and posting.
