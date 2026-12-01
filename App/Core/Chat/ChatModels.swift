@@ -1,0 +1,245 @@
+import Foundation
+
+/// `GET /api/me` (shared/schemas.ts `MeResult`): who you are and your rooms.
+struct Me: Decodable, Equatable {
+    let email: String
+    let name: String?
+    let books: [Book]
+    /// Your photo's version, for /api/avatar (nil = none).
+    var avatar: Double? = nil
+    /// Read receipts in DMs; on unless turned off.
+    var read_receipts: Bool? = nil
+    var invites: [Invite]? = nil
+
+    struct Invite: Decodable, Equatable, Identifiable {
+        let book_id: String
+        let title: String
+        let inviter: String
+        let inviter_name: String?
+        var id: String { book_id }
+    }
+}
+
+/// A room ("book" on the wire).
+struct Book: Decodable, Equatable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let updatedAt: Double
+    let lastHumanID: Int
+    let lastAgentID: Int
+    let readID: Int
+    let isDM: Bool
+    let busyUntil: Double?
+    /// The room icon's version (nil = none): `/api/books/<id>/icon?v=<icon>`.
+    var icon: Double? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, dm, icon
+        case updatedAt = "updated_at"
+        case lastHumanID = "last_human_id"
+        case lastAgentID = "last_agent_id"
+        case readID = "read_id"
+        case busyUntil = "busy_until"
+    }
+
+    init(id: String, title: String, updatedAt: Double, lastHumanID: Int = 0, lastAgentID: Int = 0,
+         readID: Int = 0, isDM: Bool = false, busyUntil: Double? = nil) {
+        self.id = id
+        self.title = title
+        self.updatedAt = updatedAt
+        self.lastHumanID = lastHumanID
+        self.lastAgentID = lastAgentID
+        self.readID = readID
+        self.isDM = isDM
+        self.busyUntil = busyUntil
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        updatedAt = try c.decodeIfPresent(Double.self, forKey: .updatedAt) ?? 0
+        lastHumanID = try c.decodeIfPresent(Int.self, forKey: .lastHumanID) ?? 0
+        lastAgentID = try c.decodeIfPresent(Int.self, forKey: .lastAgentID) ?? 0
+        readID = try c.decodeIfPresent(Int.self, forKey: .readID) ?? 0
+        // 0/1 from SQLite; tolerate a bool too.
+        isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
+            || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
+        busyUntil = try? c.decodeIfPresent(Double.self, forKey: .busyUntil)
+        icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
+    }
+
+    var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
+
+    enum Unread: Equatable {
+        case none
+        /// A person wrote: a count pill.
+        case human(Int)
+        /// Only agents wrote: a dot.
+        case agent
+    }
+
+    /// The web's `unread()` (web/features/home/model.ts).
+    var unread: Unread {
+        if lastHumanID > readID { return .human(max(lastHumanID, lastAgentID) - readID) }
+        if lastAgentID > readID { return .agent }
+        return .none
+    }
+
+    var updatedDate: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+/// One message (shared/room.ts `MessageSchema`).
+struct Message: Decodable, Equatable, Identifiable {
+    struct File: Decodable, Equatable {
+        let id: String
+        let name: String
+        let type: String
+    }
+
+    let id: Int
+    var thread: String
+    let author: String
+    let ts: Double
+    var text: String
+    let kind: String?
+    let via: String?
+    let agentName: String?
+    let replyTo: Int?
+    let tag: String?
+    /// emoji → who reacted ("<email>#agent" = that person's Claude).
+    var reactions: [String: [String]]
+    var files: [File]
+    var edited: Bool
+    var deleted: Bool
+    /// Reminders, @vibe notes: a discreet line, not a message.
+    let quiet: Bool
+    /// The sender's id for this send: settles a send that never got its answer.
+    var clientID: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
+        case clientID = "client_id"
+        case agentName = "agent_name"
+        case replyTo = "reply_to"
+    }
+
+    init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
+         kind: String? = nil, via: String? = nil, agentName: String? = nil, replyTo: Int? = nil, tag: String? = nil,
+         reactions: [String: [String]] = [:], files: [File] = []) {
+        self.id = id
+        self.thread = thread
+        self.author = author
+        self.ts = ts
+        self.text = text
+        self.kind = kind
+        self.via = via
+        self.agentName = agentName
+        self.replyTo = replyTo
+        self.tag = tag
+        self.reactions = reactions
+        self.files = files
+        edited = false
+        deleted = false
+        quiet = false
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        thread = try c.decodeIfPresent(String.self, forKey: .thread) ?? "main"
+        author = try c.decodeIfPresent(String.self, forKey: .author) ?? ""
+        ts = try c.decodeIfPresent(Double.self, forKey: .ts) ?? 0
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        via = try c.decodeIfPresent(String.self, forKey: .via)
+        agentName = try c.decodeIfPresent(String.self, forKey: .agentName)
+        replyTo = try? c.decodeIfPresent(Int.self, forKey: .replyTo)
+        tag = try c.decodeIfPresent(String.self, forKey: .tag)
+        reactions = (try? c.decodeIfPresent([String: [String]].self, forKey: .reactions)) ?? [:]
+        files = (try? c.decodeIfPresent([File].self, forKey: .files)) ?? []
+        edited = ((try? c.decodeIfPresent(Double.self, forKey: .edited)) ?? nil) != nil
+        deleted = ((try? c.decodeIfPresent(Double.self, forKey: .deleted)) ?? nil) != nil
+        quiet = ((try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? nil) == true
+        clientID = (try? c.decodeIfPresent(String.self, forKey: .clientID)) ?? nil
+    }
+
+    var isAgent: Bool { kind == "agent" }
+    var date: Date { Date(timeIntervalSince1970: ts / 1000) }
+}
+
+/// A thread ("epic" on the wire) with its tasks.
+struct Epic: Decodable, Equatable, Identifiable {
+    struct Task: Decodable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let done: Bool
+        let owner: String?
+    }
+
+    let id: String
+    let title: String
+    let tasks: [Task]
+    let owner: String?
+    let status: String?
+    let done: Bool
+    let created: Double
+
+    enum CodingKeys: String, CodingKey { case id, title, tasks, owner, status, done, created }
+
+    init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false, created: Double = 0) {
+        self.id = id
+        self.title = title
+        self.tasks = tasks
+        self.owner = owner
+        self.status = status
+        self.done = done
+        self.created = created
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        tasks = (try? c.decodeIfPresent([Task].self, forKey: .tasks)) ?? []
+        owner = try? c.decodeIfPresent(String.self, forKey: .owner)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) == true
+        created = ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil) ?? 0
+    }
+
+    /// The web's epicStatus, simplified: an explicit status wins, else done flag.
+    var isDone: Bool { status == "done" || (status == nil && done) }
+    var tasksDone: Int { tasks.filter(\.done).count }
+}
+
+/// The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the
+/// fields this app draws so far.
+struct RoomSnapshot: Decodable, Equatable {
+    struct BookInfo: Decodable, Equatable { let title: String? }
+    var me: String?
+    var book: BookInfo?
+    var messages: [Message]
+    var names: [String: String]?
+    var epics: [Epic]?
+    var members: [String]?
+    var online: [String]?
+    var avatars: [String: Double]?
+    /// Threads with a line you haven't seen.
+    var unread: [String]?
+    /// Threads sent whole: no older page to ask for.
+    var full: [String]?
+
+    init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
+         epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = []) {
+        self.me = me
+        book = BookInfo(title: title)
+        self.messages = messages
+        self.names = names
+        self.epics = epics
+        self.members = members
+        self.online = online
+        self.unread = unread
+        self.full = full
+    }
+}

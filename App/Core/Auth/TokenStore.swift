@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// Tokens live in the Keychain rather than UserDefaults: they are bearer
-/// credentials for the whole org, and UserDefaults is a plist any file-level
+/// credentials that act as the person, and UserDefaults is a plist any file-level
 /// access can read.
 ///
 /// Stored as one JSON blob so the access and refresh tokens can never drift out
@@ -14,7 +14,7 @@ struct TokenStore {
     /// The service is injectable so tests can use their own keychain entry.
     /// They cannot share this one: the tests clear the store around every case,
     /// and running them against the default would sign the real user out.
-    init(service: String = "cx.deco.ios.tokens", account: String = "studio") {
+    init(service: String = "cx.deco.ios.tokens", account: String = "person") {
         self.service = service
         self.account = account
     }
@@ -27,8 +27,8 @@ struct TokenStore {
         ]
     }
 
-    func save(_ tokens: StudioTokens) throws {
-        let data = try JSONEncoder().encode(tokens)
+    func save(_ session: ChatSession) throws {
+        let data = try JSONEncoder().encode(session)
         SecItemDelete(query as CFDictionary)
 
         var attributes = query
@@ -42,7 +42,7 @@ struct TokenStore {
         }
     }
 
-    func load() -> StudioTokens? {
+    func load() -> ChatSession? {
         var lookup = query
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -51,7 +51,7 @@ struct TokenStore {
         guard SecItemCopyMatching(lookup as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data
         else { return nil }
-        return try? JSONDecoder().decode(StudioTokens.self, from: data)
+        return try? JSONDecoder().decode(ChatSession.self, from: data)
     }
 
     func clear() {

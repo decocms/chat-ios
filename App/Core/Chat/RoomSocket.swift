@@ -1,0 +1,208 @@
+import Foundation
+
+/// What the room and person sockets push, the part this app applies so far
+/// (shared/events.ts, shared/person.ts; notes in decocms/chat-desktop `docs/socket.md`).
+enum RoomEvent: Equatable {
+    case state(RoomSnapshot)
+    case message(Message)
+    case edited(id: Int, text: String, deleted: Bool)
+    case reactions(id: Int, reactions: [String: [String]])
+    case moved(id: Int, thread: String)
+    case epics([Epic])
+    case online([String])
+    case members(members: [String], names: [String: String], avatars: [String: Double])
+    case older(thread: String, messages: [Message], more: Bool)
+    /// /ws-me: something in /api/me changed.
+    case meChanged
+    /// The answer to a command sent with an id: nil = ok, else the refusal.
+    case reply(id: String, error: String?)
+
+    /// One JSON-RPC 2.0 text frame → an event, or nil for what the app ignores.
+    static func parse(_ data: Data) -> RoomEvent? {
+        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let id = frame["id"] as? String, frame["method"] == nil {
+            let error = (frame["error"] as? [String: Any])?["message"] as? String
+            return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"))
+        }
+        guard let method = frame["method"] as? String else { return nil }
+        let params = frame["params"] as? [String: Any] ?? [:]
+        func decode<T: Decodable>(_ type: T.Type, _ value: Any?) -> T? {
+            guard let value, let json = try? JSONSerialization.data(withJSONObject: value) else { return nil }
+            return try? JSONDecoder().decode(type, from: json)
+        }
+        switch method {
+        case "state":
+            return decode(RoomSnapshot.self, params).map(RoomEvent.state)
+        case "msg":
+            return decode(Message.self, params["m"]).map(RoomEvent.message)
+        case "msgEdit":
+            guard let id = params["id"] as? Int else { return nil }
+            return .edited(id: id, text: params["text"] as? String ?? "", deleted: params["deleted"] != nil && !(params["deleted"] is NSNull))
+        case "reactions":
+            guard let id = params["id"] as? Int else { return nil }
+            return .reactions(id: id, reactions: decode([String: [String]].self, params["reactions"]) ?? [:])
+        case "moved":
+            guard let id = params["id"] as? Int, let thread = params["thread"] as? String else { return nil }
+            return .moved(id: id, thread: thread)
+        case "epics":
+            return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+        case "online":
+            return decode([String].self, params["online"]).map(RoomEvent.online)
+        case "members":
+            return .members(members: decode([String].self, params["members"]) ?? [],
+                            names: decode([String: String].self, params["names"]) ?? [:],
+                            avatars: decode([String: Double].self, params["avatars"]) ?? [:])
+        case "older":
+            guard let thread = params["thread"] as? String else { return nil }
+            return .older(thread: thread, messages: decode([Message].self, params["messages"]) ?? [],
+                          more: params["more"] as? Bool ?? false)
+        case "me":
+            return .meChanged
+        default:
+            return nil
+        }
+    }
+}
+
+/// One of the person's WebSockets (`/ws/<room>?t=<thread>` or `/ws-me`).
+///
+/// Reconnects on its own, backing off 1 s doubling to 30 s and reset by any
+/// frame, as the desktop and the web do; pings every 25 s.
+@MainActor
+final class RoomSocket {
+    private let url: URL
+    private let token: () async throws -> String
+    private let session = URLSession(configuration: .ephemeral)
+    private var task: URLSessionWebSocketTask?
+    private var loop: Task<Void, Never>?
+    private var pending: [String: CheckedContinuation<Void, Error>] = [:]
+    private var nextID = 0
+    private var lastClose = 0
+
+    /// Every event, and `connected(false)` while the socket is down.
+    var onEvent: (RoomEvent) -> Void = { _ in }
+    var onConnected: (Bool) -> Void = { _ in }
+
+    /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
+    init(origin: URL, path: String, thread: String? = nil, token: @escaping () async throws -> String) {
+        var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
+        components.scheme = origin.scheme == "http" ? "ws" : "wss"
+        if let thread { components.queryItems = [URLQueryItem(name: "t", value: thread)] }
+        url = components.url!
+        self.token = token
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in await self?.run() }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        failPending("desconectado")
+    }
+
+    /// Sends a command and waits for the server's answer (`result` or a refusal).
+    /// No answer in `timeout` seconds is `.unconfirmed`: it may or may not have
+    /// landed (system.unconfirmed), so the caller must not assume either.
+    func send(_ method: String, _ params: [String: Any], timeout: Double = 10) async throws {
+        guard let task else { throw SocketError.offline }
+        nextID += 1
+        let id = "c-\(nextID)"
+        let frame: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: frame), as: UTF8.self)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            self?.expire(id)
+        }
+        try await withCheckedThrowingContinuation { continuation in
+            pending[id] = continuation
+            task.send(.string(text)) { error in
+                guard let error else { return }
+                Task { @MainActor in self.resolve(id, error: error.localizedDescription) }
+            }
+        }
+    }
+
+    private func run() async {
+        var backoff: UInt64 = 1
+        while !Task.isCancelled {
+            do {
+                var request = URLRequest(url: lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)"))
+                request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+                let task = session.webSocketTask(with: request)
+                self.task = task
+                task.resume()
+                let ping = Task { [weak task] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 25_000_000_000)
+                        task?.sendPing { _ in }
+                    }
+                }
+                defer { ping.cancel() }
+                while !Task.isCancelled {
+                    let frame = try await task.receive()
+                    backoff = 1
+                    onConnected(true)
+                    let data: Data = switch frame {
+                    case let .string(text): Data(text.utf8)
+                    case let .data(bytes): bytes
+                    @unknown default: Data()
+                    }
+                    guard let event = RoomEvent.parse(data) else { continue }
+                    if case let .reply(id, error) = event { resolve(id, error: error) }
+                    onEvent(event)
+                }
+            } catch {
+                lastClose = task?.closeCode.rawValue ?? 1006
+                if lastClose == URLSessionWebSocketTask.CloseCode.invalid.rawValue { lastClose = 1006 }
+            }
+            task = nil
+            failPending("desconectado")
+            onConnected(false)
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
+            backoff = min(backoff * 2, 30)
+        }
+    }
+
+    private func resolve(_ id: String, error: String?) {
+        guard let continuation = pending.removeValue(forKey: id) else { return }
+        if let error { continuation.resume(throwing: SocketError.refused(error)) } else { continuation.resume() }
+    }
+
+    private func expire(_ id: String) {
+        pending.removeValue(forKey: id)?.resume(throwing: SocketError.unconfirmed)
+    }
+
+    private func failPending(_ reason: String) {
+        let waiting = pending
+        pending = [:]
+        waiting.values.forEach { $0.resume(throwing: SocketError.refused(reason)) }
+    }
+}
+
+enum SocketError: Error, LocalizedError {
+    case offline
+    case refused(String)
+    case unconfirmed
+
+    var errorDescription: String? {
+        switch self {
+        case .offline: String(localized: "Sem conexão com a sala.")
+        case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
+        case let .refused(reason): reason
+        }
+    }
+}
+
+private extension URL {
+    func appendingQuery(_ name: String, _ value: String) -> URL {
+        var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
+        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: name, value: value)]
+        return components.url!
+    }
+}

@@ -25,11 +25,8 @@ final class TokenStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    private func tokens(access: String = "access-1") -> StudioTokens {
-        StudioTokens(
-            accessToken: access, refreshToken: "refresh-1",
-            idToken: "id-1", expiresIn: 3600
-        )
+    private func tokens(access: String = "access-1") -> ChatSession {
+        ChatSession(clientID: "client-1", accessToken: access, refreshToken: "refresh-1", expiresAt: 4600)
     }
 
     func testSaveThenLoadRoundTrips() throws {
