@@ -306,6 +306,15 @@ struct Epic: Codable, Equatable, Identifiable {
     var pinned: Bool = false
     /// chat.production: deployed / verified in production.
     var prod: Production? = nil
+    /// files.thread-files: files attached in this thread, one per name.
+    var files: [ThreadFile]? = nil
+
+    struct ThreadFile: Codable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let type: String
+        let n: Int
+    }
 
     struct Production: Codable, Equatable {
         let stage: String
@@ -314,7 +323,7 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, parent, pinned, prod
+        case id, title, tasks, owner, status, done, created, parent, pinned, prod, files
         case fromMsg = "from_msg"
     }
 
@@ -344,6 +353,7 @@ struct Epic: Codable, Equatable, Identifiable {
         parent = (try? c.decodeIfPresent(String.self, forKey: .parent)) ?? nil
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
         prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
+        files = (try? c.decodeIfPresent([ThreadFile].self, forKey: .files)) ?? nil
     }
 
     /// The four statuses a thread shows (shared/epicStatus.ts, simplified).

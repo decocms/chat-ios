@@ -47,7 +47,7 @@ struct RoomView: View {
         }
             .background(Theme.background)
             .navigationDestination(item: $pane) { pane in
-                RoomPaneView(pane: pane, model: model, api: api) { thread, _ in
+                RoomPaneView(pane: pane, model: model, api: api, auth: auth) { thread, _ in
                     self.pane = nil
                     model.open(thread)
                 }
@@ -84,7 +84,7 @@ struct RoomView: View {
                     Menu {
                         Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
                             .accessibilityIdentifier(A11y.Room.threads)
-                        ForEach([RoomPane.tasks, .files, .pins, .decisions, .reminders, .search]) { item in
+                        ForEach([RoomPane.tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
                             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
                         }

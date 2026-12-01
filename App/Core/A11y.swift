@@ -148,6 +148,33 @@ enum A11y {
         static func room(_ id: String) -> String { "forward.room.\(id)" }
     }
 
+    enum Apps {
+        static let web = "apps.web"
+        static let reload = "apps.reload"
+        static let expand = "apps.expand"
+        static let closeFull = "apps.closeFull"
+        static let connect = "apps.connect"
+        static let connectSave = "apps.connectSave"
+        static let url = "apps.url"
+        static let confirmRemove = "apps.confirmRemove"
+        static func room(_ name: String) -> String { "apps.room.\(name)" }
+        static func app(_ cid: String, _ tool: String) -> String { "apps.app.\(cid).\(tool)" }
+        static func signin(_ cid: String) -> String { "apps.signin.\(cid)" }
+        static func remove(_ cid: String) -> String { "apps.remove.\(cid)" }
+    }
+
+    enum Files {
+        static let upload = "files.upload"
+        static let up = "files.up"
+        static let pinLink = "files.pinLink"
+        static let pinURL = "files.pinURL"
+        static let pinSave = "files.pinSave"
+        static let text = "files.text"
+        static func tab(_ id: String) -> String { "files.tab.\(id)" }
+        static func folder(_ name: String) -> String { "files.folder.\(name)" }
+        static func versions(_ name: String) -> String { "files.versions.\(name)" }
+    }
+
     enum Doc {
         static let editor = "doc.editor"
         static let done = "doc.done"
