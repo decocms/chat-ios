@@ -112,6 +112,96 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.buttons["room.reaction.3.👍"].label, "👍 2, sua reação")
     }
 
+    // MARK: Epic 1 — Base
+
+    /// auth.login-error: when the sign-in page itself can't load, the button
+    /// offers "Tentar novamente" and the error is on screen.
+    func testLoginPageUnreachableOffersRetry() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launchEnvironment["DECO_LOGIN_UNREACHABLE"] = "1"
+        app.launch()
+        let button = app.buttons["auth.signIn"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertEqual(button.label, "Entrar com a deco")
+        button.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["auth.error"].waitForExistence(timeout: 5), "no error shown")
+        XCTAssertEqual(app.buttons["auth.signIn"].label, "Tentar novamente")
+    }
+
+    /// auth.access-request: a non-member opens the room's link, asks, sees it sent.
+    func testRoomLinkAsksForAccess() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/askroom0001")
+        let ask = app.buttons["gate.ask"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 10), "no Pedir acesso")
+        ask.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["gate.asked"].waitForExistence(timeout: 5), "no Pedido enviado")
+    }
+
+    /// auth.invite-accept: an invited person sees Entrar na sala and Recusar; accepting opens the room.
+    func testInviteLinkAcceptOpensTheRoom() {
+        let app = launch(accessToken: "test-token", url: "cx.deco.ios://b/invited0001")
+        let accept = app.buttons["gate.accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 10), "no Entrar na sala")
+        XCTAssertTrue(app.buttons["gate.decline"].exists, "no Recusar")
+        accept.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "room didn't open")
+    }
+
+    /// auth.room-missing: a link to a room that doesn't exist says so.
+    func testLinkToMissingRoom() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/nope00000000")
+        XCTAssertTrue(app.staticTexts["gate.missing"].waitForExistence(timeout: 10), "no Sala não encontrada")
+    }
+
+    /// navigation.deep-links: a link to a room you're in opens it on the thread it names.
+    func testLinkOpensRoomOnItsThread() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "thread not opened")
+    }
+
+    /// account.settings: Configurações with Perfil, Este aparelho and Conta, and the theme applies at once.
+    func testSettingsHaveTheirSectionsAndThemeSwitches() {
+        let app = launch(accessToken: "test-token")
+        let account = app.buttons["home.account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        account.tap()
+        app.buttons["account.open"].tap()
+        XCTAssertTrue(app.staticTexts["PERFIL"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists, "no Perfil")
+        XCTAssertTrue(app.textFields["account.name"].exists, "no name field")
+        XCTAssertTrue(app.textFields["account.handle"].exists, "no @handle field")
+        captureScreen("settings")
+        app.swipeUp()
+        XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
+        XCTAssertTrue(app.switches["account.readReceipts"].exists, "no read receipts switch")
+        app.swipeDown()
+        app.buttons["account.theme"].tap()
+        app.buttons["Escuro"].tap()
+        // The form re-renders dark: its cell background is no longer light.
+        captureScreen("settings-dark")
+        XCTAssertTrue(app.buttons["account.theme"].label.contains("Escuro"), "theme didn't change")
+    }
+
+    /// profile.person-card: a tap on someone's face opens their card.
+    func testTappingAFaceOpensThePersonCard() {
+        let app = openSampleRoom()
+        app.buttons["room.avatar.4"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "no person card")
+        XCTAssertTrue(app.staticTexts["@gui"].waitForExistence(timeout: 5), "card has no handle")
+        captureScreen("person-card")
+    }
+
+    /// system.i18n: with the app in English, the interface is English.
+    func testEnglishInterface() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Chats"].waitForExistence(timeout: 10), "home title not in English")
+        XCTAssertTrue(app.buttons["home.chip.unread"].label.hasPrefix("Unread"), "chip not in English")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
@@ -121,8 +211,11 @@ final class DecoUITests: XCTestCase {
         return app
     }
 
-    private func launch(accessToken: String?) -> XCUIApplication {
+    private func launch(accessToken: String?, url: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
+        // The screens are written in Portuguese first; the English test sets its own.
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        if let url { app.launchEnvironment["DECO_OPEN_URL"] = url }
         if let accessToken {
             app.launchEnvironment["DECO_ACCESS_TOKEN"] = accessToken
             // The screens are under test, not the server, and an injected token

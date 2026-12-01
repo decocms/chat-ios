@@ -145,7 +145,7 @@ struct ChatSession: Codable, Equatable {
         }
         let wire = try JSONDecoder().decode(Wire.self, from: data)
         guard (wire.scope ?? "").split(separator: " ").contains("person") else {
-            throw AuthError.server("scope", "O servidor não deu o escopo person.")
+            throw AuthError.server("scope", String(localized: "O servidor não deu o escopo person."))
         }
         self.init(clientID: clientID, accessToken: wire.access_token,
                   refreshToken: wire.refresh_token ?? "",
@@ -165,11 +165,11 @@ enum AuthError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .stateMismatch: "A resposta do login não bate com o pedido. Tente de novo."
-        case .missingCode: "O login terminou sem código de autorização."
+        case .stateMismatch: String(localized: "A resposta do login não bate com o pedido. Tente de novo.")
+        case .missingCode: String(localized: "O login terminou sem código de autorização.")
         case let .server(error, description): description ?? error
-        case let .http(step, status, body): "\(step) falhou (HTTP \(status)): \(body)"
-        case .signedOut: "Sua sessão acabou. Entre de novo."
+        case let .http(step, status, body): String(localized: "\(step) falhou (HTTP \(status)): \(body)")
+        case .signedOut: String(localized: "Sua sessão acabou. Entre de novo.")
         }
     }
 }

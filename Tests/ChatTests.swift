@@ -95,8 +95,9 @@ final class RoomEventTests: XCTestCase {
     func testAgentMessagesAreNamedAsTheirPersonsAgent() {
         let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
         model.apply(.state(RoomSnapshot(names: ["gui@deco.cx": "Gui"])))
-        XCTAssertEqual(model.name(of: Message(id: 1, author: "gui@deco.cx", ts: 0, text: "", kind: "agent", agentName: "claude-2")),
-                       "claude-2 de Gui")
+        // "claude-2 de Gui" in Portuguese, "Gui's claude-2" in English (the test host's language).
+        let name = model.name(of: Message(id: 1, author: "gui@deco.cx", ts: 0, text: "", kind: "agent", agentName: "claude-2"))
+        XCTAssertTrue(["claude-2 de Gui", "Gui's claude-2"].contains(name), name)
         XCTAssertEqual(model.name(of: Message(id: 2, author: "ana@x.com", ts: 0, text: "")), "ana")
     }
 }
@@ -121,5 +122,72 @@ final class RoomIconTests: XCTestCase {
         XCTAssertEqual(book.iconPath, "/api/books/k3j9x2ab/icon?v=1796074475981")
         let plain = try JSONDecoder().decode(Book.self, from: Data(#"{"id":"k","title":"x","icon":null}"#.utf8))
         XCTAssertNil(plain.iconPath)
+    }
+}
+
+final class BaseEpicTests: XCTestCase {
+    func testRoomLinksFromEveryEntrance() {
+        XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123")!), RoomLink(roomID: "abc123"))
+        XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1"))
+        XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123#ee1")!), RoomLink(roomID: "abc123", thread: "e1"))
+        XCTAssertEqual(RoomLink(URL(string: "cx.deco.ios://b/abc123")!), RoomLink(roomID: "abc123"))
+        XCTAssertNil(RoomLink(URL(string: "https://example.com/b/abc123")!))
+        XCTAssertNil(RoomLink(URL(string: "https://chat.decocms.com/settings")!))
+    }
+
+    /// system.unconfirmed: a send with no answer keeps its draft, and settles on
+    /// its own when that message (same client id) shows up after all.
+    @MainActor
+    func testUnconfirmedSendSettlesWhenItsMessageArrives() {
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        model.apply(.state(RoomSnapshot(me: "a")))
+        model.draft = "oi"
+        model.unconfirmed = ("oi", "cid-12345678", nil)
+        var other = Message(id: 7, author: "b", ts: 1, text: "oi")
+        other.clientID = "someone-else"
+        model.apply(.message(other))
+        XCTAssertNotNil(model.unconfirmed, "settled by someone else's message")
+        var mine = Message(id: 8, author: "a", ts: 2, text: "oi")
+        mine.clientID = "cid-12345678"
+        model.apply(.message(mine))
+        XCTAssertNil(model.unconfirmed)
+        XCTAssertEqual(model.draft, "")
+    }
+
+    /// composer.drafts: each thread keeps its own draft.
+    @MainActor
+    func testDraftsArePerThread() {
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        model.draft = "no main"
+        model.open("e1")
+        XCTAssertEqual(model.draft, "")
+        model.draft = "na thread"
+        model.open(RoomModel.main)
+        XCTAssertEqual(model.draft, "no main")
+    }
+
+    /// account.device-lock: on, coming back after 5 minutes locks; sooner doesn't.
+    @MainActor
+    func testLockAfterFiveMinutesAway() {
+        let key = Prefs.faceID
+        let before = UserDefaults.standard.bool(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        UserDefaults.standard.set(true, forKey: key)
+        let lock = AppLock()
+        XCTAssertTrue(lock.locked, "starts locked when the lock is on")
+        lock.locked = false
+        let now = Date()
+        lock.didEnterBackground(now: now)
+        lock.willEnterForeground(now: now.addingTimeInterval(299))
+        XCTAssertFalse(lock.locked, "locked after less than 5 minutes")
+        lock.didEnterBackground(now: now)
+        lock.willEnterForeground(now: now.addingTimeInterval(301))
+        XCTAssertTrue(lock.locked, "not locked after 5 minutes away")
+    }
+
+    func testEnglishCatalogCoversTheHome() throws {
+        let bundle = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        XCTAssertEqual(bundle.localizedString(forKey: "Conversas", value: nil, table: nil), "Chats")
+        XCTAssertEqual(String(format: bundle.localizedString(forKey: "%@ de %@", value: nil, table: nil), "claude-2", "Gui"), "Gui's claude-2")
     }
 }

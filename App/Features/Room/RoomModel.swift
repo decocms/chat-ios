@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class RoomModel {
-    static let main = "main"
+    nonisolated static let main = "main"
 
     let book: Book
     private(set) var title: String
@@ -23,15 +23,26 @@ final class RoomModel {
     private(set) var loadingOlder = false
     var replyingTo: Message?
     var sendError: String?
+    /// A send the room never answered: it may have landed. Kept with its client
+    /// id so sending again can't duplicate it (the room answers a retry with the
+    /// first message), and settled when that message shows up.
+    var unconfirmed: (text: String, clientID: String, replyTo: Int?)?
+    /// One draft per thread (composer.drafts), so switching threads keeps it.
+    private var drafts: [String: String] = [:]
+    var draft: String {
+        get { drafts[thread] ?? "" }
+        set { drafts[thread] = newValue }
+    }
 
     private var byID: [Int: Message] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
     private var complete: Set<String> = []
     private var socket: RoomSocket?
 
-    init(book: Book) {
+    init(book: Book, thread: String = RoomModel.main) {
         self.book = book
         title = book.title
+        self.thread = thread
     }
 
     // MARK: Reading
@@ -57,15 +68,15 @@ final class RoomModel {
     func name(of message: Message) -> String {
         let person = displayName(message.author)
         guard message.isAgent else { return person }
-        return "\(message.agentName ?? message.via ?? "agent") de \(person)"
+        return String(localized: "\(message.agentName ?? message.via ?? "agent") de \(person)")
     }
 
     /// The phone header's subtitle (room-shell.phone-header).
     var presence: String {
         let others = online.filter { $0 != me }.count
         let people = members.count
-        if others > 0 { return "\(others + 1) online · \(people) pessoas" }
-        return people == 1 ? "só você" : "\(people) pessoas"
+        if others > 0 { return String(localized: "\(others + 1) online · \(people) pessoas") }
+        return people == 1 ? String(localized: "só você") : String(localized: "\(people) pessoas")
     }
 
     // MARK: Socket
@@ -111,6 +122,10 @@ final class RoomModel {
             loaded = true
         case let .message(message):
             byID[message.id] = message
+            if let pending = unconfirmed, message.clientID == pending.clientID {
+                unconfirmed = nil
+                if draft == pending.text { draft = "" }
+            }
             if message.thread != thread, message.author != me, !message.quiet { unreadThreads.insert(message.thread) }
         case let .edited(id, text, deleted):
             byID[id]?.text = deleted ? "" : text
@@ -164,34 +179,52 @@ final class RoomModel {
         }
     }
 
-    /// Sends over the socket; the message comes back as a `msg` event like
-    /// everyone else's, so nothing is appended here (no duplicates, no lies).
-    func send(_ text: String) async -> Bool {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
+    /// Sends the draft over the socket. The message comes back as a `msg` event
+    /// like everyone else's, so nothing is appended here (no duplicates, no lies).
+    func send() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
         guard text.count <= 4000 else {
-            sendError = "Mensagem longa demais (máx. 4000 caracteres)."
-            return false
+            sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
+            return
         }
-        let reply = replyingTo?.id
+        await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id)
+    }
+
+    /// "Enviar de novo" after no confirmation: the same client id, so the room
+    /// answers with the first message if it did land.
+    func resend() async {
+        guard let pending = unconfirmed else { return }
+        await post(pending.text, clientID: pending.clientID, replyTo: pending.replyTo)
+    }
+
+    /// "Conferi a sala": the person looked and decides; the draft stays.
+    func dismissUnconfirmed() { unconfirmed = nil }
+
+    private func post(_ text: String, clientID: String, replyTo: Int?) async {
+        let thread = thread
         if HomeModel.usesSampleData {
             let id = (byID.keys.max() ?? 0) + 1
             byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
-                               text: text, replyTo: reply)
+                               text: text, replyTo: replyTo)
+            drafts[thread] = ""
             replyingTo = nil
-            return true
+            return
         }
         do {
             guard let socket else { throw SocketError.offline }
-            var params: [String: Any] = ["thread": thread, "text": text, "client_id": UUID().uuidString]
-            if let reply { params["reply_to"] = reply }
-            try await socket.send("msg", params)
-            replyingTo = nil
+            var params: [String: Any] = ["thread": thread, "text": text, "client_id": clientID]
+            if let replyTo { params["reply_to"] = replyTo }
             sendError = nil
-            return true
+            try await socket.send("msg", params)
+            if drafts[thread] == text { drafts[thread] = "" }
+            replyingTo = nil
+            unconfirmed = nil
+        } catch SocketError.unconfirmed {
+            // Keep the draft: it may not have landed. Nothing claims either way.
+            unconfirmed = (text, clientID, replyTo)
         } catch {
             sendError = error.localizedDescription
-            return false
         }
     }
 

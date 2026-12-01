@@ -2,15 +2,18 @@ import SwiftUI
 
 struct RoomView: View {
     let auth: AuthModel
+    let api: ChatAPI
     @State private var model: RoomModel
-    @State private var draft = ""
     @State private var sending = false
     @State private var showThreads = false
+    @State private var person: String?
     @FocusState private var composerFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(book: Book, auth: AuthModel) {
+    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main) {
         self.auth = auth
-        _model = State(initialValue: RoomModel(book: book))
+        self.api = api
+        _model = State(initialValue: RoomModel(book: book, thread: thread))
     }
 
     var body: some View {
@@ -41,6 +44,9 @@ struct RoomView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
+            .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
+                ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
+            }
             .onAppear { model.start(auth: auth) }
             .onDisappear { model.stop() }
     }
@@ -55,7 +61,7 @@ struct RoomView: View {
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                         .foregroundStyle(Theme.mutedForeground)
                 }
-                Text(model.connected ? model.presence : "reconectando…")
+                Text(model.connected ? model.presence : String(localized: "reconectando…"))
                     .font(.caption2)
                     .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
                     .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
@@ -93,7 +99,8 @@ struct RoomView: View {
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             onReply: { model.replyingTo = message; composerFocused = true },
-                            onQuote: { id in withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                            onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
+                            onPerson: { person = $0 }
                         )
                         .id(message.id)
                     }
@@ -110,7 +117,7 @@ struct RoomView: View {
             .accessibilityIdentifier(A11y.Room.timeline)
             .onChange(of: model.messages.last?.id) { _, last in
                 guard let last else { return }
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
@@ -136,12 +143,27 @@ struct RoomView: View {
                 .frame(height: 34)
                 .accessibilityIdentifier(A11y.Room.replyBar)
             }
+            if model.unconfirmed != nil {
+                // system.unconfirmed: it may or may not have landed; the person checks.
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(Color(hex: 0xC56E00))
+                    Text("Ainda sem confirmação da sala.").font(.caption.weight(.medium))
+                    Spacer()
+                    Button("Conferi a sala") { model.dismissUnconfirmed() }
+                        .font(.caption.weight(.semibold))
+                        .accessibilityIdentifier(A11y.Room.checked)
+                    Button("Enviar de novo") { Task { await model.resend() } }
+                        .font(.caption.weight(.semibold))
+                        .accessibilityIdentifier(A11y.Room.resend)
+                }
+                .accessibilityIdentifier(A11y.Room.unconfirmed)
+            }
             if let error = model.sendError {
                 Text(error).font(.caption).foregroundStyle(Theme.destructive)
                     .accessibilityIdentifier(A11y.Room.sendError)
             }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(model.epic.map { "Escrever em \($0.title)" } ?? "Mensagem", text: $draft, axis: .vertical)
+                TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
                     .lineLimit(1 ... 6)
                     .focused($composerFocused)
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -151,9 +173,7 @@ struct RoomView: View {
                 Button {
                     Task {
                         sending = true
-                        let text = draft
-                        draft = ""
-                        if await !model.send(text) { draft = text }
+                        await model.send()
                         sending = false
                     }
                 } label: {
@@ -172,7 +192,11 @@ struct RoomView: View {
         .background(.bar)
     }
 
-    private var canSend: Bool { !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { !sending && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+private struct Person: Identifiable {
+    let id: String
 }
 
 /// "Hoje", "Ontem", else the date (chat.messages).
@@ -190,8 +214,8 @@ private struct DaySeparator: View {
     }
 
     private var label: String {
-        if Calendar.current.isDateInToday(date) { return "Hoje" }
-        if Calendar.current.isDateInYesterday(date) { return "Ontem" }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "pt_BR")))
+        if Calendar.current.isDateInToday(date) { return String(localized: "Hoje") }
+        if Calendar.current.isDateInYesterday(date) { return String(localized: "Ontem") }
+        return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
 }

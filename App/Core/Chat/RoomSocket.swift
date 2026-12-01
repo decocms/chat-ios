@@ -106,12 +106,18 @@ final class RoomSocket {
     }
 
     /// Sends a command and waits for the server's answer (`result` or a refusal).
-    func send(_ method: String, _ params: [String: Any]) async throws {
+    /// No answer in `timeout` seconds is `.unconfirmed`: it may or may not have
+    /// landed (system.unconfirmed), so the caller must not assume either.
+    func send(_ method: String, _ params: [String: Any], timeout: Double = 10) async throws {
         guard let task else { throw SocketError.offline }
         nextID += 1
         let id = "c-\(nextID)"
         let frame: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
         let text = String(decoding: try JSONSerialization.data(withJSONObject: frame), as: UTF8.self)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            self?.expire(id)
+        }
         try await withCheckedThrowingContinuation { continuation in
             pending[id] = continuation
             task.send(.string(text)) { error in
@@ -168,6 +174,10 @@ final class RoomSocket {
         if let error { continuation.resume(throwing: SocketError.refused(error)) } else { continuation.resume() }
     }
 
+    private func expire(_ id: String) {
+        pending.removeValue(forKey: id)?.resume(throwing: SocketError.unconfirmed)
+    }
+
     private func failPending(_ reason: String) {
         let waiting = pending
         pending = [:]
@@ -178,10 +188,12 @@ final class RoomSocket {
 enum SocketError: Error, LocalizedError {
     case offline
     case refused(String)
+    case unconfirmed
 
     var errorDescription: String? {
         switch self {
-        case .offline: "Sem conexão com a sala."
+        case .offline: String(localized: "Sem conexão com a sala.")
+        case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
         case let .refused(reason): reason
         }
     }

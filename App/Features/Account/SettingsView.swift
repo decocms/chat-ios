@@ -1,0 +1,213 @@
+import PhotosUI
+import SwiftUI
+
+/// Configurações (account.settings): Perfil, Este aparelho, Conta.
+/// ponytail: the Agents and Agents na nuvem sections come with their epic (7).
+struct SettingsView: View {
+    let api: ChatAPI
+    let auth: AuthModel
+    let lock: AppLock
+    let me: Me
+    let onChange: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(Prefs.theme) private var theme = Prefs.Theme.auto.rawValue
+    @State private var name = ""
+    @State private var handle = ""
+    @State private var isPublic = false
+    @State private var readReceipts = true
+    @State private var faceID = false
+    @State private var logins: [Login] = []
+    @State private var photo: PhotosPickerItem?
+    @State private var photoVersion: Double?
+    @State private var status: String?
+    @State private var error: String?
+    @State private var showProfile = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                profileSection
+                deviceSection
+                accountSection
+            }
+            .navigationTitle("Configurações")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") { dismiss() }.accessibilityIdentifier(A11y.Account.done)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let message = error ?? status {
+                    Text(message)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Capsule().fill(.bar))
+                        .accessibilityIdentifier(A11y.Account.status)
+                }
+            }
+            .sheet(isPresented: $showProfile) { ProfileView(api: api, who: me.email) }
+        }
+        .accessibilityIdentifier(A11y.Account.settings)
+        .task { await load() }
+        .onChange(of: photo) { _, item in Task { await upload(item) } }
+    }
+
+    private var profileSection: some View {
+        Section("Perfil") {
+            HStack(spacing: 14) {
+                Avatar(email: me.email, name: name.isEmpty ? me.email : name, photoVersion: photoVersion ?? me.avatar, size: 56)
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Text("Trocar foto")
+                }
+                .accessibilityIdentifier(A11y.Account.photo)
+            }
+            LabeledContent("Nome") {
+                TextField("Seu nome", text: $name)
+                    .multilineTextAlignment(.trailing)
+                    .submitLabel(.done)
+                    .onSubmit { Task { await save { try await api.setName(name) } } }
+                    .accessibilityIdentifier(A11y.Account.name)
+            }
+            LabeledContent("@") {
+                TextField("handle", text: $handle)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { Task { await saveHandle() } }
+                    .accessibilityIdentifier(A11y.Account.handle)
+            }
+            Toggle("Perfil público", isOn: $isPublic)
+                .onChange(of: isPublic) { old, new in
+                    guard old != new else { return }
+                    Task { await save { isPublic = try await api.setProfilePublic(new).public } }
+                }
+                .accessibilityIdentifier(A11y.Account.publicProfile)
+            Button("Ver meu perfil") { showProfile = true }
+        }
+    }
+
+    private var deviceSection: some View {
+        Section {
+            Picker("Tema", selection: $theme) {
+                ForEach(Prefs.Theme.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier(A11y.Account.theme)
+            Button {
+                // Per-app language is iOS's own: the app's page in Ajustes.
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                LabeledContent("Idioma", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "pt") ?? "")
+            }
+            .accessibilityIdentifier(A11y.Account.language)
+            Toggle("Exigir Face ID ao abrir", isOn: Binding(get: { faceID }, set: { on in
+                Task {
+                    if await lock.setEnabled(on) { faceID = on } else if on { error = String(localized: "Não deu pra ativar: o aparelho não tem Face ID nem código.") }
+                }
+            }))
+            .accessibilityIdentifier(A11y.Account.faceID)
+            Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
+                .accessibilityIdentifier(A11y.Home.signOut)
+        } header: {
+            Text("Este aparelho")
+        } footer: {
+            Text("Com a trava, abrir o app ou voltar depois de 5 minutos pede Face ID.")
+        }
+    }
+
+    private var accountSection: some View {
+        Section {
+            LabeledContent("Email", value: me.email)
+            Toggle("Confirmação de leitura", isOn: $readReceipts)
+                .onChange(of: readReceipts) { old, new in
+                    guard old != new else { return }
+                    Task { await save { readReceipts = try await api.setReadReceipts(new) } }
+                }
+                .accessibilityIdentifier(A11y.Account.readReceipts)
+            DisclosureGroup("Como você entra") {
+                if logins.isEmpty { Text("Carregando…").foregroundStyle(Theme.mutedForeground) }
+                ForEach(logins) { login in
+                    LabeledContent(login.label) {
+                        Text("\(login.n)× · \(Date(timeIntervalSince1970: login.last / 1000), format: .relative(presentation: .named))")
+                    }
+                }
+            }
+            .accessibilityIdentifier(A11y.Account.logins)
+        } header: {
+            Text("Conta")
+        } footer: {
+            Text("Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.")
+        }
+    }
+
+    private func load() async {
+        name = me.name ?? ""
+        readReceipts = me.read_receipts ?? true
+        faceID = lock.enabled
+        if HomeModel.usesSampleData {
+            handle = "gui"
+            logins = [Login(method: "studio", last: Date().timeIntervalSince1970 * 1000 - 3_600_000, n: 12)]
+            return
+        }
+        async let profile = try? api.profile(me.email)
+        async let methods = try? api.logins()
+        if let profile = await profile {
+            handle = profile.handle
+            isPublic = profile.public
+        }
+        logins = await methods ?? []
+    }
+
+    private func saveHandle() async {
+        let value = handle.trimmingCharacters(in: .whitespaces).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard value.range(of: #"^[a-z0-9][a-z0-9._-]{1,23}$"#, options: .regularExpression) != nil else {
+            error = String(localized: "Use de 2 a 24 letras minúsculas, números, ponto, _ ou -.")
+            return
+        }
+        await save { handle = try await api.setHandle(value) }
+    }
+
+    private func upload(_ item: PhotosPickerItem?) async {
+        guard let item, let data = try? await item.loadTransferable(type: Data.self),
+              let jpeg = UIImage(data: data)?.squareJPEG(side: 512, maxBytes: 1_000_000) else { return }
+        await save { photoVersion = try await api.setAvatar(jpeg: jpeg) }
+    }
+
+    /// Runs a write, says it worked or why not, and refreshes the account.
+    private func save(_ write: () async throws -> Void) async {
+        error = nil
+        if HomeModel.usesSampleData {
+            status = String(localized: "Salvo")
+            return
+        }
+        do {
+            try await write()
+            status = String(localized: "Salvo")
+            await onChange()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+extension UIImage {
+    /// A centred square, `side` points wide, as JPEG under `maxBytes` (the
+    /// server refuses more than 1 MB).
+    func squareJPEG(side: CGFloat, maxBytes: Int) -> Data? {
+        let edge = min(size.width, size.height)
+        let crop = CGRect(x: (size.width - edge) / 2, y: (size.height - edge) / 2, width: edge, height: edge)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            draw(in: CGRect(x: -crop.minX * side / edge, y: -crop.minY * side / edge,
+                            width: size.width * side / edge, height: size.height * side / edge))
+        }
+        for quality in stride(from: 0.85, through: 0.3, by: -0.15) {
+            if let data = image.jpegData(compressionQuality: quality), data.count <= maxBytes { return data }
+        }
+        return nil
+    }
+}

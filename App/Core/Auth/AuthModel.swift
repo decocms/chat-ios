@@ -17,6 +17,9 @@ final class AuthModel {
     static let testTokenVariable = "DECO_ACCESS_TOKEN"
 
     private(set) var state: State = .signedOut
+    /// The sign-in page itself never opened (the server was unreachable), as
+    /// opposed to a sign-in that started and failed: the button says so.
+    private(set) var pageFailed = false
     private var session: ChatSession?
     /// One refresh at a time: refresh tokens rotate, so two concurrent refreshes
     /// would burn each other's token and sign the person out.
@@ -68,7 +71,11 @@ final class AuthModel {
 
     func signIn() async {
         state = .signingIn
+        pageFailed = false
+        var opened = false
         do {
+            // The UI tests reach the unreachable-page case with an origin that refuses.
+            if ProcessInfo.processInfo.environment["DECO_LOGIN_UNREACHABLE"] != nil { throw URLError(.cannotConnectToHost) }
             let listener = try LoopbackListener()
             let redirectURI = try await listener.start()
             let clientID = try await oauth.register(redirectURI: redirectURI)
@@ -79,6 +86,7 @@ final class AuthModel {
                                                   state: expectedState, pkce: pkce)) { error in
                 listener.cancel(error)
             }
+            opened = true
             let query: [URLQueryItem]
             do {
                 query = try await listener.callback()
@@ -97,6 +105,7 @@ final class AuthModel {
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             state = .signedOut
         } catch {
+            pageFailed = !opened
             state = .failed(error.localizedDescription)
         }
     }

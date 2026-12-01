@@ -9,8 +9,15 @@ struct ThreadsSheet: View {
     @State private var tab: Tab = .open
 
     enum Tab: String, CaseIterable, Identifiable {
-        case mine = "Minhas", open = "Abertas", done = "Feitas"
+        case mine, open, done
         var id: String { rawValue }
+        var label: LocalizedStringKey {
+            switch self {
+            case .mine: "Minhas"
+            case .open: "Abertas"
+            case .done: "Feitas"
+            }
+        }
     }
 
     private var threads: [Epic] {
@@ -34,27 +41,27 @@ struct ThreadsSheet: View {
         NavigationStack {
             List {
                 Button { open(RoomModel.main) } label: {
-                    row(title: model.title, subtitle: "Conversa principal", icon: "number",
+                    row(title: model.title, subtitle: Text("Conversa principal"), icon: "number",
                         unread: model.unreadThreads.contains(RoomModel.main), selected: model.thread == RoomModel.main)
                 }
                 .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
                 Section {
                     Picker("Threads", selection: $tab) {
-                        ForEach(Tab.allCases) { tab in Text("\(tab.rawValue) \(count(tab))").tag(tab) }
+                        ForEach(Tab.allCases) { tab in (Text(tab.label) + Text(" \(count(tab))")).tag(tab) }
                     }
                     .pickerStyle(.segmented)
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier(A11y.Room.threadTabs)
 
                     if threads.isEmpty {
-                        Text(tab == .done ? "Nenhuma thread feita." : "Nenhuma thread aqui.")
+                        Text(tab == .done ? LocalizedStringKey("Nenhuma thread feita.") : LocalizedStringKey("Nenhuma thread aqui."))
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                     }
                     ForEach(threads) { epic in
                         Button { open(epic.id) } label: {
                             row(title: epic.title,
-                                subtitle: epic.tasks.isEmpty ? nil : "\(epic.tasksDone)/\(epic.tasks.count) tarefas",
+                                subtitle: epic.tasks.isEmpty ? nil : Text("\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
                                 icon: epic.isDone ? "checkmark.circle.fill" : "circle",
                                 unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
                                 progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count))
@@ -69,7 +76,7 @@ struct ThreadsSheet: View {
         }
     }
 
-    private func row(title: String, subtitle: String?, icon: String, unread: Bool, selected: Bool,
+    private func row(title: String, subtitle: Text?, icon: String, unread: Bool, selected: Bool,
                      progress: Double? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
@@ -83,7 +90,7 @@ struct ThreadsSheet: View {
                         if let progress {
                             ProgressView(value: progress).tint(Color(hex: 0x009A41)).frame(width: 44)
                         }
-                        Text(subtitle).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        subtitle.font(.caption).foregroundStyle(Theme.mutedForeground)
                     }
                 }
             }

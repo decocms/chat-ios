@@ -1,0 +1,148 @@
+import SwiftUI
+
+/// Where a room link goes in the app (navigation.deep-links): a room, and
+/// optionally a thread (`?t=`) — from `https://chat.decocms.com/b/<id>`, from
+/// `cx.deco.ios://b/<id>`, or from a link tapped inside a message.
+struct RoomLink: Hashable {
+    let roomID: String
+    var thread: String?
+
+    init(roomID: String, thread: String? = nil) {
+        self.roomID = roomID
+        self.thread = thread
+    }
+
+    init?(_ url: URL) {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        // https://chat.decocms.com/b/<id> → ["b", id]; cx.deco.ios://b/<id> → host "b", path [id].
+        let id: String?
+        if url.scheme == "cx.deco.ios", url.host == "b" { id = parts.first }
+        else if url.host?.hasSuffix("chat.decocms.com") == true, parts.first == "b", parts.count > 1 { id = parts[1] }
+        else { id = nil }
+        guard let id, !id.isEmpty else { return nil }
+        roomID = id
+        thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
+            ?? url.fragment.flatMap { $0.hasPrefix("e") ? String($0.dropFirst()) : nil }
+    }
+}
+
+/// A room you may not be in yet: asks the server where you stand
+/// (`/auth/room/:id`) and offers what fits — ask for access, accept an invite,
+/// or say the room doesn't exist (auth.access-request, auth.invite-accept,
+/// auth.room-missing). A member goes straight in.
+struct RoomGate: View {
+    let link: RoomLink
+    let api: ChatAPI
+    let auth: AuthModel
+    let known: Book?
+    let onJoined: () async -> Void
+
+    @State private var access: RoomAccess?
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        if let known {
+            RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main)
+        } else if access?.state == .member {
+            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api,
+                     thread: link.thread ?? RoomModel.main)
+        } else {
+            gate
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+                .task { await load() }
+        }
+    }
+
+    @ViewBuilder private var gate: some View {
+        VStack(spacing: 14) {
+            switch access?.state {
+            case nil:
+                if let error {
+                    Text(error).foregroundStyle(Theme.destructive)
+                    Button("Tentar de novo") { Task { await load() } }
+                } else {
+                    ProgressView()
+                }
+            case .missing, .out:
+                Image(systemName: "questionmark.square.dashed").font(.largeTitle).foregroundStyle(Theme.mutedForeground)
+                Text("Sala não encontrada").font(.title3.weight(.semibold))
+                    .accessibilityIdentifier(A11y.Gate.missing)
+                Text("O link pode estar errado, ou a sala foi apagada.")
+                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            case .ask:
+                title
+                Text("Você ainda não está nesta sala.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                primary("Pedir acesso", id: A11y.Gate.ask) {
+                    if !HomeModel.usesSampleData { try await api.requestAccess(link.roomID) }
+                    access = RoomAccess(state: .asked, title: access?.title, inviter: nil)
+                }
+            case .asked:
+                title
+                Label("Pedido enviado", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color(hex: 0x009A41))
+                    .accessibilityIdentifier(A11y.Gate.asked)
+                Text("Você entra quando alguém da sala liberar.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            case .invited:
+                title
+                if let inviter = access?.inviter {
+                    Text("\(inviter) te convidou.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                }
+                primary("Entrar na sala", id: A11y.Gate.accept) {
+                    if !HomeModel.usesSampleData { try await api.answerInvite(link.roomID, yes: true) }
+                    await onJoined()
+                    access = RoomAccess(state: .member, title: access?.title, inviter: nil)
+                }
+                Button("Recusar", role: .destructive) {
+                    Task {
+                        try? await api.answerInvite(link.roomID, yes: false)
+                        access = RoomAccess(state: .missing, title: nil, inviter: nil)
+                        await onJoined()
+                    }
+                }
+                .accessibilityIdentifier(A11y.Gate.decline)
+            case .member:
+                ProgressView()
+            }
+            if let error, access != nil { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+        }
+        .multilineTextAlignment(.center)
+        .padding(32)
+    }
+
+    private var title: some View {
+        Text(access?.title ?? String(localized: "Sala")).font(.title3.weight(.semibold))
+    }
+
+    private func primary(_ label: LocalizedStringKey, id: String, _ action: @escaping () async throws -> Void) -> some View {
+        Button {
+            Task {
+                busy = true
+                do { try await action(); error = nil } catch { self.error = error.localizedDescription }
+                busy = false
+            }
+        } label: {
+            Text(label).font(.body.weight(.semibold)).frame(minWidth: 200, minHeight: 48)
+                .background(Capsule().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
+        }
+        .disabled(busy)
+        .accessibilityIdentifier(id)
+    }
+
+    private func load() async {
+        if HomeModel.usesSampleData {
+            access = RoomAccess.samples[link.roomID] ?? RoomAccess(state: .missing, title: nil, inviter: nil)
+            return
+        }
+        do { access = try await api.access(link.roomID); error = nil } catch { self.error = error.localizedDescription }
+    }
+}
+
+extension RoomAccess {
+    /// For the UI tests: one room per state.
+    static let samples: [String: RoomAccess] = [
+        "askroom0001": RoomAccess(state: .ask, title: "Sala do time", inviter: nil),
+        "invited0001": RoomAccess(state: .invited, title: "Lançamento", inviter: "Rafael"),
+    ]
+}

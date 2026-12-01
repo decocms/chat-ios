@@ -16,7 +16,7 @@ final class HomeModel {
 
     private(set) var state: State = .loading
     private(set) var me: Me?
-    private let api: ChatAPI
+    let api: ChatAPI
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
 
@@ -80,12 +80,15 @@ final class HomeModel {
 
 struct HomeView: View {
     let auth: AuthModel
+    let lock: AppLock
     @State private var model: HomeModel
-    @State private var path: [Book] = []
+    @State private var path: [RoomLink] = []
+    @State private var showSettings = false
     @Environment(\.scenePhase) private var phase
 
-    init(auth: AuthModel) {
+    init(auth: AuthModel, lock: AppLock) {
         self.auth = auth
+        self.lock = lock
         _model = State(initialValue: HomeModel(api: ChatAPI(origin: auth.origin, token: auth.accessToken)))
         RemoteImages.shared.configure(origin: auth.origin, token: auth.accessToken)
     }
@@ -98,12 +101,30 @@ struct HomeView: View {
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Book.self) { RoomView(book: $0, auth: auth) }
+            .navigationDestination(for: RoomLink.self) { link in
+                RoomGate(link: link, api: model.api, auth: auth,
+                         known: model.me?.books.first { $0.id == link.roomID }) { await model.load() }
+            }
         }
         .tint(Theme.foreground)
+        // A room link opens in the app: tapped in a message, or handed to the app.
+        .environment(\.openURL, OpenURLAction { url in
+            guard let link = RoomLink(url) else { return .systemAction }
+            path.append(link)
+            return .handled
+        })
+        .onOpenURL { url in if let link = RoomLink(url) { path = [link] } }
+        .sheet(isPresented: $showSettings) {
+            if let me = model.me {
+                SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
+            }
+        }
         .task {
             await model.load()
             model.goLive(auth: auth)
+            // The UI tests open a link the way iOS would hand one to the app.
+            if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
+               let link = RoomLink(url) { path = [link] }
         }
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path) { _, now in if now.isEmpty { Task { await model.load() } } }
@@ -122,6 +143,8 @@ struct HomeView: View {
                 Spacer()
                 Menu {
                     if let me = model.me { Text(me.email) }
+                    Button { showSettings = true } label: { Label("Configurações", systemImage: "gearshape") }
+                        .accessibilityIdentifier(A11y.Account.open)
                     Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                         .accessibilityIdentifier(A11y.Home.signOut)
                 } label: {
@@ -160,7 +183,7 @@ struct HomeView: View {
         .padding(.bottom, 8)
     }
 
-    private func chip(_ label: String, count: Int?, filter: HomeModel.Filter) -> some View {
+    private func chip(_ label: LocalizedStringKey, count: Int?, filter: HomeModel.Filter) -> some View {
         let on = model.filter == filter
         return Button { model.filter = filter } label: {
             HStack(spacing: 5) {
@@ -195,18 +218,37 @@ struct HomeView: View {
                                    description: Text("Salas que você criar ou para as quais for convidado aparecem aqui."))
                 .accessibilityIdentifier(A11y.Home.empty)
         case .ready:
-            List(model.shown) { book in
-                NavigationLink(value: book) { RoomRow(book: book) }
-                    .accessibilityIdentifier(A11y.Home.row(book.id))
+            List {
+                // Invites waiting on you open the room's gate (auth.invite-accept).
+                ForEach(model.me?.invites ?? []) { invite in
+                    NavigationLink(value: RoomLink(roomID: invite.book_id)) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "envelope.badge").font(.title3).frame(width: 40, height: 40)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(invite.title).font(.body.weight(.semibold))
+                                Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
+                                    .foregroundStyle(Theme.mutedForeground)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
                     .listRowBackground(Theme.background)
                     .listRowSeparator(.hidden)
+                }
+                ForEach(model.shown) { book in
+                    NavigationLink(value: RoomLink(roomID: book.id)) { RoomRow(book: book) }
+                        .accessibilityIdentifier(A11y.Home.row(book.id))
+                        .listRowBackground(Theme.background)
+                        .listRowSeparator(.hidden)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .overlay {
                 if model.shown.isEmpty {
-                    Text(model.query.isEmpty ? "Tudo lido." : "Nenhuma conversa com \u{201C}\(model.query)\u{201D}.")
+                    Text(model.query.isEmpty ? String(localized: "Tudo lido.") : String(localized: "Nenhuma conversa com “\(model.query)”."))
                         .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                 }
             }
@@ -223,7 +265,7 @@ private struct RoomRow: View {
         HStack(spacing: 12) {
             RoomIcon(book: book, size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(book.title.isEmpty ? "Sem título" : book.title)
+                Text(book.title.isEmpty ? String(localized: "Sem título") : book.title)
                     .font(.body.weight(book.unread == .none ? .regular : .semibold))
                     .foregroundStyle(Theme.foreground)
                     .lineLimit(1)

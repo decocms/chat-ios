@@ -7,6 +7,17 @@ struct Me: Decodable, Equatable {
     let books: [Book]
     /// Your photo's version, for /api/avatar (nil = none).
     var avatar: Double? = nil
+    /// Read receipts in DMs; on unless turned off.
+    var read_receipts: Bool? = nil
+    var invites: [Invite]? = nil
+
+    struct Invite: Decodable, Equatable, Identifiable {
+        let book_id: String
+        let title: String
+        let inviter: String
+        let inviter_name: String?
+        var id: String { book_id }
+    }
 }
 
 /// A room ("book" on the wire).
@@ -103,9 +114,12 @@ struct Message: Decodable, Equatable, Identifiable {
     var deleted: Bool
     /// Reminders, @vibe notes: a discreet line, not a message.
     let quiet: Bool
+    /// The sender's id for this send: settles a send that never got its answer.
+    var clientID: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
+        case clientID = "client_id"
         case agentName = "agent_name"
         case replyTo = "reply_to"
     }
@@ -147,6 +161,7 @@ struct Message: Decodable, Equatable, Identifiable {
         edited = ((try? c.decodeIfPresent(Double.self, forKey: .edited)) ?? nil) != nil
         deleted = ((try? c.decodeIfPresent(Double.self, forKey: .deleted)) ?? nil) != nil
         quiet = ((try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? nil) == true
+        clientID = (try? c.decodeIfPresent(String.self, forKey: .clientID)) ?? nil
     }
 
     var isAgent: Bool { kind == "agent" }

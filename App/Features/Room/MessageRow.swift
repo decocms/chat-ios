@@ -6,7 +6,9 @@ struct MessageRow: View {
     let grouped: Bool
     let onReply: () -> Void
     let onQuote: (Int) -> Void
+    let onPerson: (String) -> Void
     @State private var dragX: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
 
@@ -27,8 +29,14 @@ struct MessageRow: View {
             if grouped {
                 Color.clear.frame(width: 32, height: 1)
             } else {
-                Avatar(email: message.author, name: model.displayName(message.author), isAgent: message.isAgent,
-                       photoVersion: model.avatars[message.author])
+                // A tap on a face opens the person's card (profile.person-card).
+                Button { onPerson(message.author) } label: {
+                    Avatar(email: message.author, name: model.displayName(message.author), isAgent: message.isAgent,
+                           photoVersion: model.avatars[message.author])
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(model.displayName(message.author))
+                .accessibilityIdentifier(A11y.Room.avatar(message.id))
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !grouped {
@@ -72,7 +80,7 @@ struct MessageRow: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         onReply()
                     }
-                    withAnimation(.spring(duration: 0.25)) { dragX = 0 }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragX = 0 }
                 }
         )
         .contextMenu {
@@ -124,8 +132,8 @@ struct MessageRow: View {
             HStack(spacing: 6) {
                 Rectangle().fill(Theme.border).frame(width: 3)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(original.map { model.name(of: $0) } ?? "Mensagem").font(.caption.weight(.semibold))
-                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? "mensagem anterior")
+                    Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem")).font(.caption.weight(.semibold))
+                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
                         .font(.caption).lineLimit(1)
                 }
                 .foregroundStyle(Theme.mutedForeground)
@@ -149,7 +157,7 @@ struct MessageRow: View {
                         .overlay(Capsule().stroke(mine ? Color(hex: 0x216BF2) : .clear))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(emoji) \(who.count)\(mine ? ", sua reação" : "")")
+                .accessibilityLabel(mine ? "\(emoji) \(who.count), sua reação" : "\(emoji) \(who.count)")
                 .accessibilityIdentifier(A11y.Room.reaction(message.id, emoji))
             }
         }
