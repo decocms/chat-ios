@@ -65,6 +65,97 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(roomID)/invite", json: ["yes": yes])
     }
 
+    // MARK: Home, inbox, rooms
+
+    func inbox() async throws -> Inbox { try await get("/api/inbox") }
+
+    /// `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention).
+    func resolveWait(_ bookID: String, ref: String) async throws {
+        let _: Ignored = try await send("POST", "/api/waits/resolve", json: ["book_id": bookID, "ref": ref])
+    }
+
+    func markRead(_ bookID: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
+    }
+
+    func setArchived(_ bookID: String, _ archived: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/archive", json: ["archived": archived])
+    }
+
+    func leave(_ bookID: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/leave", json: [:])
+    }
+
+    func archived() async throws -> [ArchivedRoom] {
+        struct Result: Decodable { let books: [ArchivedRoom] }
+        return try await (get("/api/archived") as Result).books
+    }
+
+    func companyRooms() async throws -> CompanyRooms { try await get("/api/org/rooms") }
+
+    /// A company room lets you in at once; otherwise this is an access request.
+    func join(_ bookID: String) async throws -> Bool {
+        struct Result: Decodable { let member: Bool? }
+        return try await (send("POST", "/api/books/\(bookID)/request", json: [:]) as Result).member == true
+    }
+
+    /// "O que é e com quem?": titles the room, posts the text, invites who it names.
+    func startRoom(_ text: String) async throws -> StartedRoom {
+        try await send("POST", "/api/books/start", json: ["text": text])
+    }
+
+    /// "O que vamos resolver?": where this text should go.
+    func route(_ text: String) async throws -> RouteSuggestion {
+        try await send("POST", "/api/route", json: ["text": text])
+    }
+
+    /// A post over HTTP (the ask router's, inbox replies), as the web's.
+    func post(_ bookID: String, text: String, thread: String, routed: Bool = false) async throws {
+        var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString]
+        if routed { body["routed"] = true }
+        struct Result: Decodable { let ok: Bool; let error: String? }
+        let result: Result = try await send("POST", "/api/books/\(bookID)/post", json: body)
+        if !result.ok { throw APIError(status: 400, message: result.error ?? "recusado") }
+    }
+
+    /// Write to someone: an id = the DM is open; none = it went as a request.
+    func connect(_ email: String, text: String? = nil) async throws -> String? {
+        struct Result: Decodable { let id: String? }
+        var body: [String: Any] = ["email": email]
+        if let text { body["text"] = text }
+        return try await (send("POST", "/api/friends", json: body) as Result).id
+    }
+
+    func dismissRequest(_ email: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
+    }
+
+    func search(_ query: String) async throws -> SearchResult {
+        let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return try await get("/api/search?q=\(q)")
+    }
+
+    func setTint(_ bookID: String, _ tint: String?) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/tint", json: ["tint": tint ?? NSNull()])
+    }
+
+    /// A PNG of at most 256 KB; returns the new icon version.
+    func setIcon(_ bookID: String, png: Data) async throws -> Double? {
+        struct Result: Decodable { let icon: Double? }
+        return try await (send("POST", "/api/books/\(bookID)/icon", body: png, contentType: "image/png") as Result).icon
+    }
+
+    /// Your connected Claudes (onboarding waits for one).
+    func agentsConnected() async throws -> Bool {
+        let data = try await raw("GET", "/api/agents")
+        let json = try JSONSerialization.jsonObject(with: data)
+        if let list = json as? [Any] { return !list.isEmpty }
+        if let object = json as? [String: Any] {
+            return object.values.contains { ($0 as? [Any])?.isEmpty == false }
+        }
+        return false
+    }
+
     // MARK: Transport
 
     private struct Ignored: Decodable {}
@@ -150,4 +241,100 @@ struct Profile: Decodable, Equatable {
     let `self`: Bool
     let since: Double
     let totals: Stats
+}
+
+struct Inbox: Decodable, Equatable {
+    struct Mention: Decodable, Equatable, Identifiable {
+        let book_id: String
+        let room: String?
+        let msg_id: Int
+        let thread: String?
+        let author: String?
+        let author_name: String?
+        let text: String?
+        let ts: Double
+        var id: String { "\(book_id):d\(msg_id)" }
+        var ref: String { "d\(msg_id)" }
+    }
+
+    struct Task: Decodable, Equatable, Identifiable {
+        let book_id: String
+        let room: String?
+        let epic_id: String
+        let epic: String?
+        let task_id: String
+        let title: String
+        let status: String
+        var id: String { "\(book_id):t\(task_id)" }
+        var ref: String { "t\(task_id)" }
+    }
+
+    var waits: [Me.Wait]
+    var mentions: [Mention]
+    var tasks: [Task]
+}
+
+struct ArchivedRoom: Decodable, Equatable, Identifiable {
+    let id: String
+    let title: String
+    let archived_at: Double?
+    let summary: String?
+}
+
+struct CompanyRooms: Decodable, Equatable {
+    struct Room: Decodable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let icon: Double?
+        let people: Int
+        let opened_by_name: String?
+        let new: Bool?
+    }
+
+    let domain: String?
+    let rooms: [Room]
+}
+
+struct StartedRoom: Decodable, Equatable {
+    let id: String
+    let invited: [String]?
+    let unknown: [String]?
+}
+
+struct RouteSuggestion: Decodable, Equatable {
+    struct Pick: Decodable, Equatable, Hashable {
+        let book_id: String
+        let book_title: String
+        let epic_id: String?
+        let epic_title: String?
+    }
+
+    let pick: Pick?
+    let reason: String?
+    let alternatives: [Pick]
+    let new_room_title: String
+}
+
+struct SearchResult: Decodable, Equatable {
+    struct Thread: Decodable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let done: Bool?
+        let room_id: String
+        let room: String
+    }
+
+    struct Hit: Decodable, Equatable, Identifiable {
+        let id: Int
+        let thread: String
+        let topic: String?
+        let author: String
+        let snippet: String
+        let room_id: String
+        let room: String
+        let ts: Double
+    }
+
+    let epics: [Thread]
+    let messages: [Hit]
 }

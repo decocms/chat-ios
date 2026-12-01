@@ -1,0 +1,349 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class HomeModel {
+    enum State: Equatable {
+        case loading
+        case ready
+        case failed(String)
+    }
+
+    /// The home's chips: the list itself, rooms with news, and what waits on you (the Inbox).
+    enum Filter: String { case all, unread, waiting }
+
+    /// The UI tests render from samples: they test the screens, not the server,
+    /// and an injected token is not a real one.
+    static let sampleDataVariable = "DECO_SAMPLE_DATA"
+    static var usesSampleData: Bool { ProcessInfo.processInfo.environment[sampleDataVariable] != nil }
+
+    let api: ChatAPI
+    private(set) var state: State = .loading
+    private(set) var me: Me?
+    private(set) var inbox: Inbox?
+    /// DM contacts with the app open (/ws-me presence).
+    private(set) var online: Set<String> = []
+    private(set) var searchResult: SearchResult?
+    /// The item just resolved, until its 5 s undo window closes (inbox.resolve).
+    private(set) var resolving: InboxItem?
+    var filter: Filter = .all
+    var query = "" { didSet { scheduleSearch() } }
+    var error: String?
+
+    private var live: RoomSocket?
+    private var reload: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private var commit: Task<Void, Never>?
+
+    init(api: ChatAPI) { self.api = api }
+
+    // MARK: What the list shows
+
+    /// Rooms and DMs, newest activity first. Your self-DM only once it has a line.
+    var rooms: [Book] {
+        (me?.books ?? [])
+            .filter { $0.id != me?.dm || $0.lastText?.isEmpty == false }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var unreadCount: Int { rooms.filter { $0.unread != .none }.count }
+    var waitingCount: Int { inboxItems.count }
+
+    /// The search narrows by title (accents and case ignored, as the web's `fold`).
+    var shown: [Book] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return rooms.filter { book in
+            (filter != .unread || book.unread != .none)
+                && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+        }
+    }
+
+    func title(_ book: Book) -> String {
+        if book.isDM, book.id == me?.dm { return String(localized: "Você") }
+        return book.isDM ? (book.peerName ?? book.title) : book.title
+    }
+
+    /// Everything waiting on you, newest first; the one being resolved is gone already.
+    var inboxItems: [InboxItem] {
+        guard let inbox else { return (me?.waits ?? []).map(InboxItem.wait).filter { $0.id != resolving?.id } }
+        let all = inbox.waits.map(InboxItem.wait) + inbox.mentions.map(InboxItem.mention) + inbox.tasks.map(InboxItem.task)
+        return all.filter { $0.id != resolving?.id }.sorted { $0.ts > $1.ts }
+    }
+
+    // MARK: Loading
+
+    func load() async {
+        if Self.usesSampleData {
+            if ProcessInfo.processInfo.environment["DECO_SAMPLE_EMPTY"] != nil, me == nil {
+                me = Me(email: "nova@deco.cx", name: nil, books: [])
+            }
+            me = me ?? .sample
+            inbox = inbox ?? .sample
+            state = .ready
+            return
+        }
+        if me == nil, let cached = LocalCache.read("me.json"), let decoded = try? JSONDecoder().decode(Me.self, from: cached) {
+            me = decoded
+            state = .ready
+        }
+        if me == nil { state = .loading }
+        do {
+            let (fresh, raw) = try await api.meWithData()
+            me = fresh
+            LocalCache.write("me.json", raw)
+            state = .ready
+        } catch is CancellationError {
+        } catch {
+            // Keep showing the last good list; say so only when there is none.
+            if me == nil { state = .failed(error.localizedDescription) }
+        }
+        if filter == .waiting { await loadInbox() }
+    }
+
+    func loadInbox() async {
+        guard !Self.usesSampleData else { return }
+        if let fresh = try? await api.inbox() { inbox = fresh }
+    }
+
+    /// The person's channel (/ws-me): `me` means /api/me changed; `presence`
+    /// says which DM contacts have the app open. Refetch at most every 300 ms,
+    /// and once on every (re)connect, as the desktop does.
+    func goLive(auth: AuthModel) {
+        guard live == nil, !Self.usesSampleData else { return }
+        let socket = RoomSocket(origin: auth.origin, path: "/ws-me", token: auth.accessToken)
+        socket.onEvent = { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .meChanged: scheduleLoad()
+            case let .presence(people, all):
+                if all { online = [] }
+                for (email, on) in people { if on { online.insert(email) } else { online.remove(email) } }
+            default: break
+            }
+        }
+        socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
+        live = socket
+        socket.start()
+    }
+
+    private func scheduleLoad() {
+        guard reload == nil else { return }
+        reload = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            reload = nil
+            await load()
+        }
+    }
+
+    // MARK: Search (navigation.search)
+
+    private func scheduleSearch() {
+        searchTask?.cancel()
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { searchResult = nil; return }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            if Self.usesSampleData { searchResult = .sample(q); return }
+            let result = try? await api.search(q)
+            if !Task.isCancelled { searchResult = result }
+        }
+    }
+
+    // MARK: Inbox actions
+
+    /// Takes the item off the list now and resolves it in 5 s unless undone.
+    func resolve(_ item: InboxItem) {
+        flushResolve()
+        resolving = item
+        commit = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            await send(item)
+        }
+    }
+
+    func undoResolve() {
+        commit?.cancel()
+        commit = nil
+        resolving = nil
+    }
+
+    /// A second resolve inside the window sends the first one now.
+    private func flushResolve() {
+        guard let pending = resolving, let commit else { return }
+        commit.cancel()
+        self.commit = nil
+        Task { await send(pending) }
+    }
+
+    private func send(_ item: InboxItem) async {
+        defer { if resolving?.id == item.id { resolving = nil } }
+        guard !Self.usesSampleData else {
+            remove(item)
+            return
+        }
+        do {
+            try await api.resolveWait(item.bookID, ref: item.ref)
+            remove(item)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func remove(_ item: InboxItem) {
+        inbox?.waits.removeAll { InboxItem.wait($0).id == item.id }
+        inbox?.mentions.removeAll { InboxItem.mention($0).id == item.id }
+        inbox?.tasks.removeAll { InboxItem.task($0).id == item.id }
+    }
+
+    /// Answers in the item's own thread, and resolves it with the answer when asked.
+    func reply(_ item: InboxItem, text: String, resolve alsoResolve: Bool) async -> Bool {
+        do {
+            if !Self.usesSampleData { try await api.post(item.bookID, text: text, thread: item.thread) }
+            if alsoResolve { resolve(item) }
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Aprovar / Reprovar / Concluir a task in review (inbox.task-review).
+    func review(_ task: Inbox.Task, status: String, auth: AuthModel) async {
+        do {
+            if !Self.usesSampleData {
+                try await RoomSocket.once(origin: auth.origin, roomID: task.book_id, token: auth.accessToken,
+                                          "task.status", ["id": task.task_id, "status": status])
+            }
+            resolve(.task(task))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: Room menu (navigation.room-menu)
+
+    func run(_ action: @escaping () async throws -> Void) async {
+        do {
+            if !Self.usesSampleData { try await action() }
+            error = nil
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func markRead(_ book: Book) async {
+        if Self.usesSampleData { me = me?.replacing(book.id) { $0.withRead() } }
+        await run { try await self.api.markRead(book.id) }
+    }
+
+    func archive(_ book: Book) async {
+        if Self.usesSampleData { me = me?.removing(book.id) }
+        await run { try await self.api.setArchived(book.id, true) }
+    }
+
+    func leave(_ book: Book) async {
+        if Self.usesSampleData { me = me?.removing(book.id) }
+        await run { try await self.api.leave(book.id) }
+    }
+}
+
+/// One thing waiting on you (inbox.global): an ask, a mention, a task in review.
+enum InboxItem: Identifiable, Equatable {
+    case wait(Me.Wait)
+    case mention(Inbox.Mention)
+    case task(Inbox.Task)
+
+    enum Kind { case ask, review, mention }
+
+    var id: String { "\(bookID):\(ref)" }
+
+    var kind: Kind {
+        switch self {
+        case let .wait(wait): wait.ref.hasPrefix("t") ? .review : .ask
+        case .mention: .mention
+        case .task: .review
+        }
+    }
+
+    var bookID: String {
+        switch self {
+        case let .wait(w): w.book_id
+        case let .mention(m): m.book_id
+        case let .task(t): t.book_id
+        }
+    }
+
+    var ref: String {
+        switch self {
+        case let .wait(w): w.ref
+        case let .mention(m): m.ref
+        case let .task(t): t.ref
+        }
+    }
+
+    var room: String {
+        switch self {
+        case let .wait(w): w.room ?? ""
+        case let .mention(m): m.room ?? ""
+        case let .task(t): t.room ?? ""
+        }
+    }
+
+    var thread: String {
+        switch self {
+        case let .wait(w): w.thread ?? RoomModel.main
+        case let .mention(m): m.thread ?? RoomModel.main
+        case let .task(t): t.epic_id
+        }
+    }
+
+    var author: String? {
+        switch self {
+        case let .wait(w): w.author_name ?? w.author
+        case let .mention(m): m.author_name ?? m.author
+        case .task: nil
+        }
+    }
+
+    var text: String {
+        switch self {
+        case let .wait(w): w.text ?? w.topic ?? ""
+        case let .mention(m): m.text ?? ""
+        case let .task(t): t.title
+        }
+    }
+
+    var ts: Double {
+        switch self {
+        case let .wait(w): w.ts
+        case let .mention(m): m.ts
+        case .task: 0
+        }
+    }
+}
+
+extension Me {
+    func replacing(_ id: String, _ change: (Book) -> Book) -> Me {
+        var copy = self
+        copy.books = books.map { $0.id == id ? change($0) : $0 }
+        return copy
+    }
+
+    func removing(_ id: String) -> Me {
+        var copy = self
+        copy.books = books.filter { $0.id != id }
+        return copy
+    }
+}
+
+extension Book {
+    func withRead() -> Book {
+        var copy = self
+        copy.readID = max(lastHumanID, lastAgentID)
+        return copy
+    }
+}

@@ -144,5 +144,7 @@ extension RoomAccess {
     static let samples: [String: RoomAccess] = [
         "askroom0001": RoomAccess(state: .ask, title: "Sala do time", inviter: nil),
         "invited0001": RoomAccess(state: .invited, title: "Lançamento", inviter: "Rafael"),
+        "5eb8262ac56f": RoomAccess(state: .member, title: "deco.chat iOS (Swift)", inviter: nil),
+        "dm0123456789abcdef0123": RoomAccess(state: .member, title: "Rafael Valls", inviter: nil),
     ]
 }

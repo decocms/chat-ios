@@ -1,96 +1,29 @@
 import SwiftUI
 
-@MainActor
-@Observable
-final class HomeModel {
-    enum State: Equatable {
-        case loading
-        case ready
-        case failed(String)
-    }
-
-    /// The UI tests render from samples: they test the screens, not the server,
-    /// and an injected token is not a real one.
-    static let sampleDataVariable = "DECO_SAMPLE_DATA"
-    static var usesSampleData: Bool { ProcessInfo.processInfo.environment[sampleDataVariable] != nil }
-
-    private(set) var state: State = .loading
-    private(set) var me: Me?
-    let api: ChatAPI
-    private var live: RoomSocket?
-    private var reload: Task<Void, Never>?
-
-    init(api: ChatAPI) { self.api = api }
-
-    /// The person's channel (/ws-me): `me` means /api/me changed. Refetch at most
-    /// every 300 ms, and once on every (re)connect, as the desktop does.
-    func goLive(auth: AuthModel) {
-        guard live == nil, !Self.usesSampleData else { return }
-        let socket = RoomSocket(origin: auth.origin, path: "/ws-me", token: auth.accessToken)
-        socket.onEvent = { [weak self] event in if event == .meChanged { self?.scheduleLoad() } }
-        socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
-        live = socket
-        socket.start()
-    }
-
-    private func scheduleLoad() {
-        guard reload == nil else { return }
-        reload = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            reload = nil
-            await load()
-        }
-    }
-
-    enum Filter: String { case all, unread }
-    var filter: Filter = .all
-    var query = ""
-
-    /// Rooms, newest activity first (a phone list, not the desktop rail's order).
-    var rooms: [Book] { (me?.books ?? []).sorted { $0.updatedAt > $1.updatedAt } }
-    var unreadCount: Int { rooms.filter { $0.unread != .none }.count }
-
-    /// What the list shows: the chip's filter, then the search (accent- and
-    /// case-insensitive, as the web's `fold`).
-    var shown: [Book] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return rooms.filter { book in
-            (filter == .all || book.unread != .none)
-                && (q.isEmpty || book.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
-        }
-    }
-
-    func load() async {
-        if Self.usesSampleData {
-            me = .sample
-            state = .ready
-            return
-        }
-        if me == nil, let cached = LocalCache.read("me.json"), let decoded = try? JSONDecoder().decode(Me.self, from: cached) {
-            me = decoded
-            state = .ready
-        }
-        if me == nil { state = .loading }
-        do {
-            let (fresh, raw) = try await api.meWithData()
-            me = fresh
-            LocalCache.write("me.json", raw)
-            state = .ready
-        } catch is CancellationError {
-        } catch {
-            // Keep showing the last good list; say so only when there is none.
-            if me == nil { state = .failed(error.localizedDescription) }
-        }
-    }
-}
+/// Screens reached from the home besides rooms.
+enum HomeScreen: Hashable { case archived, company }
 
 struct HomeView: View {
     let auth: AuthModel
     let lock: AppLock
     @State private var model: HomeModel
-    @State private var path: [RoomLink] = []
-    @State private var showSettings = false
+    @State private var path = NavigationPath()
+    @State private var sheet: Sheet?
+    @State private var leaving: Book?
     @Environment(\.scenePhase) private var phase
+
+    enum Sheet: Identifiable {
+        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion)
+        var id: String {
+            switch self {
+            case .settings: "settings"
+            case .newRoom: "newRoom"
+            case .newMessage: "newMessage"
+            case let .edit(book): "edit-\(book.id)"
+            case let .route(text, _): "route-\(text)"
+            }
+        }
+    }
 
     init(auth: AuthModel, lock: AppLock) {
         self.auth = auth
@@ -101,15 +34,32 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                header
-                content
+            Group {
+                if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
+                    OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
+                } else {
+                    VStack(spacing: 0) {
+                        header
+                        content
+                    }
+                    .safeAreaInset(edge: .bottom) {
+                        if model.state == .ready, model.filter != .waiting {
+                            AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
+                        }
+                    }
+                }
             }
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
                          known: model.me?.books.first { $0.id == link.roomID }) { await model.load() }
+            }
+            .navigationDestination(for: HomeScreen.self) { screen in
+                switch screen {
+                case .archived: ArchivedView(api: model.api) { open(RoomLink(roomID: $0)) }
+                case .company: CompanyRoomsView(api: model.api) { open(RoomLink(roomID: $0)) }
+                }
             }
         }
         .tint(Theme.foreground)
@@ -119,43 +69,93 @@ struct HomeView: View {
             path.append(link)
             return .handled
         })
-        .onOpenURL { url in if let link = RoomLink(url) { path = [link] } }
-        .sheet(isPresented: $showSettings) {
-            if let me = model.me {
-                SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
+        .onOpenURL { url in if let link = RoomLink(url) { path = NavigationPath([link]) } }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .settings:
+                if let me = model.me {
+                    SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
+                }
+            case .newRoom:
+                NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
+            case .newMessage:
+                NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
+            case let .edit(book):
+                EditRoomSheet(book: book, model: model, auth: auth)
+            case let .route(text, suggestion):
+                RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
+                    self.sheet = nil
+                    open(RoomLink(roomID: id, thread: thread))
+                }
             }
+        }
+        .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                            titleVisibility: .visible, presenting: leaving) { book in
+            Button("Sair da sala", role: .destructive) { Task { await model.leave(book) } }
+                .accessibilityIdentifier(A11y.Home.confirmLeave)
+        } message: { book in
+            Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
         }
         .task {
             await model.load()
             model.goLive(auth: auth)
             // The UI tests open a link the way iOS would hand one to the app.
             if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
-               let link = RoomLink(url) { path = [link] }
+               let link = RoomLink(url) { path = NavigationPath([link]) }
         }
         // Back from a room or from the background: unread counts moved.
-        .onChange(of: path) { _, now in if now.isEmpty { Task { await model.load() } } }
+        .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
+        .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
     }
 
-    /// The PWA's phone home bar (web HomePanel): a 28 pt title, your account on
-    /// the right, a search pill, and the filter chips under it.
+    private func open(_ link: RoomLink) { path.append(link) }
+
+    /// The PWA's phone home bar (web HomePanel): a 28 pt title, + for a new room
+    /// or message, your account, a search pill, and the filter chips.
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Text("Conversas")
                     .font(.system(size: 28, weight: .bold)).tracking(-0.4)
                     .foregroundStyle(Theme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
+                    Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
+                        .accessibilityIdentifier(A11y.Home.newRoom)
+                    Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
+                        .accessibilityIdentifier(A11y.Home.newMessage)
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 20, weight: .medium))
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Theme.muted))
+                }
+                .accessibilityLabel("Novo")
+                .accessibilityIdentifier(A11y.Home.plus)
+                Menu {
                     if let me = model.me { Text(me.email) }
-                    Button { showSettings = true } label: { Label("Configurações", systemImage: "gearshape") }
+                    Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
                         .accessibilityIdentifier(A11y.Account.open)
+                    Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
+                        .accessibilityIdentifier(A11y.Home.archived)
+                    Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
+                        .accessibilityIdentifier(A11y.Home.company)
                     Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                         .accessibilityIdentifier(A11y.Home.signOut)
                 } label: {
                     Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
                            photoVersion: model.me?.avatar, size: 34)
+                        .overlay(alignment: .topTrailing) {
+                            // user-center.count: what waits on you, on your face.
+                            if model.waitingCount > 0 {
+                                Text("\(model.waitingCount)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                                    .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
+                                    .offset(x: 5, y: -4)
+                                    .accessibilityIdentifier(A11y.Home.centerCount)
+                            }
+                        }
                 }
                 .accessibilityLabel("Conta")
                 .accessibilityIdentifier(A11y.Home.account)
@@ -178,10 +178,13 @@ struct HomeView: View {
             .frame(height: 44)
             .background(Capsule().fill(Theme.muted))
 
-            if model.unreadCount > 0 {
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip("Todas", count: nil, filter: .all)
-                    chip("Não lidas", count: model.unreadCount, filter: .unread)
+                    if model.unreadCount > 0 { chip("Não lidas", count: model.unreadCount, filter: .unread) }
+                    if model.waitingCount > 0 || model.filter == .waiting {
+                        chip("Esperando você", count: model.waitingCount, filter: .waiting)
+                    }
                 }
             }
         }
@@ -219,117 +222,96 @@ struct HomeView: View {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
             .accessibilityIdentifier(A11y.Home.error)
-        case .ready where model.rooms.isEmpty:
-            ContentUnavailableView("Nenhuma sala ainda", systemImage: "bubble.left.and.bubble.right",
-                                   description: Text("Salas que você criar ou para as quais for convidado aparecem aqui."))
-                .accessibilityIdentifier(A11y.Home.empty)
+        case .ready where model.filter == .waiting:
+            InboxList(model: model, auth: auth) { item in open(RoomLink(roomID: item.bookID, thread: item.thread)) }
         case .ready:
-            List {
-                // Invites waiting on you open the room's gate (auth.invite-accept).
-                ForEach(model.me?.invites ?? []) { invite in
-                    NavigationLink(value: RoomLink(roomID: invite.book_id)) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "envelope.badge").font(.title3).frame(width: 40, height: 40)
-                                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(invite.title).font(.body.weight(.semibold))
-                                Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
-                                    .foregroundStyle(Theme.mutedForeground)
-                            }
+            list
+        }
+    }
+
+    private var list: some View {
+        List {
+            // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
+            ForEach(model.me?.requests ?? []) { request in
+                RequestRow(request: request, model: model) { id in open(RoomLink(roomID: id)) }
+                    .listRowBackground(Theme.background).listRowSeparator(.hidden)
+            }
+            ForEach(model.me?.invites ?? []) { invite in
+                NavigationLink(value: RoomLink(roomID: invite.book_id)) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "envelope.badge").font(.title3).frame(width: 44, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 11).fill(Theme.muted))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(invite.title).font(.body.weight(.semibold))
+                            Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
+                                .foregroundStyle(Theme.mutedForeground)
                         }
                     }
-                    .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
-                    .listRowBackground(Theme.background)
-                    .listRowSeparator(.hidden)
                 }
-                ForEach(model.shown) { book in
-                    NavigationLink(value: RoomLink(roomID: book.id)) { RoomRow(book: book) }
-                        .accessibilityIdentifier(A11y.Home.row(book.id))
-                        .listRowBackground(Theme.background)
-                        .listRowSeparator(.hidden)
-                }
+                .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
+                .listRowBackground(Theme.background).listRowSeparator(.hidden)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.immediately)
-            .overlay {
-                if model.shown.isEmpty {
-                    Text(model.query.isEmpty ? String(localized: "Tudo lido.") : String(localized: "Nenhuma conversa com “\(model.query)”."))
-                        .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            ForEach(model.shown) { book in
+                NavigationLink(value: RoomLink(roomID: book.id)) {
+                    RoomRow(book: book, model: model)
                 }
+                .accessibilityIdentifier(A11y.Home.row(book.id))
+                .listRowBackground(Theme.background)
+                .listRowSeparator(.hidden)
+                .swipeActions(edge: .leading) {
+                    if book.unread != .none {
+                        Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
+                            .tint(Color(hex: 0x216BF2))
+                    }
+                }
+                .contextMenu { roomMenu(book) }
             }
-            .refreshable { await model.load() }
-            .accessibilityIdentifier(A11y.Home.list)
+            ForEach(model.me?.sent ?? []) { sent in
+                HStack(spacing: 12) {
+                    Avatar(email: sent.email, name: sent.email, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sent.email).font(.body).lineLimit(1)
+                        Text(sent.declined == true ? LocalizedStringKey("recusou") : LocalizedStringKey("esperando resposta"))
+                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(A11y.Home.sent(sent.email))
+                .listRowBackground(Theme.background).listRowSeparator(.hidden)
+            }
+            if let result = model.searchResult { SearchSections(result: result) { link in open(link) } }
         }
-    }
-}
-
-private struct RoomRow: View {
-    let book: Book
-
-    var body: some View {
-        HStack(spacing: 12) {
-            RoomIcon(book: book, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(book.title.isEmpty ? String(localized: "Sem título") : book.title)
-                    .font(.body.weight(book.unread == .none ? .regular : .semibold))
-                    .foregroundStyle(Theme.foreground)
-                    .lineLimit(1)
-                Text(book.updatedDate, format: .relative(presentation: .named))
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
-            }
-            Spacer(minLength: 8)
-            switch book.unread {
-            case .none: EmptyView()
-            case let .human(count):
-                Text(count > 99 ? "99+" : "\(count)")
-                    .font(.caption.weight(.bold)).monospacedDigit()
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                    .accessibilityIdentifier(A11y.Home.unread(book.id))
-            case .agent:
-                Circle().fill(Theme.destructive).frame(width: 8, height: 8)
-                    .accessibilityIdentifier(A11y.Home.unread(book.id))
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .overlay {
+            if model.shown.isEmpty, model.searchResult == nil, model.me?.invites?.isEmpty ?? true {
+                Text(model.query.isEmpty ? String(localized: "Tudo lido.") : String(localized: "Nenhuma conversa com “\(model.query)”."))
+                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
             }
         }
-        .padding(.vertical, 4)
+        .refreshable { await model.load() }
+        .accessibilityIdentifier(A11y.Home.list)
     }
-}
 
-extension Me {
-    static let sample = Me(email: "gui@deco.cx", name: "Gui", books: [
-        Book(id: "5eb8262ac56f", title: "deco.chat iOS (Swift)", updatedAt: Date().timeIntervalSince1970 * 1000 - 60000,
-             lastHumanID: 62, lastAgentID: 60, readID: 58),
-        Book(id: "e557920a4fe6", title: "deco.chat desktop (Rust)", updatedAt: Date().timeIntervalSince1970 * 1000 - 3_600_000,
-             lastHumanID: 10, lastAgentID: 14, readID: 10),
-        Book(id: "f94aedb83899", title: "chat-ux", updatedAt: Date().timeIntervalSince1970 * 1000 - 86_400_000,
-             lastHumanID: 5, lastAgentID: 5, readID: 5),
-    ])
-}
-
-/// The room's own icon when it has one (as the web's rail), else its initial.
-struct RoomIcon: View {
-    let book: Book
-    var size: CGFloat = 40
-    @State private var image: UIImage?
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size / 4)
-            .fill(Avatar.color(for: book.id).opacity(0.15))
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Text(String(book.title.first ?? "#")).font(.headline).foregroundStyle(Avatar.color(for: book.id))
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size / 4))
-            .task(id: book.icon) {
-                guard let path = book.iconPath else { image = nil; return }
-                image = RemoteImages.shared.cached(path)
-                if image == nil { image = await RemoteImages.shared.load(path) }
-            }
-            .accessibilityHidden(true)
+    /// Long press on a room (navigation.room-menu).
+    @ViewBuilder private func roomMenu(_ book: Book) -> some View {
+        if book.unread != .none {
+            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+                .accessibilityIdentifier(A11y.Home.markRead)
+        }
+        Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
+            Label("Copiar link", systemImage: "link")
+        }
+        if !book.isDM {
+            Button { sheet = .edit(book) } label: { Label("Editar sala…", systemImage: "pencil") }
+                .accessibilityIdentifier(A11y.Home.edit)
+        }
+        Button { Task { await model.archive(book) } } label: { Label("Arquivar", systemImage: "archivebox") }
+            .accessibilityIdentifier(A11y.Home.archive)
+        if !book.isDM {
+            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
+                .accessibilityIdentifier(A11y.Home.leave)
+        }
     }
 }

@@ -204,6 +204,184 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.chip.unread"].label.hasPrefix("Unread"), "chip not in English")
     }
 
+    // MARK: Epic 2 — Home, inbox, navigation, DMs
+
+    /// home.chat-list + dms.list: who wrote last and what; a DM by the person's name with presence.
+    func testListShowsPreviewsAndDMs() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.staticTexts["home.preview.5eb8262ac56f"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["home.preview.5eb8262ac56f"].label, "Rafael: faz mais simétrico aí")
+        XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude: rail badges no ar")
+        XCTAssertEqual(app.staticTexts["home.preview.dm0123456789abcdef0123"].label, "bora amanhã?", "a DM repeats the name")
+        XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
+        XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
+        XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
+        XCTAssertTrue(app.descendants(matching: .any)["home.waits.5eb8262ac56f"].exists, "no waiting-on-you badge")
+        XCTAssertTrue(app.descendants(matching: .any)["home.centerCount"].exists, "no count on your face")
+        captureScreen("home")
+    }
+
+    /// dms.requests: Aceitar/Recusar on a request; yours show esperando resposta.
+    func testMessageRequests() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.accept.ana@cliente.com"].waitForExistence(timeout: 10), "no Aceitar")
+        XCTAssertTrue(app.buttons["home.decline.ana@cliente.com"].exists, "no Recusar")
+        XCTAssertTrue(app.descendants(matching: .any)["home.sent.joao@parceiro.com"].label.contains("esperando resposta"))
+    }
+
+    /// dms.new-message: someone from your rooms opens the DM; an unknown email goes as a request.
+    func testNewMessage() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.plus"].tap()
+        app.buttons["home.newMessage"].tap()
+        let search = app.textFields["home.newMessageSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("x@fora.com")
+        app.buttons["home.writeTo"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.requestSent"].waitForExistence(timeout: 5), "no Pedido enviado")
+        search.tap()
+        search.clearAndType("")
+        app.buttons["home.person.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "DM didn't open")
+    }
+
+    /// home.new-room: one sentence makes the room and opens it.
+    func testNewRoom() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.plus"].tap()
+        app.buttons["home.newRoom"].tap()
+        let text = app.textViews["home.newRoomText"].exists ? app.textViews["home.newRoomText"] : app.textFields["home.newRoomText"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText("lançar o app com a ana@x.com")
+        app.buttons["home.newRoomCreate"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "room didn't open")
+    }
+
+    /// home.ask-router: the text gets a suggested room/thread, confirmed, and it opens there.
+    func testAskRouterSuggestsAndSends() {
+        let app = launch(accessToken: "test-token")
+        let ask = app.textFields["home.ask"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 10))
+        ask.tap()
+        ask.typeText("revisar o ícone do app")
+        app.buttons["home.askSend"].tap()
+        let pick = app.buttons["home.routePick.5eb8262ac56f"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 5), "no suggestion")
+        XCTAssertTrue(app.buttons["home.routeNew"].exists, "no new-room option")
+        pick.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
+    }
+
+    /// inbox.global + resolve + undo + reply-inline + task-review.
+    func testInbox() {
+        let app = launch(accessToken: "test-token")
+        let chip = app.buttons["home.chip.waiting"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        chip.tap()
+        let ask = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:m90"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "ask missing")
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.f94aedb83899:d41"].exists, "mention missing")
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists, "task missing")
+        captureScreen("inbox")
+
+        app.buttons["inbox.resolve.5eb8262ac56f:m90"].tap()
+        XCTAssertFalse(ask.exists, "resolved item still listed")
+        app.buttons["inbox.undo"].tap()
+        XCTAssertTrue(ask.waitForExistence(timeout: 3), "undo didn't bring it back")
+
+        app.buttons["inbox.reply.5eb8262ac56f:m90"].tap()
+        let field = app.textFields["inbox.replyField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("já vi, tá ótimo")
+        app.buttons["inbox.send"].tap()
+        XCTAssertTrue(app.buttons["inbox.undo"].waitForExistence(timeout: 3), "reply didn't resolve")
+        XCTAssertFalse(ask.exists)
+
+        app.buttons["inbox.approve.5eb8262ac56f:tt1"].tap()
+        XCTAssertFalse(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists, "approved task still listed")
+    }
+
+    /// navigation.room-menu + inbox.mark-read + leave-archive.
+    func testRoomMenu() {
+        let app = launch(accessToken: "test-token")
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.press(forDuration: 1.2)
+        app.buttons["home.markRead"].tap()
+        XCTAssertFalse(app.staticTexts["home.unread.5eb8262ac56f"].waitForExistence(timeout: 2), "still unread")
+
+        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.2)
+        app.buttons["home.archive"].tap()
+        XCTAssertFalse(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 2), "archived room still listed")
+
+        app.buttons["home.row.e557920a4fe6"].press(forDuration: 1.2)
+        app.buttons["home.leave"].tap()
+        app.buttons["home.confirmLeave"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 2), "left room still listed")
+    }
+
+    /// home.archived: the archived list restores a room.
+    func testArchivedRestores() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.account"].tap()
+        app.buttons["home.archived"].tap()
+        let restore = app.buttons["home.restore.old0000001"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        restore.tap()
+        XCTAssertFalse(restore.waitForExistence(timeout: 2))
+    }
+
+    /// home.company-rooms: rooms of your domain with Entrar.
+    func testCompanyRooms() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.account"].tap()
+        app.buttons["home.company"].tap()
+        XCTAssertTrue(app.buttons["home.join.org0000001"].waitForExistence(timeout: 5), "no Entrar")
+    }
+
+    /// navigation.search: threads and messages from the server, opening where they are.
+    func testSearchFindsThreadsAndMessages() {
+        let app = launch(accessToken: "test-token")
+        let search = app.textFields["home.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("app")
+        let thread = app.buttons["home.searchThread.a5671a52"]
+        XCTAssertTrue(thread.waitForExistence(timeout: 5), "no thread hit")
+        XCTAssertTrue(app.buttons["home.searchMessage.5"].exists, "no message hit")
+        thread.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10))
+    }
+
+    /// onboarding.steps + agent-wait: Passo n de 3 to the first room.
+    func testOnboarding() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "NO"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        app.launch()
+        let step = app.staticTexts["onboarding.step"]
+        XCTAssertTrue(step.waitForExistence(timeout: 10))
+        XCTAssertEqual(step.label, "Passo 1 de 3")
+        app.buttons["onboarding.next"].tap()
+        XCTAssertEqual(step.label, "Passo 2 de 3")
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding.agentConnected"].waitForExistence(timeout: 5), "no Seu agent conectou.")
+        app.buttons["onboarding.back"].tap()
+        XCTAssertEqual(step.label, "Passo 1 de 3")
+        app.buttons["onboarding.skip"].tap()
+        app.buttons["onboarding.next"].tap()
+        XCTAssertEqual(step.label, "Passo 3 de 3")
+        let room = app.textFields["onboarding.room"]
+        room.tap()
+        room.typeText("meu time")
+        app.buttons["onboarding.next"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "first room didn't open")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
@@ -229,5 +407,13 @@ final class DecoUITests: XCTestCase {
         }
         app.launch()
         return app
+    }
+}
+
+extension XCUIElement {
+    /// Clears a text field and types `text`.
+    func clearAndType(_ text: String) {
+        guard let current = value as? String, !current.isEmpty else { typeText(text); return }
+        typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + text)
     }
 }

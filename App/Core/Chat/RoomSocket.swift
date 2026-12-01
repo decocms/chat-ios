@@ -14,6 +14,8 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
+    /// /ws-me: which DM contacts have the app open; `all` = the full list.
+    case presence([String: Bool], all: Bool)
     /// The answer to a command sent with an id: nil = ok, else the refusal.
     case reply(id: String, error: String?)
 
@@ -58,6 +60,11 @@ enum RoomEvent: Equatable {
                           more: params["more"] as? Bool ?? false)
         case "me":
             return .meChanged
+        case "presence":
+            let people = (params["people"] as? [[String: Any]] ?? []).reduce(into: [String: Bool]()) { map, row in
+                if let email = row["email"] as? String { map[email] = row["online"] as? Bool ?? false }
+            }
+            return .presence(people, all: params["all"] != nil && !(params["all"] is NSNull))
         default:
             return nil
         }
@@ -90,6 +97,29 @@ final class RoomSocket {
         if let thread { components.queryItems = [URLQueryItem(name: "t", value: thread)] }
         url = components.url!
         self.token = token
+    }
+
+    /// One command on a room the app doesn't have open (an inbox task, a
+    /// rename): connect, wait for the room's first frame, send, close.
+    static func once(origin: URL, roomID: String, token: @escaping () async throws -> String,
+                     _ method: String, _ params: [String: Any]) async throws {
+        let socket = RoomSocket(origin: origin, path: "/ws/\(roomID)", token: token)
+        defer { socket.stop() }
+        var ready: CheckedContinuation<Void, Error>?
+        socket.onEvent = { event in
+            if case .state = event { ready?.resume(); ready = nil }
+        }
+        socket.start()
+        // The room's first frame, or give up after 8 s.
+        try await withCheckedThrowingContinuation { continuation in
+            ready = continuation
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                ready?.resume(throwing: SocketError.offline)
+                ready = nil
+            }
+        }
+        try await socket.send(method, params)
     }
 
     func start() {

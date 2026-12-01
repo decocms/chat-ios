@@ -162,7 +162,7 @@ final class RoomModel {
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
             loadingOlder = false
-        case .meChanged, .reply:
+        case .meChanged, .reply, .presence:
             break
         }
     }

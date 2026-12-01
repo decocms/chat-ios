@@ -4,12 +4,58 @@ import Foundation
 struct Me: Decodable, Equatable {
     let email: String
     let name: String?
-    let books: [Book]
+    var books: [Book]
     /// Your photo's version, for /api/avatar (nil = none).
     var avatar: Double? = nil
     /// Read receipts in DMs; on unless turned off.
     var read_receipts: Bool? = nil
     var invites: [Invite]? = nil
+    /// Your self-DM ("Você").
+    var dm: String? = nil
+    var waits: [Wait]? = nil
+    /// Message requests waiting on you, and yours to others.
+    var requests: [FriendRequest]? = nil
+    var sent: [SentRequest]? = nil
+    /// People you share a room with (the new-message search).
+    var people: [Person]? = nil
+
+    struct Wait: Codable, Equatable, Identifiable {
+        let book_id: String
+        let room: String?
+        let ref: String
+        let thread: String?
+        let topic: String?
+        let author: String?
+        let author_name: String?
+        let text: String?
+        let ts: Double
+        var id: String { "\(book_id):\(ref)" }
+    }
+
+    struct FriendRequest: Codable, Equatable, Identifiable {
+        let email: String
+        let name: String?
+        let avatar: Double?
+        let msg: String?
+        var id: String { email }
+    }
+
+    struct SentRequest: Codable, Equatable, Identifiable {
+        let email: String
+        let msg: String?
+        let declined: Bool?
+        var id: String { email }
+    }
+
+    struct Person: Codable, Equatable, Identifiable {
+        let email: String
+        let name: String?
+        let avatar: Double?
+        var id: String { email }
+    }
+
+    /// How many things wait on you in each room (inbox.wait-badges).
+    func waitCount(_ bookID: String) -> Int { (waits ?? []).filter { $0.book_id == bookID }.count }
 
     struct Invite: Decodable, Equatable, Identifiable {
         let book_id: String
@@ -27,14 +73,27 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     let updatedAt: Double
     let lastHumanID: Int
     let lastAgentID: Int
-    let readID: Int
+    var readID: Int
     let isDM: Bool
     let busyUntil: Double?
     /// The room icon's version (nil = none): `/api/books/<id>/icon?v=<icon>`.
     var icon: Double? = nil
+    /// The list's second line: who wrote last and what (web home/model.ts lastLine).
+    var lastBy: String? = nil
+    var lastByName: String? = nil
+    var lastText: String? = nil
+    var lastAgent: Bool = false
+    var summary: String? = nil
+    /// A DM's other person (nil in your self-DM).
+    var peerName: String? = nil
+    var peerAvatar: Double? = nil
+    var members: String? = nil
+    var tint: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, title, dm, icon
+        case id, title, dm, icon, summary, members, tint
+        case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
+        case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
         case lastHumanID = "last_human_id"
         case lastAgentID = "last_agent_id"
@@ -43,7 +102,8 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     }
 
     init(id: String, title: String, updatedAt: Double, lastHumanID: Int = 0, lastAgentID: Int = 0,
-         readID: Int = 0, isDM: Bool = false, busyUntil: Double? = nil) {
+         readID: Int = 0, isDM: Bool = false, busyUntil: Double? = nil, icon: Double? = nil) {
+        self.icon = icon
         self.id = id
         self.title = title
         self.updatedAt = updatedAt
@@ -67,6 +127,34 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
         busyUntil = try? c.decodeIfPresent(Double.self, forKey: .busyUntil)
         icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
+        lastBy = (try? c.decodeIfPresent(String.self, forKey: .lastBy)) ?? nil
+        lastByName = (try? c.decodeIfPresent(String.self, forKey: .lastByName)) ?? nil
+        lastText = (try? c.decodeIfPresent(String.self, forKey: .lastText)) ?? nil
+        lastAgent = ((try? c.decodeIfPresent(Int.self, forKey: .lastAgent)) ?? nil) == 1
+            || ((try? c.decodeIfPresent(Bool.self, forKey: .lastAgent)) ?? nil) == true
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? nil
+        peerName = (try? c.decodeIfPresent(String.self, forKey: .peerName)) ?? nil
+        peerAvatar = (try? c.decodeIfPresent(Double.self, forKey: .peerAvatar)) ?? nil
+        members = (try? c.decodeIfPresent(String.self, forKey: .members)) ?? nil
+        tint = (try? c.decodeIfPresent(String.self, forKey: .tint)) ?? nil
+    }
+
+    /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
+    /// "você: …" or the first name; a DM leaves the name out.
+    func preview(me: String) -> String? {
+        guard let text = lastText.map(String.strippingMarkdownForPreview), !text.isEmpty else { return summary }
+        if isDM, !lastAgent { return text }
+        let who: String
+        if lastBy == "ai" { who = "@vibe" }
+        else if lastAgent { who = "Claude" }
+        else if lastBy == me { who = String(localized: "você") }
+        else { who = (lastByName ?? lastBy ?? "").split(separator: " ").first.map(String.init) ?? "" }
+        return who.isEmpty ? text : "\(who): \(text)"
+    }
+
+    /// The DM's other person's email, from the members list.
+    func peer(me: String) -> String? {
+        members?.split(separator: ",").map(String.init).first { $0 != me }
     }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
