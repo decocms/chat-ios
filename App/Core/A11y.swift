@@ -103,6 +103,7 @@ enum A11y {
         static let theme = "account.theme"
         static let language = "account.language"
         static let faceID = "account.faceID"
+        static let sound = "account.sound"
         static let readReceipts = "account.readReceipts"
         static let logins = "account.logins"
         static let profile = "account.profile"

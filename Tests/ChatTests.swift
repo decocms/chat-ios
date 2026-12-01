@@ -288,3 +288,20 @@ final class RichTextTests: XCTestCase {
         XCTAssertEqual(model.attachments.count, 10)
     }
 }
+
+final class ChimeTests: XCTestCase {
+    /// notifications.sound: rings for another room, not for the one on screen, not when off.
+    @MainActor
+    func testChimeOnlyForRoomsNotOnScreen() {
+        let before = UserDefaults.standard.object(forKey: Prefs.sound)
+        defer { UserDefaults.standard.set(before, forKey: Prefs.sound) }
+        UserDefaults.standard.set(true, forKey: Prefs.sound)
+        Chime.openRoom = "a"
+        XCTAssertFalse(Chime.ring(for: "a"))
+        XCTAssertTrue(Chime.ring(for: "b"))
+        UserDefaults.standard.set(false, forKey: Prefs.sound)
+        XCTAssertFalse(Chime.ring(for: "b"))
+        Chime.openRoom = nil
+        XCTAssertEqual(RoomEvent.parse(Data(#"{"jsonrpc":"2.0","method":"alert","params":{"book":"b"}}"#.utf8)), .alert(book: "b"))
+    }
+}

@@ -155,8 +155,8 @@ struct RoomView: View {
                 }
             }
             .environment(\.richContext, richContext)
-            .onAppear { model.start(auth: auth) }
-            .onDisappear { model.stop() }
+            .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id }
+            .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
