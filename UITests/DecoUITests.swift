@@ -90,15 +90,20 @@ final class DecoUITests: XCTestCase {
     /// Reply by swiping right, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
         let app = openSampleRoom()
-        let message = app.descendants(matching: .any)["room.message.2"]
-        let start = message.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        // A plain line of our own, so nothing inside the row takes the drag.
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("linha simples")
+        app.buttons["room.send"].tap()
+        let message = app.descendants(matching: .any)["room.message.6"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        let start = message.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 0)))
         XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].waitForExistence(timeout: 3), "swipe didn't start a reply")
-        let composer = app.textFields["room.composer"]
         composer.tap()
         composer.typeText("respondendo")
         app.buttons["room.send"].tap()
-        XCTAssertTrue(app.buttons["room.quote.6"].waitForExistence(timeout: 5), "reply has no quote")
+        XCTAssertTrue(app.buttons["room.quote.7"].waitForExistence(timeout: 5), "reply has no quote")
         XCTAssertFalse(app.descendants(matching: .any)["room.replyBar"].exists, "reply bar stayed after sending")
     }
 
@@ -226,7 +231,9 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.buttons["home.accept.ana@cliente.com"].waitForExistence(timeout: 10), "no Aceitar")
         XCTAssertTrue(app.buttons["home.decline.ana@cliente.com"].exists, "no Recusar")
-        XCTAssertTrue(app.descendants(matching: .any)["home.sent.joao@parceiro.com"].label.contains("esperando resposta"))
+        let sent = app.descendants(matching: .any)["home.sent.joao@parceiro.com"]
+        app.scrollTo(sent)
+        XCTAssertTrue(sent.label.contains("esperando resposta"))
     }
 
     /// dms.new-message: someone from your rooms opens the DM; an unknown email goes as a request.
@@ -313,10 +320,11 @@ final class DecoUITests: XCTestCase {
         app.buttons["home.markRead"].tap()
         XCTAssertFalse(app.staticTexts["home.unread.5eb8262ac56f"].waitForExistence(timeout: 2), "still unread")
 
-        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.2)
+        row.press(forDuration: 1.2)
         app.buttons["home.archive"].tap()
-        XCTAssertFalse(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 2), "archived room still listed")
+        XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 2), "archived room still listed")
 
+        app.scrollTo(app.buttons["home.row.e557920a4fe6"])
         app.buttons["home.row.e557920a4fe6"].press(forDuration: 1.2)
         app.buttons["home.leave"].tap()
         app.buttons["home.confirmLeave"].firstMatch.tap()
@@ -382,6 +390,138 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "first room didn't open")
     }
 
+    // MARK: Epic 3 — room shell, threads, people
+
+    /// room-shell.top-bar + panes + phone-sheet: Doc and Pessoas in sight, the
+    /// rest under ⋮; a pane replaces the chat and ← goes back to it.
+    func testTopBarAndPanes() {
+        let app = openSampleRoom()
+        XCTAssertTrue(app.buttons["pane.open.doc"].exists, "no Doc button")
+        app.buttons["pane.open.doc"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "doc didn't open")
+        app.goBack()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 5), "← didn't go back")
+        for (pane, item) in [("files", "pane.file.f1"), ("pins", "pane.pin.p1"), ("decisions", "pane.decision.1"), ("reminders", "pane.reminder.r1")] {
+            app.buttons["pane.more"].tap()
+            app.buttons["pane.open.\(pane)"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)[item].waitForExistence(timeout: 5), "\(pane) pane empty")
+            app.goBack()
+        }
+    }
+
+    /// people.*: members by presence with their agents, invite, guests, requests, remove.
+    func testPeoplePane() {
+        let app = openSampleRoom()
+        app.buttons["pane.open.people"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.person.rafael@deco.cx"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["pane.agent.claude-2"].exists, "agents not under their person")
+        XCTAssertTrue(app.descendants(matching: .any)["pane.guest.ana@cliente.com"].exists, "no Convidados")
+        XCTAssertTrue(app.buttons["pane.allow.joao@parceiro.com"].exists, "no Pedindo pra entrar")
+        let email = app.textFields["pane.inviteEmail"]
+        email.tap()
+        email.typeText("nova@x.com")
+        app.buttons["pane.invite"].tap()
+        XCTAssertTrue(app.staticTexts["Convite enviado pra nova@x.com. A instrução foi copiada."].waitForExistence(timeout: 3))
+        app.buttons["pane.personMenu.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.buttons["pane.dm.rafael@deco.cx"].waitForExistence(timeout: 3), "no Abrir conversa")
+        app.buttons["pane.remove.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.buttons["pane.confirmRemove"].firstMatch.waitForExistence(timeout: 3), "no confirmation")
+        captureScreen("people")
+    }
+
+    /// room-shell.room-search: words or a person, results open in place.
+    func testRoomSearch() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["pane.open.search"].tap()
+        let field = app.textFields["pane.searchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("simétrico\n")
+        XCTAssertTrue(app.buttons["pane.searchHit.4"].waitForExistence(timeout: 5), "no hit")
+        app.buttons["pane.searchPerson.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.buttons["pane.searchHit.4"].waitForExistence(timeout: 5), "person filter lost the hit")
+        app.buttons["pane.searchHit.4"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.4"].waitForExistence(timeout: 5))
+    }
+
+    /// room-sidebar.thread-cards + status: the card under the origin message opens
+    /// the thread; its status pill changes it.
+    func testThreadCardAndStatus() {
+        let app = openSampleRoom()
+        let card = app.buttons["room.threadCard.a5671a52"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "no thread card under its message")
+        card.tap()
+        let status = app.buttons["room.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5), "no status pill in the thread")
+        XCTAssertTrue(status.label.contains("Fazendo"), status.label)
+        status.tap()
+        app.buttons["Feito"].tap()
+        XCTAssertTrue(app.buttons["room.status"].label.contains("Feito"), "status didn't change")
+    }
+
+    /// room-sidebar.nested + thread-row + thread-menu + suggestions + pins in the drawer.
+    func testDrawer() {
+        let app = openSampleRoom()
+        app.buttons["room.title"].tap()
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
+        XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
+        captureScreen("drawer")
+        app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
+        app.buttons["room.threadDone.b1b1b1b1"].tap()
+        XCTAssertFalse(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 2), "done thread still under Abertas")
+        app.scrollTo(app.buttons["room.suggestion.0"])
+        app.buttons["room.suggestion.0"].tap()
+        let dismiss = app.buttons["room.suggestionDismiss"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 3), "no suggestion preview")
+        XCTAssertTrue(app.buttons["room.suggestionAccept"].exists)
+        dismiss.tap()
+        XCTAssertFalse(app.buttons["room.suggestion.0"].waitForExistence(timeout: 2), "dismissed suggestion still there")
+        app.scrollTo(app.buttons["pane.pin.p1"])
+        XCTAssertTrue(app.buttons["pane.pin.p1"].exists, "no Fixados in the drawer")
+    }
+
+    /// room-shell.skeleton while it loads; onboarding.room-start in a room without threads.
+    func testSkeletonThenStartChecklist() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-prefs.theme", "auto"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_SLOW"] = "1"
+        app.launch()
+        let search = app.textFields["home.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("chat-ux")
+        app.buttons["home.row.f94aedb83899"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.skeleton"].waitForExistence(timeout: 2), "no skeleton")
+        XCTAssertTrue(app.descendants(matching: .any)["room.start"].waitForExistence(timeout: 5), "no start checklist")
+        XCTAssertFalse(app.descendants(matching: .any)["room.skeleton"].exists)
+    }
+
+    /// room-shell.access-lost
+    func testRemovedFromRoom() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-prefs.theme", "auto"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_LOST"] = "1"
+        app.launch()
+        app.buttons["home.row.5eb8262ac56f"].tap()
+        XCTAssertTrue(app.staticTexts["Você foi removido desta sala."].waitForExistence(timeout: 5))
+    }
+
+    /// user-center.box + agent-ask: your agent, and its question with Aprovar.
+    func testUserCenterApprovesAnAgentAsk() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].waitForExistence(timeout: 10))
+        let approve = app.buttons["home.askApprove.5eb8262ac56f:b95"]
+        XCTAssertTrue(approve.exists, "agent ask missing")
+        XCTAssertTrue(app.buttons["home.askReply.5eb8262ac56f:b95"].exists)
+        approve.tap()
+        XCTAssertFalse(approve.waitForExistence(timeout: 3), "approved ask still there")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
@@ -415,5 +555,27 @@ extension XCUIElement {
     func clearAndType(_ text: String) {
         guard let current = value as? String, !current.isEmpty else { typeText(text); return }
         typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + text)
+    }
+}
+
+extension XCUIApplication {
+    /// Scrolls the list until `element` can be tapped (lazy lists only build what's on screen).
+    func scrollTo(_ element: XCUIElement, attempts: Int = 6) {
+        var left = attempts
+        while !(element.exists && element.isHittable), left > 0 {
+            swipeUp(velocity: .slow)
+            left -= 1
+        }
+    }
+
+    /// The navigation back button, whatever this iOS calls it.
+    func goBack() {
+        let candidates = [navigationBars.buttons["BackButton"], buttons["BackButton"], navigationBars.buttons.firstMatch]
+        if let back = candidates.first(where: { $0.exists && $0.isHittable }) {
+            back.tap()
+        } else {
+            let start = coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        }
     }
 }

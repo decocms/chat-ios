@@ -201,3 +201,41 @@ final class CacheTests: XCTestCase {
         XCTAssertEqual(back, message)
     }
 }
+
+final class RoomShellTests: XCTestCase {
+    @MainActor
+    func testNestedThreadsFollowTheirParent() {
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        let list = [Epic(id: "a", title: "A"), Epic(id: "b", title: "B"), Epic(id: "c", title: "C", parent: "a"),
+                    Epic(id: "d", title: "D", parent: "gone")]
+        let nested = model.nested(list)
+        XCTAssertEqual(nested.map(\.epic.id), ["a", "c", "b", "d"])
+        XCTAssertEqual(nested.map(\.depth), [0, 1, 0, 0])
+    }
+
+    /// room-shell.access-lost: a member list without you means you were removed.
+    @MainActor
+    func testRemovedWhenTheMemberListDropsYou() {
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        model.apply(.state(RoomSnapshot(me: "a", members: ["a", "b"])))
+        model.apply(.members(members: ["b"], names: [:], avatars: [:], pending: [], invited: [], requests: []))
+        XCTAssertEqual(model.lost, true)
+    }
+
+    func testThreadStatusFallsBackToItsTasks() {
+        XCTAssertEqual(Epic(id: "a", title: "", tasks: [.init(id: "1", title: "", done: true, owner: nil)]).displayStatus, "done")
+        XCTAssertEqual(Epic(id: "a", title: "", tasks: [.init(id: "1", title: "", done: true, owner: nil),
+                                                        .init(id: "2", title: "", done: false, owner: nil)]).displayStatus, "doing")
+        XCTAssertEqual(Epic(id: "a", title: "", status: "review").displayStatus, "review")
+    }
+
+    func testDocAndPaneEventsParse() {
+        let parse = { (json: String) in RoomEvent.parse(Data(json.utf8)) }
+        XCTAssertEqual(parse(##"{"jsonrpc":"2.0","method":"doc","params":{"text":"# Oi","epic":"e1","fetched":true}}"##), .doc(text: "# Oi", epic: "e1"))
+        XCTAssertEqual(parse(#"{"jsonrpc":"2.0","method":"doc","params":{"epic":"e1","stale":true}}"#), .docStale(epic: "e1"))
+        XCTAssertEqual(parse(#"{"jsonrpc":"2.0","method":"pins","params":{"pins":[{"id":"p","kind":"link","ref":"https://x"}]}}"#),
+                       .pins([Pin(id: "p", kind: "link", ref: "https://x", title: nil)]))
+        XCTAssertEqual(parse(#"{"jsonrpc":"2.0","method":"presence","params":{"people":[{"email":"a","online":true}],"all":1}}"#),
+                       .presence(["a": true], all: true))
+    }
+}

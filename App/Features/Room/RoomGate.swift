@@ -35,6 +35,7 @@ struct RoomGate: View {
     let api: ChatAPI
     let auth: AuthModel
     let known: Book?
+    var waits: [Me.Wait] = []
     let onJoined: () async -> Void
 
     @State private var access: RoomAccess?
@@ -43,7 +44,8 @@ struct RoomGate: View {
 
     var body: some View {
         if let known {
-            RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main)
+            RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main,
+                     waits: waits.filter { $0.book_id == known.id })
         } else if access?.state == .member {
             RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api,
                      thread: link.thread ?? RoomModel.main)

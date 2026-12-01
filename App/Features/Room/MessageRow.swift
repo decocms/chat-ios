@@ -7,6 +7,7 @@ struct MessageRow: View {
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
+    var onThread: (String) -> Void = { _ in }
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -53,6 +54,24 @@ struct MessageRow: View {
                 content
                 if !message.reactions.isEmpty {
                     reactions
+                }
+                // room-sidebar.thread-cards: the thread this message started.
+                if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
+                    Button { onThread(epic.id) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bubble.left.and.text.bubble.right").foregroundStyle(Theme.brandGreenText)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(epic.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.foreground).lineLimit(1)
+                                Text((model.counts[epic.id] ?? 0) == 1 ? LocalizedStringKey("1 resposta") : LocalizedStringKey("\(model.counts[epic.id] ?? 0) respostas")).font(.caption).foregroundStyle(Theme.mutedForeground)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.mutedForeground)
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
                 }
             }
             Spacer(minLength: 0)

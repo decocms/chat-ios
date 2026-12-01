@@ -27,6 +27,8 @@ final class HomeModel {
     private(set) var searchResult: SearchResult?
     /// The item just resolved, until its 5 s undo window closes (inbox.resolve).
     private(set) var resolving: InboxItem?
+    /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
+    private(set) var agentConnected: Bool?
     var filter: Filter = .all
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
@@ -80,6 +82,7 @@ final class HomeModel {
             }
             me = me ?? .sample
             inbox = inbox ?? .sample
+            agentConnected = true
             state = .ready
             return
         }
@@ -99,6 +102,23 @@ final class HomeModel {
             if me == nil { state = .failed(error.localizedDescription) }
         }
         if filter == .waiting { await loadInbox() }
+        if let connected = try? await api.agentsConnected() { agentConnected = connected }
+    }
+
+    /// Your agent asking you something (user-center.agent-ask): waits a / b<msg>.
+    var agentAsks: [Me.Wait] { (me?.waits ?? []).filter { $0.ref.hasPrefix("a") || $0.ref.hasPrefix("b") } }
+
+    /// "Aprovar" to a permission ask: a reply to that message, in its thread.
+    func approve(_ ask: Me.Wait, auth: AuthModel) async {
+        let replyTo = Int(ask.ref.dropFirst())
+        await run {
+            var params: [String: Any] = ["thread": ask.thread ?? RoomModel.main, "text": String(localized: "Aprovar"),
+                                         "client_id": UUID().uuidString]
+            if let replyTo { params["reply_to"] = replyTo }
+            try await RoomSocket.once(origin: auth.origin, roomID: ask.book_id, token: auth.accessToken, "msg", params)
+            try await self.api.resolveWait(ask.book_id, ref: ask.ref)
+        }
+        if Self.usesSampleData { me?.waits?.removeAll { $0.id == ask.id } }
     }
 
     func loadInbox() async {

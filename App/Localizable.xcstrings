@@ -80,6 +80,19 @@
         }
       }
     },
+    "%lld respostas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld replies"
+          }
+        }
+      }
+    },
+    "%lld%%": {
+      "shouldTranslate": false
+    },
     "%lld/%lld tarefas": {
       "localizations": {
         "en": {
@@ -110,11 +123,34 @@
         }
       }
     },
+    "1 resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reply"
+          }
+        }
+      }
+    },
     "@": {
       "shouldTranslate": false
     },
     "@%@": {
       "shouldTranslate": false
+    },
+    "@%@%@": {
+      "shouldTranslate": false
+    },
+    "A fazer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To do"
+          }
+        }
+      }
     },
     "A resposta do login não bate com o pedido. Tente de novo.": {
       "localizations": {
@@ -136,6 +172,16 @@
         }
       }
     },
+    "Aberta pra @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open to @%@"
+          }
+        }
+      }
+    },
     "Abertas": {
       "localizations": {
         "en": {
@@ -152,6 +198,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Abrir conversa com %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message %@"
           }
         }
       }
@@ -186,6 +242,16 @@
         }
       }
     },
+    "Apagar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
     "Aprovar": {
       "localizations": {
         "en": {
@@ -212,6 +278,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archive"
+          }
+        }
+      }
+    },
+    "Arquivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
           }
         }
       }
@@ -256,12 +332,42 @@
         }
       }
     },
+    "Buscar na sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the room"
+          }
+        }
+      }
+    },
     "Cancelar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Cancelar convite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel invite"
+          }
+        }
+      }
+    },
+    "Cancelar convite?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel the invite?"
           }
         }
       }
@@ -276,12 +382,32 @@
         }
       }
     },
+    "Carregando a sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading the room"
+          }
+        }
+      }
+    },
     "Carregando…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Loading…"
+          }
+        }
+      }
+    },
+    "Chame o seu Claude com @claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call your Claude with @claude"
           }
         }
       }
@@ -312,6 +438,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "With the lock on, opening the app or coming back after 5 minutes asks for Face ID."
+          }
+        }
+      }
+    },
+    "Comece por aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start here"
           }
         }
       }
@@ -426,6 +562,36 @@
         }
       }
     },
+    "Convidados — %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invited — %lld"
+          }
+        }
+      }
+    },
+    "Convidar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite"
+          }
+        }
+      }
+    },
+    "Convite copiado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite copied"
+          }
+        }
+      }
+    },
     "Convite de %@": {
       "localizations": {
         "en": {
@@ -436,12 +602,42 @@
         }
       }
     },
+    "Convite enviado pra %@. A instrução foi copiada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite sent to %@. The instructions were copied."
+          }
+        }
+      }
+    },
+    "Copiar convite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy invite"
+          }
+        }
+      }
+    },
     "Copiar link": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Copy link"
+          }
+        }
+      }
+    },
+    "Copiar link da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy thread link"
           }
         }
       }
@@ -496,6 +692,26 @@
         }
       }
     },
+    "Decisões": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions"
+          }
+        }
+      }
+    },
+    "Desafixar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        }
+      }
+    },
     "Desbloquear": {
       "localizations": {
         "en": {
@@ -516,12 +732,52 @@
         }
       }
     },
+    "Descartada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed"
+          }
+        }
+      }
+    },
+    "Descartar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
     "Desfazer": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Undo"
+          }
+        }
+      }
+    },
+    "Diga o que esta sala quer entregar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say what this room should deliver"
+          }
+        }
+      }
+    },
+    "Doc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doc"
           }
         }
       }
@@ -706,6 +962,16 @@
         }
       }
     },
+    "Este doc ainda está vazio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This doc is still empty."
+          }
+        }
+      }
+    },
     "Ex.: lançar o app iOS com a ana@empresa.com": {
       "localizations": {
         "en": {
@@ -726,7 +992,27 @@
         }
       }
     },
+    "Fazendo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doing"
+          }
+        }
+      }
+    },
     "Feitas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Feito": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -742,6 +1028,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter"
+          }
+        }
+      }
+    },
+    "Fixados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
           }
         }
       }
@@ -776,6 +1072,26 @@
         }
       }
     },
+    "Lembretes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders"
+          }
+        }
+      }
+    },
+    "Liberar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let in"
+          }
+        }
+      }
+    },
     "Lida": {
       "localizations": {
         "en": {
@@ -806,12 +1122,32 @@
         }
       }
     },
+    "Mais": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        }
+      }
+    },
     "Mandar pra": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Send to"
+          }
+        }
+      }
+    },
+    "Marcar como feita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as done"
           }
         }
       }
@@ -886,12 +1222,32 @@
         }
       }
     },
+    "Mostrar mais": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more"
+          }
+        }
+      }
+    },
     "Nada aqui ainda. Escreva a primeira mensagem.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Nothing here yet. Write the first message."
+          }
+        }
+      }
+    },
+    "Nada encontrado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found."
           }
         }
       }
@@ -906,12 +1262,52 @@
         }
       }
     },
+    "Nada fixado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing pinned."
+          }
+        }
+      }
+    },
+    "Nenhum arquivo ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No files yet."
+          }
+        }
+      }
+    },
+    "Nenhum lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reminders."
+          }
+        }
+      }
+    },
     "Nenhuma conversa com “%@”.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No chats matching “%@”."
+          }
+        }
+      }
+    },
+    "Nenhuma decisão registrada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No decisions logged."
           }
         }
       }
@@ -1146,6 +1542,16 @@
         }
       }
     },
+    "Offline — %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline — %lld"
+          }
+        }
+      }
+    },
     "Onde mandar?": {
       "localizations": {
         "en": {
@@ -1156,12 +1562,52 @@
         }
       }
     },
+    "Online — %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online — %lld"
+          }
+        }
+      }
+    },
     "Ontem": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Yesterday"
+          }
+        }
+      }
+    },
+    "Ordem das threads atualizada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread order updated"
+          }
+        }
+      }
+    },
+    "Ordenar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder"
+          }
+        }
+      }
+    },
+    "Palavras": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
           }
         }
       }
@@ -1206,12 +1652,32 @@
         }
       }
     },
+    "Pedindo pra entrar — %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking to join — %lld"
+          }
+        }
+      }
+    },
     "Pedir acesso": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Request access"
+          }
+        }
+      }
+    },
+    "Pedir pro meu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask my agent"
           }
         }
       }
@@ -1236,12 +1702,52 @@
         }
       }
     },
+    "Pessoas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People"
+          }
+        }
+      }
+    },
     "Pessoas das suas salas": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "People from your rooms"
+          }
+        }
+      }
+    },
+    "Peça a primeira thread com tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask for the first thread with tasks"
+          }
+        }
+      }
+    },
+    "Peça acesso pelo link da sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask for access through the room's link."
+          }
+        }
+      }
+    },
+    "Peça pra alguém da sala te chamar de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask someone in the room to bring you back."
           }
         }
       }
@@ -1266,6 +1772,16 @@
         }
       }
     },
+    "Reabrir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen"
+          }
+        }
+      }
+    },
     "Recusar": {
       "localizations": {
         "en": {
@@ -1276,12 +1792,62 @@
         }
       }
     },
+    "Reenviar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resend"
+          }
+        }
+      }
+    },
+    "Remover": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Remover da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from room"
+          }
+        }
+      }
+    },
+    "Remover da sala?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from the room?"
+          }
+        }
+      }
+    },
     "Reprovar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Send back"
+          }
+        }
+      }
+    },
+    "Requer ação": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs action"
           }
         }
       }
@@ -1506,6 +2072,16 @@
         }
       }
     },
+    "Sem acesso a esta sala…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to this room…"
+          }
+        }
+      }
+    },
     "Sem conexão com a sala.": {
       "localizations": {
         "en": {
@@ -1532,6 +2108,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Untitled"
+          }
+        }
+      }
+    },
+    "Seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent"
           }
         }
       }
@@ -1582,6 +2168,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your session ended. Sign in again."
+          }
+        }
+      }
+    },
+    "Sugestões do @vibe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@vibe's suggestions"
+          }
+        }
+      }
+    },
+    "Te convidei pra %@ no deco.chat: https://chat.decocms.com/b/%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I invited you to %@ on deco.chat: https://chat.decocms.com/b/%@"
           }
         }
       }
@@ -1746,12 +2352,32 @@
         }
       }
     },
+    "Você foi removido desta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You were removed from this room."
+          }
+        }
+      }
+    },
     "Voltar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Back"
+          }
+        }
+      }
+    },
+    "conectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connected"
           }
         }
       }
@@ -1778,6 +2404,9 @@
           }
         }
       }
+    },
+    "email@empresa.com": {
+      "shouldTranslate": false
     },
     "esperando resposta": {
       "localizations": {
@@ -1824,6 +2453,26 @@
     },
     "npm i -g @decocms/chat && deco-chat login": {
       "shouldTranslate": false
+    },
+    "não conectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not connected"
+          }
+        }
+      }
+    },
+    "ouvindo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listening"
+          }
+        }
+      }
     },
     "principal": {
       "localizations": {
@@ -1881,6 +2530,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "tokens"
+          }
+        }
+      }
+    },
+    "visto %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seen %@"
           }
         }
       }
