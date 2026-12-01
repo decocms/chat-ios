@@ -68,42 +68,38 @@ scripts/               simulator resolution and boot
 
 ## Backend
 
-Studio API on `decocms.com` (`/api/:org/...`). Semantics follow
-[decocms/studio#5254](https://github.com/decocms/studio/pull/5254):
+deco.chat (`chat.decocms.com`, decocms/chat). The app signs in as the person:
+OAuth with scope `person` (decocms/chat#656), dynamic registration + PKCE + a
+loopback redirect on 127.0.0.1 (`App/Core/Chat/ChatOAuth.swift`,
+`LoopbackListener.swift`). That Bearer works on `/api/*`, `/ws/<room>`,
+`/ws-me`, `/auth/room`, `/auth/profile`; it never works on `/mcp`.
 
-- **Rooms live inside repos, and a room is a branch.** `main` is always a repo's
-  first room. Repos come from virtual MCPs carrying `metadata.githubRepo`; a
-  virtual MCP without one is a plain agent, not a repo.
-- Inside a room: chat with teammates and agents, tasks on a kanban, and a preview
-  of the work on that branch.
-- `@agent` in a message **hands the turn** to that agent; authorship rides in
-  `metadata.agent` on the user message.
-- `metadata.shared` on a thread opens it to the org. Mirror the server's
-  `canWriteToThread` rule client-side so the composer never offers a write the
-  server will reject; deny on unknown actor rather than assume.
-- Threads written before that PR have no `metadata.agent` — handle their absence,
-  don't require it.
-
-Sandboxes: `SANDBOX_START` / `SANDBOX_DELETE`, preview opens in
-`SFSafariViewController`.
+- Rooms (`/api/me` books), the room socket (JSON-RPC 2.0: `state` then
+  events; commands with an id get an answer) — `App/Core/Chat/RoomSocket.swift`.
+  Protocol notes: decocms/chat-desktop `docs/socket.md`.
+- Requirements and their iOS status live in decocms/chat-ux
+  (`data/requirements.json`); every delivery updates it and its CHANGELOG.
+- Server gaps found so far: `/auth/logout-all` only takes the cookie; no
+  APNs push (Web Push only); connection sign-in's callback needs the web
+  cookie; no universal links (needs apple-app-site-association).
 
 ## Current state
 
-M0 (harness), M1 (sign-in) and the repos -> rooms navigation are built and
-verified: 35 tests green, both screens looked at.
+Epics 1-8 of the iOS room are in main (PRs #1-#8), ~150 of 195 chat-ux
+requirements ok. Missing: calls (needs a WebRTC package, waiting on Gui),
+native push and TestFlight (need Apple keys and a server change).
 
-**Sign-in is proven end to end** against production: registration, Google, the
-custom-scheme callback, the PKCE exchange, and the Keychain write. Relaunching
-with no injected token lands straight on Repos, which only happens if the token
-came back out of the Keychain — so the restore path is proven too.
+Tests run on samples: `DECO_SAMPLE_DATA=1` makes every model draw from
+`*.sample` data instead of the network; UI tests set it with an injected
+token. `UITests/LiveLoginProbe` signs in for real (opt-in).
 
-One caveat: **everything on screen is still sample data.** No Studio call is
-wired up yet, and a real access token now sits unused in the Keychain.
+Gotchas learned the hard way:
+- An `accessibilityIdentifier` on a container overrides its children's
+  unless the container has `.accessibilityElement(children: .contain)`.
+- `.help()` on iOS steals the long press from `.contextMenu`.
+- `make device TEAM=V8H62PWVV9` installs on the connected iPhone; launching
+  fails while it's locked (the install still happens).
+- One PR per epic, merged right away (Gui's call); main is where it lives.
 
-Next: the org picker, which needs the desktop session bridge because an MCP bearer
-alone cannot list organizations, then real repos and rooms, then chat.
-
-Toolchain ceiling: macOS 14.3.1 caps Xcode at 15.4, which means iOS 17.5 SDK and
-Swift 5. Upgrading macOS unlocks Xcode 16+ — then raise `deploymentTarget` and
-`SWIFT_VERSION` in `project.yml`, switch tests to swift-testing, and delete the
-`objectVersion` sed in the Makefile.
+Toolchain: Xcode 27.2 is installed (the Simulator app isn't; the simulator
+runs headless). `project.yml` still targets iOS 17 / Swift 5 settings.
