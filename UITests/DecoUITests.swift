@@ -162,7 +162,7 @@ final class DecoUITests: XCTestCase {
 
     /// account.settings: Configurações with Perfil, Este aparelho and Conta, and the theme applies at once.
     func testSettingsHaveTheirSectionsAndThemeSwitches() {
-        let app = launch(accessToken: "test-token")
+        let app = launch(accessToken: "test-token", pinTheme: false)
         let account = app.buttons["home.account"]
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
@@ -177,9 +177,11 @@ final class DecoUITests: XCTestCase {
         app.swipeDown()
         app.buttons["account.theme"].tap()
         app.buttons["Escuro"].tap()
-        // The form re-renders dark: its cell background is no longer light.
-        captureScreen("settings-dark")
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Escuro"), "theme didn't change")
+        app.buttons["account.theme"].tap()
+        app.buttons["Automático"].tap()
+        // The form re-renders dark: its cell background is no longer light.
+        XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
     }
 
     /// profile.person-card: a tap on someone's face opens their card.
@@ -187,7 +189,7 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         app.buttons["room.avatar.4"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "no person card")
-        XCTAssertTrue(app.staticTexts["@gui"].waitForExistence(timeout: 5), "card has no handle")
+        XCTAssertTrue(app.staticTexts["@rafael"].waitForExistence(timeout: 5), "card has no handle")
         captureScreen("person-card")
     }
 
@@ -211,10 +213,13 @@ final class DecoUITests: XCTestCase {
         return app
     }
 
-    private func launch(accessToken: String?, url: String? = nil) -> XCUIApplication {
+    /// `pinTheme`: start on the automatic theme. The argument domain wins over
+    /// what the app saves, so the theme test itself must not pin it.
+    private func launch(accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         // The screens are written in Portuguese first; the English test sets its own.
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }
         if let url { app.launchEnvironment["DECO_OPEN_URL"] = url }
         if let accessToken {
             app.launchEnvironment["DECO_ACCESS_TOKEN"] = accessToken

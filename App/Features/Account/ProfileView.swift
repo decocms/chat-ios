@@ -21,7 +21,7 @@ struct ProfileView: View {
             Spacer(minLength: 0)
         }
         .padding(20)
-        .presentationDetents([.medium])
+        .presentationDetents([.height(250)])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier(A11y.Account.profile)
         .task { await load() }
@@ -78,7 +78,7 @@ struct ProfileView: View {
 
     private func load() async {
         if HomeModel.usesSampleData {
-            profile = Profile(handle: "gui", name: name ?? "Gui", public: true, self: true,
+            profile = Profile(handle: String(who.split(separator: "@").first ?? "gui"), name: name ?? "Gui", public: true, self: true,
                               since: 1_760_000_000_000, totals: .init(tokens: 12_400_000, messages: 840, deploys: 31, limits: 4))
             return
         }
