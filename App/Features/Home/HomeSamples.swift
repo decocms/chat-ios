@@ -17,7 +17,9 @@ extension Me {
         dm.peerName = "Rafael Valls"; dm.members = "gui@deco.cx,rafael@deco.cx"; dm.lastBy = "rafael@deco.cx"; dm.lastText = "bora amanhã?"
         var me = Me(email: "gui@deco.cx", name: "Gui", books: [ios, desktop, ux, dm])
         me.waits = [Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "m90", thread: "a5671a52", topic: nil,
-                         author: "rafael@deco.cx", author_name: "Rafael", text: "pode revisar o ícone?", ts: now - 120_000)]
+                         author: "rafael@deco.cx", author_name: "Rafael", text: "pode revisar o ícone?", ts: now - 120_000),
+                    Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "b95", thread: "main", topic: nil,
+                         author: "gui@deco.cx", author_name: "claude-2", text: "Posso dar push em main?", ts: now - 60_000)]
         me.requests = [FriendRequest(email: "ana@cliente.com", name: "Ana", avatar: nil, msg: "oi Gui, posso te mandar o briefing?")]
         me.sent = [SentRequest(email: "joao@parceiro.com", msg: "oi!", declined: false)]
         me.people = [Person(email: "rafael@deco.cx", name: "Rafael Valls", avatar: nil),

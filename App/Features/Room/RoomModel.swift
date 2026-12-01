@@ -16,6 +16,23 @@ final class RoomModel {
     private(set) var epics: [Epic] = []
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
+    private(set) var pending: [String] = []
+    private(set) var invited: [String] = []
+    private(set) var requests: [AccessRequest] = []
+    private(set) var files: [Attachment] = []
+    private(set) var pins: [Pin] = []
+    private(set) var decisions: [Decision] = []
+    private(set) var reminders: [Reminder] = []
+    private(set) var suggestions: [Suggestion] = []
+    private(set) var counts: [String: Int] = [:]
+    /// Docs by thread ("" = the room's own doc), as last fetched.
+    private(set) var docs: [String: String] = [:]
+    /// Removed from the room (or never in it): the socket stops and the screen says so.
+    private(set) var lost: Bool?
+    /// What waits on you in this room, from /api/me (room-sidebar.thread-row).
+    var waits: [Me.Wait] = []
+    /// The last command error, for a toast.
+    var notice: String?
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
@@ -83,7 +100,15 @@ final class RoomModel {
 
     func start(auth: AuthModel) {
         if HomeModel.usesSampleData {
-            apply(.state(.sample))
+            let env = ProcessInfo.processInfo.environment
+            var snapshot = RoomSnapshot.sample
+            // chat-ux has no threads yet, to show how a room starts.
+            if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
+            Task {
+                if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                apply(.state(snapshot))
+                if env["DECO_SAMPLE_LOST"] != nil { apply(.accessLost(removed: true)) }
+            }
             return
         }
         guard socket == nil else { return }
@@ -132,6 +157,15 @@ final class RoomModel {
             epics = snapshot.epics ?? epics
             unreadThreads = Set(snapshot.unread ?? [])
             complete = Set(snapshot.full ?? [])
+            pending = snapshot.pending ?? pending
+            invited = snapshot.invited ?? invited
+            requests = snapshot.requests ?? requests
+            files = snapshot.files ?? files
+            pins = snapshot.pins ?? pins
+            decisions = snapshot.decisions ?? decisions
+            reminders = snapshot.reminders ?? reminders
+            suggestions = snapshot.suggestions ?? suggestions
+            counts = snapshot.counts ?? counts
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
             loaded = true
@@ -154,10 +188,40 @@ final class RoomModel {
             self.epics = epics
         case let .online(online):
             self.online = online
-        case let .members(members, names, avatars):
+        case let .members(members, names, avatars, pending, invited, requests):
+            // room-shell.access-lost: the member list no longer has you.
+            if let me, loaded, !members.isEmpty, !members.contains(me) {
+                lost = true
+                socket?.stop()
+            }
             self.members = members
             self.names.merge(names) { _, new in new }
             self.avatars.merge(avatars) { _, new in new }
+            self.pending = pending
+            self.invited = invited
+            self.requests = requests
+        case let .doc(text, epic):
+            docs[epic ?? ""] = text
+        case let .docStale(epic):
+            if docs[epic ?? ""] != nil { Task { try? await socket?.send("doc.get", epic.map { ["epic": $0] } ?? [:]) } }
+        case let .files(files):
+            self.files = files
+        case let .fileAdd(file):
+            files.removeAll { $0.id == file.id }
+            files.insert(file, at: 0)
+        case let .pins(pins):
+            self.pins = pins
+        case let .decisions(decisions):
+            self.decisions = decisions
+        case let .reminders(reminders):
+            self.reminders = reminders
+        case let .suggestions(suggestions):
+            self.suggestions = suggestions
+        case let .meta(title):
+            if let title, !title.isEmpty { self.title = title }
+        case let .accessLost(removed):
+            lost = removed
+            loaded = true
         case let .older(thread, messages, more):
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
@@ -243,6 +307,88 @@ final class RoomModel {
         }
     }
 
+    /// Any room command, its refusal shown as a notice. The change itself comes
+    /// back as events, like everyone else's.
+    func command(_ method: String, _ params: [String: Any]) async {
+        guard !HomeModel.usesSampleData else { return }
+        do {
+            guard let socket else { throw SocketError.offline }
+            try await socket.send(method, params)
+            notice = nil
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func fetchDoc(epic: String?) async {
+        if HomeModel.usesSampleData {
+            let name = epic.flatMap { id in epics.first { $0.id == id }?.title } ?? title
+            docs[epic ?? ""] = docs[epic ?? ""] ?? "# \(name)\n\nO que entrega e pra quem.\n\n- [ ] Login\n- [x] Salas"
+            return
+        }
+        await command("doc.get", epic.map { ["epic": $0] } ?? [:])
+    }
+
+    func fetchFiles() async { await command("files.get", [:]) }
+
+    /// Thread status (room-sidebar.status, thread-menu): todo, doing, review, done.
+    func setStatus(_ epic: String, _ status: String) async {
+        if HomeModel.usesSampleData, let i = epics.firstIndex(where: { $0.id == epic }) {
+            let e = epics[i]
+            epics[i] = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
+                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+            return
+        }
+        await command("epic.status", ["id": epic, "status": status, "via": "menu"])
+    }
+
+    /// room-sidebar.reorder: the room's thread order.
+    func reorder(_ ids: [String]) async {
+        if HomeModel.usesSampleData {
+            epics = ids.compactMap { id in epics.first { $0.id == id } } + epics.filter { !ids.contains($0.id) }
+            notice = String(localized: "Ordem das threads atualizada")
+            return
+        }
+        await command("epic.order", ["ids": ids])
+        if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
+    }
+
+    /// Accept (your agent is asked to make it) or dismiss a @vibe suggestion.
+    func answer(_ suggestion: Suggestion, accept: Bool) async {
+        guard let index = suggestions.firstIndex(of: suggestion) else { return }
+        if HomeModel.usesSampleData { suggestions.remove(at: index); return }
+        let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
+        await command("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 }, "accept": accept])
+    }
+
+    func unpin(_ pin: Pin) async {
+        if HomeModel.usesSampleData { pins.removeAll { $0.id == pin.id }; return }
+        await command("pin.del", ["id": pin.id])
+    }
+
+    func deleteDecision(_ decision: Decision) async {
+        if HomeModel.usesSampleData { decisions.removeAll { $0.id == decision.id }; return }
+        await command("decision.del", ["id": decision.id])
+    }
+
+    func setReminder(_ reminder: Reminder, on: Bool) async { await command("reminder.enable", ["id": reminder.id, "on": on]) }
+    func deleteReminder(_ reminder: Reminder) async {
+        if HomeModel.usesSampleData { reminders.removeAll { $0.id == reminder.id }; return }
+        await command("reminder.delete", ["id": reminder.id])
+    }
+
+    /// Threads as the drawer shows them: parents, each followed by its sub-threads.
+    func nested(_ list: [Epic]) -> [(epic: Epic, depth: Int)] {
+        let ids = Set(list.map(\.id))
+        func children(of id: String?, depth: Int) -> [(Epic, Int)] {
+            list.filter { ($0.parent.flatMap { ids.contains($0) ? $0 : nil }) == id }
+                .flatMap { [($0, depth)] + children(of: $0.id, depth: depth + 1) }
+        }
+        return children(of: nil, depth: 0).map { (epic: $0.0, depth: $0.1) }
+    }
+
+    func waitCount(thread: String) -> Int { waits.filter { ($0.thread ?? RoomModel.main) == thread }.count }
+
     /// Toggles your reaction; the new map comes back as a `reactions` event.
     func react(_ id: Int, _ emoji: String) {
         if HomeModel.usesSampleData, let me {
@@ -274,11 +420,21 @@ extension RoomSnapshot {
                 Epic(id: "a5671a52", title: "Implementar o app iOS", tasks: [
                     Epic.Task(id: "t1", title: "Login", done: true, owner: "gui@deco.cx"),
                     Epic.Task(id: "t2", title: "Salas", done: false, owner: "gui@deco.cx"),
-                ], owner: "gui@deco.cx", created: now - 1000),
+                ], owner: "gui@deco.cx", created: now - 1000, fromMsg: 2),
+                Epic(id: "b1b1b1b1", title: "Ícone novo", owner: "gui@deco.cx", created: now - 900, parent: "a5671a52"),
                 Epic(id: "8fc27f3c", title: "Ícone do app", owner: "rafael@deco.cx", status: "done", created: now - 2000),
             ],
             members: ["gui@deco.cx", "rafael@deco.cx"], online: ["gui@deco.cx", "rafael@deco.cx"],
-            unread: ["a5671a52"], full: ["main", "a5671a52", "8fc27f3c"]
+            unread: ["a5671a52"], full: ["main", "a5671a52", "8fc27f3c", "b1b1b1b1"],
+            pending: ["ana@cliente.com"],
+            requests: [AccessRequest(email: "joao@parceiro.com", name: "João", ts: now - 60000)],
+            files: [Attachment(id: "f1", name: "briefing.pdf", type: "application/pdf", size: 240_000, author: "rafael@deco.cx", ts: now - 50000)],
+            pins: [Pin(id: "p1", kind: "link", ref: "https://chat.decocms.com", title: "deco.chat")],
+            decisions: [Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000)],
+            reminders: [Reminder(id: "r1", name: "daily", text: "Status do app", owner: "gui@deco.cx", enabled: true,
+                                 every: "dias úteis às 9h", cron: nil, next_at: nil)],
+            suggestions: [Suggestion(title: "Push nativo", tasks: ["APNs", "Avisos por sala"], why: "Motivo nº 1 de ter um app")],
+            counts: ["a5671a52": 1]
         )
     }
 }

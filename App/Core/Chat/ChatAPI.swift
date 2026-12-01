@@ -156,6 +156,43 @@ struct ChatAPI {
         return false
     }
 
+    // MARK: People (room panes)
+
+    func roomAgents(_ bookID: String) async throws -> [RoomAgent] {
+        struct Result: Decodable { let agents: [RoomAgent] }
+        return try await (get("/api/books/\(bookID)/agents") as Result).agents
+    }
+
+    func invite(_ bookID: String, email: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/members", json: ["email": email])
+    }
+
+    func removeMember(_ bookID: String, email: String) async throws {
+        let e = email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)/members/\(e)", json: [:])
+    }
+
+    func answerAccess(_ bookID: String, email: String, ok: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/requests", json: ["email": email, "ok": ok])
+    }
+
+    /// The company a room can open to, and whether it is open.
+    func org(_ bookID: String) async throws -> RoomOrg { try await get("/api/books/\(bookID)/org") }
+
+    func setOrgOpen(_ bookID: String, _ open: Bool) async throws -> RoomOrg {
+        try await send("POST", "/api/books/\(bookID)/org", json: ["open": open])
+    }
+
+    /// In-room search (room-shell.room-search): words and/or a person, paged by `before`.
+    func roomSearch(_ bookID: String, query: String, from: String?, before: Int?) async throws -> RoomSearchResult {
+        var items = [URLQueryItem(name: "q", value: query)]
+        if let from { items.append(URLQueryItem(name: "from", value: from)) }
+        if let before { items.append(URLQueryItem(name: "before", value: String(before))) }
+        var components = URLComponents()
+        components.queryItems = items
+        return try await get("/api/books/\(bookID)/search?\(components.percentEncodedQuery ?? "")")
+    }
+
     // MARK: Transport
 
     private struct Ignored: Decodable {}
@@ -337,4 +374,23 @@ struct SearchResult: Decodable, Equatable {
 
     let epics: [Thread]
     let messages: [Hit]
+}
+
+struct RoomOrg: Decodable, Equatable {
+    let domain: String?
+    let org: String?
+}
+
+struct RoomSearchResult: Decodable, Equatable {
+    struct Hit: Decodable, Equatable, Identifiable {
+        let id: Int
+        let thread: String
+        let topic: String?
+        let author: String
+        let snippet: String
+        let ts: Double
+    }
+
+    let messages: [Hit]
+    let more: Bool
 }

@@ -53,7 +53,7 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: model.me?.books.first { $0.id == link.roomID }) { await model.load() }
+                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? []) { await model.load() }
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
@@ -231,6 +231,10 @@ struct HomeView: View {
 
     private var list: some View {
         List {
+            if !model.agentAsks.isEmpty || model.agentConnected == false {
+                UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
+                    .listRowBackground(Theme.background).listRowSeparator(.hidden)
+            }
             // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
             ForEach(model.me?.requests ?? []) { request in
                 RequestRow(request: request, model: model) { id in open(RoomLink(roomID: id)) }

@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// The phone's thread drawer (room-sidebar.phone-drawer): the room itself, then
-/// its threads under Minhas / Abertas / Feitas, each with its task progress and
-/// a dot when it has news.
+/// The phone's thread drawer (room-sidebar.phone-drawer): the room itself, its
+/// threads under Minhas / Abertas / Feitas (sub-threads under their parent),
+/// @vibe's suggestions, and Fixados. Each row shows its task progress, a dot for
+/// news and what waits on you; a long press marks it done or reopens it.
 struct ThreadsSheet: View {
     let model: RoomModel
     let open: (String) -> Void
     @State private var tab: Tab = .open
+    @State private var preview: Int?
+    @State private var editing = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case mine, open, done
@@ -20,20 +23,12 @@ struct ThreadsSheet: View {
         }
     }
 
-    private var threads: [Epic] {
-        let epics = model.epics.sorted { $0.created > $1.created }
+    private func filtered(_ tab: Tab) -> [Epic] {
+        let epics = model.epics
         switch tab {
         case .mine: return epics.filter { !$0.isDone && ($0.owner == model.me || $0.tasks.contains { $0.owner == model.me }) }
         case .open: return epics.filter { !$0.isDone }
         case .done: return epics.filter(\.isDone)
-        }
-    }
-
-    private func count(_ tab: Tab) -> Int {
-        switch tab {
-        case .mine: model.epics.filter { !$0.isDone && ($0.owner == model.me || $0.tasks.contains { $0.owner == model.me }) }.count
-        case .open: model.epics.filter { !$0.isDone }.count
-        case .done: model.epics.filter(\.isDone).count
         }
     }
 
@@ -42,42 +37,95 @@ struct ThreadsSheet: View {
             List {
                 Button { open(RoomModel.main) } label: {
                     row(title: model.title, subtitle: Text("Conversa principal"), icon: "number",
-                        unread: model.unreadThreads.contains(RoomModel.main), selected: model.thread == RoomModel.main)
+                        unread: model.unreadThreads.contains(RoomModel.main), selected: model.thread == RoomModel.main,
+                        waits: model.waitCount(thread: RoomModel.main))
                 }
                 .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
                 Section {
                     Picker("Threads", selection: $tab) {
-                        ForEach(Tab.allCases) { tab in (Text(tab.label) + Text(" \(count(tab))")).tag(tab) }
+                        ForEach(Tab.allCases) { tab in (Text(tab.label) + Text(" \(filtered(tab).count)")).tag(tab) }
                     }
                     .pickerStyle(.segmented)
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier(A11y.Room.threadTabs)
 
+                    let threads = model.nested(filtered(tab))
                     if threads.isEmpty {
                         Text(tab == .done ? LocalizedStringKey("Nenhuma thread feita.") : LocalizedStringKey("Nenhuma thread aqui."))
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                     }
-                    ForEach(threads) { epic in
+                    ForEach(threads, id: \.epic.id) { item in
+                        let epic = item.epic
                         Button { open(epic.id) } label: {
                             row(title: epic.title,
                                 subtitle: epic.tasks.isEmpty ? nil : Text("\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
-                                icon: epic.isDone ? "checkmark.circle.fill" : "circle",
+                                icon: epic.isDone ? "checkmark.circle.fill" : StatusPill.icon(epic.displayStatus),
                                 unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
-                                progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count))
+                                progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count),
+                                waits: model.waitCount(thread: epic.id), id: epic.id)
+                                .padding(.leading, CGFloat(item.depth) * 18)
                         }
                         .accessibilityIdentifier(A11y.Room.thread(epic.id))
+                        // room-sidebar.thread-menu: two items, done/reopen and the link.
+                        .contextMenu {
+                            if epic.isDone {
+                                Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", systemImage: "arrow.uturn.backward") }
+                            } else {
+                                Button { Task { await model.setStatus(epic.id, "done") } } label: { Label("Marcar como feita", systemImage: "checkmark.circle") }
+                                    .accessibilityIdentifier(A11y.Room.threadDone(epic.id))
+                            }
+                            Button {
+                                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+                            } label: { Label("Copiar link da thread", systemImage: "link") }
+                        }
                     }
+                    .onMove(perform: editing && tab == .open ? move : nil)
+                }
+
+                if !model.suggestions.isEmpty {
+                    Section("Sugestões do @vibe") {
+                        ForEach(Array(model.suggestions.enumerated()), id: \.offset) { i, suggestion in
+                            Button { preview = i } label: {
+                                Label(suggestion.title, systemImage: "sparkles").foregroundStyle(Theme.foreground)
+                            }
+                            .accessibilityIdentifier(A11y.Room.suggestion(i))
+                        }
+                    }
+                }
+
+                if !model.pins.isEmpty {
+                    Section("Fixados") { ForEach(model.pins) { PinRow(pin: $0) } }
                 }
             }
             .listStyle(.plain)
+            .environment(\.editMode, .constant(editing ? .active : .inactive))
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if tab == .open, model.epics.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(editing ? "OK" : "Ordenar") { editing.toggle() }
+                            .accessibilityIdentifier(A11y.Room.reorder)
+                    }
+                }
+            }
+            .sheet(item: Binding(get: { preview.map(SuggestionIndex.init) }, set: { preview = $0?.id })) { index in
+                if model.suggestions.indices.contains(index.id) {
+                    SuggestionPreview(suggestion: model.suggestions[index.id], model: model) { preview = nil }
+                }
+            }
         }
     }
 
+    private func move(from source: IndexSet, to destination: Int) {
+        var ids = filtered(.open).map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        Task { await model.reorder(ids + filtered(.done).map(\.id)) }
+    }
+
     private func row(title: String, subtitle: Text?, icon: String, unread: Bool, selected: Bool,
-                     progress: Double? = nil) -> some View {
+                     progress: Double? = nil, waits: Int = 0, id: String? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(icon == "checkmark.circle.fill" ? Color(hex: 0x009A41) : Theme.mutedForeground)
@@ -95,9 +143,44 @@ struct ThreadsSheet: View {
                 }
             }
             Spacer()
+            if waits > 0 {
+                Text("\(waits)").font(.caption2.weight(.bold)).monospacedDigit()
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
+                    .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
+            }
             if unread { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
         }
         .padding(.vertical, 2)
         .listRowBackground(selected ? Theme.muted : Theme.background)
+    }
+}
+
+private struct SuggestionIndex: Identifiable { let id: Int }
+
+/// A @vibe suggestion's preview: Pedir pro meu agent, or Descartar.
+struct SuggestionPreview: View {
+    let suggestion: Suggestion
+    let model: RoomModel
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(suggestion.title).font(.title3.weight(.bold))
+            if let why = suggestion.why { Text(why).foregroundStyle(Theme.mutedForeground) }
+            ForEach(suggestion.tasks, id: \.self) { Label($0, systemImage: "circle") }
+            Spacer()
+            HStack {
+                Button("Descartar") { Task { await model.answer(suggestion, accept: false); close() } }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier(A11y.Room.suggestionDismiss)
+                Spacer()
+                Button("Pedir pro meu agent") { Task { await model.answer(suggestion, accept: true); close() } }
+                    .buttonStyle(.borderedProminent).tint(Theme.primary)
+                    .accessibilityIdentifier(A11y.Room.suggestionAccept)
+            }
+        }
+        .padding(24)
+        .presentationDetents([.medium])
     }
 }

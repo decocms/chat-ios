@@ -43,6 +43,10 @@ enum A11y {
         static let askSend = "home.askSend"
         static let routeNew = "home.routeNew"
         static let centerCount = "home.centerCount"
+        static let userCenter = "home.userCenter"
+        static func agentAsk(_ id: String) -> String { "home.agentAsk.\(id)" }
+        static func askApprove(_ id: String) -> String { "home.askApprove.\(id)" }
+        static func askReply(_ id: String) -> String { "home.askReply.\(id)" }
         static func routePick(_ id: String) -> String { "home.routePick.\(id)" }
         static func preview(_ id: String) -> String { "home.preview.\(id)" }
         static func waits(_ id: String) -> String { "home.waits.\(id)" }
@@ -114,6 +118,36 @@ enum A11y {
         static let missing = "gate.missing"
     }
 
+    /// The room's panes.
+    enum Pane {
+        static let doc = "pane.open.doc"
+        static let people = "pane.open.people"
+        static let more = "pane.more"
+        static let docText = "pane.docText"
+        static let inviteEmail = "pane.inviteEmail"
+        static let invite = "pane.invite"
+        static let orgOpen = "pane.orgOpen"
+        static let confirmRemove = "pane.confirmRemove"
+        static let searchField = "pane.searchField"
+        static let searchMore = "pane.searchMore"
+        static func open(_ pane: String) -> String { "pane.open.\(pane)" }
+        static func view(_ pane: String) -> String { "pane.view.\(pane)" }
+        static func person(_ email: String) -> String { "pane.person.\(email)" }
+        static func personMenu(_ email: String) -> String { "pane.personMenu.\(email)" }
+        static func dm(_ email: String) -> String { "pane.dm.\(email)" }
+        static func remove(_ email: String) -> String { "pane.remove.\(email)" }
+        static func guest(_ email: String) -> String { "pane.guest.\(email)" }
+        static func guestMenu(_ email: String) -> String { "pane.guestMenu.\(email)" }
+        static func allow(_ email: String) -> String { "pane.allow.\(email)" }
+        static func agent(_ name: String) -> String { "pane.agent.\(name)" }
+        static func file(_ id: String) -> String { "pane.file.\(id)" }
+        static func pin(_ id: String) -> String { "pane.pin.\(id)" }
+        static func decision(_ id: Int) -> String { "pane.decision.\(id)" }
+        static func reminder(_ id: String) -> String { "pane.reminder.\(id)" }
+        static func searchPerson(_ email: String) -> String { "pane.searchPerson.\(email)" }
+        static func searchHit(_ id: Int) -> String { "pane.searchHit.\(id)" }
+    }
+
     /// Inside one room.
     enum Room {
         static let timeline = "room.timeline"
@@ -128,6 +162,18 @@ enum A11y {
         static let older = "room.older"
         static let replyBar = "room.replyBar"
         static let unconfirmed = "room.unconfirmed"
+        static let status = "room.status"
+        static let skeleton = "room.skeleton"
+        static let lost = "room.lost"
+        static let start = "room.start"
+        static let notice = "room.notice"
+        static let reorder = "room.reorder"
+        static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
+        static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }
+        static func threadDone(_ epic: String) -> String { "room.threadDone.\(epic)" }
+        static func suggestion(_ i: Int) -> String { "room.suggestion.\(i)" }
+        static let suggestionAccept = "room.suggestionAccept"
+        static let suggestionDismiss = "room.suggestionDismiss"
         static let resend = "room.resend"
         static let checked = "room.checked"
         static func thread(_ id: String) -> String { "room.thread.\(id)" }

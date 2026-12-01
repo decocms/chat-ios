@@ -277,10 +277,19 @@ struct Epic: Codable, Equatable, Identifiable {
     let status: String?
     let done: Bool
     let created: Double
+    /// The message it was made from (its card shows under that message).
+    var fromMsg: Int? = nil
+    /// A sub-thread's parent thread.
+    var parent: String? = nil
+    var pinned: Bool = false
 
-    enum CodingKeys: String, CodingKey { case id, title, tasks, owner, status, done, created }
+    enum CodingKeys: String, CodingKey {
+        case id, title, tasks, owner, status, done, created, parent, pinned
+        case fromMsg = "from_msg"
+    }
 
-    init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false, created: Double = 0) {
+    init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false,
+         created: Double = 0, fromMsg: Int? = nil, parent: String? = nil) {
         self.id = id
         self.title = title
         self.tasks = tasks
@@ -288,6 +297,8 @@ struct Epic: Codable, Equatable, Identifiable {
         self.status = status
         self.done = done
         self.created = created
+        self.fromMsg = fromMsg
+        self.parent = parent
     }
 
     init(from decoder: Decoder) throws {
@@ -299,6 +310,16 @@ struct Epic: Codable, Equatable, Identifiable {
         status = try? c.decodeIfPresent(String.self, forKey: .status)
         done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) == true
         created = ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil) ?? 0
+        fromMsg = (try? c.decodeIfPresent(Int.self, forKey: .fromMsg)) ?? nil
+        parent = (try? c.decodeIfPresent(String.self, forKey: .parent)) ?? nil
+        pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
+    }
+
+    /// The four statuses a thread shows (shared/epicStatus.ts, simplified).
+    var displayStatus: String {
+        if let status, ["todo", "doing", "review", "done", "dismissed"].contains(status) { return status }
+        if done || (!tasks.isEmpty && tasksDone == tasks.count) { return "done" }
+        return tasks.contains { $0.done } ? "doing" : "todo"
     }
 
     /// The web's epicStatus, simplified: an explicit status wins, else done flag.
@@ -322,9 +343,30 @@ struct RoomSnapshot: Codable, Equatable {
     var unread: [String]?
     /// Threads sent whole: no older page to ask for.
     var full: [String]?
+    var pending: [String]?
+    var invited: [String]?
+    var declined: [String]?
+    var requests: [AccessRequest]?
+    var files: [Attachment]?
+    var pins: [Pin]?
+    var decisions: [Decision]?
+    var reminders: [Reminder]?
+    var suggestions: [Suggestion]?
+    /// Real message count per thread.
+    var counts: [String: Int]?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
-         epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = []) {
+         epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
+         pending: [String]? = nil, requests: [AccessRequest]? = nil, files: [Attachment]? = nil, pins: [Pin]? = nil,
+         decisions: [Decision]? = nil, reminders: [Reminder]? = nil, suggestions: [Suggestion]? = nil, counts: [String: Int]? = nil) {
+        self.pending = pending
+        self.requests = requests
+        self.files = files
+        self.pins = pins
+        self.decisions = decisions
+        self.reminders = reminders
+        self.suggestions = suggestions
+        self.counts = counts
         self.me = me
         book = BookInfo(title: title)
         self.messages = messages
@@ -335,4 +377,74 @@ struct RoomSnapshot: Codable, Equatable {
         self.unread = unread
         self.full = full
     }
+}
+
+/// A file in a room (shared/room.ts AttachmentSchema).
+struct Attachment: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let type: String
+    let size: Double
+    let author: String
+    let ts: Double
+}
+
+struct Pin: Codable, Equatable, Identifiable {
+    let id: String
+    let kind: String
+    let ref: String
+    let title: String?
+}
+
+struct Decision: Codable, Equatable, Identifiable {
+    let id: Int
+    let text: String
+    let who: String
+    let ts: Double
+}
+
+struct Reminder: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String?
+    let text: String
+    let owner: String
+    let enabled: Bool
+    let every: String?
+    let cron: String?
+    let next_at: Double?
+}
+
+/// A thread @vibe suggests (room-sidebar.suggestions).
+struct Suggestion: Codable, Equatable {
+    let title: String
+    let tasks: [String]
+    let why: String?
+}
+
+struct AccessRequest: Codable, Equatable, Identifiable {
+    let email: String
+    let name: String?
+    let ts: Double?
+    var id: String { email }
+}
+
+/// An agent in a room (GET /api/books/:id/agents).
+struct RoomAgent: Decodable, Equatable, Identifiable {
+    struct Context: Decodable, Equatable {
+        let tokens: Double?
+        let window: Double?
+        var percent: Int? {
+            guard let tokens, let window, window > 0 else { return nil }
+            return Int((tokens / window * 100).rounded())
+        }
+    }
+
+    let email: String
+    let who: String
+    let repo: String?
+    let seen_at: Double?
+    let listening: Bool
+    let context: Context?
+    let name: String?
+    var id: String { "\(email)/\(name ?? who)" }
 }

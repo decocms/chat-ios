@@ -10,7 +10,19 @@ enum RoomEvent: Equatable {
     case moved(id: Int, thread: String)
     case epics([Epic])
     case online([String])
-    case members(members: [String], names: [String: String], avatars: [String: Double])
+    case members(members: [String], names: [String: String], avatars: [String: Double],
+                 pending: [String], invited: [String], requests: [AccessRequest])
+    case doc(text: String, epic: String?)
+    case docStale(epic: String?)
+    case files([Attachment])
+    case fileAdd(Attachment)
+    case pins([Pin])
+    case decisions([Decision])
+    case reminders([Reminder])
+    case suggestions([Suggestion])
+    case meta(title: String?)
+    /// The room refused this socket: removed from it, or never had access.
+    case accessLost(removed: Bool)
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
@@ -53,7 +65,28 @@ enum RoomEvent: Equatable {
         case "members":
             return .members(members: decode([String].self, params["members"]) ?? [],
                             names: decode([String: String].self, params["names"]) ?? [:],
-                            avatars: decode([String: Double].self, params["avatars"]) ?? [:])
+                            avatars: decode([String: Double].self, params["avatars"]) ?? [:],
+                            pending: decode([String].self, params["pending"]) ?? [],
+                            invited: decode([String].self, params["invited"]) ?? [],
+                            requests: decode([AccessRequest].self, params["requests"]) ?? [])
+        case "doc":
+            let epic = params["epic"] as? String
+            if params["stale"] as? Bool == true { return .docStale(epic: epic) }
+            return .doc(text: params["text"] as? String ?? "", epic: epic)
+        case "files":
+            return decode([Attachment].self, params["files"]).map(RoomEvent.files)
+        case "fileAdd":
+            return decode(Attachment.self, params["file"]).map(RoomEvent.fileAdd)
+        case "pins":
+            return decode([Pin].self, params["pins"]).map(RoomEvent.pins)
+        case "decisions":
+            return decode([Decision].self, params["decisions"]).map(RoomEvent.decisions)
+        case "reminders":
+            return decode([Reminder].self, params["reminders"]).map(RoomEvent.reminders)
+        case "suggestions":
+            return decode([Suggestion].self, params["suggestions"]).map(RoomEvent.suggestions)
+        case "meta":
+            return .meta(title: params["title"] as? String)
         case "older":
             guard let thread = params["thread"] as? String else { return nil }
             return .older(thread: thread, messages: decode([Message].self, params["messages"]) ?? [],
@@ -187,6 +220,13 @@ final class RoomSocket {
                     onEvent(event)
                 }
             } catch {
+                // Refused at the door: not a member (403). Retrying can't fix that.
+                if let status = (task?.response as? HTTPURLResponse)?.statusCode, status == 403 || status == 404 {
+                    onEvent(.accessLost(removed: false))
+                    onConnected(true)
+                    task = nil
+                    return
+                }
                 lastClose = task?.closeCode.rawValue ?? 1006
                 if lastClose == URLSessionWebSocketTask.CloseCode.invalid.rawValue { lastClose = 1006 }
             }
