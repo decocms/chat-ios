@@ -779,6 +779,77 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
     }
 
+    // MARK: Epic 6 — files, pins, apps
+
+    private func openPane(_ app: XCUIApplication, _ pane: String) {
+        app.buttons["pane.more"].tap()
+        app.buttons["pane.open.\(pane)"].tap()
+    }
+
+    /// files.pane + versions + side-panel.
+    func testFilesPane() {
+        let app = openSampleRoom()
+        openPane(app, "files")
+        XCTAssertTrue(app.buttons["files.tab.img"].waitForExistence(timeout: 5), "no tabs")
+        let folder = app.buttons["files.folder.design"]
+        XCTAssertTrue(folder.exists, "no folder")
+        folder.tap()
+        XCTAssertTrue(app.buttons["files.versions.design/icone.png"].waitForExistence(timeout: 3), "no n versões")
+        XCTAssertTrue(app.buttons["files.versions.design/icone.png"].label.contains("2 versões"))
+        app.buttons["files.up"].tap()
+        app.buttons["files.tab.md"].tap()
+        app.buttons["pane.file.f5"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["files.text"].waitForExistence(timeout: 5), "markdown didn't open beside the chat")
+    }
+
+    /// pins.add-remove
+    func testPinALink() {
+        let app = openSampleRoom()
+        openPane(app, "pins")
+        app.buttons["files.pinLink"].tap()
+        let url = app.alerts.textFields.firstMatch
+        XCTAssertTrue(url.waitForExistence(timeout: 3))
+        url.typeText("https://decocms.com")
+        app.alerts.buttons["Fixar"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'decocms.com'")).firstMatch.waitForExistence(timeout: 3),
+                      "pinned link missing")
+    }
+
+    /// apps.panel + run + consent + fullscreen: a room app talks to the host both ways.
+    func testRoomAppRunsThroughTheBridge() {
+        let app = openSampleRoom()
+        openPane(app, "apps")
+        let placar = app.buttons["apps.room.placar"]
+        XCTAssertTrue(placar.waitForExistence(timeout: 5), "room app not listed")
+        XCTAssertTrue(app.buttons["apps.app.abc123abc123.board"].exists, "connection app not listed")
+        placar.tap()
+        XCTAssertTrue(app.webViews.staticTexts["sala: deco.chat iOS (Swift)"].waitForExistence(timeout: 10),
+                      "app didn't get the room through the bridge")
+        app.webViews.buttons["Postar"].tap()
+        let allow = app.alerts.buttons["Permitir"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 5), "no consent before posting")
+        allow.tap()
+        XCTAssertTrue(app.webViews.staticTexts["postado"].waitForExistence(timeout: 5), "tool call didn't come back")
+        app.buttons["apps.expand"].tap()
+        XCTAssertTrue(app.buttons["apps.closeFull"].waitForExistence(timeout: 3), "no full screen")
+        app.buttons["apps.closeFull"].tap()
+        captureScreen("apps")
+    }
+
+    /// apps.signin + apps.remove
+    func testConnectionSigninAndRemove() {
+        let app = openSampleRoom()
+        openPane(app, "apps")
+        let signin = app.buttons["apps.signin.abc123abc123"]
+        XCTAssertTrue(signin.waitForExistence(timeout: 5))
+        signin.tap()
+        XCTAssertTrue(app.staticTexts["Você entrou em studio.decocms.com com a sua conta."].waitForExistence(timeout: 3))
+        app.scrollTo(app.buttons["apps.remove.abc123abc123"])
+        app.buttons["apps.remove.abc123abc123"].tap()
+        app.buttons["apps.confirmRemove"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["apps.app.abc123abc123.board"].waitForExistence(timeout: 2), "connection still listed")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]

@@ -35,6 +35,8 @@ final class RoomModel {
     /// A message's earlier versions, once asked for (chat.history).
     var history: (id: Int, versions: [MessageVersion])?
     private(set) var docVersions: [DocVersion] = []
+    /// Bumped on `conns`, so the Apps pane reads its list again.
+    private(set) var connectionsVersion = 0
     private(set) var oldDoc: (id: Int, text: String)?
     /// Docs by thread ("" = the room's own doc), as last fetched.
     private(set) var docs: [String: String] = [:]
@@ -277,6 +279,8 @@ final class RoomModel {
             docVersions = versions.sorted { $0.ts > $1.ts }
         case let .docVersion(id, text):
             oldDoc = (id, text)
+        case .connections:
+            connectionsVersion += 1
         case let .older(thread, messages, more):
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
@@ -528,6 +532,23 @@ final class RoomModel {
         if HomeModel.usesSampleData { suggestions.remove(at: index); return }
         let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
         await command("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 }, "accept": accept])
+    }
+
+    /// pins.add-remove: a link, with an optional name.
+    func pin(url: String, title: String) async {
+        let ref = url.trimmingCharacters(in: .whitespaces)
+        guard URL(string: ref)?.scheme?.hasPrefix("http") == true else {
+            notice = String(localized: "Use um link http(s).")
+            return
+        }
+        let name = title.trimmingCharacters(in: .whitespaces)
+        if HomeModel.usesSampleData {
+            pins.append(Pin(id: UUID().uuidString, kind: "link", ref: ref, title: name.isEmpty ? nil : name))
+            return
+        }
+        var params: [String: Any] = ["kind": "link", "ref": ref]
+        if !name.isEmpty { params["title"] = String(name.prefix(80)) }
+        await command("pin.add", params)
     }
 
     func unpin(_ pin: Pin) async {
@@ -855,7 +876,11 @@ extension RoomSnapshot {
             unread: ["a5671a52"], full: ["main", "a5671a52", "8fc27f3c", "b1b1b1b1", "c2c2c2c2", "d3d3d3d3"],
             pending: ["ana@cliente.com"],
             requests: [AccessRequest(email: "joao@parceiro.com", name: "João", ts: now - 60000)],
-            files: [Attachment(id: "f1", name: "briefing.pdf", type: "application/pdf", size: 240_000, author: "rafael@deco.cx", ts: now - 50000)],
+            files: [Attachment(id: "f1", name: "briefing.pdf", type: "application/pdf", size: 240_000, author: "rafael@deco.cx", ts: now - 50000),
+                    Attachment(id: "f2", name: "apps/placar.html", type: "text/html", size: 2000, author: "gui@deco.cx", ts: now - 40000),
+                    Attachment(id: "f3", name: "design/icone.png", type: "image/png", size: 90000, author: "gui@deco.cx", ts: now - 30000),
+                    Attachment(id: "f4", name: "design/icone.png", type: "image/png", size: 80000, author: "gui@deco.cx", ts: now - 60000),
+                    Attachment(id: "f5", name: "notas.md", type: "text/markdown", size: 400, author: "gui@deco.cx", ts: now - 20000)],
             pins: [Pin(id: "p1", kind: "link", ref: "https://chat.decocms.com", title: "deco.chat")],
             decisions: [Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000)],
             reminders: [Reminder(id: "r1", name: "daily", text: "Status do app", owner: "gui@deco.cx", enabled: true,

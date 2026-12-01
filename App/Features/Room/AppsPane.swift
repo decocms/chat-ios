@@ -1,0 +1,213 @@
+import AuthenticationServices
+import SwiftUI
+
+/// Apps (apps.*): "Esta sala" (room apps, `apps/<name>.html`) and the room's
+/// MCP connections with their apps and tools. Conectar app, Entrar, Remover.
+struct AppsPane: View {
+    let model: RoomModel
+    let api: ChatAPI
+    let auth: AuthModel
+    @State private var connections: [Connection] = []
+    @State private var open: AppSource?
+    @State private var connecting = false
+    @State private var removing: Connection?
+    @State private var error: String?
+    @State private var signin = SigninSession()
+
+    /// Newest file per app name (web apps/model.ts roomApps).
+    private var roomApps: [(name: String, file: Attachment)] {
+        var seen = Set<String>()
+        return model.files.filter { $0.type == "text/html" && $0.name.range(of: #"^apps/[\w.-]+\.html$"#, options: [.regularExpression, .caseInsensitive]) != nil }
+            .sorted { $0.ts > $1.ts }
+            .compactMap { file in
+                let name = String(file.name.dropFirst(5).dropLast(5))
+                return seen.insert(name).inserted ? (name, file) : nil
+            }
+    }
+
+    var body: some View {
+        List {
+            if let open {
+                Section {
+                    AppFrame(host: AppHost(source: open, model: model, api: api)).id(open.id)
+                    Button("Fechar app") { self.open = nil }.font(.caption)
+                }
+            }
+            Section("Esta sala") {
+                if roomApps.isEmpty { Text("Nenhum app nesta sala ainda.").foregroundStyle(Theme.mutedForeground) }
+                ForEach(roomApps, id: \.file.id) { app in
+                    Button { open = .room(name: app.name, fileID: app.file.id) } label: {
+                        Label(app.name, systemImage: "square.grid.2x2")
+                    }
+                    .accessibilityIdentifier(A11y.Apps.room(app.name))
+                }
+            }
+            ForEach(connections) { connection in
+                Section {
+                    if !connection.signed_in {
+                        Button("Entrar em \(connection.host)") { Task { await signIn(connection) } }
+                            .accessibilityIdentifier(A11y.Apps.signin(connection.id))
+                    } else {
+                        Text("Você entrou em \(connection.host) com a sua conta.").font(.caption)
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                    ForEach(connection.apps) { app in
+                        Button { open = .connection(id: connection.id, tool: app.tool, title: app.title ?? app.tool) } label: {
+                            VStack(alignment: .leading) {
+                                Label(app.title ?? app.tool, systemImage: "app.connected.to.app.below.fill")
+                                if let description = app.description {
+                                    Text(description).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier(A11y.Apps.app(connection.id, app.tool))
+                    }
+                    DisclosureGroup("\(connection.tools.count) tools") {
+                        ForEach(connection.tools) { tool in
+                            VStack(alignment: .leading) {
+                                Text(tool.name).font(.caption.monospaced())
+                                if let d = tool.description { Text(d).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                            }
+                        }
+                    }
+                    if connection.mine {
+                        Button("Remover conexão", role: .destructive) { removing = connection }
+                            .accessibilityIdentifier(A11y.Apps.remove(connection.id))
+                    }
+                } header: {
+                    Text("\(connection.title) · \(connection.scope == "room" ? String(localized: "da sala") : String(localized: "só minha"))")
+                }
+            }
+            if let error { Text(error).foregroundStyle(Theme.destructive) }
+        }
+        .toolbar {
+            Button { connecting = true } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
+        }
+        .sheet(isPresented: $connecting) {
+            ConnectSheet(model: model, api: api) { connection, needsSignIn in
+                connecting = false
+                Task {
+                    await load()
+                    if needsSignIn, let connection { await signIn(connection) }
+                }
+            }
+        }
+        .confirmationDialog("Remover conexão?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { connection in
+            Button("Remover conexão", role: .destructive) {
+                Task {
+                    if !HomeModel.usesSampleData { try? await api.removeConnection(model.book.id, connection.id) }
+                    connections.removeAll { $0.id == connection.id }
+                }
+            }
+            .accessibilityIdentifier(A11y.Apps.confirmRemove)
+        }
+        .task {
+            await model.fetchFiles()
+            await load()
+        }
+        // The socket says `conns` when connections change.
+        .onChange(of: model.connectionsVersion) { _, _ in Task { await load() } }
+    }
+
+    private func load() async {
+        if HomeModel.usesSampleData {
+            if connections.isEmpty {
+                connections = [Connection(id: "abc123abc123", title: "deco Studio", host: "studio.decocms.com", scope: "room", mine: true,
+                                          signed_in: false, apps: [.init(tool: "board", title: "Quadro", description: "Tarefas do Studio")],
+                                          tools: [.init(name: "TASK_LIST", description: "Lista tarefas")])]
+            }
+            return
+        }
+        do { connections = try await api.connections(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+    }
+
+    /// apps.signin: the connection's own login, in the sign-in sheet. The
+    /// callback needs your deco.chat session in Safari; when the sheet closes
+    /// the list is read again to see whether it took.
+    private func signIn(_ connection: Connection) async {
+        guard !HomeModel.usesSampleData else {
+            connections = connections.map { c in
+                c.id == connection.id ? Connection(id: c.id, title: c.title, host: c.host, scope: c.scope, mine: c.mine,
+                                                   signed_in: true, apps: c.apps, tools: c.tools) : c
+            }
+            return
+        }
+        let url = api.signinBase.appending(path: "/api/books/\(model.book.id)/connections/\(connection.id)/signin")
+        let token = try? await auth.accessToken()
+        await signin.run(url: url, bearer: token)
+        await load()
+    }
+}
+
+/// Holds the web sign-in sheet for a connection.
+@MainActor
+final class SigninSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+
+    func run(url: URL, bearer: String?) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "cx.deco.ios") { _, _ in continuation.resume() }
+            if #available(iOS 17.4, *), let bearer { session.additionalHeaderFields = ["Authorization": "Bearer \(bearer)"] }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            self.session = session
+            session.start()
+        }
+    }
+
+    nonisolated func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+        }
+    }
+}
+
+/// apps.connect: an MCP server URL and Quem pode usar.
+struct ConnectSheet: View {
+    let model: RoomModel
+    let api: ChatAPI
+    let done: (Connection?, Bool) -> Void
+    @State private var url = ""
+    @State private var title = ""
+    @State private var scope = "me"
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("https://servidor.com/mcp", text: $url).keyboardType(.URL)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier(A11y.Apps.url)
+                TextField("Nome (opcional)", text: $title)
+                Picker("Quem pode usar", selection: $scope) {
+                    Text("Só minha: só eu e meus agents").tag("me")
+                    Text("Da sala: todo mundo vê; cada um entra com a própria conta").tag("room")
+                }
+                .pickerStyle(.inline)
+                if let error { Text(error).foregroundStyle(Theme.destructive) }
+            }
+            .navigationTitle("Conectar app").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { done(nil, false) } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Conectar") { Task { await connect() } }
+                        .disabled(busy || URL(string: url)?.scheme?.hasPrefix("http") != true)
+                        .accessibilityIdentifier(A11y.Apps.connectSave)
+                }
+            }
+        }
+    }
+
+    private func connect() async {
+        busy = true
+        defer { busy = false }
+        if HomeModel.usesSampleData { done(nil, false); return }
+        do {
+            let (connection, needs) = try await api.connect(model.book.id, url: url, scope: scope, title: title)
+            done(connection, needs)
+        } catch { self.error = error.localizedDescription }
+    }
+}

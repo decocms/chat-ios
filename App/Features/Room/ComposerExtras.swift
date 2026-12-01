@@ -116,23 +116,30 @@ final class Dictation {
 
 /// The file viewer (chat.attachments, files.viewer): downloads with the
 /// person's token, then QuickLook shows it (images, PDF, audio, video, text).
+/// files.viewer + files.zoom: full screen, share (Baixar) and Fechar; pinch to
+/// zoom; swipe between the thread's images when several are given.
 struct FileViewer: UIViewControllerRepresentable {
-    let url: URL
+    var urls: [URL]
+    var index = 0
+
+    init(url: URL) { urls = [url] }
+    init(urls: [URL], index: Int) { self.urls = urls; self.index = index }
 
     func makeUIViewController(context: Context) -> UINavigationController {
         let preview = QLPreviewController()
         preview.dataSource = context.coordinator
+        preview.currentPreviewItemIndex = index
         return UINavigationController(rootViewController: preview)
     }
 
     func updateUIViewController(_: UINavigationController, context _: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+    func makeCoordinator() -> Coordinator { Coordinator(urls: urls) }
 
     final class Coordinator: NSObject, QLPreviewControllerDataSource {
-        let url: URL
-        init(url: URL) { self.url = url }
-        func numberOfPreviewItems(in _: QLPreviewController) -> Int { 1 }
-        func previewController(_: QLPreviewController, previewItemAt _: Int) -> QLPreviewItem { url as NSURL }
+        let urls: [URL]
+        init(urls: [URL]) { self.urls = urls }
+        func numberOfPreviewItems(in _: QLPreviewController) -> Int { urls.count }
+        func previewController(_: QLPreviewController, previewItemAt i: Int) -> QLPreviewItem { urls[i] as NSURL }
     }
 }
 

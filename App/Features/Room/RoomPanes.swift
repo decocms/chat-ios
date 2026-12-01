@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import WebKit
 
 /// The room's side panes (room-shell.panes). On a phone each replaces the chat
 /// under the top bar, and ← goes back to it (room-shell.phone-sheet).
 enum RoomPane: String, Identifiable, CaseIterable {
-    case doc, tasks, people, files, pins, decisions, reminders, search
+    case doc, tasks, people, files, apps, pins, decisions, reminders, search
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
@@ -12,6 +14,7 @@ enum RoomPane: String, Identifiable, CaseIterable {
         case .tasks: "Tarefas"
         case .people: "Pessoas"
         case .files: "Arquivos"
+        case .apps: "Apps"
         case .pins: "Fixados"
         case .decisions: "Decisões"
         case .reminders: "Lembretes"
@@ -25,6 +28,7 @@ enum RoomPane: String, Identifiable, CaseIterable {
         case .tasks: "checklist"
         case .people: "person.2"
         case .files: "paperclip"
+        case .apps: "square.grid.2x2"
         case .pins: "pin"
         case .decisions: "checkmark.seal"
         case .reminders: "alarm"
@@ -37,6 +41,7 @@ struct RoomPaneView: View {
     let pane: RoomPane
     let model: RoomModel
     let api: ChatAPI
+    let auth: AuthModel
     let openThread: (String, Int?) -> Void
 
     var body: some View {
@@ -45,7 +50,8 @@ struct RoomPaneView: View {
             case .doc: DocPane(model: model, api: api)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
-            case .files: FilesPane(model: model)
+            case .files: FilesPane(model: model, api: api)
+            case .apps: AppsPane(model: model, api: api, auth: auth)
             case .pins: PinsPane(model: model)
             case .decisions: DecisionsPane(model: model)
             case .reminders: RemindersPane(model: model, api: api)
@@ -563,55 +569,260 @@ struct AgentLine: View {
     }
 }
 
+/// Arquivos (files.*): tabs by kind, folders, "n versões" per name, the
+/// open thread's files, Enviar arquivo, and the viewer. HTML, Markdown and
+/// text open beside the chat (files.side-panel).
 struct FilesPane: View {
     let model: RoomModel
+    let api: ChatAPI
+    @State private var tab = "all"
+    @State private var folder: String?
+    @State private var viewing: [URL] = []
+    @State private var viewIndex = 0
+    @State private var text: (name: String, body: String, type: String)?
+    @State private var uploading = false
+    @State private var versionsOf: String?
+
+    static let tabs: [(id: String, label: LocalizedStringKey)] = [("all", "Tudo"), ("img", "Imagens"), ("md", "Markdown"),
+                                                                   ("txt", "Texto e CSV"), ("html", "HTML"), ("pdf", "PDF"),
+                                                                   ("audio", "Áudios"), ("other", "Outros")]
+
+    static func kind(_ file: Attachment) -> String {
+        if file.type.hasPrefix("image/") { return "img" }
+        if file.type.hasPrefix("audio/") { return "audio" }
+        if file.type == "text/html" { return "html" }
+        if file.type == "application/pdf" { return "pdf" }
+        if file.name.lowercased().hasSuffix(".md") || file.type == "text/markdown" { return "md" }
+        if file.type == "text/plain" || file.type == "text/csv" { return "txt" }
+        return "other"
+    }
+
+    static func folderOf(_ name: String) -> String? {
+        guard let slash = name.lastIndex(of: "/") else { return nil }
+        return String(name[..<slash])
+    }
+
+    /// In a folder, uploads of the same name are versions of one file; at the
+    /// root every upload stands alone (as the web).
+    static func grouped(_ files: [Attachment]) -> [(file: Attachment, versions: [Attachment])] {
+        var order: [String] = []
+        var byName: [String: [Attachment]] = [:]
+        for file in files.sorted(by: { $0.ts > $1.ts }) {
+            let key = folderOf(file.name) == nil ? file.id : file.name
+            if byName[key] == nil { order.append(key) }
+            byName[key, default: []].append(file)
+        }
+        return order.map { (byName[$0]![0], byName[$0]!) }
+    }
+
+    private var shown: [Attachment] {
+        model.files.filter { (tab == "all" || Self.kind($0) == tab) && Self.folderOf($0.name) == folder }
+    }
+
+    private var folders: [String] {
+        guard folder == nil else { return [] }
+        return Array(Set(model.files.filter { tab == "all" || Self.kind($0) == tab }.compactMap { Self.folderOf($0.name) })).sorted()
+    }
 
     var body: some View {
         List {
-            if model.files.isEmpty { Text("Nenhum arquivo ainda.").foregroundStyle(Theme.mutedForeground) }
-            ForEach(model.files) { file in
-                HStack(spacing: 10) {
-                    Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(file.name).lineLimit(1)
-                        Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Self.tabs, id: \.id) { item in
+                        Button { tab = item.id } label: {
+                            Text(item.label).font(.caption.weight(.medium)).padding(.horizontal, 10).frame(height: 28)
+                                .background(Capsule().fill(tab == item.id ? Theme.primary : Theme.muted))
+                                .foregroundStyle(tab == item.id ? Theme.primaryForeground : Theme.foreground)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(A11y.Files.tab(item.id))
+                    }
+                }
+            }
+            if let epic = model.epic, let files = epic.files, !files.isEmpty, folder == nil {
+                Section("Nesta thread") {
+                    ForEach(files) { file in
+                        Button { open(Attachment(id: file.id, name: file.name, type: file.type, size: 0, author: "", ts: 0)) } label: {
+                            Label(file.n > 1 ? "\(file.name) · \(file.n)×" : file.name, systemImage: "paperclip")
+                        }
+                    }
+                }
+            }
+            if let folder {
+                Button { self.folder = nil } label: { Label("Todas as pastas", systemImage: "chevron.left") }
+                    .accessibilityIdentifier(A11y.Files.up)
+                Text(folder).font(.headline)
+            }
+            ForEach(folders, id: \.self) { name in
+                Button { folder = name } label: { Label(name, systemImage: "folder") }
+                    .accessibilityIdentifier(A11y.Files.folder(name))
+            }
+            if shown.isEmpty, folders.isEmpty { Text("Nenhum arquivo ainda.").foregroundStyle(Theme.mutedForeground) }
+            ForEach(Self.grouped(shown), id: \.file.id) { item in
+                let file = item.file
+                Button { open(file) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((file.name as NSString).lastPathComponent).lineLimit(1).foregroundStyle(Theme.foreground)
+                            Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
+                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        }
+                        Spacer()
+                        if item.versions.count > 1 {
+                            Menu("\(item.versions.count) versões") {
+                                ForEach(item.versions) { version in
+                                    Button(Date(timeIntervalSince1970: version.ts / 1000).formatted(.dateTime.day().month().hour().minute())) {
+                                        open(version)
+                                    }
+                                }
+                            }
+                            .font(.caption)
+                            .accessibilityIdentifier(A11y.Files.versions(file.name))
+                        }
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.file(file.id))
             }
         }
+        .toolbar {
+            Button { uploading = true } label: { Image(systemName: "square.and.arrow.up") }
+                .accessibilityLabel("Enviar arquivo").accessibilityIdentifier(A11y.Files.upload)
+        }
+        .fileImporter(isPresented: $uploading, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case let .success(urls) = result else { return }
+            Task {
+                for url in urls {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url) else { continue }
+                    let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                    if let file = try? await api.upload(model.book.id, data: data, name: url.lastPathComponent, type: type) {
+                        model.apply(.fileAdd(file))
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { !viewing.isEmpty }, set: { if !$0 { viewing = [] } })) {
+            FileViewer(urls: viewing, index: viewIndex).ignoresSafeArea()
+        }
+        .navigationDestination(isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } })) {
+            if let text {
+                ScrollView {
+                    Group {
+                        if text.type == "text/html" {
+                            WebHTML(html: text.body).frame(height: 600)
+                        } else if text.name.lowercased().hasSuffix(".md") || text.type == "text/markdown" {
+                            MarkdownText(text: text.body)
+                        } else {
+                            Text(text.body).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                        }
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .navigationTitle((text.name as NSString).lastPathComponent).navigationBarTitleDisplayMode(.inline)
+                .accessibilityIdentifier(A11y.Files.text)
+            }
+        }
         .task { await model.fetchFiles() }
     }
-}
 
-struct PinsPane: View {
-    let model: RoomModel
-
-    var body: some View {
-        List {
-            if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
-            ForEach(model.pins) { pin in
-                PinRow(pin: pin)
-                    .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }
+    /// Text-like files read beside the chat; the rest in the viewer, images
+    /// with their neighbours so a swipe goes to the next one.
+    private func open(_ file: Attachment) {
+        Task {
+            let message = Message.File(id: file.id, name: (file.name as NSString).lastPathComponent, type: file.type)
+            if ["md", "txt", "html"].contains(Self.kind(file)) {
+                let data = HomeModel.usesSampleData ? Data("# \(file.name)\n\nconteúdo".utf8) : ((try? await api.file(model.book.id, file.id)) ?? Data())
+                text = (file.name, String(decoding: data, as: UTF8.self), file.type)
+                return
+            }
+            if Self.kind(file) == "img" {
+                let images = model.files.filter { Self.kind($0) == "img" }
+                var urls: [URL] = []
+                for image in images {
+                    if let url = try? await FileDownload.local(Message.File(id: image.id, name: (image.name as NSString).lastPathComponent, type: image.type),
+                                                               room: model.book.id, api: api) { urls.append(url) }
+                }
+                viewIndex = images.firstIndex { $0.id == file.id } ?? 0
+                viewing = urls
+                return
+            }
+            if let url = try? await FileDownload.local(message, room: model.book.id, api: api) {
+                viewIndex = 0
+                viewing = [url]
             }
         }
     }
 }
 
+/// Fixados (pins.*): what's pinned, Fixar um link (with an optional name),
+/// Desafixar.
+struct PinsPane: View {
+    let model: RoomModel
+    @State private var adding = false
+    @State private var url = ""
+    @State private var title = ""
+
+    var body: some View {
+        List {
+            if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
+            ForEach(model.pins) { pin in
+                PinRow(pin: pin, room: model.book.id)
+                    .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }
+            }
+        }
+        .toolbar {
+            Button { adding = true } label: { Image(systemName: "pin") }
+                .accessibilityLabel("Fixar um link").accessibilityIdentifier(A11y.Files.pinLink)
+        }
+        .alert("Fixar um link", isPresented: $adding) {
+            TextField("https://…", text: $url).accessibilityIdentifier(A11y.Files.pinURL)
+            TextField("Nome (opcional)", text: $title)
+            Button("Fixar") { Task { await model.pin(url: url, title: title); url = ""; title = "" } }
+                .accessibilityIdentifier(A11y.Files.pinSave)
+            Button("Cancelar", role: .cancel) {}
+        }
+    }
+}
+
+/// A pin: links open outside; `live` ones (agents' tunnels) in a frame in
+/// the app; files in the viewer; apps in Apps (pins.list, pins.live-frame).
 struct PinRow: View {
     let pin: Pin
+    var room: String = ""
     @Environment(\.openURL) private var openURL
+    @State private var live = false
 
     var body: some View {
         Button {
-            if let url = URL(string: pin.ref), url.scheme?.hasPrefix("http") == true { openURL(url) }
+            switch pin.kind {
+            case "live": live = true
+            case "file": openURL(URL(string: "https://chat.decocms.com/b/\(room)#f\(pin.ref)")!)
+            default: if let url = URL(string: pin.ref), url.scheme?.hasPrefix("http") == true { openURL(url) }
+            }
         } label: {
             Label(pin.title ?? pin.ref, systemImage: pin.kind == "file" ? "paperclip" : pin.kind == "app" ? "square.grid.2x2" : "link")
                 .lineLimit(1)
         }
         .accessibilityIdentifier(A11y.Pane.pin(pin.id))
+        .sheet(isPresented: $live) {
+            NavigationStack {
+                LiveFrame(url: URL(string: pin.ref)!).ignoresSafeArea(edges: .bottom)
+                    .navigationTitle(pin.title ?? pin.ref).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Fechar") { live = false } }
+            }
+        }
+    }
+}
+
+/// A live pin's page (https only), in the app.
+struct LiveFrame: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context _: Context) -> WKWebView { WKWebView() }
+    func updateUIView(_ view: WKWebView, context _: Context) {
+        if view.url == nil, url.scheme == "https" { view.load(URLRequest(url: url)) }
     }
 }
 

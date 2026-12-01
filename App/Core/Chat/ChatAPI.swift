@@ -233,6 +233,57 @@ struct ChatAPI {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
 
+    // MARK: Apps and MCP connections (apps.*)
+
+    func connections(_ bookID: String) async throws -> [Connection] {
+        struct Result: Decodable { let connections: [Connection] }
+        return try await (get("/api/books/\(bookID)/connections") as Result).connections
+    }
+
+    /// Returns the new connection and whether it needs its own sign-in first.
+    func connect(_ bookID: String, url: String, scope: String, title: String?) async throws -> (Connection?, Bool) {
+        var body: [String: Any] = ["url": url, "scope": scope]
+        if let title, !title.isEmpty { body["title"] = title }
+        let data = try await raw("POST", "/api/books/\(bookID)/connections",
+                                 body: JSONSerialization.data(withJSONObject: body), contentType: "application/json")
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let needs = (object?["connection"] as? [String: Any])?["needs_sign_in"] as? Bool ?? false
+        let connection = (object?["connection"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .flatMap { try? JSONDecoder().decode(Connection.self, from: $0) }
+        return (connection, needs)
+    }
+
+    func removeConnection(_ bookID: String, _ id: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)/connections/\(id)", json: [:])
+    }
+
+    func signOutConnection(_ bookID: String, _ id: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/connections/\(id)/signout", json: [:])
+    }
+
+    /// An app's UI: its HTML and the tool it belongs to.
+    func appUI(_ bookID: String, connection: String, tool: String) async throws -> String {
+        struct Result: Decodable { let html: String }
+        let t = tool.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tool
+        return try await (get("/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)") as Result).html
+    }
+
+    /// A connection's tool; the answer is the MCP CallToolResult as JSON.
+    func callTool(_ bookID: String, connection: String, name: String, arguments: Any) async throws -> Any {
+        let data = try await raw("POST", "/api/books/\(bookID)/connections/\(connection)/call",
+                                 body: JSONSerialization.data(withJSONObject: ["name": name, "arguments": arguments]),
+                                 contentType: "application/json")
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return object?["result"] ?? [:]
+    }
+
+    func setAppContext(_ bookID: String, connection: String, tool: String, text: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/connections/\(connection)/context",
+                                        json: ["tool": tool, "text": String(text.prefix(4000))])
+    }
+
+    var signinBase: URL { origin }
+
     // MARK: Transport
 
     private struct Ignored: Decodable {}
@@ -433,4 +484,29 @@ struct RoomSearchResult: Decodable, Equatable {
 
     let messages: [Hit]
     let more: Bool
+}
+
+/// An MCP connection in a room (GET /api/books/:id/connections).
+struct Connection: Decodable, Equatable, Identifiable {
+    struct App: Decodable, Equatable, Identifiable {
+        let tool: String
+        let title: String?
+        let description: String?
+        var id: String { tool }
+    }
+
+    struct Tool: Decodable, Equatable, Identifiable {
+        let name: String
+        let description: String?
+        var id: String { name }
+    }
+
+    let id: String
+    let title: String
+    let host: String
+    let scope: String
+    let mine: Bool
+    let signed_in: Bool
+    let apps: [App]
+    let tools: [Tool]
 }

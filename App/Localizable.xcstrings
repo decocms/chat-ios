@@ -176,6 +176,26 @@
         }
       }
     },
+    "%lld tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tools"
+          }
+        }
+      }
+    },
+    "%lld versões": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld versions"
+          }
+        }
+      }
+    },
     "%lld%%": {
       "shouldTranslate": false
     },
@@ -467,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete task"
+          }
+        }
+      }
+    },
+    "Apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps"
           }
         }
       }
@@ -781,6 +811,26 @@
         }
       }
     },
+    "Conectar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        }
+      }
+    },
+    "Conectar app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect app"
+          }
+        }
+      }
+    },
     "Conecte o seu Claude": {
       "localizations": {
         "en": {
@@ -1027,6 +1077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Email code"
+          }
+        }
+      }
+    },
+    "Da sala: todo mundo vê; cada um entra com a própria conta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room: everyone sees it; each signs in with their own account"
           }
         }
       }
@@ -1301,6 +1361,16 @@
         }
       }
     },
+    "Entrar em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %@"
+          }
+        }
+      }
+    },
     "Entrar na sala": {
       "localizations": {
         "en": {
@@ -1311,12 +1381,32 @@
         }
       }
     },
+    "Entre na conexão pra usar este app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to the connection to use this app."
+          }
+        }
+      }
+    },
     "Enviar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Send"
+          }
+        }
+      }
+    },
+    "Enviar arquivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload file"
           }
         }
       }
@@ -1401,12 +1491,32 @@
         }
       }
     },
+    "Esta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room"
+          }
+        }
+      }
+    },
     "Este aparelho": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This device"
+          }
+        }
+      }
+    },
+    "Este app quer %@, como você:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app wants to %@, as you:"
           }
         }
       }
@@ -1481,6 +1591,26 @@
         }
       }
     },
+    "Fechar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Fechar app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close app"
+          }
+        }
+      }
+    },
     "Feita": {
       "localizations": {
         "en": {
@@ -1531,6 +1661,26 @@
         }
       }
     },
+    "Fixar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "Fixar um link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin a link"
+          }
+        }
+      }
+    },
     "Fotos": {
       "localizations": {
         "en": {
@@ -1543,6 +1693,16 @@
     },
     "G": {
       "shouldTranslate": false
+    },
+    "HTML": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTML"
+          }
+        }
+      }
     },
     "Histórico": {
       "localizations": {
@@ -1580,6 +1740,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Language"
+          }
+        }
+      }
+    },
+    "Imagens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images"
           }
         }
       }
@@ -1693,6 +1863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mark as read"
+          }
+        }
+      }
+    },
+    "Markdown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
           }
         }
       }
@@ -1817,6 +1997,16 @@
         }
       }
     },
+    "Nenhum app nesta sala ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No apps in this room yet."
+          }
+        }
+      }
+    },
     "Nenhum arquivo ainda.": {
       "localizations": {
         "en": {
@@ -1917,6 +2107,16 @@
         }
       }
     },
+    "Nesta thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In this thread"
+          }
+        }
+      }
+    },
     "Ninguém": {
       "localizations": {
         "en": {
@@ -1953,6 +2153,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Nome (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (optional)"
           }
         }
       }
@@ -2247,6 +2457,16 @@
         }
       }
     },
+    "Outros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
     "Outro…": {
       "localizations": {
         "en": {
@@ -2259,6 +2479,16 @@
     },
     "P": {
       "shouldTranslate": false
+    },
+    "PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        }
+      }
     },
     "Palavras": {
       "localizations": {
@@ -2366,6 +2596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Question"
+          }
+        }
+      }
+    },
+    "Permitir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
           }
         }
       }
@@ -2480,12 +2720,32 @@
         }
       }
     },
+    "Quem pode usar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who can use it"
+          }
+        }
+      }
+    },
     "Reabrir": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Reopen"
+          }
+        }
+      }
+    },
+    "Recarregar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
           }
         }
       }
@@ -2526,6 +2786,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "Remover conexão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove connection"
+          }
+        }
+      }
+    },
+    "Remover conexão?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the connection?"
           }
         }
       }
@@ -2930,6 +3210,16 @@
         }
       }
     },
+    "Só minha: só eu e meus agents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mine: only me and my agents"
+          }
+        }
+      }
+    },
     "Tamanho": {
       "localizations": {
         "en": {
@@ -3000,6 +3290,16 @@
         }
       }
     },
+    "Texto e CSV": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text and CSV"
+          }
+        }
+      }
+    },
     "Thread criada": {
       "localizations": {
         "en": {
@@ -3036,6 +3336,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "Todas as pastas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All folders"
           }
         }
       }
@@ -3106,6 +3416,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use 2 to 24 lowercase letters, numbers, dot, _ or -."
+          }
+        }
+      }
+    },
+    "Use um link http(s).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an http(s) link."
           }
         }
       }
@@ -3190,6 +3510,16 @@
         }
       }
     },
+    "Você entrou em %@ com a sua conta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You signed in to %@ with your account."
+          }
+        }
+      }
+    },
     "Você foi removido desta sala.": {
       "localizations": {
         "en": {
@@ -3240,6 +3570,16 @@
         }
       }
     },
+    "abrir um link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open a link"
+          }
+        }
+      }
+    },
     "arquivo": {
       "localizations": {
         "en": {
@@ -3266,6 +3606,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "chat"
+          }
+        }
+      }
+    },
+    "criar uma tarefa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "create a task"
+          }
+        }
+      }
+    },
+    "da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "room"
           }
         }
       }
@@ -3339,6 +3699,12 @@
     "handle": {
       "shouldTranslate": false
     },
+    "https://servidor.com/mcp": {
+      "shouldTranslate": false
+    },
+    "https://…": {
+      "shouldTranslate": false
+    },
     "lembrete inválido": {
       "localizations": {
         "en": {
@@ -3385,6 +3751,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "messages"
+          }
+        }
+      }
+    },
+    "mover uma tarefa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "move a task"
           }
         }
       }
@@ -3462,6 +3838,16 @@
         }
       }
     },
+    "postar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "post"
+          }
+        }
+      }
+    },
     "principal": {
       "localizations": {
         "en": {
@@ -3522,6 +3908,26 @@
         }
       }
     },
+    "sala principal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "main room"
+          }
+        }
+      }
+    },
+    "só minha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mine"
+          }
+        }
+      }
+    },
     "só você": {
       "localizations": {
         "en": {
@@ -3552,6 +3958,16 @@
         }
       }
     },
+    "usar %@ em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "use %1$@ on %2$@"
+          }
+        }
+      }
+    },
     "visto %@": {
       "localizations": {
         "en": {
@@ -3568,6 +3984,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "you"
+          }
+        }
+      }
+    },
+    "Áudios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
           }
         }
       }
