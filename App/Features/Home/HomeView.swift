@@ -66,9 +66,15 @@ final class HomeModel {
             state = .ready
             return
         }
+        if me == nil, let cached = LocalCache.read("me.json"), let decoded = try? JSONDecoder().decode(Me.self, from: cached) {
+            me = decoded
+            state = .ready
+        }
         if me == nil { state = .loading }
         do {
-            me = try await api.me()
+            let (fresh, raw) = try await api.meWithData()
+            me = fresh
+            LocalCache.write("me.json", raw)
             state = .ready
         } catch is CancellationError {
         } catch {

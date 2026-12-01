@@ -90,8 +90,8 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 }
 
 /// One message (shared/room.ts `MessageSchema`).
-struct Message: Decodable, Equatable, Identifiable {
-    struct File: Decodable, Equatable {
+struct Message: Codable, Equatable, Identifiable {
+    struct File: Codable, Equatable {
         let id: String
         let name: String
         let type: String
@@ -158,8 +158,13 @@ struct Message: Decodable, Equatable, Identifiable {
         tag = try c.decodeIfPresent(String.self, forKey: .tag)
         reactions = (try? c.decodeIfPresent([String: [String]].self, forKey: .reactions)) ?? [:]
         files = (try? c.decodeIfPresent([File].self, forKey: .files)) ?? []
-        edited = ((try? c.decodeIfPresent(Double.self, forKey: .edited)) ?? nil) != nil
-        deleted = ((try? c.decodeIfPresent(Double.self, forKey: .deleted)) ?? nil) != nil
+        // The server sends a timestamp; the disk cache stores a Bool.
+        func flag(_ key: CodingKeys) -> Bool {
+            if let at = (try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil { return at > 0 }
+            return ((try? c.decodeIfPresent(Bool.self, forKey: key)) ?? nil) == true
+        }
+        edited = flag(.edited)
+        deleted = flag(.deleted)
         quiet = ((try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? nil) == true
         clientID = (try? c.decodeIfPresent(String.self, forKey: .clientID)) ?? nil
     }
@@ -169,8 +174,8 @@ struct Message: Decodable, Equatable, Identifiable {
 }
 
 /// A thread ("epic" on the wire) with its tasks.
-struct Epic: Decodable, Equatable, Identifiable {
-    struct Task: Decodable, Equatable, Identifiable {
+struct Epic: Codable, Equatable, Identifiable {
+    struct Task: Codable, Equatable, Identifiable {
         let id: String
         let title: String
         let done: Bool
@@ -215,8 +220,8 @@ struct Epic: Decodable, Equatable, Identifiable {
 
 /// The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the
 /// fields this app draws so far.
-struct RoomSnapshot: Decodable, Equatable {
-    struct BookInfo: Decodable, Equatable { let title: String? }
+struct RoomSnapshot: Codable, Equatable {
+    struct BookInfo: Codable, Equatable { let title: String? }
     var me: String?
     var book: BookInfo?
     var messages: [Message]

@@ -11,6 +11,12 @@ struct ChatAPI {
 
     func me() async throws -> Me { try await get("/api/me") }
 
+    /// /api/me and its raw bytes, for the home's disk cache.
+    func meWithData() async throws -> (Me, Data) {
+        let data: Data = try await raw("GET", "/api/me")
+        return (try JSONDecoder().decode(Me.self, from: data), data)
+    }
+
     /// "Como você entra": each sign-in method, when it was last used and how often.
     func logins() async throws -> [Login] {
         struct Result: Decodable { let logins: [Login] }
@@ -73,6 +79,11 @@ struct ChatAPI {
     }
 
     private func send<T: Decodable>(_ method: String, _ path: String, body: Data?, contentType: String?) async throws -> T {
+        let data = try await raw(method, path, body: body, contentType: contentType)
+        return try JSONDecoder().decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
+    }
+
+    func raw(_ method: String, _ path: String, body: Data? = nil, contentType: String? = nil) async throws -> Data {
         var request = URLRequest(url: URL(string: path, relativeTo: origin)!)
         request.httpMethod = method
         request.httpBody = body
@@ -86,7 +97,7 @@ struct ChatAPI {
             }
             throw APIError(status: http.statusCode, message: "HTTP \(http.statusCode)")
         }
-        return try JSONDecoder().decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
+        return data
     }
 }
 

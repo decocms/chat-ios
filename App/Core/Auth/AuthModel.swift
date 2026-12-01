@@ -112,6 +112,7 @@ final class AuthModel {
 
     func signOut() {
         store.clear()
+        LocalCache.clear()
         session = nil
         state = .signedOut
     }

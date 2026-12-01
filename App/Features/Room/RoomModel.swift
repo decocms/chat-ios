@@ -87,6 +87,11 @@ final class RoomModel {
             return
         }
         guard socket == nil else { return }
+        // Draw the last state at once; the socket's snapshot replaces it (navigation.room-cache).
+        if !loaded, let data = LocalCache.read("room-\(book.id).json"),
+           let cached = try? JSONDecoder().decode(RoomSnapshot.self, from: data) {
+            apply(.state(cached))
+        }
         let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
         socket.onEvent = { [weak self] in self?.apply($0) }
         socket.onConnected = { [weak self] up in
@@ -103,6 +108,16 @@ final class RoomModel {
     func stop() {
         socket?.stop()
         socket = nil
+        saveCache()
+    }
+
+    /// The newest 200 lines and the room's shape, for the next open.
+    private func saveCache() {
+        guard loaded, !HomeModel.usesSampleData else { return }
+        var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
+                                    names: names, epics: epics, members: members, online: [], unread: [], full: [])
+        snapshot.avatars = avatars
+        if let data = try? JSONEncoder().encode(snapshot) { LocalCache.write("room-\(book.id).json", data) }
     }
 
     func apply(_ event: RoomEvent) {

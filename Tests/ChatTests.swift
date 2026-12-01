@@ -191,3 +191,13 @@ final class BaseEpicTests: XCTestCase {
         XCTAssertEqual(String(format: bundle.localizedString(forKey: "%@ de %@", value: nil, table: nil), "claude-2", "Gui"), "Gui's claude-2")
     }
 }
+
+final class CacheTests: XCTestCase {
+    /// A room drawn from the disk cache keeps its edited/deleted marks.
+    func testMessageRoundTripsThroughTheCache() throws {
+        var message = Message(id: 3, author: "a", ts: 1, text: "x", reactions: ["👍": ["b"]])
+        message.edited = true
+        let back = try JSONDecoder().decode(Message.self, from: JSONEncoder().encode(message))
+        XCTAssertEqual(back, message)
+    }
+}
