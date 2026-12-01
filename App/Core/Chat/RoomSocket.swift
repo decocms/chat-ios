@@ -23,6 +23,14 @@ enum RoomEvent: Equatable {
     case meta(title: String?)
     /// The room refused this socket: removed from it, or never had access.
     case accessLost(removed: Bool)
+    case poll(Poll)
+    case acks([Ack], merge: Bool)
+    case receipts([Receipt])
+    case typing(id: Int, mode: String?, note: String?)
+    case delta(id: Int, text: String)
+    case closed(id: Int, choices: String)
+    case card(id: Int, card: String)
+    case history(id: Int, versions: [MessageVersion])
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
@@ -87,6 +95,27 @@ enum RoomEvent: Equatable {
             return decode([Suggestion].self, params["suggestions"]).map(RoomEvent.suggestions)
         case "meta":
             return .meta(title: params["title"] as? String)
+        case "poll":
+            return decode(Poll.self, params["poll"]).map(RoomEvent.poll)
+        case "acks", "ackRows":
+            return decode([Ack].self, params["acks"]).map { .acks($0, merge: method == "ackRows") }
+        case "receipts":
+            return decode([Receipt].self, params["receipts"]).map(RoomEvent.receipts)
+        case "typing":
+            guard let id = params["id"] as? Int else { return nil }
+            return .typing(id: id, mode: params["mode"] as? String, note: params["note"] as? String)
+        case "delta":
+            guard let id = params["id"] as? Int else { return nil }
+            return .delta(id: id, text: params["text"] as? String ?? "")
+        case "closed":
+            guard let id = params["id"] as? Int, let choices = params["choices"] as? String else { return nil }
+            return .closed(id: id, choices: choices)
+        case "msgCard":
+            guard let id = params["id"] as? Int, let card = params["card"] as? String else { return nil }
+            return .card(id: id, card: card)
+        case "history":
+            guard let id = params["id"] as? Int else { return nil }
+            return .history(id: id, versions: decode([MessageVersion].self, params["versions"]) ?? [])
         case "older":
             guard let thread = params["thread"] as? String else { return nil }
             return .older(thread: thread, messages: decode([Message].self, params["messages"]) ?? [],

@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RoomView: View {
     let auth: AuthModel
@@ -8,14 +10,24 @@ struct RoomView: View {
     @State private var showThreads = false
     @State private var person: String?
     @State private var pane: RoomPane?
+    @State private var showEmoji = false
+    @State private var emojiFor: Message?
+    @State private var showPhotos = false
+    @State private var showFiles = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var viewing: URL?
+    @State private var forwarding: [Message]?
+    @State private var dictation = Dictation()
+    @State private var showPoll = false
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main, waits: [Me.Wait] = []) {
+    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main, waits: [Me.Wait] = [], focus: Int? = nil) {
         self.auth = auth
         self.api = api
         let model = RoomModel(book: book, thread: thread)
         model.waits = waits
+        model.focus = focus
         _model = State(initialValue: model)
     }
 
@@ -91,6 +103,50 @@ struct RoomView: View {
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
             }
+            .sheet(isPresented: $showEmoji) {
+                EmojiPicker { emoji in
+                    if let target = emojiFor { model.react(target.id, emoji); emojiFor = nil } else { model.draft += emoji }
+                }
+            }
+            .sheet(item: Binding(get: { viewing.map(ViewedFile.init) }, set: { viewing = $0?.url })) { file in
+                FileViewer(url: file.url).ignoresSafeArea()
+            }
+            .sheet(item: Binding(get: { forwarding.map(Forwarded.init) }, set: { forwarding = $0?.messages })) { item in
+                ForwardSheet(messages: item.messages, from: model, api: api) {
+                    forwarding = nil
+                    model.selecting = false
+                    model.selected = []
+                }
+            }
+            .sheet(isPresented: $showPoll) { PollCreateSheet(model: model) }
+            .sheet(isPresented: Binding(get: { model.history != nil }, set: { if !$0 { model.history = nil } })) {
+                HistorySheet(versions: model.history?.versions ?? [], model: model)
+            }
+            .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: RoomModel.maxFiles, matching: .images)
+            .onChange(of: photoItems) { _, items in
+                guard !items.isEmpty else { return }
+                photoItems = []
+                Task {
+                    for (i, item) in items.enumerated() {
+                        guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                        let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+                        await model.attach(data: jpeg, name: "foto-\(i + 1).jpg", type: "image/jpeg", api: api)
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard case let .success(urls) = result else { return }
+                Task {
+                    for url in urls {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        guard let data = try? Data(contentsOf: url) else { continue }
+                        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                        await model.attach(data: data, name: url.lastPathComponent, type: type, api: api)
+                    }
+                }
+            }
+            .environment(\.richContext, richContext)
             .onAppear { model.start(auth: auth) }
             .onDisappear { model.stop() }
     }
@@ -131,26 +187,36 @@ struct RoomView: View {
                             }
                             .accessibilityIdentifier(A11y.Room.older)
                     }
-                    let messages = model.messages
+                    let messages = model.messages.filter { !model.isHidden($0) }
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
+                        // chat.notices: a run of the same reminder shows once, "rodou N×".
+                        if !(message.tag == "reminder" && previous?.tag == "reminder"
+                             && previous?.text.split(separator: "\n").first == message.text.split(separator: "\n").first) {
                         if previous.map({ !Calendar.current.isDate($0.date, inSameDayAs: message.date) }) ?? true {
                             DaySeparator(date: message.date)
                         }
                         MessageRow(
-                            model: model, message: message,
+                            model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
                             grouped: previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             onReply: { model.replyingTo = message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
-                            onThread: { model.open($0) }
+                            onThread: { model.open($0) },
+                            onFile: { file in Task { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) } },
+                            onEmoji: { emojiFor = message; showEmoji = true },
+                            onForward: { forwarding = [message] }
                         )
                         .id(message.id)
+                        }
                     }
                     if model.loaded, model.thread == RoomModel.main, model.epics.isEmpty, !model.book.isDM {
                         StartChecklist()
+                    }
+                    if let prod = model.epic?.prod {
+                        ProductionBanner(prod: prod, epic: model.epic!, model: model)
                     }
                     if model.loaded, model.messages.isEmpty {
                         Text("Nada aqui ainda. Escreva a primeira mensagem.")
@@ -170,11 +236,95 @@ struct RoomView: View {
             .onChange(of: model.thread) { _, _ in
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
+            // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
+            .onChange(of: model.loaded) { _, loaded in
+                guard loaded, let focus = model.focus else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
+            }
         }
     }
 
-    private var composer: some View {
+    @ViewBuilder private var composer: some View {
+        if model.selecting {
+            selectionBar
+        } else {
+            composerBody
+        }
+    }
+
+    /// forward.select / forward.copy: the bar that replaces the composer.
+    private var selectionBar: some View {
+        HStack(spacing: 16) {
+            Button("Cancelar") { model.selecting = false; model.selected = [] }
+            Spacer()
+            Text("\(model.selected.count) selecionadas").font(.subheadline.weight(.medium))
+            Spacer()
+            Button { model.copySelection() } label: { Image(systemName: "doc.on.doc") }
+                .accessibilityLabel("Copiar")
+                .accessibilityIdentifier(A11y.Room.copySelection)
+            Button { forwarding = model.messages.filter { model.selected.contains($0.id) } } label: {
+                Image(systemName: "arrowshape.turn.up.right")
+            }
+            .accessibilityLabel("Encaminhar")
+            .accessibilityIdentifier(A11y.Room.forwardSelection)
+        }
+        .disabled(model.selected.isEmpty && false)
+        .padding(.horizontal, 16).frame(height: 52)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.selectionBar)
+    }
+
+    private var composerBody: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if !model.workers.isEmpty {
+                // chat.thinking: who is on it right now.
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(model.workers.count == 1 ? "\(model.workers[0]) está trabalhando nisso"
+                                                  : "\(model.workers.joined(separator: ", ")) estão trabalhando nisso")
+                }
+                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                .accessibilityIdentifier(A11y.Interactive.workers)
+            }
+            MentionSuggestions(model: model)
+            if model.madeThread != nil {
+                HStack {
+                    Text("Thread criada").font(.caption.weight(.medium))
+                    Spacer()
+                    Button("Desfazer") { Task { await model.undoThread() } }.font(.caption.weight(.semibold))
+                        .accessibilityIdentifier(A11y.Room.undoThread)
+                }
+            }
+            if let epic = model.epic, epic.isDone {
+                // chat.thread-end: writing here reopens it.
+                Label("Thread feita. Escreva aqui pra continuar.", systemImage: "checkmark.circle")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .accessibilityIdentifier(A11y.Room.threadEnd)
+            } else if model.suggestsDone, let epic = model.epic {
+                // composer.mark-done
+                Button { Task { await model.setStatus(epic.id, "done") } } label: {
+                    Label("Todas as tarefas feitas. Marcar como concluída", systemImage: "checkmark.circle")
+                        .font(.caption.weight(.semibold))
+                }
+                .accessibilityIdentifier(A11y.Room.markDone)
+            }
+            if let editing = model.editing {
+                HStack(spacing: 8) {
+                    Rectangle().fill(Color(hex: 0x216BF2)).frame(width: 3)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Editando mensagem").font(.caption.weight(.semibold))
+                        Text(String.strippingMarkdownForPreview(editing.text)).font(.caption).lineLimit(1)
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                    Spacer()
+                    Button { model.cancelEditing() } label: { Image(systemName: "xmark.circle.fill") }
+                        .foregroundStyle(Theme.mutedForeground).accessibilityLabel("Cancelar edição")
+                }
+                .frame(height: 34)
+                .accessibilityIdentifier(A11y.Room.editBar)
+            }
             if let reply = model.replyingTo {
                 HStack(spacing: 8) {
                     Rectangle().fill(Theme.brandGreen).frame(width: 3)
@@ -206,33 +356,80 @@ struct RoomView: View {
                 }
                 .accessibilityIdentifier(A11y.Room.unconfirmed)
             }
-            if let error = model.sendError {
+            if let error = model.sendError ?? dictation.error {
                 Text(error).font(.caption).foregroundStyle(Theme.destructive)
                     .accessibilityIdentifier(A11y.Room.sendError)
             }
+            if !model.attachments.isEmpty || model.uploading > 0 {
+                // composer.attachments: removable cards before sending.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(model.attachments) { file in
+                            HStack(spacing: 6) {
+                                Image(systemName: file.type.hasPrefix("image/") ? "photo" : "doc")
+                                Text(file.name).font(.caption).lineLimit(1).frame(maxWidth: 120)
+                                Button { model.detach(file) } label: { Image(systemName: "xmark.circle.fill") }
+                                    .foregroundStyle(Theme.mutedForeground).accessibilityLabel("Remover \(file.name)")
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Capsule().fill(Theme.muted))
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier(A11y.Room.attachment(file.id))
+                        }
+                        if model.uploading > 0 { ProgressView() }
+                    }
+                }
+            }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
-                    .lineLimit(1 ... 6)
-                    .focused($composerFocused)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.border))
-                    .accessibilityIdentifier(A11y.Room.composer)
+                Menu {
+                    Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
+                    Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
+                    Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
+                        .accessibilityIdentifier(A11y.Interactive.pollCreate)
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 18, weight: .medium))
+                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
+                }
+                .accessibilityLabel("Anexar")
+                .accessibilityIdentifier(A11y.Room.attach)
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
+                        .lineLimit(1 ... 6)
+                        .focused($composerFocused)
+                        .accessibilityIdentifier(A11y.Room.composer)
+                    Button { showEmoji = true } label: { Image(systemName: "face.smiling") }
+                        .foregroundStyle(Theme.mutedForeground)
+                        .accessibilityLabel("Emoji")
+                        .accessibilityIdentifier(A11y.Room.emoji)
+                    Button { Task { await dictation.toggle(into: $model.draft) } } label: {
+                        Image(systemName: dictation.listening ? "stop.circle.fill" : "mic")
+                            .foregroundStyle(dictation.listening ? Theme.destructive : Theme.mutedForeground)
+                    }
+                    .accessibilityLabel(dictation.listening ? "Parar ditado" : "Ditar")
+                    .accessibilityIdentifier(A11y.Room.dictate)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.border))
                 Button {
                     Task {
+                        dictation.stop()
                         sending = true
+                        let wasEditing = model.editing != nil
                         await model.send()
                         sending = false
+                        // An edit is a one-off: put the keyboard away when it's saved.
+                        if wasEditing, model.editing == nil { composerFocused = false }
                     }
                 } label: {
-                    Image(systemName: "arrow.up")
+                    Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
                         .font(.system(size: 16, weight: .bold))
                         .frame(width: 38, height: 38)
                         .background(Circle().fill(canSend ? Theme.primary : Theme.muted))
                         .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
                 }
                 .disabled(!canSend)
-                .accessibilityLabel("Enviar")
+                .accessibilityLabel(model.editing == nil ? "Enviar" : "Salvar edição")
                 .accessibilityIdentifier(A11y.Room.send)
             }
         }
@@ -240,7 +437,10 @@ struct RoomView: View {
         .background(.bar)
     }
 
-    private var canSend: Bool { !sending && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool {
+        !sending && model.uploading == 0
+            && (!model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!model.attachments.isEmpty && model.editing == nil))
+    }
 }
 
 private struct Person: Identifiable {
@@ -374,5 +574,58 @@ struct StartChecklist: View {
         .padding(14)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11y.Room.start)
+    }
+}
+
+extension RoomView {
+    /// Who you are and the names behind ids, for chips and mentions.
+    var richContext: RichContext {
+        var me: Set<String> = []
+        if let email = model.me {
+            me.insert(String(email.split(separator: "@").first ?? "").lowercased())
+            if let first = model.displayName(email).split(separator: " ").first { me.insert(first.lowercased()) }
+        }
+        return RichContext(me: me,
+                           files: Dictionary(model.files.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
+                           threads: Dictionary(model.epics.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
+                           rooms: [model.book.id: model.title])
+    }
+}
+
+private struct ViewedFile: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+private struct Forwarded: Identifiable {
+    let messages: [Message]
+    var id: String { messages.map { String($0.id) }.joined(separator: ",") }
+}
+
+/// chat.production: the thread's deploy stage at its end.
+struct ProductionBanner: View {
+    let prod: Epic.Production
+    let epic: Epic
+    let model: RoomModel
+
+    var body: some View {
+        let changedSince = !epic.isDone && model.messages.contains { $0.author == model.me && $0.ts > (prod.at ?? .infinity) }
+        VStack(alignment: .leading, spacing: 4) {
+            if prod.stage == "verified" {
+                Text("✓✓ Verificado em prod").font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: 0x009A41))
+            } else if changedSince {
+                Text("🚀↻ Uma versão está no ar · correções em andamento").font(.subheadline.weight(.semibold))
+                Text("Você pediu mudanças depois desse deploy; a próxima versão ainda não subiu.").font(.caption)
+            } else {
+                Text("🚀 No ar").font(.subheadline.weight(.semibold))
+                Text("Falta o agent verificar em prod.").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+            if let note = prod.note { Text(note).font(.caption).foregroundStyle(Theme.mutedForeground) }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+        .padding(14)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11y.Interactive.production)
     }
 }

@@ -15,8 +15,8 @@ final class HomeModel {
 
     /// The UI tests render from samples: they test the screens, not the server,
     /// and an injected token is not a real one.
-    static let sampleDataVariable = "DECO_SAMPLE_DATA"
-    static var usesSampleData: Bool { ProcessInfo.processInfo.environment[sampleDataVariable] != nil }
+    nonisolated static let sampleDataVariable = "DECO_SAMPLE_DATA"
+    nonisolated static var usesSampleData: Bool { ProcessInfo.processInfo.environment[sampleDataVariable] != nil }
 
     let api: ChatAPI
     private(set) var state: State = .loading
