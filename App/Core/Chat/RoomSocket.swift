@@ -38,6 +38,8 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
+    /// /ws-me: something in a room you don't have open is for you (the chime).
+    case alert(book: String)
     /// /ws-me: which DM contacts have the app open; `all` = the full list.
     case presence([String: Bool], all: Bool)
     /// The answer to a command sent with an id: nil = ok, else the refusal.
@@ -133,6 +135,8 @@ enum RoomEvent: Equatable {
                           more: params["more"] as? Bool ?? false)
         case "me":
             return .meChanged
+        case "alert":
+            return (params["book"] as? String).map(RoomEvent.alert)
         case "presence":
             let people = (params["people"] as? [[String: Any]] ?? []).reduce(into: [String: Bool]()) { map, row in
                 if let email = row["email"] as? String { map[email] = row["online"] as? Bool ?? false }

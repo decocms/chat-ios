@@ -285,7 +285,7 @@ final class RoomModel {
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
             loadingOlder = false
-        case .meChanged, .reply, .presence:
+        case .meChanged, .reply, .presence, .alert:
             break
         }
     }

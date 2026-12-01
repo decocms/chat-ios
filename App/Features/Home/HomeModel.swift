@@ -136,6 +136,7 @@ final class HomeModel {
             guard let self else { return }
             switch event {
             case .meChanged: scheduleLoad()
+            case let .alert(book): Chime.ring(for: book)
             case let .presence(people, all):
                 if all { online = [] }
                 for (email, on) in people { if on { online.insert(email) } else { online.remove(email) } }

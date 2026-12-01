@@ -1,3 +1,4 @@
+import AudioToolbox
 import LocalAuthentication
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 enum Prefs {
     static let theme = "prefs.theme"
     static let faceID = "prefs.faceID"
+    static let sound = "prefs.sound"
 
     enum Theme: String, CaseIterable, Identifiable {
         case auto, light, dark
@@ -96,5 +98,24 @@ struct LockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .task { await lock.unlock() }
+    }
+}
+
+/// notifications.sound: a chime and a tap when something in another room is
+/// for you (/ws-me `alert`), unless that room is on screen.
+@MainActor
+enum Chime {
+    /// The room on screen, set by RoomView.
+    static var openRoom: String?
+
+    static var enabled: Bool { UserDefaults.standard.object(forKey: Prefs.sound) as? Bool ?? true }
+
+    /// Returns whether it rang (for the tests).
+    @discardableResult
+    static func ring(for book: String) -> Bool {
+        guard enabled, book != openRoom else { return false }
+        AudioServicesPlaySystemSound(1007)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        return true
     }
 }

@@ -3660,6 +3660,16 @@
         }
       }
     },
+    "Som de mensagem nova": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New message sound"
+          }
+        }
+      }
+    },
     "Sua mensagem": {
       "localizations": {
         "en": {

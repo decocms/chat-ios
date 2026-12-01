@@ -12,6 +12,7 @@ struct SettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Prefs.theme) private var theme = Prefs.Theme.auto.rawValue
+    @AppStorage(Prefs.sound) private var sound = true
     @State private var name = ""
     @State private var handle = ""
     @State private var isPublic = false
@@ -105,6 +106,7 @@ struct SettingsView: View {
                 LabeledContent("Idioma", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "pt") ?? "")
             }
             .accessibilityIdentifier(A11y.Account.language)
+            Toggle("Som de mensagem nova", isOn: $sound).accessibilityIdentifier(A11y.Account.sound)
             Toggle("Exigir Face ID ao abrir", isOn: Binding(get: { faceID }, set: { on in
                 Task {
                     if await lock.setEnabled(on) { faceID = on } else if on { error = String(localized: "Não deu pra ativar: o aparelho não tem Face ID nem código.") }
