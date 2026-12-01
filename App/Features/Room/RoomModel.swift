@@ -202,7 +202,7 @@ final class RoomModel {
             byID[message.id] = message
             if let pending = unconfirmed, message.clientID == pending.clientID {
                 unconfirmed = nil
-                if draft == pending.text { draft = "" }
+                clearDraft(thread: message.thread, ifStill: pending.text)
             }
             if message.thread != thread, message.author != me, !message.quiet { unreadThreads.insert(message.thread) }
         case let .edited(id, text, deleted):
@@ -330,6 +330,13 @@ final class RoomModel {
         await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id)
     }
 
+    /// Empty the thread's draft unless the person already typed something new.
+    /// `text` is trimmed; the draft usually isn't (the iOS keyboard leaves a
+    /// space after autocorrect), so compare trimmed.
+    private func clearDraft(thread: String, ifStill text: String) {
+        if drafts[thread]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { drafts[thread] = "" }
+    }
+
     /// "Enviar de novo" after no confirmation: the same client id, so the room
     /// answers with the first message if it did land.
     func resend() async {
@@ -347,7 +354,7 @@ final class RoomModel {
             byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
                                text: text, replyTo: replyTo,
                                files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) })
-            drafts[thread] = ""
+            clearDraft(thread: thread, ifStill: text)
             replyingTo = nil
             attachments = []
             return
@@ -359,7 +366,7 @@ final class RoomModel {
             if !attachments.isEmpty { params["files"] = attachments.map(\.id) }
             sendError = nil
             try await socket.send("msg", params)
-            if drafts[thread] == text { drafts[thread] = "" }
+            clearDraft(thread: thread, ifStill: text)
             replyingTo = nil
             unconfirmed = nil
             attachments = []

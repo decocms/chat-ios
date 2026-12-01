@@ -8,6 +8,7 @@ struct RoomView: View {
     @State private var model: RoomModel
     @State private var sending = false
     @State private var showThreads = false
+    @State private var width: CGFloat = 390
     @State private var person: String?
     @State private var pane: RoomPane?
     @State private var showEmoji = false
@@ -63,10 +64,18 @@ struct RoomView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .toolbar {
-                ToolbarItem(placement: .principal) { header }
+                // Leading, after the back button: centered, a long name runs
+                // under the back button and the three buttons (iOS 26 glass).
+                if #available(iOS 26, *) {
+                    ToolbarItem(placement: .topBarLeading) { header }.sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .principal) { header }
+                }
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                // One item, so the bar can't fold Pessoas into its overflow.
+                ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
                     Button { pane = .doc } label: {
                         // documents.task-progress: "Doc 2/4" in a thread with tasks.
                         if let epic = model.epic, !epic.tasks.isEmpty {
@@ -98,7 +107,7 @@ struct RoomView: View {
                     }
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)
-                }
+                } }
             }
             .sheet(isPresented: $showThreads) {
                 ThreadsSheet(model: model) { thread in
@@ -162,7 +171,7 @@ struct RoomView: View {
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
         Button { showThreads = true } label: {
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {
                     if model.thread == RoomModel.main { RoomIcon(book: model.book, size: 20) }
                     Text(model.threadTitle).font(.headline).lineLimit(1)
@@ -175,6 +184,10 @@ struct RoomView: View {
                     .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
             }
             .foregroundStyle(Theme.foreground)
+            // What's left beside the back button and Doc/Pessoas/⋮ (~270pt);
+            // without a cap the bar pushes those into its overflow menu.
+            // "Doc 1/2" is wider than the bare icon.
+            .frame(maxWidth: max(80, width - (model.epic?.tasks.isEmpty == false ? 310 : 270)), alignment: .leading)
         }
         .accessibilityIdentifier(A11y.Room.title)
     }
