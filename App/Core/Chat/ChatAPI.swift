@@ -210,6 +210,24 @@ struct ChatAPI {
         return try JSONDecoder().decode(Attachment.self, from: body)
     }
 
+    /// A reminder is a file, `reminders/<name>.md`; the answer says whether its
+    /// schedule parsed. Returns the server's error, if any.
+    func uploadReminder(_ bookID: String, name: String, text: String) async throws -> String? {
+        var request = URLRequest(url: origin.appending(path: "/api/books/\(bookID)/files"))
+        request.httpMethod = "POST"
+        request.httpBody = Data(text.utf8)
+        request.setValue("text/markdown", forHTTPHeaderField: "content-type")
+        request.setValue("reminders/\(name).md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (body, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
+            throw APIError(status: http.statusCode, message: (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)")
+        }
+        struct Result: Decodable { struct R: Decodable { let ok: Bool; let error: String? }; let reminder: R? }
+        let result = try? JSONDecoder().decode(Result.self, from: body)
+        return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
+    }
+
     /// A room file's bytes (images, audio, the viewer).
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")

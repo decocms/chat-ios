@@ -67,8 +67,16 @@ struct RoomView: View {
                 ToolbarItem(placement: .principal) { header }
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { pane = .doc } label: { Image(systemName: "doc.text") }
-                        .accessibilityLabel("Doc")
+                    Button { pane = .doc } label: {
+                        // documents.task-progress: "Doc 2/4" in a thread with tasks.
+                        if let epic = model.epic, !epic.tasks.isEmpty {
+                            Label("\(epic.tasksDone)/\(epic.tasks.count)", systemImage: "doc.text").labelStyle(.titleAndIcon)
+                                .font(.caption.weight(.semibold))
+                        } else {
+                            Image(systemName: "doc.text")
+                        }
+                    }
+                    .accessibilityLabel(model.epic.map { $0.tasks.isEmpty ? "Doc" : "Doc \($0.tasksDone)/\($0.tasks.count)" } ?? "Doc")
                         .accessibilityIdentifier(A11y.Pane.doc)
                     Button { pane = .people } label: { Image(systemName: "person.2") }
                         .accessibilityLabel("Pessoas")
@@ -76,7 +84,7 @@ struct RoomView: View {
                     Menu {
                         Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
                             .accessibilityIdentifier(A11y.Room.threads)
-                        ForEach([RoomPane.files, .pins, .decisions, .reminders, .search]) { item in
+                        ForEach([RoomPane.tasks, .files, .pins, .decisions, .reminders, .search]) { item in
                             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
                         }
@@ -483,9 +491,11 @@ extension RoomView {
                     StatusPill(status: epic.displayStatus)
                 }
                 .accessibilityIdentifier(A11y.Room.status)
-                if !epic.tasks.isEmpty {
-                    Text("\(epic.tasksDone)/\(epic.tasks.count) tarefas").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Button { pane = .tasks } label: {
+                    Text(epic.tasks.isEmpty ? LocalizedStringKey("Tarefas") : LocalizedStringKey("\(epic.tasksDone)/\(epic.tasks.count) tarefas"))
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
                 }
+                .accessibilityIdentifier(A11y.Tasks.open)
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.vertical, 6)

@@ -34,6 +34,8 @@ final class RoomModel {
     private(set) var typing: [Int: String] = [:]
     /// A message's earlier versions, once asked for (chat.history).
     var history: (id: Int, versions: [MessageVersion])?
+    private(set) var docVersions: [DocVersion] = []
+    private(set) var oldDoc: (id: Int, text: String)?
     /// Docs by thread ("" = the room's own doc), as last fetched.
     private(set) var docs: [String: String] = [:]
     /// Removed from the room (or never in it): the socket stops and the screen says so.
@@ -271,6 +273,10 @@ final class RoomModel {
             byID[id]?.card = card
         case let .history(id, versions):
             history = (id, versions)
+        case let .docVersions(_, versions):
+            docVersions = versions.sorted { $0.ts > $1.ts }
+        case let .docVersion(id, text):
+            oldDoc = (id, text)
         case let .older(thread, messages, more):
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
@@ -377,13 +383,122 @@ final class RoomModel {
     func fetchDoc(epic: String?) async {
         if HomeModel.usesSampleData {
             let name = epic.flatMap { id in epics.first { $0.id == id }?.title } ?? title
-            docs[epic ?? ""] = docs[epic ?? ""] ?? "# \(name)\n\nO que entrega e pra quem.\n\n- [ ] Login\n- [x] Salas"
+            let card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar"},"children":["t"]},"t":{"type":"Text","props":{"content":"75 ok"}}}}"#
+            docs[epic ?? ""] = docs[epic ?? ""] ?? "# \(name)\n\nO que entrega e pra quem.\n\n- Login\n- Salas\n\n```mermaid\ngraph TD; Login-->Salas\n```\n\n```card\n\(card)\n```\n\n[[app:room/placar]]"
             return
         }
         await command("doc.get", epic.map { ["epic": $0] } ?? [:])
     }
 
     func fetchFiles() async { await command("files.get", [:]) }
+
+    // MARK: Docs (documents.*)
+
+    /// The doc key for the open thread: "" is the room's own doc.
+    var docKey: String { thread == RoomModel.main ? "" : thread }
+
+    /// Saves the whole text; the server doesn't echo it to us, so read it back.
+    func saveDoc(_ text: String) async {
+        let epic = docKey.isEmpty ? nil : docKey
+        if HomeModel.usesSampleData { docs[docKey] = text; return }
+        var params: [String: Any] = ["text": text]
+        if let epic { params["epic"] = epic }
+        await command("doc", params)
+        await command("doc.get", epic.map { ["epic": $0] } ?? [:])
+    }
+
+    func fetchDocVersions() async {
+        if HomeModel.usesSampleData {
+            docVersions = [DocVersion(id: 1, by: ["gui@deco.cx"], ts: Date().timeIntervalSince1970 * 1000 - 3_600_000, size: 120)]
+            return
+        }
+        await command("doc.versions", docKey.isEmpty ? [:] : ["epic": docKey])
+    }
+
+    func openDocVersion(_ version: DocVersion) async {
+        if HomeModel.usesSampleData { oldDoc = (version.id, "# Versão antiga\n\nO texto de antes."); return }
+        await command("doc.version", ["id": version.id])
+    }
+
+    func closeOldDoc() { oldDoc = nil }
+
+    // MARK: Tasks (tasks.*)
+
+    private func changeTask(_ id: String, in epic: String, _ change: (inout [Epic.Task]) -> Void) {
+        guard let i = epics.firstIndex(where: { $0.id == epic }) else { return }
+        var tasks = epics[i].tasks
+        change(&tasks)
+        let e = epics[i]
+        var updated = Epic(id: e.id, title: e.title, tasks: tasks, owner: e.owner, status: e.status, done: e.done,
+                           created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+        updated.prod = e.prod
+        epics[i] = updated
+    }
+
+    func toggle(_ task: Epic.Task, in epic: String) async {
+        if HomeModel.usesSampleData {
+            changeTask(task.id, in: epic) { list in
+                if let j = list.firstIndex(where: { $0.id == task.id }) {
+                    list[j] = Epic.Task(id: task.id, title: task.title, done: !task.done, owner: task.owner, due: task.due)
+                }
+            }
+            return
+        }
+        await command("task.toggle", ["id": task.id])
+    }
+
+    func addTask(_ title: String, to epic: String) async {
+        if HomeModel.usesSampleData {
+            changeTask("", in: epic) { $0.append(Epic.Task(id: UUID().uuidString, title: title, done: false, owner: nil)) }
+            return
+        }
+        await command("task.add", ["epic": epic, "title": title])
+    }
+
+    func updateTask(_ task: Epic.Task, in epic: String, title: String, owner: String?, due: String?) async {
+        if HomeModel.usesSampleData {
+            changeTask(task.id, in: epic) { list in
+                if let j = list.firstIndex(where: { $0.id == task.id }) {
+                    list[j] = Epic.Task(id: task.id, title: title, done: task.done, owner: owner, due: due)
+                }
+            }
+            return
+        }
+        if title != task.title { await command("task.rename", ["id": task.id, "title": title]) }
+        if owner != task.owner || due != task.due {
+            var params: [String: Any] = ["id": task.id]
+            params["owner"] = owner ?? NSNull()
+            params["due"] = due ?? NSNull()
+            await command("task.assign", params)
+        }
+    }
+
+    func deleteTask(_ task: Epic.Task, in epic: String) async {
+        if HomeModel.usesSampleData { changeTask(task.id, in: epic) { $0.removeAll { $0.id == task.id } }; return }
+        await command("task.del", ["id": task.id])
+    }
+
+    // MARK: Reminders (reminders.edit)
+
+    /// Saves `reminders/<name>.md`; the server parses its schedule from the text.
+    func saveReminder(name: String, text: String, api: ChatAPI) async -> String? {
+        let file = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ".md", with: "")
+            .replacingOccurrences(of: "/", with: "-")
+        guard !file.isEmpty, !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return String(localized: "Dê um nome e um texto ao lembrete.")
+        }
+        if HomeModel.usesSampleData {
+            reminders.append(Reminder(id: UUID().uuidString, name: file, text: text, owner: me ?? "", enabled: true,
+                                      every: nil, cron: nil, next_at: Date().timeIntervalSince1970 * 1000 + 86_400_000))
+            return nil
+        }
+        do {
+            let result = try await api.uploadReminder(book.id, name: file, text: text)
+            return result
+        } catch {
+            return error.localizedDescription
+        }
+    }
 
     /// Thread status (room-sidebar.status, thread-menu): todo, doing, review, done.
     func setStatus(_ epic: String, _ status: String) async {
