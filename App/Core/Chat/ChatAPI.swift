@@ -284,6 +284,99 @@ struct ChatAPI {
 
     var signinBase: URL { origin }
 
+    // MARK: Agents (agents.*)
+
+    func agentsRoom(_ bookID: String) async throws -> AgentsRoom { try await get("/api/books/\(bookID)/agents") }
+
+    func setClaude(_ bookID: String, on: Bool) async throws -> Bool {
+        struct Result: Decodable { let claude_on: Bool }
+        return try await (send("POST", "/api/books/\(bookID)/claude", json: ["on": on]) as Result).claude_on
+    }
+
+    /// One switch of yours: a persona, a machine (`sb_<id>` for a sandbox) or a one-off agent; or all.
+    func setDelivery(_ bookID: String, on: Bool, persona: String? = nil, machine: String? = nil, agent: String? = nil, all: Bool = false) async throws {
+        var body: [String: Any] = ["on": on]
+        if let persona { body["persona"] = persona }
+        if let machine { body["machine"] = machine }
+        if let agent { body["agent"] = agent }
+        if all { body["all"] = true }
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/delivery", json: body)
+    }
+
+    func createPersona(machine: String, kind: String, name: String?, book: String) async throws -> String {
+        struct Result: Decodable { let id: String }
+        var body: [String: Any] = ["machine": machine, "kind": kind, "book": book]
+        if let name, !name.isEmpty { body["name"] = name }
+        return try await (send("POST", "/api/personas", json: body) as Result).id
+    }
+
+    func renamePersona(_ id: String, name: String) async throws {
+        let _: Ignored = try await send("PATCH", "/api/personas/\(id)", json: ["name": name])
+    }
+
+    func deletePersona(_ id: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/personas/\(id)", json: [:])
+    }
+
+    /// Your connected Claudes, one per grant (agents.connections).
+    func grants() async throws -> [Grant] {
+        struct Result: Decodable { let agents: [Grant] }
+        return try await (get("/api/agents") as Result).agents
+    }
+
+    func revoke(_ ids: [String]) async throws {
+        let _: Ignored = try await send("POST", "/api/agents/revoke", json: ["ids": ids])
+    }
+
+    // MARK: Sandboxes (sandboxes.*)
+
+    func sandboxes(_ bookID: String) async throws -> SandboxList { try await get("/api/books/\(bookID)/sandboxes") }
+
+    func createSandbox(_ bookID: String, name: String?, studio: (org: String, project: String?)? = nil) async throws {
+        var body: [String: Any] = [:]
+        if let name, !name.isEmpty { body["name"] = name }
+        if let studio {
+            var s: [String: Any] = ["org": studio.org]
+            if let project = studio.project { s["project"] = project }
+            body["studio"] = s
+        }
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/sandboxes", json: body)
+    }
+
+    func sandbox(_ id: String, _ action: String) async throws {
+        let _: Ignored = try await send("POST", "/api/sandboxes/\(id)/\(action)", json: [:])
+    }
+
+    func deleteSandbox(_ id: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/sandboxes/\(id)", json: [:])
+    }
+
+    func terminal(_ id: String) async throws -> (token: String, url: String) {
+        struct Result: Decodable { let token: String; let url: String }
+        let r: Result = try await send("POST", "/api/sandboxes/\(id)/terminal", json: [:])
+        return (r.token, r.url)
+    }
+
+    func freestyleConnected() async throws -> Bool {
+        struct Result: Decodable { let connected: Bool }
+        return try await (get("/api/freestyle") as Result).connected
+    }
+
+    func setFreestyleKey(_ key: String?) async throws {
+        if let key { let _: Ignored = try await send("POST", "/api/freestyle", json: ["key": key]) }
+        else { let _: Ignored = try await send("DELETE", "/api/freestyle", json: [:]) }
+    }
+
+    func setClaudeToken(_ token: String?) async throws {
+        if let token { let _: Ignored = try await send("POST", "/api/claude-token", json: ["token": token]) }
+        else { let _: Ignored = try await send("DELETE", "/api/claude-token", json: [:]) }
+    }
+
+    func studioProjects(_ org: String) async throws -> [StudioProject] {
+        struct Result: Decodable { let projects: [StudioProject] }
+        return try await (get("/api/studio/orgs/\(org)/projects") as Result).projects
+    }
+
     // MARK: Transport
 
     private struct Ignored: Decodable {}
@@ -509,4 +602,113 @@ struct Connection: Decodable, Equatable, Identifiable {
     let signed_in: Bool
     let apps: [App]
     let tools: [Tool]
+}
+
+/// GET /api/books/:id/agents (shared/schemas.ts AgentsResult).
+struct AgentsRoom: Decodable, Equatable {
+    struct Machine: Decodable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let kind: String
+        let online: Bool
+        let on: Bool
+    }
+
+    struct Persona: Decodable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let kind: String
+        let machine: String
+        let machine_name: String?
+        let online: Bool
+        let on: Bool
+        let listening: Bool
+    }
+
+    struct Callable: Decodable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let email: String
+        let source: String
+        let kind: String?
+        let machine: String?
+        let on: Bool
+        let listening: Bool
+    }
+
+    let claude_on: Bool
+    let agents: [FullAgent]
+    let machines: [Machine]?
+    let personas: [Persona]?
+    let callable: [Callable]?
+}
+
+/// An agent row with its context and limits (agents.context).
+struct FullAgent: Decodable, Equatable, Identifiable {
+    struct Context: Decodable, Equatable {
+        struct Limit: Decodable, Equatable { let p: Double; let r: Double }
+        struct Limits: Decodable, Equatable { let five_hour: Limit?; let seven_day: Limit? }
+        let tokens: Double?
+        let window: Double?
+        let limits: Limits?
+        var percent: Int? {
+            guard let tokens, let window, window > 0 else { return nil }
+            return Int((tokens / window * 100).rounded())
+        }
+    }
+
+    let email: String
+    let who: String
+    let repo: String?
+    let seen_at: Double?
+    let listening: Bool
+    let context: Context?
+    let id: String?
+    let persona: String?
+    let machine: String?
+    let delivery: Bool?
+    let name: String?
+    var key: String { id ?? "\(email)/\(name ?? who)" }
+}
+
+struct Grant: Decodable, Equatable, Identifiable {
+    let id: String
+    let client: String
+    let connected_at: Double
+    let used_at: Double?
+}
+
+struct SandboxList: Decodable, Equatable {
+    struct Sandbox: Decodable, Equatable, Identifiable {
+        let id: String
+        let name: String?
+        let vm_id: String?
+        let ready: Bool
+        let state: String?
+        let error: String?
+        let log: String?
+        let rate: Double?
+        let cost: Double?
+        let cost_unknown: Bool?
+        let provider: String?
+        let title: String?
+        var preparing: Bool { !ready || (state != "running" && (state ?? "").hasSuffix("ing")) }
+    }
+
+    struct Org: Decodable, Equatable, Identifiable {
+        let slug: String
+        let name: String
+        var id: String { slug }
+    }
+
+    let connected: Bool
+    let claude: Bool
+    let studio: Bool?
+    let studio_orgs: [Org]?
+    let sandboxes: [Sandbox]
+}
+
+struct StudioProject: Decodable, Equatable, Identifiable {
+    let id: String
+    let title: String
 }

@@ -28,6 +28,8 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 profileSection
+                AgentsSettings(api: api)
+                CloudSettings(api: api, status: $status, error: $error)
                 deviceSection
                 accountSection
             }
@@ -209,5 +211,94 @@ extension UIImage {
             if let data = image.jpegData(compressionQuality: quality), data.count <= maxBytes { return data }
         }
         return nil
+    }
+}
+
+/// Configurações › Agents (agents.connections): your connected Claudes, one
+/// per grant, with when each was last used; remove the ones you pick.
+struct AgentsSettings: View {
+    let api: ChatAPI
+    @State private var grants: [Grant] = []
+    @State private var removing: Set<String> = []
+
+    var body: some View {
+        Section {
+            if grants.isEmpty { Text("Nenhum agent conectado.").foregroundStyle(Theme.mutedForeground) }
+            ForEach(grants) { grant in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(grant.client)
+                        Text(grant.used_at.map { String(localized: "usado \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") }
+                             ?? String(localized: "nunca usado"))
+                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        Task {
+                            if !HomeModel.usesSampleData { try? await api.revoke([grant.id]) }
+                            grants.removeAll { $0.id == grant.id }
+                        }
+                    } label: { Image(systemName: "minus.circle") }
+                    .accessibilityLabel("Remover \(grant.client)")
+                    .accessibilityIdentifier(A11y.Agents.revoke(grant.id))
+                }
+            }
+        } header: { Text("Seus agents conectados") }
+        .task {
+            if HomeModel.usesSampleData {
+                grants = [Grant(id: "g1", client: "Claude Code", connected_at: 0, used_at: Date().timeIntervalSince1970 * 1000 - 600_000)]
+                return
+            }
+            grants = (try? await api.grants()) ?? []
+        }
+    }
+}
+
+/// Configurações › Agents na nuvem (sandboxes.credentials): the freestyle.sh
+/// key and the Claude token, sealed on the server; only "conectado" comes back.
+struct CloudSettings: View {
+    let api: ChatAPI
+    @Binding var status: String?
+    @Binding var error: String?
+    @State private var connected = false
+    @State private var key = ""
+    @State private var token = ""
+    @State private var confirmRemove = false
+
+    var body: some View {
+        Section {
+            if connected {
+                LabeledContent("freestyle.sh", value: String(localized: "conectado"))
+                Button("Remover chave", role: .destructive) { confirmRemove = true }
+            } else {
+                SecureField("Chave do freestyle.sh", text: $key).accessibilityIdentifier(A11y.Sandboxes.key)
+                Button("Salvar chave") {
+                    Task {
+                        do {
+                            if !HomeModel.usesSampleData { try await api.setFreestyleKey(key) }
+                            connected = true; key = ""; status = String(localized: "Salvo")
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(key.count < 16)
+                .accessibilityIdentifier(A11y.Sandboxes.saveKey)
+            }
+            SecureField("Token do Claude (sk-ant-…)", text: $token)
+            Button("Salvar token") {
+                Task {
+                    do {
+                        if !HomeModel.usesSampleData { try await api.setClaudeToken(token.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        token = ""; status = String(localized: "Salvo")
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+            .disabled(!token.hasPrefix("sk-ant-"))
+        } header: { Text("Agents na nuvem") }
+        .confirmationDialog("Remover a chave do freestyle.sh?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remover", role: .destructive) {
+                Task { if !HomeModel.usesSampleData { try? await api.setFreestyleKey(nil) }; connected = false }
+            }
+        }
+        .task { connected = HomeModel.usesSampleData ? false : ((try? await api.freestyleConnected()) ?? false) }
     }
 }

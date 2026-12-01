@@ -816,6 +816,36 @@ final class RoomModel {
         return false
     }
 
+    // MARK: Your agent's queue (agents.queue)
+
+    enum QueueState: String { case queued, doing, blocked }
+
+    /// Your messages of the last 48 h no agent of yours finished: na fila,
+    /// fazendo, or esperando você no terminal (as the web's agentQueue).
+    var queue: [(message: Message, state: QueueState)] {
+        guard let me else { return [] }
+        let since = Date().timeIntervalSince1970 * 1000 - 48 * 3_600_000
+        return byID.values.filter { $0.author == me && !$0.isAgent && !$0.text.isEmpty && $0.ts > since && $0.tag == nil }
+            .sorted { $0.id < $1.id }
+            .compactMap { message in
+                let mine = acks.filter { $0.msg_id == message.id && $0.email == me }
+                if mine.contains(where: { ["done", "idle", "dismissed"].contains($0.status) }) { return nil }
+                if mine.contains(where: { $0.status == "blocked" }) { return (message, .blocked) }
+                if mine.contains(where: { $0.status == "doing" }) { return (message, .doing) }
+                return (message, .queued)
+            }
+    }
+
+    /// "Tirar da fila (já resolvido)".
+    func dismissFromQueue(_ message: Message) async {
+        if HomeModel.usesSampleData {
+            acks.append(Ack(msg_id: message.id, email: me ?? "", who: "", status: "dismissed", ts: Date().timeIntervalSince1970 * 1000,
+                            note: nil, name: nil))
+            return
+        }
+        await command("ack.dismiss", ["id": message.id])
+    }
+
     /// Toggles your reaction; the new map comes back as a `reactions` event.
     func react(_ id: Int, _ emoji: String) {
         if HomeModel.usesSampleData, let me {

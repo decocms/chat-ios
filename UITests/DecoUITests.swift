@@ -177,10 +177,11 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.textFields["account.name"].exists, "no name field")
         XCTAssertTrue(app.textFields["account.handle"].exists, "no @handle field")
         captureScreen("settings")
-        app.swipeUp()
+        app.scrollTo(app.switches["account.faceID"])
         XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
+        app.scrollTo(app.switches["account.readReceipts"])
         XCTAssertTrue(app.switches["account.readReceipts"].exists, "no read receipts switch")
-        app.swipeDown()
+        app.scrollTo(app.buttons["account.theme"])
         app.buttons["account.theme"].tap()
         app.buttons["Escuro"].tap()
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Escuro"), "theme didn't change")
@@ -848,6 +849,62 @@ final class DecoUITests: XCTestCase {
         app.buttons["apps.remove.abc123abc123"].tap()
         app.buttons["apps.confirmRemove"].firstMatch.tap()
         XCTAssertFalse(app.buttons["apps.app.abc123abc123.board"].waitForExistence(timeout: 2), "connection still listed")
+    }
+
+    // MARK: Epic 7 — agents and sandboxes
+
+    /// agents.state/toggle/queue/context + Adicionar agent.
+    func testAgentsPane() {
+        let app = openSampleRoom()
+        openPane(app, "agents")
+        let state = app.staticTexts["agents.state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 5))
+        XCTAssertTrue(state.label.contains("Agent"), state.label)
+        XCTAssertTrue(app.switches["agents.toggle"].exists, "no Ligar/Desligar")
+        XCTAssertTrue(app.switches["agents.delivery.a1"].exists, "no per-agent delivery switch")
+        XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].label.contains("Sessão de 5h"), "no limits")
+        let dismiss = app.buttons["agents.dismiss.1"]
+        app.scrollTo(dismiss)
+        XCTAssertTrue(dismiss.exists, "message not in the queue")
+        dismiss.tap()
+        XCTAssertFalse(app.buttons["agents.dismiss.1"].waitForExistence(timeout: 2), "still queued")
+        app.scrollTo(app.buttons["agents.add"])
+        app.buttons["agents.add"].tap()
+        XCTAssertTrue(app.segmentedControls["agents.place"].waitForExistence(timeout: 3) || app.buttons["Computador"].exists, "no where-it-runs choice")
+        captureScreen("agents")
+    }
+
+    /// sandboxes.power/cost/terminal + log.
+    func testSandboxesPane() {
+        let app = openSampleRoom()
+        openPane(app, "sandboxes")
+        let state = app.staticTexts["sandboxes.state.s1"]
+        XCTAssertTrue(state.waitForExistence(timeout: 5))
+        XCTAssertEqual(state.label, "rodando")
+        XCTAssertTrue(app.staticTexts["sandboxes.cost.s1"].label.contains("US$"), "no cost")
+        app.buttons["sandboxes.log.s1"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sandboxes.logView"].waitForExistence(timeout: 3), "no log")
+        app.swipeDown(velocity: .fast)
+        app.buttons["sandboxes.terminal.s1"].tap()
+        let input = app.textFields["sandboxes.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5), "no terminal")
+        input.tap()
+        input.typeText("ls\n")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'ls'")).firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Fechar"].tap()
+        app.buttons["sandboxes.power.s1"].tap()
+        XCTAssertTrue(app.staticTexts["pausado"].waitForExistence(timeout: 3), "pause didn't change the state")
+    }
+
+    /// agents.connections in Configurações.
+    func testConnectedAgentsInSettings() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.account"].tap()
+        app.buttons["account.open"].tap()
+        let revoke = app.buttons["agents.revoke.g1"]
+        XCTAssertTrue(revoke.waitForExistence(timeout: 5), "no connected agents")
+        revoke.tap()
+        XCTAssertFalse(revoke.waitForExistence(timeout: 2), "grant not removed")
     }
 
     private func openSampleRoom() -> XCUIApplication {

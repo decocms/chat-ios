@@ -84,7 +84,7 @@ struct RoomView: View {
                     Menu {
                         Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
                             .accessibilityIdentifier(A11y.Room.threads)
-                        ForEach([RoomPane.tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
+                        ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
                             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
                         }
