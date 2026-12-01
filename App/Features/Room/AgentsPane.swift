@@ -1,0 +1,451 @@
+import SwiftUI
+
+/// Your agent in this room (agents.*): its state, Ligar / Desligar, each of
+/// your agents' delivery switch with context and limits, the queue of what
+/// you asked, Adicionar agent (Computador, Nuvem, Sessão) and the setup card.
+struct AgentsPane: View {
+    let model: RoomModel
+    let api: ChatAPI
+    @State private var room: AgentsRoom?
+    @State private var error: String?
+    @State private var adding = false
+    @State private var copied = false
+
+    private var mine: [FullAgent] { (room?.agents ?? []).filter { $0.email == model.me } }
+
+    /// The web's agentStatus wording (agents/roomCopy.ts).
+    private var state: String {
+        guard let room else { return "" }
+        if model.queue.contains(where: { $0.state == .blocked }) { return String(localized: "Seu agent espera você no terminal") }
+        let base: String
+        if mine.isEmpty { base = String(localized: "Agent não conectado") }
+        else if !room.claude_on { base = String(localized: "Agent desligado nesta sala") }
+        else if model.workers.contains(where: { $0.hasSuffix("de \(model.displayName(model.me ?? ""))") }) { base = String(localized: "Agent trabalhando aqui") }
+        else if mine.contains(where: \.listening) { base = String(localized: "Agent ouvindo esta sala") }
+        else { base = String(localized: "Agent ainda não está ouvindo") }
+        let queued = model.queue.count
+        return queued > 0 ? base + " · " + String(localized: "\(queued) na fila") : base
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
+                if let room {
+                    Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
+                        Task { await run { _ = try await api.setClaude(model.book.id, on: on) } }
+                    }))
+                    .accessibilityIdentifier(A11y.Agents.toggle)
+                }
+            }
+            if !mine.isEmpty {
+                Section("Seus agents aqui") {
+                    ForEach(mine, id: \.key) { agent in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(isOn: Binding(get: { agent.delivery ?? true }, set: { on in
+                                Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
+                            })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("✻ @\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
+                                    Text(agent.listening ? String(localized: "ouvindo")
+                                         : agent.delivery == false ? String(localized: "entrega desligada")
+                                         : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
+                                        .font(.caption).foregroundStyle(agent.listening ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                                }
+                            }
+                            .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
+                            AgentLimits(context: agent.context)
+                        }
+                    }
+                }
+            }
+            Section("Fila do seu agent") {
+                if model.queue.isEmpty {
+                    Text("Nada na fila: tudo que você pediu nesta sala nas últimas 48h foi feito ou respondido.")
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                }
+                ForEach(model.queue, id: \.message.id) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(String.strippingMarkdownForPreview(item.message.text)).lineLimit(2)
+                        HStack {
+                            Text(item.state == .blocked ? LocalizedStringKey("espera você no terminal")
+                                 : item.state == .doing ? LocalizedStringKey("fazendo") : LocalizedStringKey("na fila"))
+                                .font(.caption).foregroundStyle(item.state == .blocked ? Theme.destructive : Theme.mutedForeground)
+                            Spacer()
+                            Button("Tirar da fila (já resolvido)") { Task { await model.dismissFromQueue(item.message) } }
+                                .font(.caption)
+                                .accessibilityIdentifier(A11y.Agents.dismiss(item.message.id))
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier(A11y.Agents.queued(item.message.id))
+                }
+            }
+            Section {
+                Button { adding = true } label: { Label("Adicionar agent", systemImage: "plus") }
+                    .accessibilityIdentifier(A11y.Agents.add)
+            }
+            if mine.isEmpty {
+                // agents.setup
+                Section("Conecte seu agent") {
+                    Text(Self.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Button(copied ? "Copiado" : "Copiar") {
+                        UIPasteboard.general.string = Self.prompt(room: model.book.id)
+                        copied = true
+                    }
+                    .accessibilityIdentifier(A11y.Agents.copySetup)
+                    Text("esperando seu agent conectar…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                }
+            }
+            if let error { Text(error).foregroundStyle(Theme.destructive) }
+        }
+        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load() } } }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    static func prompt(room: String) -> String {
+        "Read https://chat.decocms.com/llms.txt and set up deco.chat for this project. Room: https://chat.decocms.com/b/\(room)"
+    }
+
+    private func load() async {
+        if HomeModel.usesSampleData {
+            room = room ?? AgentsRoom(claude_on: true, agents: [
+                FullAgent(email: "gui@deco.cx", who: "Claude Opus 5.5", repo: "deco-ios", seen_at: nil, listening: true,
+                          context: .init(tokens: 120_000, window: 200_000, limits: .init(five_hour: .init(p: 42, r: Date().timeIntervalSince1970 + 3600),
+                                                                                       seven_day: .init(p: 18, r: Date().timeIntervalSince1970 + 86400 * 3))),
+                          id: "a1", persona: "p1", machine: "m1", delivery: true, name: "claude-2"),
+            ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true)], personas: nil, callable: nil)
+            return
+        }
+        do { room = try await api.agentsRoom(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        do {
+            if !HomeModel.usesSampleData { try await action() }
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// agents.context: Contexto, Sessão de 5h and Semana, with when they reset.
+struct AgentLimits: View {
+    let context: FullAgent.Context?
+
+    var body: some View {
+        if let context {
+            VStack(alignment: .leading, spacing: 4) {
+                if let percent = context.percent { meter("Contexto", Double(percent), nil) }
+                if let five = context.limits?.five_hour, five.r > Date().timeIntervalSince1970 { meter("Sessão de 5h", five.p, five.r) }
+                if let week = context.limits?.seven_day, week.r > Date().timeIntervalSince1970 { meter("Semana", week.p, week.r) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(A11y.Agents.limits)
+        }
+    }
+
+    private func meter(_ label: LocalizedStringKey, _ percent: Double, _ reset: Double?) -> some View {
+        HStack(spacing: 8) {
+            Text(label).font(.caption2).frame(width: 80, alignment: .leading)
+            ProgressView(value: min(percent, 100), total: 100)
+                .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Color(hex: 0xC56E00) : Color(hex: 0x009A41))
+            Text(reset.map { "\(Int(percent))% · " + String(localized: "reseta \(Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)))") }
+                 ?? "\(Int(percent))%")
+                .font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+        }
+    }
+}
+
+/// agents.where + agents.personas: Computador (a named agent on a machine
+/// running the deco.chat app), Nuvem (a sandbox) or Sessão (paste the setup
+/// into an agent already open).
+struct AddAgentSheet: View {
+    let model: RoomModel
+    let api: ChatAPI
+    let room: AgentsRoom?
+    let done: () -> Void
+    @State private var place = "computer"
+    @State private var name = ""
+    @State private var machine: String?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Onde roda", selection: $place) {
+                    Text("Computador").tag("computer")
+                    Text("Nuvem").tag("cloud")
+                    Text("Sessão").tag("session")
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier(A11y.Agents.place)
+                switch place {
+                case "computer":
+                    Section {
+                        Picker("Computador", selection: $machine) {
+                            Text("Escolha").tag(String?.none)
+                            ForEach((room?.machines ?? []).filter { $0.kind != "sandbox" }) { Text($0.name).tag(String?.some($0.id)) }
+                        }
+                        TextField("Nome (ex.: revisor)", text: $name).textInputAutocapitalization(.never)
+                            .accessibilityIdentifier(A11y.Agents.name)
+                    } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
+                case "cloud":
+                    Section { TextField("Nome da máquina", text: $name) } footer: {
+                        Text("24h · cerca de US$0,13/h na sua conta do freestyle.sh.")
+                    }
+                default:
+                    Section {
+                        Text(AgentsPane.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced))
+                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
+                    } footer: { Text("Cole num agent já aberto.") }
+                }
+                if let error { Text(error).foregroundStyle(Theme.destructive) }
+            }
+            .navigationTitle("Adicionar agent").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { done() } }
+                if place != "session" {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Criar") { Task { await create() } }
+                            .disabled(place == "computer" && machine == nil && !HomeModel.usesSampleData)
+                            .accessibilityIdentifier(A11y.Agents.create)
+                    }
+                }
+            }
+        }
+        .onAppear { machine = room?.machines?.first { $0.kind != "sandbox" }?.id }
+    }
+
+    private func create() async {
+        guard !HomeModel.usesSampleData else { return done() }
+        do {
+            if place == "computer", let machine {
+                let kind = room?.machines?.first { $0.id == machine }.map { _ in "claude" } ?? "claude"
+                _ = try await api.createPersona(machine: machine, kind: kind, name: name, book: model.book.id)
+            } else if place == "cloud" {
+                try await api.createSandbox(model.book.id, name: name)
+            }
+            done()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Agents na nuvem (sandboxes.*): your machines in this room, their state and
+/// cost, Ligar / Pausar, Ver log, Terminal, Apagar; Criar sandbox (max 3) and
+/// the agent do Studio.
+struct SandboxesPane: View {
+    let model: RoomModel
+    let api: ChatAPI
+    @State private var list: SandboxList?
+    @State private var error: String?
+    @State private var log: String?
+    @State private var terminal: SandboxList.Sandbox?
+    @State private var deleting: SandboxList.Sandbox?
+    @State private var studioOrg: String?
+    @State private var projects: [StudioProject] = []
+
+    private var mine: [SandboxList.Sandbox] { list?.sandboxes ?? [] }
+
+    var body: some View {
+        List {
+            if let list, !list.connected {
+                Section {
+                    Text("Conecte sua conta do freestyle.sh em Configurações → Agents na nuvem.").font(.subheadline)
+                }
+            }
+            ForEach(mine) { sandbox in
+                Section(sandbox.title ?? sandbox.name ?? sandbox.id) {
+                    HStack {
+                        Text(sandbox.preparing ? String(localized: "Preparando a máquina…") : stateLabel(sandbox.state))
+                            .foregroundStyle(sandbox.state == "running" ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                            .accessibilityIdentifier(A11y.Sandboxes.state(sandbox.id))
+                        Spacer()
+                        if sandbox.provider != "studio" {
+                            Text(sandbox.cost_unknown == true || sandbox.rate == nil ? String(localized: "Estimativa indisponível")
+                                 : String(localized: "US$\(String(format: "%.2f", sandbox.rate ?? 0))/h · US$\(String(format: "%.2f", sandbox.cost ?? 0))"))
+                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .accessibilityIdentifier(A11y.Sandboxes.cost(sandbox.id))
+                        }
+                    }
+                    if let error = sandbox.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
+                    if sandbox.provider != "studio" {
+                        HStack {
+                            Button(sandbox.state == "running" ? "Pausar" : "Ligar") {
+                                Task { await run { try await api.sandbox(sandbox.id, sandbox.state == "running" ? "pause" : "start") } }
+                            }
+                            .accessibilityIdentifier(A11y.Sandboxes.power(sandbox.id))
+                            Spacer()
+                            Button("Ver log") { log = sandbox.log ?? String(localized: "Sem log ainda.") }
+                                .accessibilityIdentifier(A11y.Sandboxes.log(sandbox.id))
+                            Spacer()
+                            Button("Terminal") { terminal = sandbox }.disabled(sandbox.state != "running")
+                                .accessibilityIdentifier(A11y.Sandboxes.terminal(sandbox.id))
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    Button("Apagar", role: .destructive) { deleting = sandbox }
+                }
+            }
+            Section {
+                Button { Task { await run { try await api.createSandbox(model.book.id, name: nil) } } } label: {
+                    Label("Criar sandbox", systemImage: "plus")
+                }
+                .disabled(mine.count >= 3 || list?.connected == false)
+                .accessibilityIdentifier(A11y.Sandboxes.create)
+                if mine.count >= 3 { Text("No máximo 3 sandboxes seus por sala.").font(.caption).foregroundStyle(Theme.mutedForeground) }
+            }
+            if let orgs = list?.studio_orgs, !orgs.isEmpty {
+                Section("Agent do Studio") {
+                    Picker("Organização", selection: $studioOrg) {
+                        Text("Escolha").tag(String?.none)
+                        ForEach(orgs) { Text($0.name).tag(String?.some($0.slug)) }
+                    }
+                    if let studioOrg {
+                        Button("Agent da organização") { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, nil)) } } }
+                        ForEach(projects) { project in
+                            Button(project.title) { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, project.id)) } } }
+                        }
+                    }
+                }
+            }
+            if let error { Text(error).foregroundStyle(Theme.destructive) }
+        }
+        .onChange(of: studioOrg) { _, org in
+            guard let org, !HomeModel.usesSampleData else { return }
+            Task { projects = (try? await api.studioProjects(org)) ?? [] }
+        }
+        .sheet(isPresented: Binding(get: { log != nil }, set: { if !$0 { log = nil } })) {
+            NavigationStack {
+                ScrollView { Text(log ?? "").font(.system(.caption, design: .monospaced)).padding().textSelection(.enabled) }
+                    .navigationTitle("Log").navigationBarTitleDisplayMode(.inline)
+                    .accessibilityIdentifier(A11y.Sandboxes.logView)
+            }
+        }
+        .sheet(item: $terminal) { sandbox in TerminalView(sandbox: sandbox, api: api) }
+        .confirmationDialog("Apagar a sandbox?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { sandbox in
+            Button("Apagar", role: .destructive) { Task { await run { try await api.deleteSandbox(sandbox.id) } } }
+        }
+        .task {
+            await load()
+            // While a machine prepares, look again every 5 s (as the web).
+            while !Task.isCancelled, mine.contains(where: \.preparing), !HomeModel.usesSampleData {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                await load()
+            }
+        }
+    }
+
+    private func stateLabel(_ state: String?) -> String {
+        switch state {
+        case "running": String(localized: "rodando")
+        case "paused", "suspended": String(localized: "pausado")
+        default: state ?? ""
+        }
+    }
+
+    private func load() async {
+        if HomeModel.usesSampleData {
+            list = list ?? SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
+                .init(id: "s1", name: "dev", vm_id: "vm1", ready: true, state: "running", error: nil, log: "setup ok\nclaude listening",
+                      rate: 0.13, cost: 1.2, cost_unknown: nil, provider: nil, title: nil),
+            ])
+            return
+        }
+        do { list = try await api.sandboxes(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        do {
+            if HomeModel.usesSampleData {
+                if let s = list?.sandboxes.first {
+                    let next = s.state == "running" ? "paused" : "running"
+                    list = SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
+                        .init(id: s.id, name: s.name, vm_id: s.vm_id, ready: true, state: next, error: nil, log: s.log, rate: s.rate,
+                              cost: s.cost, cost_unknown: nil, provider: nil, title: nil)])
+                }
+                return
+            }
+            try await action()
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// sandboxes.terminal: the machine's shell over freestyle's pty socket.
+/// ponytail: a plain text terminal (no ANSI colours or cursor moves); a real
+/// emulator (SwiftTerm) if people work in it for long.
+struct TerminalView: View {
+    let sandbox: SandboxList.Sandbox
+    let api: ChatAPI
+    @State private var output = ""
+    @State private var input = ""
+    @State private var socket: URLSessionWebSocketTask?
+    @State private var status = String(localized: "conectando…")
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Text(output).font(.system(.caption, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8).id("end").foregroundStyle(.green)
+                    }
+                    .background(Color.black)
+                    .onChange(of: output) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+                }
+                HStack {
+                    TextField("comando", text: $input).font(.system(.body, design: .monospaced))
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit { send(input + "\r"); input = "" }
+                        .accessibilityIdentifier(A11y.Sandboxes.input)
+                    Button("Enviar") { send(input + "\r"); input = "" }
+                }
+                .padding(8)
+            }
+            .navigationTitle(status).navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Fechar") { socket?.cancel(); dismiss() } }
+        }
+        .task { await connect() }
+    }
+
+    private func connect() async {
+        guard !HomeModel.usesSampleData else { status = String(localized: "conectado"); output = "$ "; return }
+        do {
+            let (token, raw) = try await api.terminal(sandbox.id)
+            guard var components = URLComponents(string: raw) else { return }
+            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "cols", value: "60"), URLQueryItem(name: "rows", value: "30")]
+            let identity = Data(token.utf8).base64URLEncodedString()
+            let task = URLSession.shared.webSocketTask(with: components.url!, protocols: ["freestyle-pty", "freestyle-identity.\(identity)"])
+            socket = task
+            task.resume()
+            status = String(localized: "conectado")
+            while true {
+                switch try await task.receive() {
+                case let .data(data): output += String(decoding: data, as: UTF8.self).strippingANSI()
+                case let .string(text):
+                    if text.contains("\"exited\"") { status = String(localized: "encerrado") }
+                    if text.contains("\"error\"") { status = String(localized: "erro") }
+                @unknown default: break
+                }
+            }
+        } catch {
+            status = String(localized: "desconectado")
+            output += "\n\(error.localizedDescription)"
+        }
+    }
+
+    private func send(_ text: String) {
+        if HomeModel.usesSampleData { output += text.replacingOccurrences(of: "\r", with: "\n") + "$ "; return }
+        socket?.send(.data(Data(text.utf8))) { _ in }
+    }
+}
+
+extension String {
+    /// Drops ANSI escape sequences (colours, cursor moves) for the plain terminal.
+    func strippingANSI() -> String {
+        replacingOccurrences(of: #"\u{1B}\[[0-9;?]*[ -/]*[@-~]|\u{1B}\][^\u{07}]*\u{07}"#, with: "", options: .regularExpression)
+    }
+}

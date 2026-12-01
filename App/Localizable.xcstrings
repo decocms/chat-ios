@@ -136,6 +136,16 @@
     "%lld": {
       "shouldTranslate": false
     },
+    "%lld na fila": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld queued"
+          }
+        }
+      }
+    },
     "%lld online · %lld pessoas": {
       "localizations": {
         "en": {
@@ -248,6 +258,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 reply"
+          }
+        }
+      }
+    },
+    "24h · cerca de US$0,13/h na sua conta do freestyle.sh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24h · about US$0.13/h on your freestyle.sh account."
           }
         }
       }
@@ -371,12 +391,112 @@
         }
       }
     },
+    "Adicionar agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add agent"
+          }
+        }
+      }
+    },
     "Adicionar opção": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Add option"
+          }
+        }
+      }
+    },
+    "Agent ainda não está ouvindo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent isn't listening yet"
+          }
+        }
+      }
+    },
+    "Agent da organização": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organization's agent"
+          }
+        }
+      }
+    },
+    "Agent desligado nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent off in this room"
+          }
+        }
+      }
+    },
+    "Agent do Studio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio agent"
+          }
+        }
+      }
+    },
+    "Agent não conectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent not connected"
+          }
+        }
+      }
+    },
+    "Agent ouvindo esta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent listening to this room"
+          }
+        }
+      }
+    },
+    "Agent trabalhando aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent working here"
+          }
+        }
+      }
+    },
+    "Agents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        }
+      }
+    },
+    "Agents na nuvem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud agents"
           }
         }
       }
@@ -447,6 +567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
+          }
+        }
+      }
+    },
+    "Apagar a sandbox?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the sandbox?"
           }
         }
       }
@@ -751,12 +881,32 @@
         }
       }
     },
+    "Chave do freestyle.sh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "freestyle.sh key"
+          }
+        }
+      }
+    },
     "Claro": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Light"
+          }
+        }
+      }
+    },
+    "Cole num agent já aberto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste into an agent already open."
           }
         }
       }
@@ -777,6 +927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "With the lock on, opening the app or coming back after 5 minutes asks for Face ID."
+          }
+        }
+      }
+    },
+    "Com o computador ligado e o app do deco.chat aberto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the computer on and the deco.chat app open."
           }
         }
       }
@@ -811,6 +971,16 @@
         }
       }
     },
+    "Computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
+          }
+        }
+      }
+    },
     "Conectar": {
       "localizations": {
         "en": {
@@ -837,6 +1007,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connect your Claude"
+          }
+        }
+      }
+    },
+    "Conecte seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect your agent"
+          }
+        }
+      }
+    },
+    "Conecte sua conta do freestyle.sh em Configurações → Agents na nuvem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect your freestyle.sh account in Settings → Cloud agents."
           }
         }
       }
@@ -887,6 +1077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "deco account"
+          }
+        }
+      }
+    },
+    "Contexto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context"
           }
         }
       }
@@ -1061,6 +1261,16 @@
         }
       }
     },
+    "Criar sandbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create sandbox"
+          }
+        }
+      }
+    },
     "Criar thread": {
       "localizations": {
         "en": {
@@ -1157,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo"
+          }
+        }
+      }
+    },
+    "Desligar agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn agent off"
           }
         }
       }
@@ -1431,6 +1651,16 @@
         }
       }
     },
+    "Escolha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        }
+      }
+    },
     "Escrever em %@": {
       "localizations": {
         "en": {
@@ -1527,6 +1757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This doc is still empty."
+          }
+        }
+      }
+    },
+    "Estimativa indisponível": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate unavailable"
           }
         }
       }
@@ -1637,6 +1877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "Fila do seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent's queue"
           }
         }
       }
@@ -1804,6 +2054,26 @@
         }
       }
     },
+    "Ligar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        }
+      }
+    },
+    "Ligar agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn agent on"
+          }
+        }
+      }
+    },
     "Limpar busca": {
       "localizations": {
         "en": {
@@ -1820,6 +2090,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Invite link"
+          }
+        }
+      }
+    },
+    "Log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
           }
         }
       }
@@ -1987,12 +2267,32 @@
         }
       }
     },
+    "Nada na fila: tudo que você pediu nesta sala nas últimas 48h foi feito ou respondido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing queued: everything you asked here in the last 48h was done or answered."
+          }
+        }
+      }
+    },
     "Negar o pedido?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Deny the request?"
+          }
+        }
+      }
+    },
+    "Nenhum agent conectado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agents connected."
           }
         }
       }
@@ -2147,6 +2447,16 @@
         }
       }
     },
+    "No máximo 3 sandboxes seus por sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At most 3 of your sandboxes per room."
+          }
+        }
+      }
+    },
     "Nome": {
       "localizations": {
         "en": {
@@ -2157,12 +2467,32 @@
         }
       }
     },
+    "Nome (ex.: revisor)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (e.g.: reviewer)"
+          }
+        }
+      }
+    },
     "Nome (opcional)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Name (optional)"
+          }
+        }
+      }
+    },
+    "Nome da máquina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine name"
           }
         }
       }
@@ -2253,6 +2583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New reminder"
+          }
+        }
+      }
+    },
+    "Nuvem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud"
           }
         }
       }
@@ -2387,6 +2727,16 @@
         }
       }
     },
+    "Onde roda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where it runs"
+          }
+        }
+      }
+    },
     "Online — %lld": {
       "localizations": {
         "en": {
@@ -2443,6 +2793,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reorder"
+          }
+        }
+      }
+    },
+    "Organização": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organization"
           }
         }
       }
@@ -2506,6 +2866,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Step %lld of 3"
+          }
+        }
+      }
+    },
+    "Pausar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
           }
         }
       }
@@ -2690,6 +3060,16 @@
         }
       }
     },
+    "Preparando a máquina…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the machine…"
+          }
+        }
+      }
+    },
     "Primeira mensagem (opcional)": {
       "localizations": {
         "en": {
@@ -2786,6 +3166,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "Remover a chave do freestyle.sh?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the freestyle.sh key?"
+          }
+        }
+      }
+    },
+    "Remover chave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove key"
           }
         }
       }
@@ -3080,6 +3480,26 @@
         }
       }
     },
+    "Salvar chave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save key"
+          }
+        }
+      }
+    },
+    "Salvar token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save token"
+          }
+        }
+      }
+    },
     "Salvo": {
       "localizations": {
         "en": {
@@ -3130,12 +3550,52 @@
         }
       }
     },
+    "Sem log ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No log yet."
+          }
+        }
+      }
+    },
     "Sem título": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Untitled"
+          }
+        }
+      }
+    },
+    "Semana": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week"
+          }
+        }
+      }
+    },
+    "Sessão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        }
+      }
+    },
+    "Sessão de 5h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5h session"
           }
         }
       }
@@ -3160,12 +3620,42 @@
         }
       }
     },
+    "Seu agent espera você no terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent waits for you in the terminal"
+          }
+        }
+      }
+    },
     "Seu nome": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Your name"
+          }
+        }
+      }
+    },
+    "Seus agents aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agents here"
+          }
+        }
+      }
+    },
+    "Seus agents conectados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your connected agents"
           }
         }
       }
@@ -3290,6 +3780,16 @@
         }
       }
     },
+    "Terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
+          }
+        }
+      }
+    },
     "Texto e CSV": {
       "localizations": {
         "en": {
@@ -3330,6 +3830,16 @@
         }
       }
     },
+    "Tirar da fila (já resolvido)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take off the queue (resolved)"
+          }
+        }
+      }
+    },
     "Todas": {
       "localizations": {
         "en": {
@@ -3356,6 +3866,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All tasks done. Mark as finished"
+          }
+        }
+      }
+    },
+    "Token do Claude (sk-ant-…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude token (sk-ant-…)"
           }
         }
       }
@@ -3400,6 +3920,16 @@
         }
       }
     },
+    "US$%@/h · US$%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "US$%1$@/h · US$%2$@"
+          }
+        }
+      }
+    },
     "Usa sua conta deco (Studio).": {
       "localizations": {
         "en": {
@@ -3426,6 +3956,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use an http(s) link."
+          }
+        }
+      }
+    },
+    "Ver log": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View log"
           }
         }
       }
@@ -3590,12 +4130,32 @@
         }
       }
     },
+    "comando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "command"
+          }
+        }
+      }
+    },
     "conectado": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "connected"
+          }
+        }
+      }
+    },
+    "conectando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connecting…"
           }
         }
       }
@@ -3663,8 +4223,58 @@
         }
       }
     },
+    "desconectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "disconnected"
+          }
+        }
+      }
+    },
     "email@empresa.com": {
       "shouldTranslate": false
+    },
+    "encerrado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ended"
+          }
+        }
+      }
+    },
+    "entrega desligada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delivery off"
+          }
+        }
+      }
+    },
+    "erro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error"
+          }
+        }
+      }
+    },
+    "espera você no terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waits for you in the terminal"
+          }
+        }
+      }
     },
     "esperando %@": {
       "localizations": {
@@ -3686,6 +4296,26 @@
         }
       }
     },
+    "esperando seu agent conectar…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for your agent to connect…"
+          }
+        }
+      }
+    },
+    "fazendo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "doing"
+          }
+        }
+      }
+    },
     "foi pro terminal": {
       "localizations": {
         "en": {
@@ -3695,6 +4325,9 @@
           }
         }
       }
+    },
+    "freestyle.sh": {
+      "shouldTranslate": false
     },
     "handle": {
       "shouldTranslate": false
@@ -3765,8 +4398,28 @@
         }
       }
     },
+    "na fila": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "queued"
+          }
+        }
+      }
+    },
     "npm i -g @decocms/chat && deco-chat login": {
       "shouldTranslate": false
+    },
+    "nunca usado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "never used"
+          }
+        }
+      }
     },
     "não conectado": {
       "localizations": {
@@ -3788,12 +4441,32 @@
         }
       }
     },
+    "offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "offline"
+          }
+        }
+      }
+    },
     "ouvindo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "listening"
+          }
+        }
+      }
+    },
+    "pausado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paused"
           }
         }
       }
@@ -3898,6 +4571,26 @@
         }
       }
     },
+    "reseta %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "resets %@"
+          }
+        }
+      }
+    },
+    "rodando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "running"
+          }
+        }
+      }
+    },
     "sala": {
       "localizations": {
         "en": {
@@ -3954,6 +4647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "tokens"
+          }
+        }
+      }
+    },
+    "usado %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used %@"
           }
         }
       }
@@ -4059,6 +4762,9 @@
       }
     },
     "✻": {
+      "shouldTranslate": false
+    },
+    "✻ @%@%@": {
       "shouldTranslate": false
     },
     "🚀 No ar": {

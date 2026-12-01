@@ -148,6 +148,35 @@ enum A11y {
         static func room(_ id: String) -> String { "forward.room.\(id)" }
     }
 
+    enum Agents {
+        static let state = "agents.state"
+        static let toggle = "agents.toggle"
+        static let add = "agents.add"
+        static let copySetup = "agents.copySetup"
+        static let limits = "agents.limits"
+        static let place = "agents.place"
+        static let name = "agents.name"
+        static let create = "agents.create"
+        static let grants = "agents.grants"
+        static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
+        static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
+        static func dismiss(_ id: Int) -> String { "agents.dismiss.\(id)" }
+        static func revoke(_ id: String) -> String { "agents.revoke.\(id)" }
+    }
+
+    enum Sandboxes {
+        static let create = "sandboxes.create"
+        static let logView = "sandboxes.logView"
+        static let input = "sandboxes.input"
+        static let key = "sandboxes.key"
+        static let saveKey = "sandboxes.saveKey"
+        static func state(_ id: String) -> String { "sandboxes.state.\(id)" }
+        static func cost(_ id: String) -> String { "sandboxes.cost.\(id)" }
+        static func power(_ id: String) -> String { "sandboxes.power.\(id)" }
+        static func log(_ id: String) -> String { "sandboxes.log.\(id)" }
+        static func terminal(_ id: String) -> String { "sandboxes.terminal.\(id)" }
+    }
+
     enum Apps {
         static let web = "apps.web"
         static let reload = "apps.reload"
