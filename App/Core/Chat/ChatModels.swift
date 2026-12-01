@@ -183,6 +183,7 @@ struct Message: Codable, Equatable, Identifiable {
         let id: String
         let name: String
         let type: String
+        var embed: Bool? = nil
     }
 
     let id: Int
@@ -204,10 +205,15 @@ struct Message: Codable, Equatable, Identifiable {
     let quiet: Bool
     /// The sender's id for this send: settles a send that never got its answer.
     var clientID: String? = nil
+    /// An agent's question with options (JSON string), a poll id, a card (JSON string).
+    var choices: String? = nil
+    var poll: String? = nil
+    var card: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
         case clientID = "client_id"
+        case choices, poll, card
         case agentName = "agent_name"
         case replyTo = "reply_to"
     }
@@ -255,6 +261,21 @@ struct Message: Codable, Equatable, Identifiable {
         deleted = flag(.deleted)
         quiet = ((try? c.decodeIfPresent(Bool.self, forKey: .quiet)) ?? nil) == true
         clientID = (try? c.decodeIfPresent(String.self, forKey: .clientID)) ?? nil
+        choices = (try? c.decodeIfPresent(String.self, forKey: .choices)) ?? nil
+        poll = (try? c.decodeIfPresent(String.self, forKey: .poll)) ?? nil
+        card = (try? c.decodeIfPresent(String.self, forKey: .card)) ?? nil
+    }
+
+    /// The options of an agent's question (chat-interactive.choices).
+    var options: Choices? {
+        guard isAgent, let choices, let data = choices.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Choices.self, from: data)
+    }
+
+    /// chat-interactive.permission: "⏸ …" with Aprovar / Negar.
+    var isPermissionAsk: Bool {
+        guard let options else { return false }
+        return text.hasPrefix("⏸") && options.options == ["Aprovar", "Negar"]
     }
 
     var isAgent: Bool { kind == "agent" }
@@ -282,9 +303,17 @@ struct Epic: Codable, Equatable, Identifiable {
     /// A sub-thread's parent thread.
     var parent: String? = nil
     var pinned: Bool = false
+    /// chat.production: deployed / verified in production.
+    var prod: Production? = nil
+
+    struct Production: Codable, Equatable {
+        let stage: String
+        let note: String?
+        let at: Double?
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, parent, pinned
+        case id, title, tasks, owner, status, done, created, parent, pinned, prod
         case fromMsg = "from_msg"
     }
 
@@ -313,6 +342,7 @@ struct Epic: Codable, Equatable, Identifiable {
         fromMsg = (try? c.decodeIfPresent(Int.self, forKey: .fromMsg)) ?? nil
         parent = (try? c.decodeIfPresent(String.self, forKey: .parent)) ?? nil
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
+        prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
     }
 
     /// The four statuses a thread shows (shared/epicStatus.ts, simplified).
@@ -354,6 +384,10 @@ struct RoomSnapshot: Codable, Equatable {
     var suggestions: [Suggestion]?
     /// Real message count per thread.
     var counts: [String: Int]?
+    var polls: [String: Poll]?
+    var acks: [Ack]?
+    var receipts: [Receipt]?
+    var handles: [String: String]?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
          epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
@@ -447,4 +481,66 @@ struct RoomAgent: Decodable, Equatable, Identifiable {
     let context: Context?
     let name: String?
     var id: String { "\(email)/\(name ?? who)" }
+}
+
+struct Choices: Codable, Equatable {
+    let options: [String]
+    let multi: Bool?
+    /// true, or "terminal" when the ask went to the terminal.
+    let closed: Closed?
+
+    enum Closed: Codable, Equatable {
+        case yes, terminal
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let text = try? c.decode(String.self), text == "terminal" { self = .terminal; return }
+            self = .yes
+        }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .yes: try c.encode(true)
+            case .terminal: try c.encode("terminal")
+            }
+        }
+    }
+}
+
+struct Poll: Codable, Equatable, Identifiable {
+    let id: String
+    let question: String
+    let options: [String]
+    let multi: Bool
+    var closed: Bool
+    let author: String
+    var votes: [[String]]
+}
+
+/// An agent on a message (chat.acks): doing, done, idle, blocked, dismissed.
+struct Ack: Codable, Equatable {
+    let msg_id: Int
+    let email: String
+    let who: String
+    let status: String
+    let ts: Double
+    let note: String?
+    let name: String?
+}
+
+/// How far someone has read (chat.receipts).
+struct Receipt: Codable, Equatable {
+    let email: String
+    let who: String
+    let read: Int
+    let delivered: Int
+    let person: Bool?
+    let name: String?
+}
+
+/// One version of a message, for the room owner (chat.history).
+struct MessageVersion: Codable, Equatable {
+    let kind: String
+    let text: String
+    let by: String
+    let ts: Double
 }

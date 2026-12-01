@@ -110,9 +110,10 @@ struct ChatAPI {
     }
 
     /// A post over HTTP (the ask router's, inbox replies), as the web's.
-    func post(_ bookID: String, text: String, thread: String, routed: Bool = false) async throws {
+    func post(_ bookID: String, text: String, thread: String, routed: Bool = false, files: [String] = []) async throws {
         var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString]
         if routed { body["routed"] = true }
+        if !files.isEmpty { body["files"] = files }
         struct Result: Decodable { let ok: Bool; let error: String? }
         let result: Result = try await send("POST", "/api/books/\(bookID)/post", json: body)
         if !result.ok { throw APIError(status: 400, message: result.error ?? "recusado") }
@@ -191,6 +192,27 @@ struct ChatAPI {
         var components = URLComponents()
         components.queryItems = items
         return try await get("/api/books/\(bookID)/search?\(components.percentEncodedQuery ?? "")")
+    }
+
+    /// A file for the room (raw body, `x-filename`); its id rides on the next `msg`.
+    func upload(_ bookID: String, data: Data, name: String, type: String) async throws -> Attachment {
+        var request = URLRequest(url: origin.appending(path: "/api/books/\(bookID)/files"))
+        request.httpMethod = "POST"
+        request.httpBody = data
+        request.setValue(type, forHTTPHeaderField: "content-type")
+        request.setValue(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (body, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
+            let message = (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)"
+            throw APIError(status: http.statusCode, message: message)
+        }
+        return try JSONDecoder().decode(Attachment.self, from: body)
+    }
+
+    /// A room file's bytes (images, audio, the viewer).
+    func file(_ bookID: String, _ fileID: String) async throws -> Data {
+        try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
 
     // MARK: Transport

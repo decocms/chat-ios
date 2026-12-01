@@ -6,10 +6,13 @@ import SwiftUI
 struct RoomLink: Hashable {
     let roomID: String
     var thread: String?
+    /// `#m<id>`: the message to scroll to and light up.
+    var message: Int?
 
-    init(roomID: String, thread: String? = nil) {
+    init(roomID: String, thread: String? = nil, message: Int? = nil) {
         self.roomID = roomID
         self.thread = thread
+        self.message = message
     }
 
     init?(_ url: URL) {
@@ -23,6 +26,7 @@ struct RoomLink: Hashable {
         roomID = id
         thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
             ?? url.fragment.flatMap { $0.hasPrefix("e") ? String($0.dropFirst()) : nil }
+        message = url.fragment.flatMap { $0.hasPrefix("m") ? Int($0.dropFirst()) : nil }
     }
 }
 
@@ -45,7 +49,7 @@ struct RoomGate: View {
     var body: some View {
         if let known {
             RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main,
-                     waits: waits.filter { $0.book_id == known.id })
+                     waits: waits.filter { $0.book_id == known.id }, focus: link.message)
         } else if access?.state == .member {
             RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api,
                      thread: link.thread ?? RoomModel.main)

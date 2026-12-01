@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -25,6 +26,14 @@ final class RoomModel {
     private(set) var reminders: [Reminder] = []
     private(set) var suggestions: [Suggestion] = []
     private(set) var counts: [String: Int] = [:]
+    private(set) var polls: [String: Poll] = [:]
+    private(set) var acks: [Ack] = []
+    private(set) var receipts: [Receipt] = []
+    private(set) var handles: [String: String] = [:]
+    /// Agent placeholders still thinking: message id → note.
+    private(set) var typing: [Int: String] = [:]
+    /// A message's earlier versions, once asked for (chat.history).
+    var history: (id: Int, versions: [MessageVersion])?
     /// Docs by thread ("" = the room's own doc), as last fetched.
     private(set) var docs: [String: String] = [:]
     /// Removed from the room (or never in it): the socket stops and the screen says so.
@@ -39,6 +48,18 @@ final class RoomModel {
     private(set) var thread = RoomModel.main
     private(set) var loadingOlder = false
     var replyingTo: Message?
+    /// Your message being edited in the composer (chat.edit).
+    var editing: Message?
+    /// Files uploaded for the next message (composer.attachments).
+    private(set) var attachments: [Attachment] = []
+    private(set) var uploading = 0
+    /// Messages picked in selection mode (forward.select).
+    var selected: Set<Int> = []
+    var selecting = false
+    /// A thread just made from a message, undoable for 5 s (chat.create-thread).
+    private(set) var madeThread: String?
+    /// A message to scroll to and highlight (chat.scroll-anchor).
+    var focus: Int?
     var sendError: String?
     /// A send the room never answered: it may have landed. Kept with its client
     /// id so sending again can't duplicate it (the room answers a retry with the
@@ -166,6 +187,10 @@ final class RoomModel {
             reminders = snapshot.reminders ?? reminders
             suggestions = snapshot.suggestions ?? suggestions
             counts = snapshot.counts ?? counts
+            polls = snapshot.polls ?? polls
+            acks = snapshot.acks ?? acks
+            receipts = snapshot.receipts ?? receipts
+            handles = snapshot.handles ?? handles
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
             loaded = true
@@ -222,6 +247,30 @@ final class RoomModel {
         case let .accessLost(removed):
             lost = removed
             loaded = true
+        case let .poll(poll):
+            polls[poll.id] = poll
+        case let .acks(rows, merge):
+            if merge {
+                for row in rows {
+                    acks.removeAll { $0.msg_id == row.msg_id && $0.email == row.email && $0.name == row.name }
+                    acks.append(row)
+                }
+            } else {
+                acks = rows
+            }
+        case let .receipts(rows):
+            receipts = rows
+        case let .typing(id, mode, note):
+            typing[id] = note ?? mode.map(Self.thinking) ?? String(localized: "pensando…")
+        case let .delta(id, text):
+            typing[id] = nil
+            byID[id]?.text = text
+        case let .closed(id, choices):
+            byID[id]?.choices = choices
+        case let .card(id, card):
+            byID[id]?.card = card
+        case let .history(id, versions):
+            history = (id, versions)
         case let .older(thread, messages, more):
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
@@ -261,8 +310,9 @@ final class RoomModel {
     /// Sends the draft over the socket. The message comes back as a `msg` event
     /// like everyone else's, so nothing is appended here (no duplicates, no lies).
     func send() async {
+        if editing != nil { return await saveEdit() }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         guard text.count <= 4000 else {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
@@ -285,20 +335,24 @@ final class RoomModel {
         if HomeModel.usesSampleData {
             let id = (byID.keys.max() ?? 0) + 1
             byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
-                               text: text, replyTo: replyTo)
+                               text: text, replyTo: replyTo,
+                               files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) })
             drafts[thread] = ""
             replyingTo = nil
+            attachments = []
             return
         }
         do {
             guard let socket else { throw SocketError.offline }
             var params: [String: Any] = ["thread": thread, "text": text, "client_id": clientID]
             if let replyTo { params["reply_to"] = replyTo }
+            if !attachments.isEmpty { params["files"] = attachments.map(\.id) }
             sendError = nil
             try await socket.send("msg", params)
             if drafts[thread] == text { drafts[thread] = "" }
             replyingTo = nil
             unconfirmed = nil
+            attachments = []
         } catch SocketError.unconfirmed {
             // Keep the draft: it may not have landed. Nothing claims either way.
             unconfirmed = (text, clientID, replyTo)
@@ -389,6 +443,243 @@ final class RoomModel {
 
     func waitCount(thread: String) -> Int { waits.filter { ($0.thread ?? RoomModel.main) == thread }.count }
 
+    // MARK: Message actions (epic 4)
+
+    func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
+
+    func startEditing(_ message: Message) {
+        editing = message
+        replyingTo = nil
+        draft = message.text
+    }
+
+    func cancelEditing() {
+        editing = nil
+        draft = ""
+    }
+
+    /// Saves the edit; the room answers with `msgEdit` and the line shows (editada).
+    func saveEdit() async {
+        guard let message = editing else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if HomeModel.usesSampleData {
+            apply(.edited(id: message.id, text: text, deleted: false))
+        } else {
+            await command("msg.edit", ["id": message.id, "text": text])
+            guard notice == nil else { return }
+        }
+        editing = nil
+        draft = ""
+    }
+
+    func delete(_ message: Message) async {
+        if HomeModel.usesSampleData { apply(.edited(id: message.id, text: "", deleted: true)); return }
+        await command("msg.delete", ["id": message.id])
+    }
+
+    /// Makes a thread from the message and opens it at once; Desfazer for 5 s.
+    func createThread(from message: Message) async {
+        let id = String(format: "%08x", UInt32.random(in: 0 ... UInt32.max))
+        let title = String(String.strippingMarkdownForPreview(message.text).prefix(60))
+        let thread = title.isEmpty ? String(localized: "Nova thread") : title
+        if HomeModel.usesSampleData {
+            epics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
+        } else {
+            await command("epic", ["title": thread, "from": message.id, "id": id])
+            guard notice == nil else { return }
+        }
+        madeThread = id
+        open(id)
+        Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if madeThread == id { madeThread = nil }
+        }
+    }
+
+    func undoThread() async {
+        guard let id = madeThread else { return }
+        madeThread = nil
+        open(RoomModel.main)
+        if HomeModel.usesSampleData { epics.removeAll { $0.id == id }; return }
+        await command("epic.del", ["id": id])
+    }
+
+    // MARK: Attachments (composer.attachments)
+
+    static let maxFiles = 10
+
+    /// Uploads one file to the room now; it rides on the next message.
+    func attach(data: Data, name: String, type: String, api: ChatAPI) async {
+        let limit = type.hasPrefix("audio/") ? 50_000_000 : 10_000_000
+        guard attachments.count + uploading < Self.maxFiles else {
+            notice = String(localized: "Até 10 arquivos por mensagem.")
+            return
+        }
+        guard data.count <= limit else {
+            notice = String(localized: "\(name) passa de \(limit / 1_000_000) MB.")
+            return
+        }
+        uploading += 1
+        defer { uploading -= 1 }
+        do {
+            let file = HomeModel.usesSampleData
+                ? Attachment(id: "up\(attachments.count + 1)", name: name, type: type, size: Double(data.count), author: me ?? "", ts: 0)
+                : try await api.upload(book.id, data: data, name: name, type: type)
+            attachments.append(file)
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func detach(_ file: Attachment) { attachments.removeAll { $0.id == file.id } }
+
+    /// composer.mark-done: every task done and the thread still open.
+    var suggestsDone: Bool {
+        guard let epic, !epic.tasks.isEmpty, !epic.isDone else { return false }
+        return epic.tasksDone == epic.tasks.count
+    }
+
+    /// forward.copy: the picked messages as text, oldest first.
+    func copySelection() {
+        let text = messages.filter { selected.contains($0.id) }
+            .map { "\(name(of: $0)): \($0.text)" }.joined(separator: "\n\n")
+        UIPasteboard.general.string = text
+        notice = String(localized: "Copiado")
+    }
+
+    static func thinking(_ mode: String) -> String {
+        switch mode {
+        case "route": String(localized: "pensando (escolhendo o modelo)…")
+        case "fast": String(localized: "pensando (rápido)…")
+        case "smart": String(localized: "pensando (com calma)…")
+        default: String(localized: "pensando…")
+        }
+    }
+
+    // MARK: Interactive (chat-interactive.*)
+
+    /// Only the agent's own human answers its question, and only once.
+    func canAnswer(_ message: Message) -> Bool {
+        message.isAgent && message.author == me && answer(to: message) == nil && message.options?.closed == nil
+    }
+
+    /// The person's reply to an ask: the first non-agent message replying to it.
+    func answer(to message: Message) -> Message? {
+        byID.values.filter { $0.replyTo == message.id && $0.author == message.author && !$0.isAgent }.min { $0.id < $1.id }
+    }
+
+    /// Picking an option fills the reply; the person still sends it.
+    func pick(_ option: String, on message: Message) {
+        replyingTo = message
+        if message.options?.multi == true, replyingTo?.id == message.id, !draft.isEmpty {
+            var picked = draft.components(separatedBy: " · ")
+            if let i = picked.firstIndex(of: option) { picked.remove(at: i) } else { picked.append(option) }
+            draft = picked.joined(separator: " · ")
+        } else {
+            draft = option
+        }
+    }
+
+    /// A permission answer or a card button: sent at once, as a reply.
+    func answerNow(_ text: String, to message: Message) async {
+        if HomeModel.usesSampleData {
+            let id = (byID.keys.max() ?? 0) + 1
+            byID[id] = Message(id: id, thread: message.thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
+                               text: text, replyTo: message.id)
+            return
+        }
+        await command("msg", ["thread": message.thread, "text": text, "files": [String](), "reply_to": message.id,
+                              "client_id": UUID().uuidString])
+    }
+
+    func vote(_ poll: Poll, option: Int) async {
+        if HomeModel.usesSampleData, let me {
+            var p = poll
+            if !p.multi { for i in p.votes.indices where i != option { p.votes[i].removeAll { $0 == me } } }
+            if p.votes[option].contains(me) { p.votes[option].removeAll { $0 == me } } else { p.votes[option].append(me) }
+            polls[p.id] = p
+            return
+        }
+        await command("vote", ["id": poll.id, "opt": option])
+    }
+
+    func closePoll(_ poll: Poll) async {
+        if HomeModel.usesSampleData { polls[poll.id]?.closed = true; return }
+        await command("poll.close", ["id": poll.id])
+    }
+
+    /// composer.poll-create
+    func createPoll(question: String, options: [String], multi: Bool) async {
+        if HomeModel.usesSampleData {
+            let id = "poll\(polls.count + 1)"
+            polls[id] = Poll(id: id, question: question, options: options, multi: multi, closed: false, author: me ?? "",
+                             votes: options.map { _ in [] })
+            let mid = (byID.keys.max() ?? 0) + 1
+            var message = Message(id: mid, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000, text: "")
+            message.poll = id
+            byID[mid] = message
+            return
+        }
+        await command("poll.create", ["thread": thread, "question": question, "options": options, "multi": multi])
+    }
+
+    func askHistory(_ message: Message) async {
+        if HomeModel.usesSampleData {
+            history = (message.id, [MessageVersion(kind: "edit", text: "primeira versão", by: me ?? "", ts: message.ts)])
+            return
+        }
+        await command("msg.history", ["id": message.id])
+    }
+
+    // MARK: Footers (chat.acks, chat.receipts, chat.thinking)
+
+    private static let fresh: Double = 20 * 60 * 1000
+
+    /// The latest ack per agent on a message.
+    func acks(for message: Message) -> [Ack] {
+        let rows = acks.filter { $0.msg_id == message.id }
+        var latest: [String: Ack] = [:]
+        for row in rows { let key = "\(row.email)/\(row.name ?? row.who)"; if (latest[key]?.ts ?? 0) <= row.ts { latest[key] = row } }
+        return latest.values.sorted { $0.ts < $1.ts }
+    }
+
+    func isFresh(_ ack: Ack, now: Date = Date()) -> Bool { now.timeIntervalSince1970 * 1000 - ack.ts < Self.fresh }
+
+    /// People (not you, not the author) who read up to this message.
+    func readers(of message: Message) -> [String] {
+        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }
+            .map { displayName($0.email) }
+    }
+
+    /// Agents working in the thread on screen (chat.thinking).
+    var workers: [String] {
+        let ids = Set(messages.map(\.id))
+        let working = acks.filter { ids.contains($0.msg_id) && $0.status == "doing" && isFresh($0) }
+        return Array(Set(working.map { "\($0.name ?? $0.who) de \(displayName($0.email))" })).sorted()
+    }
+
+    /// chat.notices: consecutive reminder runs with the same first line fold into one.
+    func reminderRuns(before index: Int, in list: [Message]) -> Int {
+        let message = list[index]
+        guard message.tag == "reminder" else { return 0 }
+        let head = message.text.split(separator: "\n").first ?? ""
+        var count = 1
+        var i = index + 1
+        while i < list.count, list[i].tag == "reminder", list[i].text.split(separator: "\n").first ?? "" == head {
+            count += 1
+            i += 1
+        }
+        return count
+    }
+
+    /// @vibe's routine lines stay out of the chat (as on the web).
+    func isHidden(_ message: Message) -> Bool {
+        if message.author == "ai", message.tag == "notice" || message.tag == "done" || message.text.hasPrefix("↩ Reabri") { return true }
+        if message.tag == "fire", message.author != me { return true }
+        return false
+    }
+
     /// Toggles your reaction; the new map comes back as a `reactions` event.
     func react(_ id: Int, _ emoji: String) {
         if HomeModel.usesSampleData, let me {
@@ -402,6 +693,23 @@ final class RoomModel {
 }
 
 extension RoomSnapshot {
+    /// One thread with each interactive kind, apart from main so main's ids stay put.
+    static func interactiveSamples(now: Double) -> [Message] {
+        var ask = Message(id: -5, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 50000, text: "Qual ícone vai pro app?",
+                          kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
+        ask.choices = #"{"options":["Z3a","Z3b","Z3c"],"multi":false}"#
+        var permission = Message(id: -4, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 40000,
+                                 text: "⏸ Seu Claude quer rodar `make device`", kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
+        permission.choices = #"{"options":["Aprovar","Negar"],"multi":false}"#
+        var poll = Message(id: -3, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 30000, text: "")
+        poll.poll = "poll1"
+        var card = Message(id: -2, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 20000, text: "",
+                           kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
+        card.card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar iOS"},"children":["f","ch","a"]},"f":{"type":"Fields","props":{},"children":["f1","f2"]},"f1":{"type":"Field","props":{"label":"ok","value":"75"}},"f2":{"type":"Field","props":{"label":"parciais","value":"15"}},"ch":{"type":"Chart","props":{"kind":"bar","data":[{"label":"épico 1","value":27},{"label":"épico 2","value":23},{"label":"épico 3","value":25}]}},"a":{"type":"Actions","props":{},"children":["b"]},"b":{"type":"Button","props":{"label":"Seguir","action":{"reply":"segue"}}}}}"#
+        let call = Message(id: -1, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 10000, text: "📞 Call de 12 min.", tag: "call")
+        return [ask, permission, poll, card, call]
+    }
+
     static var sample: RoomSnapshot {
         let now = Date().timeIntervalSince1970 * 1000
         return RoomSnapshot(
@@ -412,9 +720,10 @@ extension RoomSnapshot {
                 Message(id: 3, author: "gui@deco.cx", ts: now - 540_000,
                         text: "Plano: começo pelo épico 1 (Base).\n- login com escopo `person`\n- salas com **não lidas**\n\n```\nmake loop\n```",
                         kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2", reactions: ["👍": ["rafael@deco.cx"]]),
-                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí", replyTo: 3),
+                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí @gui, veja https://github.com/decocms/chat-ios/pull/3",
+                        replyTo: 3, files: [Message.File(id: "f1", name: "briefing.pdf", type: "application/pdf")]),
                 Message(id: 5, thread: "a5671a52", author: "gui@deco.cx", ts: now - 200_000, text: "funcionou"),
-            ],
+            ] + interactiveSamples(now: now),
             names: ["gui@deco.cx": "Gui", "rafael@deco.cx": "Rafael"],
             epics: [
                 Epic(id: "a5671a52", title: "Implementar o app iOS", tasks: [
@@ -423,9 +732,12 @@ extension RoomSnapshot {
                 ], owner: "gui@deco.cx", created: now - 1000, fromMsg: 2),
                 Epic(id: "b1b1b1b1", title: "Ícone novo", owner: "gui@deco.cx", created: now - 900, parent: "a5671a52"),
                 Epic(id: "8fc27f3c", title: "Ícone do app", owner: "rafael@deco.cx", status: "done", created: now - 2000),
+                Epic(id: "d3d3d3d3", title: "Interativo", owner: "gui@deco.cx", created: now - 700),
+                Epic(id: "c2c2c2c2", title: "Testes do login", tasks: [Epic.Task(id: "t9", title: "UI test", done: true, owner: nil)],
+                     owner: "gui@deco.cx", created: now - 800),
             ],
             members: ["gui@deco.cx", "rafael@deco.cx"], online: ["gui@deco.cx", "rafael@deco.cx"],
-            unread: ["a5671a52"], full: ["main", "a5671a52", "8fc27f3c", "b1b1b1b1"],
+            unread: ["a5671a52"], full: ["main", "a5671a52", "8fc27f3c", "b1b1b1b1", "c2c2c2c2", "d3d3d3d3"],
             pending: ["ana@cliente.com"],
             requests: [AccessRequest(email: "joao@parceiro.com", name: "João", ts: now - 60000)],
             files: [Attachment(id: "f1", name: "briefing.pdf", type: "application/pdf", size: 240_000, author: "rafael@deco.cx", ts: now - 50000)],
@@ -435,6 +747,20 @@ extension RoomSnapshot {
                                  every: "dias úteis às 9h", cron: nil, next_at: nil)],
             suggestions: [Suggestion(title: "Push nativo", tasks: ["APNs", "Avisos por sala"], why: "Motivo nº 1 de ter um app")],
             counts: ["a5671a52": 1]
-        )
+        ).with {
+            $0.polls = ["poll1": Poll(id: "poll1", question: "Sexta tem deploy?", options: ["Sim", "Não"], multi: false, closed: false,
+                                      author: "rafael@deco.cx", votes: [["rafael@deco.cx"], []])]
+            $0.acks = [Ack(msg_id: 2, email: "gui@deco.cx", who: "Claude Opus 5.5", status: "doing", ts: now - 60000, note: nil, name: "claude-2")]
+            $0.receipts = [Receipt(email: "rafael@deco.cx", who: "Rafael", read: 4, delivered: 4, person: true, name: nil)]
+            $0.handles = ["gui@deco.cx": "gui", "rafael@deco.cx": "rafael"]
+        }
+    }
+}
+
+extension RoomSnapshot {
+    func with(_ change: (inout RoomSnapshot) -> Void) -> RoomSnapshot {
+        var copy = self
+        change(&copy)
+        return copy
     }
 }

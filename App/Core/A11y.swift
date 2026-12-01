@@ -118,6 +118,36 @@ enum A11y {
         static let missing = "gate.missing"
     }
 
+    enum Interactive {
+        static let confirm = "interactive.confirm"
+        static let history = "interactive.history"
+        static let pollQuestion = "interactive.pollQuestion"
+        static let pollPost = "interactive.pollPost"
+        static let pollCreate = "interactive.pollCreate"
+        static let workers = "interactive.workers"
+        static let production = "interactive.production"
+        static func option(_ id: Int, _ option: String) -> String { "interactive.option.\(id).\(option)" }
+        static func other(_ id: Int) -> String { "interactive.other.\(id)" }
+        static func vote(_ poll: String, _ i: Int) -> String { "interactive.vote.\(poll).\(i)" }
+        static func closePoll(_ poll: String) -> String { "interactive.closePoll.\(poll)" }
+        static func card(_ id: Int) -> String { "interactive.card.\(id)" }
+        static func chart(_ id: Int) -> String { "interactive.chart.\(id)" }
+        static func button(_ id: Int, _ label: String) -> String { "interactive.button.\(id).\(label)" }
+        static func footer(_ id: Int) -> String { "interactive.footer.\(id)" }
+        static func embed(_ id: String) -> String { "interactive.embed.\(id)" }
+        static func pollOption(_ i: Int) -> String { "interactive.pollOption.\(i)" }
+        static func mention(_ email: String) -> String { "interactive.mention.\(email)" }
+        static func threadMention(_ id: String) -> String { "interactive.threadMention.\(id)" }
+        static func call(_ id: Int) -> String { "interactive.call.\(id)" }
+        static let actionHistory = "interactive.actionHistory"
+    }
+
+    enum Forward {
+        static let text = "forward.text"
+        static let send = "forward.send"
+        static func room(_ id: String) -> String { "forward.room.\(id)" }
+    }
+
     /// The room's panes.
     enum Pane {
         static let doc = "pane.open.doc"
@@ -162,6 +192,25 @@ enum A11y {
         static let older = "room.older"
         static let replyBar = "room.replyBar"
         static let unconfirmed = "room.unconfirmed"
+        static let actionReply = "room.action.reply"
+        static let actionThread = "room.action.thread"
+        static let actionSelect = "room.action.select"
+        static let actionForward = "room.action.forward"
+        static let actionEdit = "room.action.edit"
+        static let actionDelete = "room.action.delete"
+        static let confirmDelete = "room.confirmDelete"
+        static let editBar = "room.editBar"
+        static let undoThread = "room.undoThread"
+        static let selectionBar = "room.selectionBar"
+        static let copySelection = "room.copySelection"
+        static let forwardSelection = "room.forwardSelection"
+        static let attach = "room.attach"
+        static let emoji = "room.emoji"
+        static let dictate = "room.dictate"
+        static let markDone = "room.markDone"
+        static let threadEnd = "room.threadEnd"
+        static func attachment(_ id: String) -> String { "room.attachment.\(id)" }
+        static func file(_ id: String) -> String { "room.file.\(id)" }
         static let status = "room.status"
         static let skeleton = "room.skeleton"
         static let lost = "room.lost"

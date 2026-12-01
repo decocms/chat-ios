@@ -1,0 +1,538 @@
+import Charts
+import SwiftUI
+import WebKit
+
+/// chat-interactive.choices: the agent's options. Only its human answers; a
+/// pick fills the reply, and the person sends it.
+struct ChoicesView: View {
+    let message: Message
+    let choices: Choices
+    let model: RoomModel
+    @State private var confirming: String?
+
+    var body: some View {
+        let answer = model.answer(to: message)
+        let picked = Set(answer?.text.components(separatedBy: " · ") ?? [])
+        let canAnswer = model.canAnswer(message)
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(choices.options, id: \.self) { option in
+                Button {
+                    if message.isPermissionAsk { confirming = option } else { model.pick(option, on: message) }
+                } label: {
+                    HStack {
+                        Text(option).font(.subheadline.weight(.medium))
+                        Spacer()
+                        if picked.contains(option) { Image(systemName: "checkmark") }
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 38)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(picked.contains(option) ? Theme.primary : Theme.muted))
+                    .foregroundStyle(picked.contains(option) ? Theme.primaryForeground : Theme.foreground)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canAnswer)
+                .accessibilityIdentifier(A11y.Interactive.option(message.id, option))
+            }
+            if canAnswer, !message.isPermissionAsk {
+                Button("Outro…") { model.replyingTo = message; model.draft = "" }
+                    .font(.caption).accessibilityIdentifier(A11y.Interactive.other(message.id))
+            }
+            if answer != nil, !picked.isEmpty, !choices.options.contains(where: picked.contains) {
+                Text("Outro").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+            if choices.closed == .terminal {
+                Text("foi pro terminal").font(.caption).foregroundStyle(Theme.mutedForeground)
+            } else if !canAnswer, answer == nil {
+                Text("esperando \(model.displayName(message.author))").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .confirmationDialog(confirming == "Aprovar" ? "Aprovar o pedido?" : "Negar o pedido?",
+                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+                            titleVisibility: .visible, presenting: confirming) { option in
+            Button(option, role: option == "Negar" ? .destructive : nil) { Task { await model.answerNow(option, to: message) } }
+                .accessibilityIdentifier(A11y.Interactive.confirm)
+        }
+    }
+}
+
+/// chat-interactive.polls: options with counts and who voted; the author closes it.
+struct PollView: View {
+    let poll: Poll
+    let model: RoomModel
+
+    var body: some View {
+        let total = max(1, poll.votes.map(\.count).reduce(0, +))
+        VStack(alignment: .leading, spacing: 8) {
+            Label(poll.question, systemImage: "chart.bar.xaxis").font(.subheadline.weight(.semibold))
+            ForEach(Array(poll.options.enumerated()), id: \.offset) { i, option in
+                let voters = poll.votes.indices.contains(i) ? poll.votes[i] : []
+                let mine = model.me.map(voters.contains) ?? false
+                Button { Task { await model.vote(poll, option: i) } } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Image(systemName: mine ? (poll.multi ? "checkmark.square.fill" : "largecircle.fill.circle")
+                                : (poll.multi ? "square" : "circle"))
+                            Text(option)
+                            Spacer()
+                            Text("\(voters.count)").monospacedDigit()
+                        }
+                        ProgressView(value: Double(voters.count), total: Double(total)).tint(Color(hex: 0x6F5FE0))
+                        if !voters.isEmpty {
+                            Text(voters.map(model.displayName).joined(separator: ", ")).font(.caption2)
+                                .foregroundStyle(Theme.mutedForeground)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(poll.closed)
+                .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
+            }
+            if poll.closed {
+                Text("Votação encerrada").font(.caption).foregroundStyle(Theme.mutedForeground)
+            } else if poll.author == model.me || poll.author == "ai" {
+                Button("Encerrar votação") { Task { await model.closePoll(poll) } }.font(.caption)
+                    .accessibilityIdentifier(A11y.Interactive.closePoll(poll.id))
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+    }
+}
+
+/// chat-interactive.cards (+ card-charts, card-file-state): the web's card
+/// catalog drawn natively. Buttons answer as replies; callTool stays off.
+struct CardView: View {
+    let message: Message
+    let model: RoomModel
+    let api: ChatAPI
+    @State private var fileState: [String: Any] = [:]
+    @State private var fileLine: String?
+    @State private var expanded: String?
+
+    private var spec: CardSpec? { message.card.flatMap(CardSpec.parse) }
+
+    var body: some View {
+        if let spec {
+            VStack(alignment: .leading, spacing: 8) {
+                element(spec.root, spec)
+                if let fileLine { Text(fileLine).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(A11y.Interactive.card(message.id))
+            .task { await loadFile(spec) }
+            .sheet(item: Binding(get: { expanded.map(Expanded.init) }, set: { expanded = $0?.id })) { item in
+                NavigationStack { ScrollView { element(item.id, spec).padding() }.navigationTitle("Card") }
+            }
+        }
+    }
+
+    private struct Expanded: Identifiable { let id: String }
+
+    private func value(_ raw: Any?, _ spec: CardSpec) -> Any? {
+        spec.resolve(raw, state: fileState)
+    }
+
+    private func text(_ raw: Any?, _ spec: CardSpec) -> String {
+        switch value(raw, spec) {
+        case let s as String: s
+        case let n as NSNumber: n.stringValue
+        default: ""
+        }
+    }
+
+    private func numbers(_ raw: Any?, _ spec: CardSpec) -> [Double] {
+        (value(raw, spec) as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+    }
+
+    private func element(_ id: String, _ spec: CardSpec) -> AnyView {
+        guard let node = spec.elements[id] else { return AnyView(EmptyView()) }
+        let props = node.props
+        let children = node.children.map { element($0, spec) }
+        switch node.type {
+        case "Card":
+            return AnyView(VStack(alignment: .leading, spacing: 8) {
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.headline) }
+                if !text(props["subtitle"], spec).isEmpty {
+                    Text(text(props["subtitle"], spec)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                }
+                ForEach(children.indices, id: \.self) { children[$0] }
+            })
+        case "Section":
+            return AnyView(VStack(alignment: .leading, spacing: 6) {
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.subheadline.weight(.semibold)) }
+                ForEach(children.indices, id: \.self) { children[$0] }
+            })
+        case "Text":
+            let style = props["style"] as? String
+            return AnyView(Text(MarkdownBlock.inline(text(props["content"], spec)))
+                .font(style == "code" ? .system(.footnote, design: .monospaced) : style == "bold" ? .body.weight(.semibold) : .body)
+                .foregroundStyle(style == "muted" ? Theme.mutedForeground : Theme.foreground))
+        case "Fields":
+            return AnyView(LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
+                                     alignment: .leading, spacing: 8) { ForEach(children.indices, id: \.self) { children[$0] } })
+        case "Field", "Stat":
+            return AnyView(VStack(alignment: .leading, spacing: 2) {
+                Text(text(props["label"], spec)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text(text(props["value"], spec)).font(.headline).monospacedDigit()
+                if !text(props["delta"], spec).isEmpty { Text(text(props["delta"], spec)).font(.caption2) }
+            })
+        case "Table":
+            let headers = (value(props["headers"], spec) as? [Any] ?? []).map { "\($0)" }
+            let rows = (value(props["rows"], spec) as? [[Any]] ?? []).prefix(50).map { $0.map { "\($0)" } }
+            return AnyView(ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                    GridRow { ForEach(headers, id: \.self) { Text($0).font(.caption.weight(.semibold)) } }
+                    Divider()
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.caption) } }
+                    }
+                }
+            })
+        case "Chart", "LineChart", "AreaChart", "BarChart", "Sparkline":
+            return AnyView(chart(node, spec).frame(height: node.type == "Sparkline" ? 40 : 160)
+                .onTapGesture { expanded = id }
+                .accessibilityIdentifier(A11y.Interactive.chart(message.id)))
+        case "Divider":
+            return AnyView(Divider())
+        case "Image":
+            return AnyView(FileChip(file: Message.File(id: (text(props["url"], spec) as NSString).lastPathComponent,
+                                                      name: text(props["alt"], spec), type: "image/png"), room: model.book.id) {})
+        case "Actions":
+            return AnyView(HStack { ForEach(children.indices, id: \.self) { children[$0] } })
+        case "Button":
+            let action = props["action"] as? [String: Any]
+            let answer = (action?["reply"] as? String) ?? (props["value"] as? String) ?? text(props["label"], spec)
+            let off = action?["callTool"] != nil || action?["setState"] != nil
+            return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
+                .buttonStyle(.borderedProminent)
+                .tint(props["style"] as? String == "danger" ? Theme.destructive : Theme.primary)
+                .controlSize(.small)
+                .disabled(off || !model.canAnswer(message))
+                .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
+        case "LinkButton":
+            let url = text(props["url"], spec)
+            return AnyView(Link(text(props["label"], spec), destination: Self.link(url, room: model.book.id))
+                .font(.subheadline.weight(.medium)))
+        case "List":
+            return AnyView(VStack(alignment: .leading) { ForEach(children.indices, id: \.self) { children[$0] } })
+        default:
+            return AnyView(VStack(alignment: .leading) { ForEach(children.indices, id: \.self) { children[$0] } })
+        }
+    }
+
+    private struct Point: Identifiable { let id = UUID(); let label: String; let value: Double; let series: String }
+
+    @ViewBuilder private func chart(_ node: CardSpec.Element, _ spec: CardSpec) -> some View {
+        let props = node.props
+        let points: [Point] = {
+            if let data = value(props["data"], spec) as? [[String: Any]] {
+                return data.map { row in
+                    let label = row["label"].map { "\($0)" } ?? ""
+                    return Point(label: label, value: (row["value"] as? NSNumber)?.doubleValue ?? 0, series: "")
+                }
+            }
+            if node.type == "Sparkline" {
+                return numbers(props["values"], spec).enumerated().map { Point(label: "\($0.offset)", value: $0.element, series: "") }
+            }
+            let labels = (value(props["labels"], spec) as? [Any] ?? []).map { "\($0)" }
+            let series = value(props["series"], spec) as? [[String: Any]] ?? []
+            return series.flatMap { s in
+                let name = (s["name"] ?? s["label"]).map { "\($0)" } ?? ""
+                let values = (s["values"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+                return zip(labels, values).map { Point(label: $0, value: $1, series: name) }
+            }
+        }()
+        let bar = node.type == "BarChart" || props["kind"] as? String == "bar"
+        Chart(points) { point in
+            if bar {
+                BarMark(x: .value("x", point.label), y: .value("y", point.value)).foregroundStyle(by: .value("s", point.series))
+            } else if node.type == "AreaChart" {
+                AreaMark(x: .value("x", point.label), y: .value("y", point.value)).foregroundStyle(by: .value("s", point.series))
+            } else {
+                LineMark(x: .value("x", point.label), y: .value("y", point.value)).foregroundStyle(by: .value("s", point.series))
+            }
+        }
+        .chartLegend(points.contains { !$0.series.isEmpty } ? .visible : .hidden)
+        .chartXAxis(node.type == "Sparkline" ? .hidden : .automatic)
+        .chartYAxis(node.type == "Sparkline" ? .hidden : .automatic)
+    }
+
+    /// card-file-state: a card bound to a room JSON file reads it and says when it changed.
+    private func loadFile(_ spec: CardSpec) async {
+        guard let name = spec.state["$file"] as? String else { return }
+        let base = (name as NSString).lastPathComponent
+        let candidates = [base, base.replacingOccurrences(of: "/", with: "_"), "data_" + base]
+        guard let file = model.files.filter({ candidates.contains($0.name) }).max(by: { $0.ts < $1.ts }) else {
+            fileLine = String(localized: "Carregando \(name)…")
+            return
+        }
+        do {
+            let data = HomeModel.usesSampleData ? Data("{}".utf8) : try await api.file(model.book.id, file.id)
+            guard data.count <= 256_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw APIError(status: 0, message: String(localized: "não é um objeto JSON"))
+            }
+            fileState = object
+            let ago = Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named))
+            fileLine = String(localized: "Atualizado \(ago) · \(name)")
+        } catch {
+            fileLine = String(localized: "Não consegui ler \(name): \(error.localizedDescription)")
+        }
+    }
+
+    static func link(_ raw: String, room: String) -> URL {
+        if raw.hasPrefix("#m") || raw.hasPrefix("#e") || raw.hasPrefix("#doc") {
+            let fragment = raw.dropFirst()
+            if fragment.hasPrefix("e") { return URL(string: "https://chat.decocms.com/b/\(room)?t=\(fragment.dropFirst())")! }
+            return URL(string: "https://chat.decocms.com/b/\(room)#\(fragment)")!
+        }
+        return URL(string: raw) ?? URL(string: "https://chat.decocms.com/b/\(room)")!
+    }
+}
+
+/// The card JSON (shared/card.ts): elements by id, a root, optional state.
+struct CardSpec {
+    struct Element {
+        let type: String
+        let props: [String: Any]
+        let children: [String]
+    }
+
+    let root: String
+    let elements: [String: Element]
+    let state: [String: Any]
+
+    static func parse(_ json: String) -> CardSpec? {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let root = object["root"] as? String,
+              let raw = object["elements"] as? [String: [String: Any]] else { return nil }
+        var elements: [String: Element] = [:]
+        for (id, element) in raw {
+            elements[id] = Element(type: element["type"] as? String ?? "", props: element["props"] as? [String: Any] ?? [:],
+                                   children: element["children"] as? [String] ?? [])
+        }
+        return CardSpec(root: root, elements: elements, state: object["state"] as? [String: Any] ?? [:])
+    }
+
+    /// `{"$state": "/ptr"}` and `${/ptr}` templates, against the card's state
+    /// merged with the bound file's.
+    func resolve(_ raw: Any?, state extra: [String: Any]) -> Any? {
+        let merged = state.merging(extra) { _, new in new }
+        func pointer(_ path: String) -> Any? {
+            path.split(separator: "/").reduce(merged as Any?) { node, key in
+                if let dict = node as? [String: Any] { return dict[String(key)] }
+                if let list = node as? [Any], let i = Int(key), list.indices.contains(i) { return list[i] }
+                return nil
+            }
+        }
+        if let dict = raw as? [String: Any], let path = dict["$state"] as? String { return pointer(path) }
+        if let text = raw as? String, text.contains("${") {
+            var out = text
+            while let start = out.range(of: "${"), let end = out.range(of: "}", range: start.upperBound ..< out.endIndex) {
+                let value = pointer(String(out[start.upperBound ..< end.lowerBound])).map { "\($0)" } ?? ""
+                out.replaceSubrange(start.lowerBound ..< end.upperBound, with: value)
+            }
+            return out
+        }
+        return raw
+    }
+}
+
+/// chat.acks + chat.receipts: who is on it, who finished, who read it.
+struct MessageFooter: View {
+    let message: Message
+    let model: RoomModel
+
+    var body: some View {
+        let acks = model.acks(for: message)
+        let readers = model.readers(of: message)
+        let others = max(0, model.members.count - 1)
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(acks.enumerated()), id: \.offset) { _, ack in
+                let who = "\(ack.name ?? ack.who) de \(model.displayName(ack.email))"
+                if ack.status == "blocked" {
+                    Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
+                } else if ack.status == "doing", model.isFresh(ack) {
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.mini)
+                        Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
+                    }
+                } else if ack.status == "doing" {
+                    Text("– \(ack.name ?? ack.who) parou")
+                } else if ack.status == "done" {
+                    Text("✓ \(who) fez isso")
+                }
+            }
+            if !readers.isEmpty, message.author == model.me {
+                Text(readers.count < others ? "✓✓ visto por \(readers.count) de \(others)" : "✓✓ visto por \(readers.count)")
+                    .accessibilityLabel("Visto por \(readers.joined(separator: ", "))")
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(Theme.mutedForeground)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11y.Interactive.footer(message.id))
+    }
+}
+
+/// chat.embeds: an app the agent attached, inline with a capped height and a
+/// full-screen button. ponytail: no AppBridge yet, so the app can't post or
+/// move tasks (chat.embed-permission) — it only shows.
+struct EmbedView: View {
+    let file: Message.File
+    let room: String
+    let api: ChatAPI
+    @State private var html: String?
+    @State private var full = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            WebHTML(html: html ?? "").frame(height: min(420, UIScreen.main.bounds.height * 0.55))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            Button("Abrir em tela cheia") { full = true }.font(.caption)
+        }
+        .task {
+            html = HomeModel.usesSampleData ? "<h3>App</h3>" : (try? await api.file(room, file.id)).map { String(decoding: $0, as: UTF8.self) }
+        }
+        .sheet(isPresented: $full) { WebHTML(html: html ?? "").ignoresSafeArea() }
+        .accessibilityIdentifier(A11y.Interactive.embed(file.id))
+    }
+}
+
+struct WebHTML: UIViewRepresentable {
+    let html: String
+
+    func makeUIView(context _: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.isOpaque = false
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context _: Context) {
+        view.loadHTMLString(html, baseURL: nil)
+    }
+}
+
+/// chat.history: a message's earlier versions (the room owner only).
+struct HistorySheet: View {
+    let versions: [MessageVersion]
+    let model: RoomModel
+
+    var body: some View {
+        NavigationStack {
+            List(Array(versions.enumerated()), id: \.offset) { _, version in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(version.kind == "delete" ? "Apagada" : "Editada").font(.caption.weight(.semibold))
+                    Text(version.text.isEmpty ? "—" : version.text)
+                    Text("\(model.displayName(version.by)) · \(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())")
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                }
+            }
+            .navigationTitle("Histórico da mensagem").navigationBarTitleDisplayMode(.inline)
+            .accessibilityIdentifier(A11y.Interactive.history)
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// composer.poll-create: a question, two or more options, single or multiple.
+struct PollCreateSheet: View {
+    let model: RoomModel
+    @State private var question = ""
+    @State private var options = ["", ""]
+    @State private var multi = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var valid: Bool {
+        !question.trimmingCharacters(in: .whitespaces).isEmpty
+            && options.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count >= 2
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Pergunta", text: $question).accessibilityIdentifier(A11y.Interactive.pollQuestion)
+                Section("Opções") {
+                    ForEach(options.indices, id: \.self) { i in
+                        TextField("Opção \(i + 1)", text: $options[i]).accessibilityIdentifier(A11y.Interactive.pollOption(i))
+                    }
+                    if options.count < 10 { Button("Adicionar opção") { options.append("") } }
+                }
+                Toggle("Várias respostas", isOn: $multi)
+            }
+            .navigationTitle("Nova votação").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Postar") {
+                        Task {
+                            await model.createPoll(question: question, options: options.filter { !$0.isEmpty }, multi: multi)
+                            dismiss()
+                        }
+                    }
+                    .disabled(!valid)
+                    .accessibilityIdentifier(A11y.Interactive.pollPost)
+                }
+            }
+        }
+    }
+}
+
+/// composer.mentions: typing @ lists the room's people; # lists its threads.
+struct MentionSuggestions: View {
+    let model: RoomModel
+
+    var body: some View {
+        if let token = Self.token(model.draft) {
+            let q = token.dropFirst().lowercased()
+            let people = token.hasPrefix("@") ? model.members.filter { email in
+                q.isEmpty || model.displayName(email).lowercased().contains(q) || (model.handles[email] ?? email).lowercased().contains(q)
+            } : []
+            let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
+            if !people.isEmpty || !threads.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(people.prefix(8), id: \.self) { email in
+                            Button { insert("@\(model.handles[email] ?? String(email.split(separator: "@").first ?? "")) ") } label: {
+                                HStack(spacing: 6) {
+                                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 22)
+                                    Text(model.displayName(email)).font(.caption.weight(.medium))
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention(email))
+                        }
+                        ForEach(threads.prefix(8)) { epic in
+                            Button { insert("https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id) ") } label: {
+                                Text("# \(epic.title)").font(.caption.weight(.medium)).lineLimit(1)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.threadMention(epic.id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The word being typed, when it starts with @ or #.
+    static func token(_ draft: String) -> String? {
+        guard let last = draft.split(separator: " ", omittingEmptySubsequences: false).last,
+              last.hasPrefix("@") || last.hasPrefix("#") else { return nil }
+        return String(last)
+    }
+
+    private func insert(_ text: String) {
+        guard let token = Self.token(model.draft) else { return }
+        model.draft = String(model.draft.dropLast(token.count)) + text
+    }
+}

@@ -31,6 +31,10 @@ targets:
         CFBundleDisplayName: deco.chat
         # Portuguese first, like the web; system strings and dates follow it.
         CFBundleDevelopmentRegion: pt-BR
+        NSMicrophoneUsageDescription: Pra ditar mensagens e entrar em chamadas.
+        NSSpeechRecognitionUsageDescription: Pra transformar o que você fala em texto no compositor.
+        NSPhotoLibraryUsageDescription: Pra anexar fotos às mensagens.
+        NSCameraUsageDescription: Pra tirar uma foto e anexar.
         NSFaceIDUsageDescription: Para travar o deco.chat com o seu rosto, se você ligar a trava em Configurações.
         CFBundleLocalizations: [pt-BR, en]
         UILaunchScreen: {}

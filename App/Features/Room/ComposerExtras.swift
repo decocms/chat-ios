@@ -1,0 +1,150 @@
+import AVFoundation
+import QuickLook
+import Speech
+import SwiftUI
+
+/// composer.emoji: a grid with "Buscar emoji…", by the emoji's Unicode name.
+struct EmojiPicker: View {
+    let pick: (String) -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    static let all: [String] = {
+        let ranges: [ClosedRange<UInt32>] = [0x1F600 ... 0x1F64F, 0x1F44B ... 0x1F64F, 0x1F680 ... 0x1F6C5, 0x1F300 ... 0x1F5FF,
+                                             0x1F900 ... 0x1F9FF, 0x2600 ... 0x26FF, 0x2700 ... 0x27BF]
+        var seen = Set<String>()
+        return ranges.flatMap { $0 }.compactMap(Unicode.Scalar.init).filter(\.properties.isEmojiPresentation)
+            .map(String.init).filter { seen.insert($0).inserted }
+    }()
+
+    private var shown: [String] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return Self.all }
+        return Self.all.filter { ($0.unicodeScalars.first?.properties.name ?? "").lowercased().contains(q) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            TextField("Buscar emoji…", text: $query)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(.horizontal, 14).frame(height: 40)
+                .background(Capsule().fill(Theme.muted))
+                .padding(.horizontal, 12)
+                .accessibilityIdentifier("emoji.search")
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
+                    ForEach(shown, id: \.self) { emoji in
+                        Button(emoji) { pick(emoji); dismiss() }.font(.system(size: 30))
+                            .accessibilityIdentifier("emoji.\(emoji)")
+                    }
+                }
+                .padding(12)
+            }
+            .navigationTitle("Emoji").navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// composer.dictation: the microphone writes into the draft, on the device.
+@MainActor
+@Observable
+final class Dictation {
+    private(set) var listening = false
+    private(set) var error: String?
+    private let engine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+
+    func toggle(into draft: Binding<String>) async {
+        if listening { stop(); return }
+        guard await Self.authorized() else {
+            error = String(localized: "Libere o microfone e o reconhecimento de fala em Ajustes.")
+            return
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale.current), recognizer.isAvailable else {
+            error = String(localized: "Ditado indisponível agora.")
+            return
+        }
+        let base = draft.wrappedValue
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        self.request = request
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement, options: .duckOthers)
+            try AVAudioSession.sharedInstance().setActive(true, options: .notifyOthersOnDeactivation)
+            let input = engine.inputNode
+            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+                request.append(buffer)
+            }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        listening = true
+        error = nil
+        task = recognizer.recognitionTask(with: request) { result, failure in
+            Task { @MainActor in
+                if let text = result?.bestTranscription.formattedString {
+                    draft.wrappedValue = base.isEmpty ? text : base + " " + text
+                }
+                if failure != nil || result?.isFinal == true { self.stop() }
+            }
+        }
+    }
+
+    func stop() {
+        guard listening else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        task?.cancel()
+        listening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private static func authorized() async -> Bool {
+        let speech = await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        }
+        let mic = await AVAudioApplication.requestRecordPermission()
+        return speech && mic
+    }
+}
+
+/// The file viewer (chat.attachments, files.viewer): downloads with the
+/// person's token, then QuickLook shows it (images, PDF, audio, video, text).
+struct FileViewer: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let preview = QLPreviewController()
+        preview.dataSource = context.coordinator
+        return UINavigationController(rootViewController: preview)
+    }
+
+    func updateUIViewController(_: UINavigationController, context _: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        init(url: URL) { self.url = url }
+        func numberOfPreviewItems(in _: QLPreviewController) -> Int { 1 }
+        func previewController(_: QLPreviewController, previewItemAt _: Int) -> QLPreviewItem { url as NSURL }
+    }
+}
+
+/// Downloads a room file to a temporary file named after it, for the viewer.
+enum FileDownload {
+    static func local(_ file: Message.File, room: String, api: ChatAPI) async throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "files/\(file.id)", directoryHint: .isDirectory)
+        let url = dir.appending(path: file.name.isEmpty ? file.id : file.name)
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let data = HomeModel.usesSampleData ? Data("arquivo de exemplo".utf8) : try await api.file(room, file.id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: url)
+        return url
+    }
+}

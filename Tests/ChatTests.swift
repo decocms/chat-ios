@@ -128,7 +128,7 @@ final class RoomIconTests: XCTestCase {
 final class BaseEpicTests: XCTestCase {
     func testRoomLinksFromEveryEntrance() {
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123")!), RoomLink(roomID: "abc123"))
-        XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1"))
+        XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1", message: 40))
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123#ee1")!), RoomLink(roomID: "abc123", thread: "e1"))
         XCTAssertEqual(RoomLink(URL(string: "cx.deco.ios://b/abc123")!), RoomLink(roomID: "abc123"))
         XCTAssertNil(RoomLink(URL(string: "https://example.com/b/abc123")!))
@@ -237,5 +237,54 @@ final class RoomShellTests: XCTestCase {
                        .pins([Pin(id: "p", kind: "link", ref: "https://x", title: nil)]))
         XCTAssertEqual(parse(#"{"jsonrpc":"2.0","method":"presence","params":{"people":[{"email":"a","online":true}],"all":1}}"#),
                        .presence(["a": true], all: true))
+    }
+}
+
+final class RichTextTests: XCTestCase {
+    func testChipsReadLikeTheWeb() {
+        let context = RichContext(me: ["gui"], files: ["f1": "briefing.pdf"], threads: ["e1": "Login"], rooms: ["r1": "iOS"])
+        XCTAssertEqual(MarkdownBlock.chipLabel(URL(string: "https://github.com/decocms/chat/pull/656")!, context), "⌥ decocms/chat #656")
+        XCTAssertEqual(MarkdownBlock.chipLabel(URL(string: "https://github.com/decocms/chat/commit/9b4c71e4abc")!, context), "⌥ decocms/chat@9b4c71e")
+        XCTAssertEqual(MarkdownBlock.chipLabel(URL(string: "https://chat.decocms.com/b/r1")!, context), "# iOS")
+        XCTAssertEqual(MarkdownBlock.chipLabel(URL(string: "https://chat.decocms.com/b/r1?t=e1")!, context), "# Login")
+        XCTAssertEqual(MarkdownBlock.chipLabel(URL(string: "https://chat.decocms.com/b/r1#ff1")!, context), "📎 briefing.pdf")
+        XCTAssertNil(MarkdownBlock.chipLabel(URL(string: "https://example.com/x")!, context))
+    }
+
+    /// rich-text.mentions: yours in purple bold, others bold.
+    func testYourMentionIsPurple() {
+        let out = MarkdownBlock.inline("oi @gui e @ana", context: RichContext(me: ["gui"]))
+        let runs = out.runs.filter { $0.foregroundColor != nil }
+        XCTAssertEqual(runs.count, 1, "only your mention is coloured")
+        XCTAssertEqual(String(out[runs[0].range].characters), "@gui")
+    }
+
+    func testBareLinksBecomeLinks() {
+        let out = MarkdownBlock.inline("veja https://example.com/a")
+        XCTAssertTrue(out.runs.contains { $0.link?.absoluteString == "https://example.com/a" })
+    }
+
+    func testJumbo() {
+        XCTAssertTrue(MarkdownBlock.isJumbo("🎉"))
+        XCTAssertTrue(MarkdownBlock.isJumbo("👍🏽 🔥"))
+        XCTAssertFalse(MarkdownBlock.isJumbo("ok 🎉"))
+        XCTAssertFalse(MarkdownBlock.isJumbo("1"))
+        XCTAssertFalse(MarkdownBlock.isJumbo("🎉🎉🎉🎉"))
+    }
+
+    /// composer.attachments: up to 10 files, 10 MB each (audio 50 MB).
+    @MainActor
+    func testAttachmentLimits() async {
+        setenv("DECO_SAMPLE_DATA", "1", 1)
+        defer { unsetenv("DECO_SAMPLE_DATA") }
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        let api = ChatAPI(origin: URL(string: "https://x")!, token: { "" })
+        await model.attach(data: Data(count: 11_000_000), name: "big.pdf", type: "application/pdf", api: api)
+        XCTAssertTrue(model.attachments.isEmpty)
+        XCTAssertNotNil(model.notice)
+        await model.attach(data: Data(count: 11_000_000), name: "talk.m4a", type: "audio/mp4", api: api)
+        XCTAssertEqual(model.attachments.count, 1, "audio may be up to 50 MB")
+        for i in 0 ..< 12 { await model.attach(data: Data(count: 10), name: "\(i).txt", type: "text/plain", api: api) }
+        XCTAssertEqual(model.attachments.count, 10)
     }
 }

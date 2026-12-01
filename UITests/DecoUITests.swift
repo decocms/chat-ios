@@ -76,7 +76,8 @@ final class DecoUITests: XCTestCase {
     func testThreadDrawerOpensAThread() {
         let app = openSampleRoom()
         XCTAssertFalse(app.descendants(matching: .any)["room.message.5"].exists, "a thread's line leaked into main")
-        app.buttons["room.title"].tap()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
         let thread = app.buttons["room.thread.a5671a52"]
         XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
         XCTAssertTrue(app.staticTexts["1/2 tarefas"].exists, "no task progress")
@@ -463,7 +464,8 @@ final class DecoUITests: XCTestCase {
     /// room-sidebar.nested + thread-row + thread-menu + suggestions + pins in the drawer.
     func testDrawer() {
         let app = openSampleRoom()
-        app.buttons["room.title"].tap()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
         captureScreen("drawer")
@@ -522,6 +524,170 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(approve.waitForExistence(timeout: 3), "approved ask still there")
     }
 
+    // MARK: Epic 4 — chat and composer
+
+    private func longPress(_ app: XCUIApplication, message id: Int) {
+        let row = app.descendants(matching: .any)["room.message.\(id)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 1.2)
+    }
+
+    private func send(_ app: XCUIApplication, _ text: String) {
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText(text)
+        app.buttons["room.send"].tap()
+    }
+
+    /// chat.edit + chat.delete on your own message.
+    func testEditAndDeleteYourMessage() {
+        let app = openSampleRoom()
+        send(app, "versão um")
+        longPress(app, message: 6)
+        app.buttons["room.action.edit"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.editBar"].waitForExistence(timeout: 3), "no Editando bar")
+        let composer = app.textFields["room.composer"]
+        composer.clearAndType("versão dois")
+        app.buttons["room.send"].tap()
+        XCTAssertTrue(app.staticTexts["(editada)"].waitForExistence(timeout: 3), "no (editada)")
+        longPress(app, message: 6)
+        app.buttons["room.action.delete"].tap()
+        app.buttons["room.confirmDelete"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Mensagem apagada"].waitForExistence(timeout: 3))
+    }
+
+    /// chat.create-thread: opens at once, Desfazer brings you back.
+    func testCreateThreadFromAMessageWithUndo() {
+        let app = openSampleRoom()
+        longPress(app, message: 4)
+        app.buttons["room.action.thread"].tap()
+        let undo = app.buttons["room.undoThread"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), "no Desfazer")
+        XCTAssertTrue(app.buttons["room.title"].label.contains("faz mais simétrico"), "thread not opened with the message's title")
+        undo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.2"].waitForExistence(timeout: 3), "undo didn't go back to main")
+    }
+
+    /// chat.jumbo-emoji
+    func testEmojiOnlyMessageIsBig() {
+        let app = openSampleRoom()
+        app.buttons["room.emoji"].tap()
+        let field = app.textFields["emoji.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("party")
+        let party = app.buttons["emoji.🎉"]
+        XCTAssertTrue(party.waitForExistence(timeout: 5), "no emoji grid")
+        party.tap()
+        XCTAssertEqual(app.textFields["room.composer"].value as? String, "🎉", "emoji not inserted")
+        app.buttons["room.send"].tap()
+        XCTAssertTrue(app.staticTexts["jumbo"].waitForExistence(timeout: 3), "emoji-only message not jumbo")
+    }
+
+    /// forward.select + copy + send.
+    func testSelectCopyAndForward() {
+        let app = openSampleRoom()
+        longPress(app, message: 4)
+        app.buttons["room.action.select"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.selectionBar"].waitForExistence(timeout: 3), "no selection bar")
+        app.buttons["room.copySelection"].tap()
+        XCTAssertTrue(app.staticTexts["Copiado"].waitForExistence(timeout: 3))
+        app.buttons["room.forwardSelection"].tap()
+        let target = app.buttons["forward.room.f94aedb83899"]
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "no destinations")
+        target.tap()
+        let text = app.textViews["forward.text"].exists ? app.textViews["forward.text"] : app.textFields["forward.text"]
+        XCTAssertTrue((text.value as? String ?? "").contains("simétrico"), "quote not pre-filled")
+        app.buttons["forward.send"].tap()
+        XCTAssertTrue(app.staticTexts["Encaminhado pra chat-ux"].waitForExistence(timeout: 3))
+    }
+
+    /// rich-text.github-chips + mentions render; chat.attachments: the file card under the message.
+    func testRichTextAndFileCard() {
+        let app = openSampleRoom()
+        XCTAssertTrue(app.buttons["room.file.f1"].exists, "no file card")
+        let row = app.descendants(matching: .any)["room.message.4"]
+        XCTAssertTrue(row.label.contains("decocms/chat-ios #3") || app.links["⌥ decocms/chat-ios #3"].exists
+                      || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'decocms/chat-ios #3'")).count > 0, "no GitHub chip")
+    }
+
+    /// composer.mark-done + chat.thread-end
+    func testMarkDoneSuggestionThenThreadEnd() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2")
+        let markDone = app.buttons["room.markDone"]
+        XCTAssertTrue(markDone.waitForExistence(timeout: 10), "no Marcar como concluída")
+        markDone.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.threadEnd"].waitForExistence(timeout: 3), "no thread-end notice")
+    }
+
+    /// chat.scroll-anchor: #m<id> opens on that message.
+    func testLinkToAMessage() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m1")
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.1"].isHittable, "not scrolled to the message")
+    }
+
+    /// chat-interactive.choices + permission + polls + cards; chat.acks; chat.call-lines.
+    func testInteractiveMessages() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
+        let option = app.buttons["interactive.option.-5.Z3b"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10), "no options on the agent's question")
+        option.tap()
+        XCTAssertEqual(app.textFields["room.composer"].value as? String, "Z3b", "pick didn't fill the reply")
+        XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].exists, "pick isn't a reply")
+        app.buttons["room.send"].tap()
+        XCTAssertFalse(app.buttons["interactive.option.-5.Z3a"].isEnabled, "answered question still open")
+
+        app.buttons["interactive.option.-4.Aprovar"].tap()
+        app.buttons["interactive.confirm"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["interactive.option.-4.Aprovar"].waitForEnabled(timeout: 3), "permission still open")
+
+        let vote = app.buttons["interactive.vote.poll1.1"]
+        app.scrollTo(vote)
+        vote.tap()
+        XCTAssertTrue(app.staticTexts["Gui"].waitForExistence(timeout: 3), "vote doesn't show who voted")
+
+        app.scrollTo(app.descendants(matching: .any)["interactive.card.-2"])
+        XCTAssertTrue(app.descendants(matching: .any)["interactive.card.-2"].exists, "no card")
+        XCTAssertTrue(app.staticTexts["Placar iOS"].exists, "card title missing")
+        XCTAssertTrue(app.descendants(matching: .any)["interactive.chart.-2"].exists, "no chart")
+        XCTAssertTrue(app.descendants(matching: .any)["interactive.call.-1"].exists, "no call line")
+        captureScreen("interactive")
+    }
+
+    /// chat.acks + chat.thinking: who is on it, on the message and above the composer.
+    func testAgentWorkingShows() {
+        let app = openSampleRoom()
+        XCTAssertTrue(app.descendants(matching: .any)["interactive.footer.2"].label.contains("está fazendo isso"), "no doing ack")
+        XCTAssertTrue(app.descendants(matching: .any)["interactive.workers"].exists, "no 'trabalhando nisso'")
+    }
+
+    /// composer.poll-create
+    func testCreatePoll() {
+        let app = openSampleRoom()
+        app.buttons["room.attach"].tap()
+        app.buttons["interactive.pollCreate"].tap()
+        let q = app.textFields["interactive.pollQuestion"]
+        XCTAssertTrue(q.waitForExistence(timeout: 3))
+        q.tap(); q.typeText("Almoço?")
+        app.textFields["interactive.pollOption.0"].tap(); app.textFields["interactive.pollOption.0"].typeText("Sim")
+        app.textFields["interactive.pollOption.1"].tap(); app.textFields["interactive.pollOption.1"].typeText("Não")
+        app.buttons["interactive.pollPost"].tap()
+        XCTAssertTrue(app.staticTexts["Almoço?"].waitForExistence(timeout: 5), "poll not posted")
+    }
+
+    /// composer.mentions: @ lists people and inserts their handle.
+    func testMentionSuggestions() {
+        let app = openSampleRoom()
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("oi @raf")
+        let pick = app.buttons["interactive.mention.rafael@deco.cx"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 3), "no suggestion")
+        pick.tap()
+        XCTAssertEqual(composer.value as? String, "oi @rafael ")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
@@ -555,6 +721,15 @@ extension XCUIElement {
     func clearAndType(_ text: String) {
         guard let current = value as? String, !current.isEmpty else { typeText(text); return }
         typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + text)
+    }
+}
+
+extension XCUIElement {
+    /// Waits for the element to be enabled; returns whether it is.
+    func waitForEnabled(timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end { if exists, isEnabled { return true }; usleep(200_000) }
+        return exists && isEnabled
     }
 }
 
