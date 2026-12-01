@@ -31,6 +31,8 @@ enum RoomEvent: Equatable {
     case closed(id: Int, choices: String)
     case card(id: Int, card: String)
     case history(id: Int, versions: [MessageVersion])
+    case docVersions(epic: String?, versions: [DocVersion])
+    case docVersion(id: Int, text: String)
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
@@ -113,6 +115,11 @@ enum RoomEvent: Equatable {
         case "msgCard":
             guard let id = params["id"] as? Int, let card = params["card"] as? String else { return nil }
             return .card(id: id, card: card)
+        case "docVersions":
+            return .docVersions(epic: params["epic"] as? String, versions: decode([DocVersion].self, params["versions"]) ?? [])
+        case "docVersion":
+            guard let id = params["id"] as? Int else { return nil }
+            return .docVersion(id: id, text: params["text"] as? String ?? "")
         case "history":
             guard let id = params["id"] as? Int else { return nil }
             return .history(id: id, versions: decode([MessageVersion].self, params["versions"]) ?? [])

@@ -688,6 +688,97 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "oi @rafael ")
     }
 
+    // MARK: Epic 5 — doc, tasks, decisions, reminders
+
+    /// documents.view + mermaid + cards + embedded-apps + edit + versions + fullscreen.
+    func testDoc() {
+        let app = openSampleRoom()
+        app.buttons["pane.open.doc"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "doc not rendered")
+        XCTAssertTrue(app.descendants(matching: .any)["doc.mermaid"].exists, "mermaid block not drawn")
+        XCTAssertTrue(app.descendants(matching: .any)["doc.card"].exists, "card block not drawn")
+        app.scrollTo(app.descendants(matching: .any)["doc.app.placar"])
+        XCTAssertTrue(app.descendants(matching: .any)["doc.app.placar"].exists, "room app not embedded")
+        XCTAssertTrue(app.descendants(matching: .any)["doc.appSize"].exists, "no Tamanho")
+        captureScreen("doc")
+
+        app.buttons["doc.menu"].tap()
+        app.buttons["doc.edit"].tap()
+        let editor = app.textViews["doc.editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 3), "no editor")
+        editor.tap()
+        editor.typeText("\nlinha nova do iPhone")
+        app.buttons["doc.done"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'linha nova do iPhone'")).firstMatch
+            .waitForExistence(timeout: 3), "edit not kept")
+
+        app.buttons["doc.menu"].tap()
+        app.buttons["doc.versions"].tap()
+        let version = app.buttons["doc.version.1"]
+        XCTAssertTrue(version.waitForExistence(timeout: 3), "no versions")
+        version.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["doc.oldVersion"].waitForExistence(timeout: 3), "old version didn't open")
+        app.swipeDown(velocity: .fast)
+
+        app.buttons["doc.menu"].tap()
+        app.buttons["doc.expand"].tap()
+        let exit = app.buttons["doc.exitFull"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 3), "no full screen")
+        exit.tap()
+    }
+
+    /// documents.task-progress + tasks.list/toggle/edit.
+    func testTasks() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let doc = app.buttons["pane.open.doc"]
+        XCTAssertTrue(doc.waitForExistence(timeout: 10))
+        XCTAssertEqual(doc.label, "Doc 1/2", "Doc button doesn't show progress")
+        app.buttons["tasks.open"].tap()
+        XCTAssertTrue(app.staticTexts["1/2 feitas"].waitForExistence(timeout: 5))
+        app.buttons["tasks.toggle.t2"].tap()
+        XCTAssertTrue(app.staticTexts["2/2 feitas"].waitForExistence(timeout: 3), "toggle didn't update progress")
+        let field = app.textFields["tasks.new"]
+        field.tap()
+        field.typeText("Push nativo")
+        app.buttons["tasks.add"].tap()
+        XCTAssertTrue(app.staticTexts["2/3 feitas"].waitForExistence(timeout: 3), "new task not added")
+        app.buttons["tasks.row.t1"].tap()
+        let title = app.textFields["tasks.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        title.tap()
+        title.clearAndType("Login com person")
+        app.buttons["tasks.save"].tap()
+        XCTAssertTrue(app.staticTexts["Login com person"].waitForExistence(timeout: 3), "rename not kept")
+        app.buttons["tasks.row.t1"].tap()
+        app.buttons["tasks.delete"].tap()
+        XCTAssertFalse(app.buttons["tasks.row.t1"].waitForExistence(timeout: 2), "deleted task still there")
+    }
+
+    /// decisions.delete with confirmation; reminders.edit creates one.
+    func testDecisionsAndReminders() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["pane.open.decisions"].tap()
+        let decision = app.descendants(matching: .any)["pane.decision.1"].firstMatch
+        XCTAssertTrue(decision.waitForExistence(timeout: 5))
+        decision.press(forDuration: 1.2)
+        app.buttons["pane.deleteDecision"].tap()
+        app.buttons["pane.confirmDeleteDecision"].firstMatch.tap()
+        XCTAssertFalse(decision.waitForExistence(timeout: 2), "decision not deleted")
+        app.goBack()
+
+        app.buttons["pane.more"].tap()
+        app.buttons["pane.open.reminders"].tap()
+        app.buttons["pane.newReminder"].tap()
+        let name = app.textFields["pane.reminderName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText("status")
+        let text = app.textViews["pane.reminderText"].exists ? app.textViews["pane.reminderText"] : app.textFields["pane.reminderText"]
+        text.tap(); text.typeText("todo dia às 9h, status do app")
+        app.buttons["pane.saveReminder"].tap()
+        XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]

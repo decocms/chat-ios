@@ -148,6 +148,36 @@ enum A11y {
         static func room(_ id: String) -> String { "forward.room.\(id)" }
     }
 
+    enum Doc {
+        static let editor = "doc.editor"
+        static let done = "doc.done"
+        static let edit = "doc.edit"
+        static let versions = "doc.versions"
+        static let expand = "doc.expand"
+        static let exitFull = "doc.exitFull"
+        static let menu = "doc.menu"
+        static let mermaid = "doc.mermaid"
+        static let card = "doc.card"
+        static let appSize = "doc.appSize"
+        static let oldVersion = "doc.oldVersion"
+        static func app(_ name: String) -> String { "doc.app.\(name)" }
+        static func version(_ id: Int) -> String { "doc.version.\(id)" }
+    }
+
+    enum Tasks {
+        static let new = "tasks.new"
+        static let open = "tasks.open"
+        static let add = "tasks.add"
+        static let progress = "tasks.progress"
+        static let title = "tasks.title"
+        static let owner = "tasks.owner"
+        static let due = "tasks.due"
+        static let delete = "tasks.delete"
+        static let save = "tasks.save"
+        static func toggle(_ id: String) -> String { "tasks.toggle.\(id)" }
+        static func row(_ id: String) -> String { "tasks.row.\(id)" }
+    }
+
     /// The room's panes.
     enum Pane {
         static let doc = "pane.open.doc"
@@ -160,6 +190,12 @@ enum A11y {
         static let confirmRemove = "pane.confirmRemove"
         static let searchField = "pane.searchField"
         static let searchMore = "pane.searchMore"
+        static let deleteDecision = "pane.deleteDecision"
+        static let confirmDeleteDecision = "pane.confirmDeleteDecision"
+        static let newReminder = "pane.newReminder"
+        static let reminderName = "pane.reminderName"
+        static let reminderText = "pane.reminderText"
+        static let saveReminder = "pane.saveReminder"
         static func open(_ pane: String) -> String { "pane.open.\(pane)" }
         static func view(_ pane: String) -> String { "pane.view.\(pane)" }
         static func person(_ email: String) -> String { "pane.person.\(email)" }

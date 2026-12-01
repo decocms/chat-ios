@@ -120,6 +120,9 @@
     "%@ · %@": {
       "shouldTranslate": false
     },
+    "%@ · %@%@": {
+      "shouldTranslate": false
+    },
     "%@ · rodou %lld×": {
       "localizations": {
         "en": {
@@ -175,6 +178,19 @@
     },
     "%lld%%": {
       "shouldTranslate": false
+    },
+    "%lld/%lld": {
+      "shouldTranslate": false
+    },
+    "%lld/%lld feitas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld done"
+          }
+        }
+      }
     },
     "%lld/%lld tarefas": {
       "localizations": {
@@ -275,6 +291,16 @@
         }
       }
     },
+    "Abra uma thread pra ver as tarefas dela.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a thread to see its tasks."
+          }
+        }
+      }
+    },
     "Abrir": {
       "localizations": {
         "en": {
@@ -311,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Accept"
+          }
+        }
+      }
+    },
+    "Adicionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
           }
         }
       }
@@ -401,6 +437,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete message?"
+          }
+        }
+      }
+    },
+    "Apagar registro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete entry"
+          }
+        }
+      }
+    },
+    "Apagar registro?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the entry?"
+          }
+        }
+      }
+    },
+    "Apagar task": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete task"
           }
         }
       }
@@ -1045,6 +1111,16 @@
         }
       }
     },
+    "Diga quando e o quê; o deco.chat entende o horário.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say when and what; deco.chat understands the schedule."
+          }
+        }
+      }
+    },
     "Ditado indisponível agora.": {
       "localizations": {
         "en": {
@@ -1061,6 +1137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Doc"
+          }
+        }
+      }
+    },
+    "Dê um nome e um texto ao lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the reminder a name and a text."
           }
         }
       }
@@ -1345,12 +1431,32 @@
         }
       }
     },
+    "Ex.: todo dia útil às 9h, pergunte o status do app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E.g.: every weekday at 9am, ask for the app's status"
+          }
+        }
+      }
+    },
     "Exigir Face ID ao abrir": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Require Face ID to open"
+          }
+        }
+      }
+    },
+    "Expandir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
           }
         }
       }
@@ -1371,6 +1477,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Doing"
+          }
+        }
+      }
+    },
+    "Feita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         }
       }
@@ -1424,6 +1540,9 @@
           }
         }
       }
+    },
+    "G": {
+      "shouldTranslate": false
     },
     "Histórico": {
       "localizations": {
@@ -1534,6 +1653,9 @@
           }
         }
       }
+    },
+    "M": {
+      "shouldTranslate": false
     },
     "Mais": {
       "localizations": {
@@ -1785,6 +1907,26 @@
         }
       }
     },
+    "Nenhuma versão salva.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved versions."
+          }
+        }
+      }
+    },
+    "Ninguém": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody"
+          }
+        }
+      }
+    },
     "No computador, rode no terminal:": {
       "localizations": {
         "en": {
@@ -1855,6 +1997,16 @@
         }
       }
     },
+    "Nova tarefa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New task"
+          }
+        }
+      }
+    },
     "Nova thread": {
       "localizations": {
         "en": {
@@ -1881,6 +2033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New"
+          }
+        }
+      }
+    },
+    "Novo lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New reminder"
           }
         }
       }
@@ -2095,6 +2257,9 @@
         }
       }
     },
+    "P": {
+      "shouldTranslate": false
+    },
     "Palavras": {
       "localizations": {
         "en": {
@@ -2275,12 +2440,32 @@
         }
       }
     },
+    "Prazo (ex.: sexta)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due (e.g.: Friday)"
+          }
+        }
+      }
+    },
     "Primeira mensagem (opcional)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "First message (optional)"
+          }
+        }
+      }
+    },
+    "Pronto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         }
       }
@@ -2435,6 +2620,16 @@
         }
       }
     },
+    "Responsável": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner"
+          }
+        }
+      }
+    },
     "Restaurar": {
       "localizations": {
         "en": {
@@ -2491,6 +2686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leave the room?"
+          }
+        }
+      }
+    },
+    "Sair da tela cheia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit full screen"
           }
         }
       }
@@ -2725,6 +2930,36 @@
         }
       }
     },
+    "Tamanho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        }
+      }
+    },
+    "Tarefa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
+    "Tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
+          }
+        }
+      }
+    },
     "Te convidei pra %@ no deco.chat: https://chat.decocms.com/b/%@": {
       "localizations": {
         "en": {
@@ -2845,6 +3080,16 @@
         }
       }
     },
+    "Título": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
     "Usa sua conta deco (Studio).": {
       "localizations": {
         "en": {
@@ -2881,6 +3126,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Green"
+          }
+        }
+      }
+    },
+    "Versões do doc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doc versions"
           }
         }
       }
@@ -3015,6 +3270,16 @@
         }
       }
     },
+    "de %@%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by %1$@%2$@"
+          }
+        }
+      }
+    },
     "deco.chat": {
       "shouldTranslate": false
     },
@@ -3073,6 +3338,16 @@
     },
     "handle": {
       "shouldTranslate": false
+    },
+    "lembrete inválido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid reminder"
+          }
+        }
+      }
     },
     "limites": {
       "localizations": {
@@ -3193,6 +3468,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "main"
+          }
+        }
+      }
+    },
+    "próximo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "next %@"
           }
         }
       }

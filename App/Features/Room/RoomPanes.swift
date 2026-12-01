@@ -3,12 +3,13 @@ import SwiftUI
 /// The room's side panes (room-shell.panes). On a phone each replaces the chat
 /// under the top bar, and ← goes back to it (room-shell.phone-sheet).
 enum RoomPane: String, Identifiable, CaseIterable {
-    case doc, people, files, pins, decisions, reminders, search
+    case doc, tasks, people, files, pins, decisions, reminders, search
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
         case .doc: "Doc"
+        case .tasks: "Tarefas"
         case .people: "Pessoas"
         case .files: "Arquivos"
         case .pins: "Fixados"
@@ -21,6 +22,7 @@ enum RoomPane: String, Identifiable, CaseIterable {
     var icon: String {
         switch self {
         case .doc: "doc.text"
+        case .tasks: "checklist"
         case .people: "person.2"
         case .files: "paperclip"
         case .pins: "pin"
@@ -40,41 +42,341 @@ struct RoomPaneView: View {
     var body: some View {
         Group {
             switch pane {
-            case .doc: DocPane(model: model)
+            case .doc: DocPane(model: model, api: api)
+            case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .files: FilesPane(model: model)
             case .pins: PinsPane(model: model)
             case .decisions: DecisionsPane(model: model)
-            case .reminders: RemindersPane(model: model)
+            case .reminders: RemindersPane(model: model, api: api)
             case .search: RoomSearchPane(model: model, api: api, openThread: openThread)
             }
         }
         .navigationTitle(pane.title)
         .navigationBarTitleDisplayMode(.inline)
         .background(Theme.background)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Pane.view(pane.rawValue))
     }
 }
 
-/// The room's or the open thread's doc, read-only here; editing comes with the docs epic.
+/// The room's or the open thread's doc (documents.*): rendered, editable,
+/// with its versions, full screen, mermaid diagrams, room apps and cards.
 struct DocPane: View {
     let model: RoomModel
-    private var key: String { model.thread == RoomModel.main ? "" : model.thread }
+    let api: ChatAPI
+    @State private var editing = false
+    @State private var text = ""
+    @State private var full = false
+    @State private var showVersions = false
 
     var body: some View {
-        ScrollView {
-            if let text = model.docs[key] {
-                if text.isEmpty {
-                    Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
-                } else {
-                    MarkdownText(text: text).padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier(A11y.Pane.docText)
-                }
+        Group {
+            if editing {
+                TextEditor(text: $text)
+                    .font(.system(.body, design: .monospaced))
+                    .padding(8)
+                    .accessibilityIdentifier(A11y.Doc.editor)
             } else {
-                ProgressView().padding(.top, 40)
+                ScrollView {
+                    if let doc = model.docs[model.docKey] {
+                        if doc.isEmpty {
+                            Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
+                        } else {
+                            DocContent(text: doc, model: model, api: api).padding(16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier(A11y.Pane.docText)
+                        }
+                    } else {
+                        ProgressView().padding(.top, 40)
+                    }
+                }
             }
         }
-        .task { await model.fetchDoc(epic: key.isEmpty ? nil : key) }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if editing {
+                    Button("Pronto") {
+                        Task { await model.saveDoc(text); editing = false }
+                    }
+                    .accessibilityIdentifier(A11y.Doc.done)
+                } else {
+                    Menu {
+                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", systemImage: "pencil") }
+                            .accessibilityIdentifier(A11y.Doc.edit)
+                        Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
+                            .accessibilityIdentifier(A11y.Doc.versions)
+                        Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
+                            .accessibilityIdentifier(A11y.Doc.expand)
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityIdentifier(A11y.Doc.menu)
+                }
+            }
+        }
+        .sheet(isPresented: $showVersions) { DocVersionsSheet(model: model) }
+        .fullScreenCover(isPresented: $full) {
+            NavigationStack {
+                ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(20) }
+                    .toolbar {
+                        Button("Sair da tela cheia") { full = false }.accessibilityIdentifier(A11y.Doc.exitFull)
+                    }
+            }
+        }
+        .task {
+            await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
+            await model.fetchFiles()
+        }
+    }
+}
+
+/// A doc's blocks: Markdown, with ```mermaid diagrams, ```card cards and
+/// [[app:room/<name>]] markers drawn as what they are.
+struct DocContent: View {
+    let text: String
+    let model: RoomModel
+    let api: ChatAPI
+
+    enum Part: Equatable {
+        case markdown(String), mermaid(String), card(String), app(String)
+    }
+
+    static func parts(_ text: String) -> [Part] {
+        var parts: [Part] = []
+        var buffer: [String] = []
+        var fence: (kind: String, lines: [String])?
+        func flush() { if !buffer.isEmpty { parts.append(.markdown(buffer.joined(separator: "\n"))); buffer = [] } }
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if var open = fence {
+                if trimmed == "```" {
+                    parts.append(open.kind == "mermaid" ? .mermaid(open.lines.joined(separator: "\n")) : .card(open.lines.joined(separator: "\n")))
+                    fence = nil
+                } else {
+                    open.lines.append(line)
+                    fence = open
+                }
+            } else if trimmed == "```mermaid" || trimmed == "```card" {
+                flush()
+                fence = (String(trimmed.dropFirst(3)), [])
+            } else if trimmed.hasPrefix("[[app:room/"), trimmed.hasSuffix("]]") {
+                flush()
+                parts.append(.app(String(trimmed.dropFirst(11).dropLast(2))))
+            } else {
+                buffer.append(line)
+            }
+        }
+        if let open = fence { buffer.append("```\(open.kind)"); buffer += open.lines }
+        flush()
+        return parts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(Self.parts(text).enumerated()), id: \.offset) { _, part in
+                switch part {
+                case let .markdown(text): MarkdownText(text: text)
+                case let .mermaid(source): MermaidView(source: source).frame(height: 260)
+                    .accessibilityIdentifier(A11y.Doc.mermaid)
+                case let .card(json):
+                    CardView(message: Message(id: 0, author: "", ts: 0, text: "", kind: "agent").withCard(json), model: model, api: api)
+                        .accessibilityIdentifier(A11y.Doc.card)
+                case let .app(name): DocApp(name: name, model: model, api: api)
+                }
+            }
+        }
+    }
+}
+
+extension Message {
+    func withCard(_ json: String) -> Message {
+        var copy = self
+        copy.card = json
+        return copy
+    }
+}
+
+/// documents.mermaid: the diagram drawn by mermaid in a web view.
+struct MermaidView: View {
+    let source: String
+
+    var body: some View {
+        let escaped = source.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        WebHTML(html: """
+        <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>body{margin:0;font-family:-apple-system;background:transparent}@media (prefers-color-scheme:dark){body{color:#eee}}</style>
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script></head>
+        <body><pre class="mermaid">\(escaped)</pre><script>mermaid.initialize({startOnLoad:true,theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'})</script></body></html>
+        """)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+    }
+}
+
+/// documents.embedded-apps: a room app (`apps/<name>.html`) inside the doc,
+/// with a Tamanho picker.
+struct DocApp: View {
+    let name: String
+    let model: RoomModel
+    let api: ChatAPI
+    @State private var size: CGFloat = 320
+    @State private var html: String?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Picker("Tamanho", selection: $size) {
+                Text("P").tag(CGFloat(220))
+                Text("M").tag(CGFloat(320))
+                Text("G").tag(CGFloat(480))
+            }
+            .pickerStyle(.segmented).frame(width: 150)
+            .accessibilityIdentifier(A11y.Doc.appSize)
+            WebHTML(html: html ?? "").frame(height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Doc.app(name))
+        .task(id: model.files.count) {
+            guard html == nil else { return }
+            if HomeModel.usesSampleData { html = "<h3>\(name)</h3>"; return }
+            let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
+            if let file, let data = try? await api.file(model.book.id, file.id) { html = String(decoding: data, as: UTF8.self) }
+        }
+    }
+}
+
+/// documents.versions: the doc's saved versions; one opens read-only beside it.
+struct DocVersionsSheet: View {
+    let model: RoomModel
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let old = model.oldDoc {
+                    ScrollView { MarkdownText(text: old.text).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                        .accessibilityIdentifier(A11y.Doc.oldVersion)
+                        .toolbar { Button("Voltar") { model.closeOldDoc() } }
+                } else {
+                    List(model.docVersions) { version in
+                        Button { Task { await model.openDocVersion(version) } } label: {
+                            VStack(alignment: .leading) {
+                                Text(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())
+                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.caption)
+                                    .foregroundStyle(Theme.mutedForeground)
+                            }
+                        }
+                        .accessibilityIdentifier(A11y.Doc.version(version.id))
+                    }
+                    .overlay { if model.docVersions.isEmpty { Text("Nenhuma versão salva.").foregroundStyle(Theme.mutedForeground) } }
+                }
+            }
+            .navigationTitle("Versões do doc").navigationBarTitleDisplayMode(.inline)
+        }
+        .task { await model.fetchDocVersions() }
+    }
+}
+
+/// Tarefas (tasks.*): the thread's tasks with owner, due and a done box;
+/// Nova tarefa, tap to edit, swipe to delete.
+struct TasksPane: View {
+    let model: RoomModel
+    @State private var newTitle = ""
+    @State private var editing: Epic.Task?
+
+    var body: some View {
+        List {
+            if let epic = model.epic {
+                Section {
+                    ForEach(epic.tasks) { task in
+                        HStack(spacing: 10) {
+                            Button { Task { await model.toggle(task, in: epic.id) } } label: {
+                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.title3)
+                                    .foregroundStyle(task.done ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
+                            .accessibilityIdentifier(A11y.Tasks.toggle(task.id))
+                            Button { editing = task } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(task.title).strikethrough(task.done).foregroundStyle(Theme.foreground)
+                                    HStack(spacing: 8) {
+                                        if let owner = task.owner { Label(model.displayName(owner), systemImage: "person") }
+                                        if let due = task.due { Label(due, systemImage: "calendar") }
+                                    }
+                                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Tasks.row(task.id))
+                        }
+                        .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteTask(task, in: epic.id) } } }
+                    }
+                    HStack {
+                        TextField("Nova tarefa", text: $newTitle).onSubmit { add(epic) }
+                            .accessibilityIdentifier(A11y.Tasks.new)
+                        Button("Adicionar") { add(epic) }.disabled(newTitle.isEmpty)
+                            .accessibilityIdentifier(A11y.Tasks.add)
+                    }
+                } header: {
+                    Text("\(epic.tasksDone)/\(epic.tasks.count) feitas")
+                        .accessibilityIdentifier(A11y.Tasks.progress)
+                }
+            } else {
+                Text("Abra uma thread pra ver as tarefas dela.").foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .sheet(item: $editing) { task in
+            if let epic = model.epic { TaskEditor(task: task, epic: epic, model: model) }
+        }
+    }
+
+    private func add(_ epic: Epic) {
+        let title = newTitle.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return }
+        newTitle = ""
+        Task { await model.addTask(title, to: epic.id) }
+    }
+}
+
+struct TaskEditor: View {
+    let task: Epic.Task
+    let epic: Epic
+    let model: RoomModel
+    @State private var title = ""
+    @State private var owner: String?
+    @State private var due = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Título", text: $title).accessibilityIdentifier(A11y.Tasks.title)
+                Picker("Responsável", selection: $owner) {
+                    Text("Ninguém").tag(String?.none)
+                    ForEach(model.members, id: \.self) { Text(model.displayName($0)).tag(String?.some($0)) }
+                }
+                .accessibilityIdentifier(A11y.Tasks.owner)
+                TextField("Prazo (ex.: sexta)", text: $due).accessibilityIdentifier(A11y.Tasks.due)
+                Button("Apagar task", role: .destructive) {
+                    Task { await model.deleteTask(task, in: epic.id); dismiss() }
+                }
+                .accessibilityIdentifier(A11y.Tasks.delete)
+            }
+            .navigationTitle("Tarefa").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        Task {
+                            await model.updateTask(task, in: epic.id, title: title, owner: owner, due: due.isEmpty ? nil : due)
+                            dismiss()
+                        }
+                    }
+                    .accessibilityIdentifier(A11y.Tasks.save)
+                }
+            }
+        }
+        .onAppear { title = task.title; owner = task.owner; due = task.due ?? "" }
     }
 }
 
@@ -313,8 +615,11 @@ struct PinRow: View {
     }
 }
 
+/// Decisões (decisions.*): what was decided, when, and by which agent;
+/// Apagar registro after a confirmation.
 struct DecisionsPane: View {
     let model: RoomModel
+    @State private var deleting: Decision?
 
     var body: some View {
         List {
@@ -322,18 +627,32 @@ struct DecisionsPane: View {
             ForEach(model.decisions) { decision in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(decision.text)
-                    Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month())")
+                    Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month().year())\(decision.via.map { " · via \($0)" } ?? "")")
                         .font(.caption).foregroundStyle(Theme.mutedForeground)
                 }
-                .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteDecision(decision) } } }
+                .swipeActions { Button("Apagar registro", role: .destructive) { deleting = decision } }
+                .contextMenu { Button("Apagar registro", role: .destructive) { deleting = decision }
+                    .accessibilityIdentifier(A11y.Pane.deleteDecision) }
                 .accessibilityIdentifier(A11y.Pane.decision(decision.id))
             }
+        }
+        .confirmationDialog("Apagar registro?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { decision in
+            Button("Apagar", role: .destructive) { Task { await model.deleteDecision(decision) } }
+                .accessibilityIdentifier(A11y.Pane.confirmDeleteDecision)
         }
     }
 }
 
+/// Lembretes (reminders.*): name, whose, next run and errors; on/off, delete,
+/// and Novo lembrete (a `reminders/<name>.md` file).
 struct RemindersPane: View {
     let model: RoomModel
+    let api: ChatAPI
+    @State private var creating = false
+    @State private var name = ""
+    @State private var text = ""
+    @State private var error: String?
 
     var body: some View {
         List {
@@ -342,13 +661,47 @@ struct RemindersPane: View {
                 Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in Task { await model.setReminder(reminder, on: on) } })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reminder.name ?? reminder.text).lineLimit(2)
-                        if let every = reminder.every ?? reminder.cron {
-                            Text(every).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
+                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        if let next = reminder.next_at {
+                            Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
+                                .font(.caption).foregroundStyle(Theme.mutedForeground)
                         }
+                        if let error = reminder.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
                     }
                 }
                 .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteReminder(reminder) } } }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
+            }
+        }
+        .toolbar {
+            Button { creating = true } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Novo lembrete")
+                .accessibilityIdentifier(A11y.Pane.newReminder)
+        }
+        .sheet(isPresented: $creating) {
+            NavigationStack {
+                Form {
+                    TextField("Nome", text: $name).accessibilityIdentifier(A11y.Pane.reminderName)
+                    Section {
+                        TextField("Ex.: todo dia útil às 9h, pergunte o status do app", text: $text, axis: .vertical)
+                            .lineLimit(3 ... 8).accessibilityIdentifier(A11y.Pane.reminderText)
+                    } footer: { Text("Diga quando e o quê; o deco.chat entende o horário.") }
+                    if let error { Text(error).foregroundStyle(Theme.destructive) }
+                }
+                .navigationTitle("Novo lembrete").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { creating = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Salvar") {
+                            Task {
+                                error = await model.saveReminder(name: name, text: text, api: api)
+                                if error == nil { creating = false; name = ""; text = "" }
+                            }
+                        }
+                        .accessibilityIdentifier(A11y.Pane.saveReminder)
+                    }
+                }
             }
         }
     }

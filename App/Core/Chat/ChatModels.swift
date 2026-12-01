@@ -289,6 +289,7 @@ struct Epic: Codable, Equatable, Identifiable {
         let title: String
         let done: Bool
         let owner: String?
+        var due: String? = nil
     }
 
     let id: String
@@ -435,6 +436,7 @@ struct Decision: Codable, Equatable, Identifiable {
     let text: String
     let who: String
     let ts: Double
+    var via: String? = nil
 }
 
 struct Reminder: Codable, Equatable, Identifiable {
@@ -446,6 +448,15 @@ struct Reminder: Codable, Equatable, Identifiable {
     let every: String?
     let cron: String?
     let next_at: Double?
+    var error: String? = nil
+}
+
+/// A saved version of a doc (documents.versions).
+struct DocVersion: Codable, Equatable, Identifiable {
+    let id: Int
+    let by: [String]
+    let ts: Double
+    let size: Int?
 }
 
 /// A thread @vibe suggests (room-sidebar.suggestions).
