@@ -97,6 +97,12 @@ Gotchas learned the hard way:
 - An `accessibilityIdentifier` on a container overrides its children's
   unless the container has `.accessibilityElement(children: .contain)`.
 - `.help()` on iOS steals the long press from `.contextMenu`.
+- Pin the iPhone Air simulator (`.simulator`), Gui's phone. The "iPhone Duo"
+  lays the navigation bar out as a side column and hides toolbar buttons, so
+  top-bar tests there prove nothing.
+- iOS 26 folds toolbar items that don't fit into an overflow menu, and a
+  centered title runs under the glass buttons: the room title sits leading
+  with a width cap, and Doc/Pessoas/⋮ are one item.
 - `make device TEAM=V8H62PWVV9` installs on the connected iPhone; launching
   fails while it's locked (the install still happens).
 - One PR per epic, merged right away (Gui's call); main is where it lives.

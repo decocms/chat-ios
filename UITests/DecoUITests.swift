@@ -65,10 +65,28 @@ final class DecoUITests: XCTestCase {
         let composer = app.textFields["room.composer"]
         XCTAssertFalse(app.buttons["room.send"].isEnabled, "send enabled with an empty draft")
         composer.tap()
-        composer.typeText("oi do iPhone")
+        // Trailing space: the iPhone keyboard leaves one after autocorrect.
+        composer.typeText("oi do iPhone ")
         app.buttons["room.send"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.message.6"].waitForExistence(timeout: 5), "posted message not shown")
+        XCTAssertFalse((composer.value as? String ?? "").contains("oi do iPhone"), "composer not cleared after sending")
         captureScreen("room")
+    }
+
+    /// room-shell.top-bar: a long room name fits between the back button and
+    /// Doc/Pessoas/⋮ instead of running under them.
+    func testLongRoomTitleDoesNotOverlapButtons() {
+        let app = launch(accessToken: "test-token")
+        let row = app.buttons["home.row.e557920a4fe6"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let title = app.buttons["room.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "no room title")
+        captureScreen("room-long-title")
+        let doc = app.buttons["pane.open.doc"]
+        XCTAssertLessThanOrEqual(title.frame.maxX, doc.frame.minX + 1, "title runs under the Doc button")
+        XCTAssertGreaterThanOrEqual(title.frame.minX, 44, "title runs under the back button")
+        XCTAssertTrue(app.buttons["pane.open.people"].isHittable, "Pessoas pushed into the overflow menu")
     }
 
     /// Threads: the drawer lists them with progress and news; opening one shows
@@ -633,15 +651,17 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
         let option = app.buttons["interactive.option.-5.Z3b"]
         XCTAssertTrue(option.waitForExistence(timeout: 10), "no options on the agent's question")
+        // Permission first: after a reply the room scrolls to the end.
+        let approve = app.buttons["interactive.option.-4.Aprovar"]
+        for _ in 0 ..< 4 where approve.frame.minY < 200 { app.swipeDown(velocity: .slow) }
+        approve.tap()
+        app.buttons["interactive.confirm"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["interactive.option.-4.Aprovar"].waitForEnabled(timeout: 3), "permission still open")
         option.tap()
         XCTAssertEqual(app.textFields["room.composer"].value as? String, "Z3b", "pick didn't fill the reply")
         XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].exists, "pick isn't a reply")
         app.buttons["room.send"].tap()
         XCTAssertFalse(app.buttons["interactive.option.-5.Z3a"].isEnabled, "answered question still open")
-
-        app.buttons["interactive.option.-4.Aprovar"].tap()
-        app.buttons["interactive.confirm"].firstMatch.tap()
-        XCTAssertFalse(app.buttons["interactive.option.-4.Aprovar"].waitForEnabled(timeout: 3), "permission still open")
 
         let vote = app.buttons["interactive.vote.poll1.1"]
         app.scrollTo(vote)
