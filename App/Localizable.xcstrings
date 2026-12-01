@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "%@": {
+      "shouldTranslate": false
+    },
     "%@ %lld": {
       "localizations": {
         "en": {
@@ -50,6 +53,12 @@
           }
         }
       }
+    },
+    "%@ · %@": {
+      "shouldTranslate": false
+    },
+    "%lld": {
+      "shouldTranslate": false
     },
     "%lld online · %lld pessoas": {
       "localizations": {
@@ -101,12 +110,28 @@
         }
       }
     },
+    "@": {
+      "shouldTranslate": false
+    },
+    "@%@": {
+      "shouldTranslate": false
+    },
     "A resposta do login não bate com o pedido. Tente de novo.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The sign-in answer doesn't match the request. Try again."
+          }
+        }
+      }
+    },
+    "A sala ganha um título, convida quem você citar e já liga o seu Claude.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room gets a title, invites who you mention and turns your Claude on."
           }
         }
       }
@@ -121,12 +146,72 @@
         }
       }
     },
+    "Abrir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        }
+      }
+    },
+    "Aceitar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept"
+          }
+        }
+      }
+    },
     "Ainda sem confirmação da sala.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No confirmation from the room yet."
+          }
+        }
+      }
+    },
+    "Amarelo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
+          }
+        }
+      }
+    },
+    "Aprovar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve"
+          }
+        }
+      }
+    },
+    "Arquivada %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived %@"
+          }
+        }
+      }
+    },
+    "Arquivar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive"
           }
         }
       }
@@ -151,12 +236,32 @@
         }
       }
     },
+    "Azul": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        }
+      }
+    },
     "Buscar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Search"
+          }
+        }
+      }
+    },
+    "Cancelar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
           }
         }
       }
@@ -211,12 +316,32 @@
         }
       }
     },
+    "Como te chamam?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should we call you?"
+          }
+        }
+      }
+    },
     "Como você entra": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "How you sign in"
+          }
+        }
+      }
+    },
+    "Conecte o seu Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect your Claude"
           }
         }
       }
@@ -271,6 +396,16 @@
         }
       }
     },
+    "Continuar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        }
+      }
+    },
     "Conversa principal": {
       "localizations": {
         "en": {
@@ -321,6 +456,36 @@
         }
       }
     },
+    "Cor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color"
+          }
+        }
+      }
+    },
+    "Criar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
+    "Criar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create room"
+          }
+        }
+      }
+    },
     "Código por email": {
       "localizations": {
         "en": {
@@ -351,6 +516,36 @@
         }
       }
     },
+    "Desfazer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "Editar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit room"
+          }
+        }
+      }
+    },
+    "Editar sala…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit room…"
+          }
+        }
+      }
+    },
     "Email": {
       "localizations": {
         "en": {
@@ -361,12 +556,32 @@
         }
       }
     },
+    "Encontrar destino": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find where it goes"
+          }
+        }
+      }
+    },
     "Entrando…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Signing in…"
+          }
+        }
+      }
+    },
+    "Entrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join"
           }
         }
       }
@@ -411,12 +626,42 @@
         }
       }
     },
+    "Enviar e resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send and resolve"
+          }
+        }
+      }
+    },
     "Escrever em %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Write in %@"
+          }
+        }
+      }
+    },
+    "Escrever pra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write to"
+          }
+        }
+      }
+    },
+    "Escrever pra %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write to %@"
           }
         }
       }
@@ -431,12 +676,42 @@
         }
       }
     },
+    "Esperando o seu agent…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for your agent…"
+          }
+        }
+      }
+    },
+    "Esperando você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on you"
+          }
+        }
+      }
+    },
     "Este aparelho": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This device"
+          }
+        }
+      }
+    },
+    "Ex.: lançar o app iOS com a ana@empresa.com": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E.g.: launch the iOS app with ana@company.com"
           }
         }
       }
@@ -461,6 +736,16 @@
         }
       }
     },
+    "Filtro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
+          }
+        }
+      }
+    },
     "Hoje": {
       "localizations": {
         "en": {
@@ -481,6 +766,26 @@
         }
       }
     },
+    "Laranja": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        }
+      }
+    },
+    "Lida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read"
+          }
+        }
+      }
+    },
     "Limpar busca": {
       "localizations": {
         "en": {
@@ -497,6 +802,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Invite link"
+          }
+        }
+      }
+    },
+    "Mandar pra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to"
+          }
+        }
+      }
+    },
+    "Marcar como lida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as read"
           }
         }
       }
@@ -531,6 +856,26 @@
         }
       }
     },
+    "Mensagens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        }
+      }
+    },
+    "Menções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions"
+          }
+        }
+      }
+    },
     "Minhas": {
       "localizations": {
         "en": {
@@ -551,6 +896,16 @@
         }
       }
     },
+    "Nada esperando você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing waiting on you."
+          }
+        }
+      }
+    },
     "Nenhuma conversa com “%@”.": {
       "localizations": {
         "en": {
@@ -561,12 +916,32 @@
         }
       }
     },
+    "Nenhuma sala aberta pra @%@ que você ainda não esteja.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rooms open to @%@ that you're not in yet."
+          }
+        }
+      }
+    },
     "Nenhuma sala ainda": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No rooms yet"
+          }
+        }
+      }
+    },
+    "Nenhuma sala arquivada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No archived rooms."
           }
         }
       }
@@ -591,6 +966,16 @@
         }
       }
     },
+    "No computador, rode no terminal:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your computer, run in a terminal:"
+          }
+        }
+      }
+    },
     "No deco.chat desde %@": {
       "localizations": {
         "en": {
@@ -607,6 +992,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Nome da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room name"
+          }
+        }
+      }
+    },
+    "Nome ou email": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name or email"
+          }
+        }
+      }
+    },
+    "Nova mensagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New message"
+          }
+        }
+      }
+    },
+    "Nova sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New room"
+          }
+        }
+      }
+    },
+    "Novo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
           }
         }
       }
@@ -671,6 +1106,26 @@
         }
       }
     },
+    "O que vamos resolver?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are we solving?"
+          }
+        }
+      }
+    },
+    "O que é e com quem?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is it and with whom?"
+          }
+        }
+      }
+    },
     "O servidor não deu o escopo person.": {
       "localizations": {
         "en": {
@@ -691,6 +1146,16 @@
         }
       }
     },
+    "Onde mandar?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to send it?"
+          }
+        }
+      }
+    },
     "Ontem": {
       "localizations": {
         "en": {
@@ -701,12 +1166,42 @@
         }
       }
     },
+    "Passo %lld de 3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld of 3"
+          }
+        }
+      }
+    },
     "Pedido enviado": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Request sent"
+          }
+        }
+      }
+    },
+    "Pedido enviado pra %@. A conversa abre quando aceitarem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request sent to %@. The chat opens when they accept."
+          }
+        }
+      }
+    },
+    "Pedidos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks"
           }
         }
       }
@@ -741,12 +1236,72 @@
         }
       }
     },
+    "Pessoas das suas salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People from your rooms"
+          }
+        }
+      }
+    },
+    "Primeira mensagem (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First message (optional)"
+          }
+        }
+      }
+    },
+    "Pular": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        }
+      }
+    },
     "Recusar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Decline"
+          }
+        }
+      }
+    },
+    "Reprovar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send back"
+          }
+        }
+      }
+    },
+    "Resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve"
+          }
+        }
+      }
+    },
+    "Resolvido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolved"
           }
         }
       }
@@ -771,6 +1326,76 @@
         }
       }
     },
+    "Responder em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply in %@"
+          }
+        }
+      }
+    },
+    "Restaurar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        }
+      }
+    },
+    "Revisões": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviews"
+          }
+        }
+      }
+    },
+    "Rosa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pink"
+          }
+        }
+      }
+    },
+    "Roxo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purple"
+          }
+        }
+      }
+    },
+    "Sair da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave room"
+          }
+        }
+      }
+    },
+    "Sair da sala?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the room?"
+          }
+        }
+      }
+    },
     "Sair deste aparelho": {
       "localizations": {
         "en": {
@@ -791,12 +1416,52 @@
         }
       }
     },
+    "Sala nova: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New room: %@"
+          }
+        }
+      }
+    },
     "Sala não encontrada": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Room not found"
+          }
+        }
+      }
+    },
+    "Salas arquivadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived rooms"
+          }
+        }
+      }
+    },
+    "Salas da empresa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company rooms"
+          }
+        }
+      }
+    },
+    "Salas da empresa aparecem pra quem entra com email de empresa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company rooms show up for people who sign in with a company email."
           }
         }
       }
@@ -821,6 +1486,16 @@
         }
       }
     },
+    "Salvar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
     "Salvo": {
       "localizations": {
         "en": {
@@ -841,6 +1516,16 @@
         }
       }
     },
+    "Sem cor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No color"
+          }
+        }
+      }
+    },
     "Sem título": {
       "localizations": {
         "en": {
@@ -851,12 +1536,42 @@
         }
       }
     },
+    "Seu agent conectou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent connected."
+          }
+        }
+      }
+    },
     "Seu nome": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Your name"
+          }
+        }
+      }
+    },
+    "Sua mensagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your message"
+          }
+        }
+      }
+    },
+    "Sua primeira sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your first room"
           }
         }
       }
@@ -931,6 +1646,16 @@
         }
       }
     },
+    "Tudo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
     "Tudo lido.": {
       "localizations": {
         "en": {
@@ -971,12 +1696,42 @@
         }
       }
     },
+    "Verde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        }
+      }
+    },
+    "Você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
     "Você ainda não está nesta sala.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "You're not in this room yet."
+          }
+        }
+      }
+    },
+    "Você deixa de ver %@ até alguém te chamar de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You stop seeing %@ until someone brings you back."
           }
         }
       }
@@ -990,6 +1745,19 @@
           }
         }
       }
+    },
+    "Voltar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "deco.chat": {
+      "shouldTranslate": false
     },
     "deco.chat está travado": {
       "localizations": {
@@ -1010,6 +1778,19 @@
           }
         }
       }
+    },
+    "esperando resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for an answer"
+          }
+        }
+      }
+    },
+    "handle": {
+      "shouldTranslate": false
     },
     "limites": {
       "localizations": {
@@ -1041,12 +1822,45 @@
         }
       }
     },
+    "npm i -g @decocms/chat && deco-chat login": {
+      "shouldTranslate": false
+    },
+    "principal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "main"
+          }
+        }
+      }
+    },
+    "quer conversar com você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wants to talk with you"
+          }
+        }
+      }
+    },
     "reconectando…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "reconnecting…"
+          }
+        }
+      }
+    },
+    "recusou": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "declined"
           }
         }
       }
@@ -1071,22 +1885,17 @@
         }
       }
     },
-    "@%@": {
-      "shouldTranslate": false
+    "você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you"
+          }
+        }
+      }
     },
     "✻": {
-      "shouldTranslate": false
-    },
-    "deco.chat": {
-      "shouldTranslate": false
-    },
-    "handle": {
-      "shouldTranslate": false
-    },
-    "@": {
-      "shouldTranslate": false
-    },
-    "%@": {
       "shouldTranslate": false
     }
   },
