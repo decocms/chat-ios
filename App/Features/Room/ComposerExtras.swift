@@ -145,11 +145,24 @@ struct FileViewer: UIViewControllerRepresentable {
 
 /// Downloads a room file to a temporary file named after it, for the viewer.
 enum FileDownload {
+    /// A playable sample for the UI tests: mono 8 kHz 8-bit silence.
+    static func silentWAV(seconds: Int) -> Data {
+        let rate = 8000, count = rate * seconds
+        func le32(_ v: Int) -> [UInt8] { (0 ..< 4).map { UInt8((v >> ($0 * 8)) & 0xFF) } }
+        func le16(_ v: Int) -> [UInt8] { (0 ..< 2).map { UInt8((v >> ($0 * 8)) & 0xFF) } }
+        var bytes = Array("RIFF".utf8) + le32(36 + count) + Array("WAVEfmt ".utf8)
+        bytes += le32(16) + le16(1) + le16(1) + le32(rate) + le32(rate) + le16(1) + le16(8)
+        bytes += Array("data".utf8) + le32(count) + [UInt8](repeating: 128, count: count)
+        return Data(bytes)
+    }
+
     static func local(_ file: Message.File, room: String, api: ChatAPI) async throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appending(path: "files/\(file.id)", directoryHint: .isDirectory)
         let url = dir.appending(path: file.name.isEmpty ? file.id : file.name)
         if FileManager.default.fileExists(atPath: url.path) { return url }
-        let data = HomeModel.usesSampleData ? Data("arquivo de exemplo".utf8) : try await api.file(room, file.id)
+        let data = HomeModel.usesSampleData
+            ? (file.type.hasPrefix("audio/") ? silentWAV(seconds: 2) : Data("arquivo de exemplo".utf8))
+            : try await api.file(room, file.id)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: url)
         return url

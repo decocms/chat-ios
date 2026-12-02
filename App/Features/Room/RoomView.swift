@@ -10,6 +10,7 @@ struct RoomView: View {
     @State private var showThreads = false
     @State private var switching = false
     @State private var welcoming = false
+    @State private var atBottom = true
     /// inbox.workspace: what the Inbox item that opened this room is about.
     @State private var artifact: ItemArtifact?
     private let fromInbox: Bool
@@ -76,10 +77,19 @@ struct RoomView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(model.thread != RoomModel.main)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .toolbar {
                 // Leading, after the back button: centered, a long name runs
                 // under the back button and the three buttons (iOS 26 glass).
+                // In a thread, back goes to the room's main conversation, not home (as the web's ←).
+                if model.thread != RoomModel.main {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { model.open(RoomModel.main) } label: { Image(systemName: "chevron.left").font(.body.weight(.semibold)) }
+                            .accessibilityLabel("Voltar pra conversa principal")
+                            .accessibilityIdentifier(A11y.Room.backToMain)
+                    }
+                }
                 if #available(iOS 26, *) {
                     ToolbarItem(placement: .topBarLeading) { header }.sharedBackgroundVisibility(.hidden)
                 } else {
@@ -281,6 +291,10 @@ struct RoomView: View {
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
+                    // Whether you're at the end: only then does a new line pull the view down.
+                    Color.clear.frame(height: 1)
+                        .onAppear { atBottom = true }
+                        .onDisappear { atBottom = false }
                 }
                 .padding(.bottom, 8)
             }
@@ -288,7 +302,8 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier(A11y.Room.timeline)
             .onChange(of: model.messages.last?.id) { _, last in
-                guard let last else { return }
+                // Reading further up a busy room: stay there; your own line always comes into view.
+                guard let last, atBottom || model.messages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
@@ -336,6 +351,28 @@ struct RoomView: View {
 
     private var composerBody: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if !model.threadQuotes.isEmpty {
+                // composer.app-reference: what an app quoted, sent before your text.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.threadQuotes) { quote in
+                            HStack(spacing: 6) {
+                                Image(systemName: "text.quote").font(.caption)
+                                Text(quote.label).font(.caption.weight(.medium)).lineLimit(1)
+                                Button { model.threadQuotes.removeAll { $0.id == quote.id } } label: {
+                                    Image(systemName: "xmark").font(.caption2.weight(.bold))
+                                }
+                                .accessibilityLabel("Remover trecho")
+                            }
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(Capsule().fill(Theme.muted))
+                            .foregroundStyle(Theme.foreground)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier(A11y.Room.quote(quote.label))
+                        }
+                    }
+                }
+            }
             if !model.workers.isEmpty {
                 // chat.thinking: who is on it right now.
                 HStack(spacing: 6) {
@@ -536,7 +573,8 @@ struct RoomView: View {
 
     private var canSend: Bool {
         !sending && model.uploading == 0
-            && (!model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!model.attachments.isEmpty && model.editing == nil))
+            && (!model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || (model.editing == nil && (!model.attachments.isEmpty || !model.threadQuotes.isEmpty)))
     }
 }
 

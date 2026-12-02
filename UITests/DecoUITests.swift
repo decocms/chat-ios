@@ -164,6 +164,41 @@ final class DecoUITests: XCTestCase {
         captureScreen("inbox-artifact")
     }
 
+    /// In a thread, back opens the room's main conversation; there, back goes home.
+    func testBackFromAThreadGoesToMain() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let back = app.buttons["room.backToMain"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "no back to main in a thread")
+        back.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 5), "didn't open main")
+        XCTAssertFalse(back.exists, "back-to-main still shown on main")
+        app.goBack()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "back on main didn't go home")
+    }
+
+    /// The timeline scrolls back up after you write: a vertical drag that starts
+    /// on a message is the scroll's, not the swipe-to-reply's.
+    func testTimelineScrollsUpAfterReplying() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
+        let option = app.buttons["interactive.option.-5.Z3b"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        option.tap()
+        app.buttons["room.send"].tap()
+        let approve = app.buttons["interactive.option.-4.Aprovar"]
+        for _ in 0 ..< 4 where approve.frame.minY < 200 { app.swipeDown(velocity: .slow) }
+        XCTAssertGreaterThan(approve.frame.minY, 200, "the timeline didn't scroll back up")
+    }
+
+    /// chat.attachments: audio plays in the message.
+    func testAudioPlaysInline() {
+        let app = openSampleRoom()
+        let play = app.buttons["room.audio.a1"]
+        app.scrollTo(play)
+        XCTAssertTrue(play.waitForExistence(timeout: 5), "no inline audio player")
+        play.tap()
+        XCTAssertTrue(app.buttons["Pausar"].waitForExistence(timeout: 5), "audio didn't start")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {

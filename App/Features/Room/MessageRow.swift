@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct MessageRow: View {
@@ -102,21 +103,14 @@ struct MessageRow: View {
                 .padding(.leading, 8)
         }
         // Swipe right to reply (chat.swipe-reply). Horizontal only, so the
-        // timeline still scrolls.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 20)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                    dragX = max(0, min(value.translation.width, 90))
-                }
-                .onEnded { _ in
-                    if dragX >= 60 {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        onReply()
-                    }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragX = 0 }
-                }
-        )
+        // timeline still scrolls: a SwiftUI drag on every row took the scroll
+        // on iOS 18+, so there it's a pan that begins only when the move is sideways.
+        .swipeToReply(dragX: $dragX) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onReply()
+        } settle: {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragX = 0 }
+        }
         // chat.message-actions: reagir, responder, copiar, criar thread,
         // selecionar/encaminhar, editar e apagar (as suas).
         .contextMenu {
@@ -210,7 +204,9 @@ struct MessageRow: View {
                 }
                 ForEach(message.files, id: \.id) { file in
                     if file.embed == true {
-                        EmbedView(file: file, room: model.book.id, api: api)
+                        EmbedView(file: file, model: model, api: api)
+                    } else if file.type.hasPrefix("audio/") {
+                        AudioChip(file: file, room: model.book.id, api: api)
                     } else {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }
@@ -318,5 +314,129 @@ extension MessageRow {
         if text.contains("não atendida") || text.contains("missed") { return String(localized: "\(name) não atendeu.") }
         if let range = text.range(of: #"\d+ min"#, options: .regularExpression) { return String(localized: "Call de \(String(text[range]))") }
         return text
+    }
+}
+
+/// chat.attachments: audio plays right in the message — play/pause, where it
+/// is, how long. Fetched once with your session, then played from the device.
+struct AudioChip: View {
+    let file: Message.File
+    let room: String
+    let api: ChatAPI
+    @State private var player: AVAudioPlayer?
+    @State private var playing = false
+    @State private var loading = false
+    @State private var progress: Double = 0
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { Task { await toggle() } } label: {
+                Group {
+                    if loading { ProgressView() } else { Image(systemName: playing ? "pause.fill" : "play.fill") }
+                }
+                .font(.body).frame(width: 36, height: 36)
+                .background(Circle().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
+            }
+            .accessibilityLabel(playing ? "Pausar" : "Tocar")
+            .accessibilityIdentifier(A11y.Room.audioPlay(file.id))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(file.name).font(.subheadline).lineLimit(1)
+                ProgressView(value: progress).tint(Theme.foreground)
+                Text(time).font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: 280)
+        .background(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.file(file.id))
+        .task(id: playing) {
+            while playing, !Task.isCancelled {
+                if let player {
+                    progress = player.duration > 0 ? player.currentTime / player.duration : 0
+                    if !player.isPlaying { playing = false; if progress > 0.98 { progress = 0 } }
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        .onDisappear { player?.pause(); playing = false }
+    }
+
+    private var time: String {
+        guard let player else { return "–:––" }
+        let shown = playing || progress > 0 ? player.currentTime : player.duration
+        return String(format: "%d:%02d", Int(shown) / 60, Int(shown) % 60)
+    }
+
+    private func toggle() async {
+        if let player {
+            if playing { player.pause(); playing = false } else { player.play(); playing = true }
+            return
+        }
+        loading = true
+        defer { loading = false }
+        guard let url = try? await FileDownload.local(file, room: room, api: api),
+              let made = try? AVAudioPlayer(contentsOf: url) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        player = made
+        made.play()
+        playing = true
+    }
+}
+
+extension View {
+    @ViewBuilder func swipeToReply(dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
+        if #available(iOS 18, *) {
+            gesture(SideSwipe(dragX: dragX, reply: reply, settle: settle))
+        } else {
+            simultaneousGesture(
+                DragGesture(minimumDistance: 20)
+                    .onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                        dragX.wrappedValue = max(0, min(value.translation.width, 90))
+                    }
+                    .onEnded { _ in
+                        if dragX.wrappedValue >= 60 { reply() }
+                        settle()
+                    }
+            )
+        }
+    }
+}
+
+/// A pan that only begins rightwards and mostly sideways, so a vertical drag
+/// stays the scroll view's.
+@available(iOS 18, *)
+struct SideSwipe: UIGestureRecognizerRepresentable {
+    @Binding var dragX: CGFloat
+    let reply: () -> Void
+    let settle: () -> Void
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context _: Context) {
+        let x = pan.translation(in: pan.view).x
+        switch pan.state {
+        case .changed: dragX = max(0, min(x, 90))
+        case .ended:
+            if dragX >= 60 { reply() }
+            settle()
+        case .cancelled, .failed: settle()
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+        }
     }
 }

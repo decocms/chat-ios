@@ -380,24 +380,23 @@ struct MessageFooter: View {
 /// chat.embeds: an app the agent attached, inline with a capped height and a
 /// full-screen button. ponytail: no AppBridge yet, so the app can't post or
 /// move tasks (chat.embed-permission) — it only shows.
+/// chat.embeds + chat.embed-permission: an agent's HTML embed runs inline on
+/// the MCP Apps bridge, as the room's apps do — its height follows the page up
+/// to 420 pt / 55% of the screen, Expandir opens it full screen, and whatever it
+/// wants to do as you asks Permitir / Cancelar first.
 struct EmbedView: View {
     let file: Message.File
-    let room: String
+    let model: RoomModel
     let api: ChatAPI
-    @State private var html: String?
-    @State private var full = false
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            WebHTML(html: html ?? "").frame(height: min(420, UIScreen.main.bounds.height * 0.55))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
-            Button("Abrir em tela cheia") { full = true }.font(.caption)
-        }
-        .task {
-            html = HomeModel.usesSampleData ? "<h3>App</h3>" : (try? await api.file(room, file.id)).map { String(decoding: $0, as: UTF8.self) }
-        }
-        .sheet(isPresented: $full) { WebHTML(html: html ?? "").ignoresSafeArea() }
+        AppFrame(host: {
+            let host = AppHost(source: .room(name: file.name.replacingOccurrences(of: ".html", with: ""), fileID: file.id), model: model, api: api)
+            host.maxHeight = min(420, UIScreen.main.bounds.height * 0.55)
+            host.height = min(host.height, host.maxHeight)
+            return host
+        }())
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Interactive.embed(file.id))
     }
 }

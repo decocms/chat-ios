@@ -42,8 +42,39 @@ final class AppHost {
     var html: String?
     var error: String?
     var height: CGFloat = 360
+    /// The tallest the page may ask for: a chat embed stays within 420 pt / 55% of the screen (chat.embeds).
+    var maxHeight: CGFloat = 900
     var fullscreen = false
     var consent: Consent?
+    /// A `ui/message` whose every text block asks for a draft (`_meta` "deco-chat/compose",
+    /// old "vibebook/compose"): blocks with a reference `{label}` become quotes, the rest
+    /// the field's text. At most 4000 characters. Nil = the message is a post.
+    nonisolated static func appDraft(_ blocks: [[String: Any]]) -> (text: String, quotes: [RoomModel.Quote])? {
+        func meta(_ block: [String: Any]) -> [String: Any] { block["_meta"] as? [String: Any] ?? [:] }
+        func flag(_ value: Any?) -> Bool { (value as? Bool) == true || (value as? String) == "true" }
+        guard !blocks.isEmpty, blocks.allSatisfy({ flag(meta($0)["deco-chat/compose"]) || flag(meta($0)["vibebook/compose"]) }) else { return nil }
+        var room = 4000
+        var quotes: [RoomModel.Quote] = []
+        var lines: [String] = []
+        for block in blocks {
+            let reference = (meta(block)["deco-chat/reference"] ?? meta(block)["vibebook/reference"]) as? [String: Any]
+            let label = (reference?["label"] as? String)?
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces).prefix(120)
+            let text = String((block["text"] as? String ?? "").prefix(max(room, 0)))
+            room -= text.count
+            if let label, !label.isEmpty {
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    quotes.append(.init(label: String(label), text: text.trimmingCharacters(in: .whitespacesAndNewlines)))
+                }
+            } else {
+                lines.append(text)
+            }
+        }
+        let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text, quotes)
+    }
+
     /// Set by the view so the host can answer the page.
     var deliver: (String) -> Void = { _ in }
     private var firstResult: Any = [:]
@@ -105,7 +136,7 @@ final class AppHost {
             send(["jsonrpc": "2.0", "method": "ui/notifications/tool-input", "params": ["arguments": [String: Any]()]])
             send(["jsonrpc": "2.0", "method": "ui/notifications/tool-result", "params": firstResult])
         case "ui/notifications/size-changed":
-            if let h = (params["height"] as? NSNumber)?.doubleValue, h > 40 { height = min(CGFloat(h), 900) }
+            if let h = (params["height"] as? NSNumber)?.doubleValue, h > 40 { height = min(CGFloat(h), maxHeight) }
         default:
             break
         }
@@ -148,11 +179,15 @@ final class AppHost {
                 return try await runRoomTool(name, arguments)
             }
         case "ui/message":
-            let blocks = params["content"] as? [[String: Any]] ?? []
+            let blocks = (params["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
             let text = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
-            let compose = !blocks.isEmpty && blocks.allSatisfy { (($0["_meta"] as? [String: Any])?["deco-chat/compose"] as? Bool) == true }
-            if compose {
-                model.draft = text
+            if let draft = Self.appDraft(blocks) {
+                // composer.app-reference: into the composer, nothing sent: text after a blank line, quotes as chips.
+                if !draft.text.isEmpty {
+                    let current = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    model.draft = current.isEmpty ? draft.text : current + "\n\n" + draft.text
+                }
+                model.threadQuotes = Array((model.threadQuotes + draft.quotes).prefix(8))
                 return [String: Any]()
             }
             guard await ask(String(localized: "postar"), text) else { throw APIError(status: 403, message: "cancelado") }
@@ -276,6 +311,7 @@ final class AppHost {
 /// as `message` events from the page's own window (so `event.source === parent`).
 struct AppWebView: UIViewRepresentable {
     let host: AppHost
+    var scrolls = true
 
     static let shim = """
     (function(){
@@ -296,6 +332,8 @@ struct AppWebView: UIViewRepresentable {
         config.userContentController = controller
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
+        // In the chat the page is as tall as it asks (up to its cap): a drag over it scrolls the chat, not the page.
+        view.scrollView.isScrollEnabled = scrolls
         view.accessibilityIdentifier = A11y.Apps.web
         context.coordinator.view = view
         host.deliver = { [weak view] json in
@@ -343,7 +381,7 @@ struct AppFrame: View {
             if let error = host.error {
                 Text(error).font(.footnote).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading)
             }
-            AppWebView(host: host).id(reloads).frame(height: host.height)
+            AppWebView(host: host, scrolls: host.maxHeight > 600).id(reloads).frame(height: host.height)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
         }
