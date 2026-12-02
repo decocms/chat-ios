@@ -320,6 +320,11 @@ struct ChatAPI {
         return try await (send("POST", "/api/personas", json: body) as Result).id
     }
 
+    /// Every session and app grant of yours (the server takes a native app's Bearer: it sends no Origin).
+    func logoutAll() async throws {
+        let _: Ignored = try await send("POST", "/auth/logout-all", json: [:])
+    }
+
     func renamePersona(_ id: String, name: String) async throws {
         let _: Ignored = try await send("PATCH", "/api/personas/\(id)", json: ["name": name])
     }

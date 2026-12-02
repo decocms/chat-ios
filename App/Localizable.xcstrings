@@ -1771,6 +1771,16 @@
         }
       }
     },
+    "Encerra a sua sessão nos navegadores, nos apps e nos agents conectados com a sua conta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends your session in browsers, apps and the agents connected with your account."
+          }
+        }
+      }
+    },
     "Encerrar votação": {
       "localizations": {
         "en": {
@@ -3996,6 +4006,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exit full screen"
+          }
+        }
+      }
+    },
+    "Sair de todos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of all"
+          }
+        }
+      }
+    },
+    "Sair de todos os aparelhos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of all devices"
+          }
+        }
+      }
+    },
+    "Sair de todos os aparelhos?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of all devices?"
           }
         }
       }
