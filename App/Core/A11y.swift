@@ -109,6 +109,8 @@ enum A11y {
 
     /// Configurações, perfil, trava.
     enum Account {
+        static let usage = "account.usage"
+        static let limits = "account.limits"
         static let settings = "account.settings"
         static let open = "account.open"
         static let done = "account.done"

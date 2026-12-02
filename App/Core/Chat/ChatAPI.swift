@@ -466,12 +466,22 @@ struct Profile: Decodable, Equatable {
         let limits: Int
     }
 
+    struct Day: Decodable, Equatable { let day: String; var tokens: Double = 0 }
+    /// `p` = % used, `r` = when it resets (epoch s).
+    struct Limit: Decodable, Equatable { var p: Double = 0; var r: Double = 0 }
+    /// When a limit hit 100% (`at` epoch ms).
+    struct Hit: Decodable, Equatable { let kind: String; var at: Double = 0 }
+
     let handle: String
     let name: String
     let `public`: Bool
     let `self`: Bool
     let since: Double
     let totals: Stats
+    /// The last 30 days, oldest first (tokens per UTC day); the plan's limits now; latest 100% hits.
+    var days: [Day]? = nil
+    var limits: [String: Limit]? = nil
+    var hits: [Hit]? = nil
 }
 
 struct Inbox: Decodable, Equatable {

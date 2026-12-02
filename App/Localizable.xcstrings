@@ -137,6 +137,16 @@
         }
       }
     },
+    "%@ tokens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tokens"
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "shouldTranslate": false
     },
@@ -2384,6 +2394,16 @@
         }
       }
     },
+    "Limites agora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits now"
+          }
+        }
+      }
+    },
     "Limpar busca": {
       "localizations": {
         "en": {
@@ -2663,6 +2683,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deny the request?"
+          }
+        }
+      }
+    },
+    "Nenhum Claude informou limites ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Claude has reported limits yet."
           }
         }
       }
@@ -2983,6 +3013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New reminder"
+          }
+        }
+      }
+    },
+    "Nunca.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never."
           }
         }
       }
@@ -3580,6 +3620,16 @@
         }
       }
     },
+    "Quando bateram 100%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When they hit 100%"
+          }
+        }
+      }
+    },
     "Quem pode usar": {
       "localizations": {
         "en": {
@@ -3776,6 +3826,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rename agent"
+          }
+        }
+      }
+    },
+    "Renova %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %@"
           }
         }
       }
@@ -5361,6 +5421,16 @@
         }
       }
     },
+    "Últimos 30 dias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 30 days"
+          }
+        }
+      }
+    },
     "– %@ parou": {
       "localizations": {
         "en": {
@@ -5377,6 +5447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "⏸ %1$@ waits for you in the terminal%2$@"
+          }
+        }
+      }
+    },
+    "⚡ %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⚡ %1$@ · %2$@"
           }
         }
       }
