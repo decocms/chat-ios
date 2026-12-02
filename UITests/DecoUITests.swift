@@ -316,6 +316,53 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 5), "guide room didn't open")
     }
 
+    /// Profiling only (DECO_PROFILE=1 in the test's environment): a busy room
+    /// opened and scrolled, for Time Profiler to attach to.
+    func testProfileBusyRoom() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DECO_PROFILE"] != nil, "profiling only")
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-welcomed.gui@deco.cx", "YES"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_HEAVY"] = "1"
+        app.launch()
+        sleep(8)  // time for the profiler to attach
+        for _ in 0 ..< 3 {
+            app.buttons["home.row.5eb8262ac56f"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10))
+            let timeline = app.scrollViews["room.timeline"]
+            for _ in 0 ..< 6 { timeline.swipeDown(velocity: .fast) }
+            for _ in 0 ..< 6 { timeline.swipeUp(velocity: .fast) }
+            app.goBack()
+        }
+    }
+
+    /// Profiling only: how long a busy room takes to open, and how much scrolling it hitches.
+    func testMeasureBusyRoom() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DECO_PROFILE"] != nil, "profiling only")
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-welcomed.gui@deco.cx", "YES"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_HEAVY"] = "1"
+        for key in ["DECO_EXP_WINDOW", "DECO_EXP_PLAIN", "DECO_EXP_NOMENU"] where ProcessInfo.processInfo.environment[key] != nil {
+            app.launchEnvironment[key] = "1"
+        }
+        app.launch()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+        let open = XCTOSSignpostMetric(subsystem: "cx.deco.ios", category: "perf", name: "RoomOpen")
+        let openOptions = XCTMeasureOptions()
+        openOptions.iterationCount = 4
+        openOptions.invocationOptions = [.manuallyStop]
+        measure(metrics: [open], options: openOptions) {
+            app.buttons["home.row.5eb8262ac56f"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 20))
+            stopMeasuring()
+            app.goBack()
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+        }
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {
