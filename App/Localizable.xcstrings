@@ -2234,6 +2234,16 @@
         }
       }
     },
+    "Guia do deco.chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deco.chat guide"
+          }
+        }
+      }
+    },
     "HTML": {
       "localizations": {
         "en": {
@@ -3347,6 +3357,16 @@
         }
       }
     },
+    "Ouvir de novo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear again"
+          }
+        }
+      }
+    },
     "P": {
       "shouldTranslate": false
     },
@@ -4370,12 +4390,32 @@
         }
       }
     },
+    "Silenciado pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muted for you"
+          }
+        }
+      }
+    },
     "Silenciar": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Mute"
+          }
+        }
+      }
+    },
+    "Silenciar pra mim": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute for me"
           }
         }
       }
@@ -4866,6 +4906,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back to the main conversation"
+          }
+        }
+      }
+    },
+    "Volume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
           }
         }
       }

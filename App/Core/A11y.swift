@@ -14,6 +14,7 @@ enum A11y {
     enum Home {
         static let list = "home.list"
         static let switcher = "home.switcher"
+        static let guide = "home.guide"
         static func call(_ roomID: String) -> String { "home.call.\(roomID)" }
         static let order = "home.order"
         static let organize = "home.organize"
@@ -315,6 +316,8 @@ enum A11y {
         static let decline = "call.decline"
         static let answer = "call.answer"
         static func tile(_ email: String) -> String { "call.tile.\(email)" }
+        static func silence(_ email: String) -> String { "call.silence.\(email)" }
+        static func silenced(_ email: String) -> String { "call.silenced.\(email)" }
         static func line(_ id: Int) -> String { "call.line.\(id)" }
     }
 
