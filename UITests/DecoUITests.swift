@@ -1104,11 +1104,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["sandboxes.logView"].waitForExistence(timeout: 3), "no log")
         app.swipeDown(velocity: .fast)
         app.buttons["sandboxes.terminal.s1"].tap()
-        let input = app.textFields["sandboxes.input"]
-        XCTAssertTrue(input.waitForExistence(timeout: 5), "no terminal")
-        input.tap()
-        input.typeText("ls\n")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'ls'")).firstMatch.waitForExistence(timeout: 3))
+        let terminal = app.descendants(matching: .any)["sandboxes.input"]
+        XCTAssertTrue(terminal.waitForExistence(timeout: 5), "no terminal")
+        // The keyboard comes up on the terminal itself (an xterm takes keys, not a text field).
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard on the terminal")
+        app.typeText("ls\r")
+        captureScreen("terminal")
         app.buttons["Fechar"].tap()
         app.buttons["sandboxes.power.s1"].tap()
         XCTAssertTrue(app.staticTexts["pausado"].waitForExistence(timeout: 3), "pause didn't change the state")

@@ -33,7 +33,7 @@ project: ## Regenerate Deco.xcodeproj from project.yml (run after adding files)
 	@sed -i '' 's/objectVersion = 77;/objectVersion = 56;/' Deco.xcodeproj/project.pbxproj
 
 build: project ## Build for simulator. Only errors/warnings reach stdout.
-	@set -o pipefail; xcodebuild build \
+	@set -o pipefail; xcodebuild build -skipPackagePluginValidation \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination 'generic/platform=iOS Simulator' \
 		-derivedDataPath $(DERIVED) \
@@ -47,7 +47,7 @@ run: build ## Boot simulator, install, relaunch. TOKEN=<t> skips login.
 		xcrun simctl launch $$udid $(BUNDLE_ID)
 
 test: project ## Unit + UI tests (XCUITest drives the app by identifier)
-	@set -o pipefail; xcodebuild test \
+	@set -o pipefail; xcodebuild test -skipPackagePluginValidation \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination "id=$(SIM)" \
 		-derivedDataPath $(DERIVED) \
@@ -76,7 +76,7 @@ endif
 		echo "Settings > Privacy & Security > Developer Mode."; exit 1; \
 	fi; \
 	set -o pipefail; \
-	xcodebuild build \
+	xcodebuild build -skipPackagePluginValidation \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination "id=$$udid" \
 		-derivedDataPath $(DERIVED) \
