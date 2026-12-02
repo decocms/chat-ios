@@ -89,6 +89,47 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pane.open.people"].isHittable, "Pessoas pushed into the overflow menu")
     }
 
+    /// navigation.reorder + navigation.folders: Minha ordem shows your folders;
+    /// a folder closes; Mover… puts a room in it; Configurações renames it.
+    func testRailOrderAndFolders() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.order"].waitForExistence(timeout: 10))
+        app.buttons["home.order"].tap()
+        let folder = app.buttons["home.folder.fclients0001"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 3), "no folder in Minha ordem")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].exists, "open folder hides its rooms")
+        folder.tap()
+        XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 1), "closed folder still shows its rooms")
+        folder.tap()
+
+        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
+        app.buttons["Mover…"].tap()
+        app.buttons["Para Clientes deco.chat"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '3 salas'")).firstMatch.waitForExistence(timeout: 3),
+                      "room didn't join the folder")
+
+        folder.press(forDuration: 1.0)
+        app.buttons["home.folder.settings"].tap()
+        let name = app.textFields["home.folder.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        name.clearAndType("Apps")
+        app.buttons["home.folder.save"].tap()
+        XCTAssertTrue(app.buttons["home.folder.fclients0001"].staticTexts["Apps"].waitForExistence(timeout: 3), "folder not renamed")
+
+        // Organizar: drag a room alone above the folder.
+        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
+        app.buttons["Mover…"].tap()
+        app.buttons["Tirar da pasta"].tap()
+        app.buttons["home.organize"].tap()
+        let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reordenar chat-ux'")).firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 3), "no drag handle while organizing")
+        handle.press(forDuration: 0.6, thenDragTo: folder)
+        app.buttons["home.organize"].tap()
+        XCTAssertLessThan(app.buttons["home.row.f94aedb83899"].frame.minY, folder.frame.minY, "drag didn't move the room up")
+        captureScreen("rail")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {
@@ -962,6 +1003,8 @@ final class DecoUITests: XCTestCase {
         // The screens are written in Portuguese first; the English test sets its own.
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }
+        // Newest first, folders open: whatever an earlier run left saved.
+        app.launchArguments += ["-home.order", "recent", "-home.closedFolders", "()"]
         if let url { app.launchEnvironment["DECO_OPEN_URL"] = url }
         if let accessToken {
             app.launchEnvironment["DECO_ACCESS_TOKEN"] = accessToken

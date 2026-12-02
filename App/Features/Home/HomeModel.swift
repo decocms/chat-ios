@@ -12,6 +12,8 @@ final class HomeModel {
 
     /// The home's chips: the list itself, rooms with news, and what waits on you (the Inbox).
     enum Filter: String { case all, unread, waiting }
+    /// "Recentes" (newest first) or "Minha ordem" (your rail, with folders).
+    enum Order: String { case recent, mine }
 
     /// The UI tests render from samples: they test the screens, not the server,
     /// and an injected token is not a real one.
@@ -30,6 +32,13 @@ final class HomeModel {
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
     var filter: Filter = .all
+    var order = Order(rawValue: UserDefaults.standard.string(forKey: "home.order") ?? "") ?? .recent {
+        didSet { UserDefaults.standard.set(order.rawValue, forKey: "home.order") }
+    }
+    /// Folders you closed, on this device.
+    var closedFolders = Set(UserDefaults.standard.stringArray(forKey: "home.closedFolders") ?? []) {
+        didSet { UserDefaults.standard.set(Array(closedFolders), forKey: "home.closedFolders") }
+    }
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
 
@@ -254,6 +263,29 @@ final class HomeModel {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: Your rail (navigation.reorder, navigation.folders)
+
+    var railShape: [Rail.Item] { Rail.shape(Rail.entries(me)) }
+
+    /// Draw the new rail at once and save it whole; the server's copy comes back with the reload.
+    func saveRail(_ shape: [Rail.Item]) async {
+        guard let current = me, shape != railShape else { return }
+        me = Rail.applied(current, shape)
+        await run { try await self.api.saveRail(Rail.body(shape)) }
+    }
+
+    func setFolder(_ id: String, name: String?, tint: String?) async {
+        if var current = me {
+            current.folders = current.folders?.map { $0.id == id ? Me.Folder(id: id, name: name, tint: tint, position: $0.position) : $0 }
+            me = current
+        }
+        await run { try await self.api.setFolder(id, name: name, tint: tint) }
+    }
+
+    func markRead(_ books: [Book]) async {
+        for book in books where book.unread != .none { await markRead(book) }
     }
 
     func markRead(_ book: Book) async {

@@ -196,6 +196,16 @@
         }
       }
     },
+    "%lld salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld rooms"
+          }
+        }
+      }
+    },
     "%lld selecionadas": {
       "localizations": {
         "en": {
@@ -1087,6 +1097,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "Configurações da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder settings"
+          }
+        }
+      }
+    },
+    "Configurações da pasta…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder settings…"
           }
         }
       }
@@ -2197,6 +2227,16 @@
         }
       }
     },
+    "Marcar pasta como lida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark folder as read"
+          }
+        }
+      }
+    },
     "Markdown": {
       "localizations": {
         "en": {
@@ -2277,6 +2317,16 @@
         }
       }
     },
+    "Minha ordem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My order"
+          }
+        }
+      }
+    },
     "Minhas": {
       "localizations": {
         "en": {
@@ -2293,6 +2343,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show more"
+          }
+        }
+      }
+    },
+    "Mover…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move…"
           }
         }
       }
@@ -2567,6 +2627,16 @@
         }
       }
     },
+    "Nome da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder name"
+          }
+        }
+      }
+    },
     "Nome da sala": {
       "localizations": {
         "en": {
@@ -2593,6 +2663,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New message"
+          }
+        }
+      }
+    },
+    "Nova pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New folder"
           }
         }
       }
@@ -2867,6 +2947,16 @@
         }
       }
     },
+    "Organizar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organize"
+          }
+        }
+      }
+    },
     "Organização": {
       "localizations": {
         "en": {
@@ -2930,12 +3020,52 @@
         }
       }
     },
+    "Para %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To %@"
+          }
+        }
+      }
+    },
+    "Para baixo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down"
+          }
+        }
+      }
+    },
+    "Para cima": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up"
+          }
+        }
+      }
+    },
     "Passo %lld de 3": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Step %lld of 3"
+          }
+        }
+      }
+    },
+    "Pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
           }
         }
       }
@@ -3196,6 +3326,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reload"
+          }
+        }
+      }
+    },
+    "Recentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
           }
         }
       }
@@ -3916,6 +4056,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Take off the queue (resolved)"
+          }
+        }
+      }
+    },
+    "Tirar da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take out of folder"
           }
         }
       }

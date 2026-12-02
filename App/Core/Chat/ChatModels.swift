@@ -18,6 +18,15 @@ struct Me: Decodable, Equatable {
     var sent: [SentRequest]? = nil
     /// People you share a room with (the new-message search).
     var people: [Person]? = nil
+    /// Your rail's folders (navigation.folders).
+    var folders: [Folder]? = nil
+
+    struct Folder: Codable, Equatable, Identifiable, Hashable {
+        let id: String
+        var name: String? = nil
+        var tint: String? = nil
+        var position: Double? = nil
+    }
 
     struct Wait: Codable, Equatable, Identifiable {
         let book_id: String
@@ -89,9 +98,15 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     var peerAvatar: Double? = nil
     var members: String? = nil
     var tint: String? = nil
+    /// Your rail (navigation.reorder, navigation.folders): the room's place and
+    /// the folder it sits in, yours only.
+    var position: Double? = nil
+    var railFolder: String? = nil
+    var createdAt: Double = 0
 
     enum CodingKeys: String, CodingKey {
-        case id, title, dm, icon, summary, members, tint
+        case id, title, dm, icon, summary, members, tint, position
+        case railFolder = "rail_folder", createdAt = "created_at"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -137,6 +152,9 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         peerAvatar = (try? c.decodeIfPresent(Double.self, forKey: .peerAvatar)) ?? nil
         members = (try? c.decodeIfPresent(String.self, forKey: .members)) ?? nil
         tint = (try? c.decodeIfPresent(String.self, forKey: .tint)) ?? nil
+        position = (try? c.decodeIfPresent(Double.self, forKey: .position)) ?? nil
+        railFolder = (try? c.decodeIfPresent(String.self, forKey: .railFolder)) ?? nil
+        createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
     }
 
     /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
