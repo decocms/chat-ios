@@ -314,6 +314,12 @@ enum InboxItem: Identifiable, Equatable {
 
     var id: String { "\(bookID):\(ref)" }
 
+    /// The message it's about: a wait or mention ref is a letter and its id (m123, d45); a task has none.
+    var messageID: Int? {
+        guard ref.first.map({ "mabrd".contains($0) }) == true else { return nil }
+        return Int(ref.dropFirst())
+    }
+
     var kind: Kind {
         switch self {
         case let .wait(wait): wait.ref.hasPrefix("t") ? .review : .ask

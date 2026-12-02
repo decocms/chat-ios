@@ -248,7 +248,9 @@ struct HomeView: View {
             }
             .accessibilityIdentifier(A11y.Home.error)
         case .ready where model.filter == .waiting:
-            InboxList(model: model, auth: auth) { item in open(RoomLink(roomID: item.bookID, thread: item.thread)) }
+            InboxList(model: model, auth: auth) { item in
+                open(RoomLink(roomID: item.bookID, thread: item.thread, message: item.messageID))
+            }
         case .ready:
             list
         }

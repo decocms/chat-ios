@@ -292,6 +292,8 @@ enum A11y {
     enum Room {
         static let timeline = "room.timeline"
         static let welcome = "room.welcome"
+        static let artifact = "room.artifact"
+        static let artifactOpen = "room.artifact.open"
         static let welcomeNext = "room.welcome.next"
         static let welcomeBack = "room.welcome.back"
         static let welcomeCopy = "room.welcome.copy"
