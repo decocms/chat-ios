@@ -237,6 +237,37 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["room.message.-1040"].exists, "loaded far more than one page")
     }
 
+    /// agents.personas: an agent of yours can be renamed and removed.
+    func testRenameAndRemoveYourAgent() {
+        let app = openSampleRoom()
+        openPane(app, "agents")
+        let row = app.switches["agents.delivery.a1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.0)
+        app.buttons["agents.rename.a1"].tap()
+        let field = app.alerts.firstMatch.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "no rename field")
+        field.clearAndType("revisor")
+        app.alerts.firstMatch.buttons["Salvar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '@revisor'")).firstMatch.waitForExistence(timeout: 3),
+                      "not renamed")
+        row.press(forDuration: 1.0)
+        app.buttons["agents.remove.a1"].tap()
+        app.buttons["agents.removeConfirm"].firstMatch.tap()
+        XCTAssertFalse(row.waitForExistence(timeout: 2), "removed agent still listed")
+    }
+
+    /// dms.conversation: a DM shows the person's face and status on top, no Doc or Pessoas, and search.
+    func testDMIsASimplerRoom() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/dm0123456789abcdef0123")
+        let search = app.buttons["pane.open.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "no search in the DM's bar")
+        XCTAssertFalse(app.buttons["pane.open.doc"].exists, "a DM shows Doc")
+        XCTAssertFalse(app.buttons["pane.open.people"].exists, "a DM shows Pessoas")
+        search.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.searchField"].waitForExistence(timeout: 5), "search didn't open")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {

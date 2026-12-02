@@ -11,7 +11,9 @@ struct AgentsPane: View {
     @State private var adding = false
     @State private var copied = false
 
-    private var mine: [FullAgent] { (room?.agents ?? []).filter { $0.email == model.me } }
+    private var mine: [FullAgent] {
+        (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
+    }
 
     /// The web's agentStatus wording (agents/roomCopy.ts).
     private var state: String {
@@ -28,6 +30,38 @@ struct AgentsPane: View {
     }
 
     var body: some View {
+        list
+            .alert("Renomear agent", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nome", text: $newName).accessibilityIdentifier(A11y.Agents.renameField)
+                Button("Cancelar", role: .cancel) { renaming = nil }
+                Button("Salvar") {
+                    let target = renaming
+                    renaming = nil
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    guard let target, !name.isEmpty else { return }
+                    Task { renamedLocally[target.id] = name; await run { try await api.renamePersona(target.id, name: name) } }
+                }
+                .accessibilityIdentifier(A11y.Agents.renameSave)
+            }
+            .confirmationDialog("Remover @\(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Remover agent", role: .destructive) {
+                    let target = removing
+                    removing = nil
+                    guard let target else { return }
+                    Task { removedLocally.insert(target.id); await run { try await api.deletePersona(target.id) } }
+                }
+                .accessibilityIdentifier(A11y.Agents.removeConfirm)
+            } message: { Text("Ele sai de todas as salas e para de receber pedidos.") }
+    }
+
+    @State private var renaming: (id: String, name: String)?
+    @State private var newName = ""
+    @State private var removing: (id: String, name: String)?
+    @State private var renamedLocally: [String: String] = [:]
+    @State private var removedLocally: Set<String> = []
+
+    private var list: some View {
         List {
             Section {
                 Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
@@ -46,7 +80,7 @@ struct AgentsPane: View {
                                 Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("✻ @\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
+                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
                                     Text(agent.listening ? String(localized: "ouvindo")
                                          : agent.delivery == false ? String(localized: "entrega desligada")
                                          : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
@@ -55,6 +89,19 @@ struct AgentsPane: View {
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
                             AgentLimits(context: agent.context)
+                        }
+                        // agents.personas: an agent (persona) of yours can be renamed and removed.
+                        .contextMenu {
+                            if let persona = agent.persona {
+                                Button { renaming = (persona, agent.name ?? agent.who); newName = agent.name ?? agent.who } label: {
+                                    Label("Renomear", systemImage: "pencil")
+                                }
+                                .accessibilityIdentifier(A11y.Agents.rename(agent.key))
+                                Button(role: .destructive) { removing = (persona, agent.name ?? agent.who) } label: {
+                                    Label("Remover agent", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier(A11y.Agents.remove(agent.key))
+                            }
                         }
                     }
                 }

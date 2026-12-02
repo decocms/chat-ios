@@ -167,6 +167,11 @@ enum A11y {
     }
 
     enum Agents {
+        static func rename(_ key: String) -> String { "agents.rename.\(key)" }
+        static func remove(_ key: String) -> String { "agents.remove.\(key)" }
+        static let renameField = "agents.renameField"
+        static let renameSave = "agents.renameSave"
+        static let removeConfirm = "agents.removeConfirm"
         static let state = "agents.state"
         static let toggle = "agents.toggle"
         static let add = "agents.add"
