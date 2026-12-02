@@ -1,3 +1,4 @@
+import SwiftTerm
 import SwiftUI
 
 /// Your agent in this room (agents.*): its state, Ligar / Desligar, each of
@@ -11,7 +12,9 @@ struct AgentsPane: View {
     @State private var adding = false
     @State private var copied = false
 
-    private var mine: [FullAgent] { (room?.agents ?? []).filter { $0.email == model.me } }
+    private var mine: [FullAgent] {
+        (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
+    }
 
     /// The web's agentStatus wording (agents/roomCopy.ts).
     private var state: String {
@@ -28,6 +31,38 @@ struct AgentsPane: View {
     }
 
     var body: some View {
+        list
+            .alert("Renomear agent", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nome", text: $newName).accessibilityIdentifier(A11y.Agents.renameField)
+                Button("Cancelar", role: .cancel) { renaming = nil }
+                Button("Salvar") {
+                    let target = renaming
+                    renaming = nil
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    guard let target, !name.isEmpty else { return }
+                    Task { renamedLocally[target.id] = name; await run { try await api.renamePersona(target.id, name: name) } }
+                }
+                .accessibilityIdentifier(A11y.Agents.renameSave)
+            }
+            .confirmationDialog("Remover @\(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Remover agent", role: .destructive) {
+                    let target = removing
+                    removing = nil
+                    guard let target else { return }
+                    Task { removedLocally.insert(target.id); await run { try await api.deletePersona(target.id) } }
+                }
+                .accessibilityIdentifier(A11y.Agents.removeConfirm)
+            } message: { Text("Ele sai de todas as salas e para de receber pedidos.") }
+    }
+
+    @State private var renaming: (id: String, name: String)?
+    @State private var newName = ""
+    @State private var removing: (id: String, name: String)?
+    @State private var renamedLocally: [String: String] = [:]
+    @State private var removedLocally: Set<String> = []
+
+    private var list: some View {
         List {
             Section {
                 Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
@@ -46,7 +81,7 @@ struct AgentsPane: View {
                                 Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("✻ @\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
+                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
                                     Text(agent.listening ? String(localized: "ouvindo")
                                          : agent.delivery == false ? String(localized: "entrega desligada")
                                          : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
@@ -55,6 +90,19 @@ struct AgentsPane: View {
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
                             AgentLimits(context: agent.context)
+                        }
+                        // agents.personas: an agent (persona) of yours can be renamed and removed.
+                        .contextMenu {
+                            if let persona = agent.persona {
+                                Button { renaming = (persona, agent.name ?? agent.who); newName = agent.name ?? agent.who } label: {
+                                    Label("Renomear", systemImage: "pencil")
+                                }
+                                .accessibilityIdentifier(A11y.Agents.rename(agent.key))
+                                Button(role: .destructive) { removing = (persona, agent.name ?? agent.who) } label: {
+                                    Label("Remover agent", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier(A11y.Agents.remove(agent.key))
+                            }
                         }
                     }
                 }
@@ -376,55 +424,56 @@ struct SandboxesPane: View {
 /// sandboxes.terminal: the machine's shell over freestyle's pty socket.
 /// ponytail: a plain text terminal (no ANSI colours or cursor moves); a real
 /// emulator (SwiftTerm) if people work in it for long.
+/// sandboxes.terminal: an xterm on the sandbox's pty (SwiftTerm): colours,
+/// cursor, the alternate screen for top/vim, the size sent to the pty, and
+/// the keyboard's own row of Esc, Ctrl, Tab and arrows.
 struct TerminalView: View {
     let sandbox: SandboxList.Sandbox
     let api: ChatAPI
-    @State private var output = ""
-    @State private var input = ""
-    @State private var socket: URLSessionWebSocketTask?
-    @State private var status = String(localized: "conectando…")
+    @State private var session = TerminalSession()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        Text(output).font(.system(.caption, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8).id("end").foregroundStyle(.green)
-                    }
-                    .background(Color.black)
-                    .onChange(of: output) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
-                }
-                HStack {
-                    TextField("comando", text: $input).font(.system(.body, design: .monospaced))
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .onSubmit { send(input + "\r"); input = "" }
-                        .accessibilityIdentifier(A11y.Sandboxes.input)
-                    Button("Enviar") { send(input + "\r"); input = "" }
-                }
-                .padding(8)
-            }
-            .navigationTitle(status).navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Fechar") { socket?.cancel(); dismiss() } }
+            XTerm(session: session)
+                .ignoresSafeArea(.container, edges: .bottom)
+                .background(Color.black)
+                .navigationTitle(session.status).navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Fechar") { session.close(); dismiss() } }
+                .accessibilityIdentifier(A11y.Sandboxes.input)
         }
-        .task { await connect() }
+        .task { await session.connect(sandbox: sandbox, api: api) }
     }
+}
 
-    private func connect() async {
-        guard !HomeModel.usesSampleData else { status = String(localized: "conectado"); output = "$ "; return }
+@MainActor
+@Observable
+final class TerminalSession {
+    var status = String(localized: "conectando…")
+    @ObservationIgnored weak var view: SwiftTerm.TerminalView?
+    @ObservationIgnored private var socket: URLSessionWebSocketTask?
+    @ObservationIgnored private var size = (cols: 80, rows: 24)
+
+    func connect(sandbox: SandboxList.Sandbox, api: ChatAPI) async {
+        if HomeModel.usesSampleData {
+            status = String(localized: "conectado")
+            feed("\u{1B}[32m$\u{1B}[0m ")
+            return
+        }
         do {
             let (token, raw) = try await api.terminal(sandbox.id)
             guard var components = URLComponents(string: raw) else { return }
-            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "cols", value: "60"), URLQueryItem(name: "rows", value: "30")]
+            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "cols", value: "\(size.cols)"),
+                                                                      URLQueryItem(name: "rows", value: "\(size.rows)")]
             let identity = Data(token.utf8).base64URLEncodedString()
             let task = URLSession.shared.webSocketTask(with: components.url!, protocols: ["freestyle-pty", "freestyle-identity.\(identity)"])
             socket = task
             task.resume()
             status = String(localized: "conectado")
+            resize(cols: size.cols, rows: size.rows)
             while true {
                 switch try await task.receive() {
-                case let .data(data): output += String(decoding: data, as: UTF8.self).strippingANSI()
+                case let .data(data): view?.feed(byteArray: [UInt8](data)[...])
                 case let .string(text):
                     if text.contains("\"exited\"") { status = String(localized: "encerrado") }
                     if text.contains("\"error\"") { status = String(localized: "erro") }
@@ -433,13 +482,76 @@ struct TerminalView: View {
             }
         } catch {
             status = String(localized: "desconectado")
-            output += "\n\(error.localizedDescription)"
         }
     }
 
-    private func send(_ text: String) {
-        if HomeModel.usesSampleData { output += text.replacingOccurrences(of: "\r", with: "\n") + "$ "; return }
-        socket?.send(.data(Data(text.utf8))) { _ in }
+    /// What you type, as the terminal encodes it (keys, Ctrl, arrows).
+    func send(_ bytes: ArraySlice<UInt8>) {
+        if HomeModel.usesSampleData {
+            // Samples: echo, and a new prompt on Enter.
+            let text = String(decoding: bytes, as: UTF8.self)
+            feed(text.replacingOccurrences(of: "\r", with: "\r\n\u{1B}[32m$\u{1B}[0m "))
+            return
+        }
+        socket?.send(.data(Data(bytes))) { _ in }
+    }
+
+    /// The pty follows the view's size (`{"type":"resize"}`, as Android).
+    func resize(cols: Int, rows: Int) {
+        size = (cols, rows)
+        socket?.send(.string(#"{"type":"resize","cols":\#(cols),"rows":\#(rows)}"#)) { _ in }
+    }
+
+    func close() { socket?.cancel() }
+
+    private func feed(_ text: String) { view?.feed(text: text) }
+}
+
+private struct XTerm: UIViewRepresentable {
+    let session: TerminalSession
+
+    func makeCoordinator() -> Delegate { Delegate(session: session) }
+
+    func makeUIView(context: Context) -> SwiftTerm.TerminalView {
+        let view = SwiftTerm.TerminalView(frame: .zero)
+        view.terminalDelegate = context.coordinator
+        view.backgroundColor = .black
+        view.nativeForegroundColor = .white
+        view.nativeBackgroundColor = .black
+        view.font = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        // A steady cursor: a blinking one never lets the UI tests go idle.
+        view.setCursorStyle(.steadyBlock)
+        session.view = view
+        DispatchQueue.main.async { _ = view.becomeFirstResponder() }
+        return view
+    }
+
+    func updateUIView(_: SwiftTerm.TerminalView, context _: Context) {}
+
+    final class Delegate: NSObject, TerminalViewDelegate {
+        let session: TerminalSession
+        init(session: TerminalSession) { self.session = session }
+
+        func send(source _: SwiftTerm.TerminalView, data: ArraySlice<UInt8>) {
+            MainActor.assumeIsolated { session.send(data) }
+        }
+
+        func sizeChanged(source _: SwiftTerm.TerminalView, newCols: Int, newRows: Int) {
+            MainActor.assumeIsolated { session.resize(cols: newCols, rows: newRows) }
+        }
+
+        func setTerminalTitle(source _: SwiftTerm.TerminalView, title _: String) {}
+        func hostCurrentDirectoryUpdate(source _: SwiftTerm.TerminalView, directory _: String?) {}
+        func scrolled(source _: SwiftTerm.TerminalView, position _: Double) {}
+        func requestOpenLink(source _: SwiftTerm.TerminalView, link: String, params _: [String: String]) {
+            if let url = URL(string: link) { MainActor.assumeIsolated { UIApplication.shared.open(url) } }
+        }
+        func bell(source _: SwiftTerm.TerminalView) {}
+        func clipboardCopy(source _: SwiftTerm.TerminalView, content: Data) {
+            MainActor.assumeIsolated { UIPasteboard.general.string = String(decoding: content, as: UTF8.self) }
+        }
+        func iTermContent(source _: SwiftTerm.TerminalView, content _: ArraySlice<UInt8>) {}
+        func rangeChanged(source _: SwiftTerm.TerminalView, startY _: Int, endY _: Int) {}
     }
 }
 

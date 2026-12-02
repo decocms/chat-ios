@@ -101,20 +101,27 @@ struct RoomView: View {
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
                 // One item, so the bar can't fold Pessoas into its overflow.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
+                    if model.book.isDM {
+                        // dms.conversation: a DM has no Doc or Pessoas; its search is "in the conversation".
+                        Button { pane = .search } label: { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel("Buscar na conversa")
+                            .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
+                    } else {
                     Button { pane = .doc } label: {
-                        // documents.task-progress: "Doc 2/4" in a thread with tasks.
-                        if let epic = model.epic, !epic.tasks.isEmpty {
-                            Label("\(epic.tasksDone)/\(epic.tasks.count)", systemImage: "doc.text").labelStyle(.titleAndIcon)
-                                .font(.caption.weight(.semibold))
-                        } else {
-                            Image(systemName: "doc.text")
+                            // documents.task-progress: "Doc 2/4" in a thread with tasks.
+                            if let epic = model.epic, !epic.tasks.isEmpty {
+                                Label("\(epic.tasksDone)/\(epic.tasks.count)", systemImage: "doc.text").labelStyle(.titleAndIcon)
+                                    .font(.caption.weight(.semibold))
+                            } else {
+                                Image(systemName: "doc.text")
+                            }
                         }
+                        .accessibilityLabel(model.epic.map { $0.tasks.isEmpty ? "Doc" : "Doc \($0.tasksDone)/\($0.tasks.count)" } ?? "Doc")
+                            .accessibilityIdentifier(A11y.Pane.doc)
+                        Button { pane = .people } label: { Image(systemName: "person.2") }
+                            .accessibilityLabel("Pessoas")
+                            .accessibilityIdentifier(A11y.Pane.people)
                     }
-                    .accessibilityLabel(model.epic.map { $0.tasks.isEmpty ? "Doc" : "Doc \($0.tasksDone)/\($0.tasks.count)" } ?? "Doc")
-                        .accessibilityIdentifier(A11y.Pane.doc)
-                    Button { pane = .people } label: { Image(systemName: "person.2") }
-                        .accessibilityLabel("Pessoas")
-                        .accessibilityIdentifier(A11y.Pane.people)
                     Menu {
                         if model.callsOn {
                             // call.start-join
@@ -228,14 +235,18 @@ struct RoomView: View {
         // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
         Button { showThreads = true } label: {
             HStack(spacing: 8) {
-                RoomIcon(book: model.book, size: 36)
+                if model.book.isDM, let peer = dmPeer {
+                    Avatar(email: peer, name: model.displayName(peer), photoVersion: model.avatars[peer] ?? model.book.peerAvatar, size: 36)
+                } else {
+                    RoomIcon(book: model.book, size: 36)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
                         Text(model.threadTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.mutedForeground)
                     }
-                    Text(model.connected ? model.presence : String(localized: "reconectando…"))
+                    Text(model.connected ? (model.book.isDM ? dmStatus : model.presence) : String(localized: "reconectando…"))
                         .font(.system(size: 12)).lineLimit(1)
                         .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
                         .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
@@ -548,6 +559,13 @@ struct RoomView: View {
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         .background(Theme.background)
+    }
+
+    /// A DM's other person (nil in your own DM).
+    private var dmPeer: String? { model.members.first { $0 != model.me } }
+    private var dmStatus: String {
+        guard let peer = dmPeer else { return String(localized: "suas notas") }
+        return model.online.contains(peer) ? String(localized: "online") : ""
     }
 
     /// One page of older lines per trip to the top. Not on the way in, and not

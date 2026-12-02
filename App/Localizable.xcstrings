@@ -861,6 +861,16 @@
         }
       }
     },
+    "Buscar na conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the conversation"
+          }
+        }
+      }
+    },
     "Buscar na sala": {
       "localizations": {
         "en": {
@@ -1687,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit room…"
+          }
+        }
+      }
+    },
+    "Ele sai de todas as salas e para de receber pedidos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It leaves every room and stops receiving requests."
           }
         }
       }
@@ -3650,12 +3670,32 @@
         }
       }
     },
+    "Remover @%@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove @%@?"
+          }
+        }
+      }
+    },
     "Remover a chave do freestyle.sh?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Remove the freestyle.sh key?"
+          }
+        }
+      }
+    },
+    "Remover agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove agent"
           }
         }
       }
@@ -3716,6 +3756,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove quote"
+          }
+        }
+      }
+    },
+    "Renomear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "Renomear agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename agent"
           }
         }
       }
@@ -5031,6 +5091,16 @@
         }
       }
     },
+    "online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "online"
+          }
+        }
+      }
+    },
     "ouvindo": {
       "localizations": {
         "en": {
@@ -5187,6 +5257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "main room"
+          }
+        }
+      }
+    },
+    "suas notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your notes"
           }
         }
       }

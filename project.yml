@@ -13,6 +13,10 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC
     exactVersion: 157.0.0
+  # sandboxes.terminal: a real VT100/xterm (colours, cursor, vim/top) instead of stripped text.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    exactVersion: 1.99.3
 
 settings:
   base:
@@ -33,6 +37,7 @@ targets:
       - path: App
     dependencies:
       - package: WebRTC
+      - package: SwiftTerm
     info:
       path: App/Info.plist
       properties:
