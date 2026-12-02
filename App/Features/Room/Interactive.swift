@@ -116,9 +116,11 @@ struct CardView: View {
                 element(spec.root, spec)
                 if let fileLine { Text(fileLine).font(.caption2).foregroundStyle(Theme.mutedForeground) }
             }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+            // Web CardView: up to 576 wide, radius 16, 16 inside, a hairline edge.
+            .padding(16)
+            .frame(maxWidth: 576, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card).shadow(color: .black.opacity(0.05), radius: 1, y: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Interactive.card(message.id))
             .task { await loadFile(spec) }
@@ -421,9 +423,17 @@ struct WebHTML: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context _: Context) {
+    func makeCoordinator() -> Loaded { Loaded() }
+
+    /// Load only when the HTML changes: every SwiftUI redraw used to reload the
+    /// page, so a diagram never finished drawing (and the room paid for it).
+    func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)
     }
+
+    final class Loaded { var html: String? }
 }
 
 /// chat.history: a message's earlier versions (the room owner only).

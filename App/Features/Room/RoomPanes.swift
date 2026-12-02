@@ -96,6 +96,7 @@ struct DocPane: View {
                             Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
                         } else {
                             DocContent(text: doc, model: model, api: api).padding(16)
+                                .environment(\.markdownStyle, .doc)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityElement(children: .contain)
                                 .accessibilityIdentifier(A11y.Pane.docText)
@@ -129,7 +130,7 @@ struct DocPane: View {
         .sheet(isPresented: $showVersions) { DocVersionsSheet(model: model) }
         .fullScreenCover(isPresented: $full) {
             NavigationStack {
-                ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(20) }
+                ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(16).environment(\.markdownStyle, .doc) }
                     .toolbar {
                         Button("Sair da tela cheia") { full = false }.accessibilityIdentifier(A11y.Doc.exitFull)
                     }
@@ -184,6 +185,7 @@ struct DocContent: View {
     }
 
     var body: some View {
+        // Web DocumentPreview: prose sizes (h1 20, h2 17, text 15), 12 between blocks.
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(Self.parts(text).enumerated()), id: \.offset) { _, part in
                 switch part {

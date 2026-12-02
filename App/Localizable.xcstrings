@@ -1371,6 +1371,16 @@
         }
       }
     },
+    "Copiar código": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy code"
+          }
+        }
+      }
+    },
     "Copiar link": {
       "localizations": {
         "en": {
