@@ -6,10 +6,12 @@ extension Me {
         let now = Date().timeIntervalSince1970 * 1000
         var ios = Book(id: "5eb8262ac56f", title: "deco.chat iOS (Swift)", updatedAt: now - 60000,
                        lastHumanID: 62, lastAgentID: 60, readID: 58)
+        ios.owner = "gui@deco.cx"
         ios.lastBy = "rafael@deco.cx"; ios.lastByName = "Rafael Valls"; ios.lastText = "faz mais **simétrico** aí"
         var desktop = Book(id: "e557920a4fe6", title: "deco.chat desktop (Rust)", updatedAt: now - 3_600_000,
                            lastHumanID: 10, lastAgentID: 14, readID: 10, busyUntil: now + 600_000)
         desktop.lastBy = "gui@deco.cx"; desktop.lastAgent = true; desktop.lastText = "rail badges no ar"
+        desktop.owner = "rafael@deco.cx"  // someone else's room: the welcome shows there
         var ux = Book(id: "f94aedb83899", title: "chat-ux", updatedAt: now - 86_400_000, lastHumanID: 5, lastAgentID: 5, readID: 5)
         ux.lastBy = "gui@deco.cx"; ux.lastText = "manual de todas as features"
         var dm = Book(id: "dm0123456789abcdef0123", title: "Rafael", updatedAt: now - 7_200_000,

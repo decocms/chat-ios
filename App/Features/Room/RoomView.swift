@@ -9,6 +9,7 @@ struct RoomView: View {
     @State private var sending = false
     @State private var showThreads = false
     @State private var switching = false
+    @State private var welcoming = false
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
@@ -114,6 +115,14 @@ struct RoomView: View {
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)
                 } }
+            }
+            .onChange(of: model.loaded) { _, loaded in
+                if loaded, Welcome.shows(book: model.book, me: model.me) { welcoming = true }
+            }
+            .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
+                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {
+                    welcoming = false
+                }
             }
             .sheet(isPresented: $switching) {
                 if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
