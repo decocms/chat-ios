@@ -97,6 +97,30 @@ struct ThreadsSheet: View {
                 if !model.pins.isEmpty {
                     Section("Fixados") { ForEach(model.pins) { PinRow(pin: $0) } }
                 }
+
+                // composer.drafts: what you wrote in threads that are gone.
+                if !model.orphanDrafts.isEmpty {
+                    Section("Rascunhos de conversas removidas") {
+                        ForEach(model.orphanDrafts, id: \.thread) { orphan in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(orphan.text).font(.subheadline).lineLimit(3)
+                                HStack(spacing: 16) {
+                                    Button("Revisar rascunho") {
+                                        let current = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        model.draft = current.isEmpty ? orphan.text : current + "\n\n" + orphan.text
+                                        model.discardDraft(orphan.thread)
+                                        open(model.thread)
+                                    }
+                                    Button("Copiar") { UIPasteboard.general.string = orphan.text }
+                                    Button("Descartar", role: .destructive) { model.discardDraft(orphan.thread) }
+                                }
+                                .font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                            }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier(A11y.Room.orphan(orphan.thread))
+                        }
+                    }
+                }
             }
             .listStyle(.plain)
             .environment(\.editMode, .constant(editing ? .active : .inactive))

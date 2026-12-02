@@ -3420,6 +3420,16 @@
         }
       }
     },
+    "Rascunhos de conversas removidas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts from removed conversations"
+          }
+        }
+      }
+    },
     "Reabrir": {
       "localizations": {
         "en": {
@@ -3550,6 +3560,16 @@
         }
       }
     },
+    "Remover trecho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove quote"
+          }
+        }
+      }
+    },
     "Reprovar": {
       "localizations": {
         "en": {
@@ -3636,6 +3656,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore"
+          }
+        }
+      }
+    },
+    "Revisar rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review draft"
           }
         }
       }
@@ -4180,6 +4210,16 @@
         }
       }
     },
+    "Tocar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
     "Todas": {
       "localizations": {
         "en": {
@@ -4446,6 +4486,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back"
+          }
+        }
+      }
+    },
+    "Voltar pra conversa principal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the main conversation"
           }
         }
       }

@@ -293,6 +293,10 @@ enum A11y {
         static let timeline = "room.timeline"
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
+        static let backToMain = "room.backToMain"
+        static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
+        static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
+        static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }
         static let artifactOpen = "room.artifact.open"
         static let welcomeNext = "room.welcome.next"
         static let welcomeBack = "room.welcome.back"

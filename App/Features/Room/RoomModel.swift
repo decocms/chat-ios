@@ -69,12 +69,37 @@ final class RoomModel {
     /// id so sending again can't duplicate it (the room answers a retry with the
     /// first message), and settled when that message shows up.
     var unconfirmed: (text: String, clientID: String, replyTo: Int?)?
-    /// One draft per thread (composer.drafts), so switching threads keeps it.
-    private var drafts: [String: String] = [:]
+    /// One draft per thread (composer.drafts), so switching threads keeps it;
+    /// kept on the device, so leaving the room or the app brings it back.
+    private var drafts: [String: String] = [:] {
+        // The UI tests start clean: samples keep drafts in memory only.
+        didSet { if !HomeModel.usesSampleData { Drafts.save(room: book.id, drafts) } }
+    }
     var draft: String {
         get { drafts[thread] ?? "" }
         set { drafts[thread] = newValue }
     }
+    /// composer.app-reference: what an app quoted, as chips over the field; sent before the text.
+    struct Quote: Identifiable, Equatable {
+        let id = UUID()
+        let label: String
+        let text: String
+    }
+    var quotes: [String: [Quote]] = [:]
+    var threadQuotes: [Quote] {
+        get { quotes[thread] ?? [] }
+        set { quotes[thread] = newValue }
+    }
+
+    /// composer.drafts: drafts of threads that are gone, to review, copy or discard.
+    var orphanDrafts: [(thread: String, text: String)] {
+        guard loaded else { return [] }
+        let known = Set(epics.map(\.id)).union([RoomModel.main])
+        return drafts.filter { !known.contains($0.key) && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map { ($0.key, $0.value) }.sorted { $0.thread < $1.thread }
+    }
+
+    func discardDraft(_ thread: String) { drafts[thread] = nil }
 
     private var byID: [Int: Message] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
@@ -85,6 +110,7 @@ final class RoomModel {
         self.book = book
         title = book.title
         self.thread = thread
+        if !HomeModel.usesSampleData { drafts = Drafts.load(room: book.id) }
     }
 
     // MARK: Reading
@@ -322,13 +348,16 @@ final class RoomModel {
     /// like everyone else's, so nothing is appended here (no duplicates, no lies).
     func send() async {
         if editing != nil { return await saveEdit() }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
+        let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [typed])
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
         guard !text.isEmpty || !attachments.isEmpty else { return }
         guard text.count <= 4000 else {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
         }
-        await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id)
+        await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id, typed: typed)
     }
 
     /// Empty the thread's draft unless the person already typed something new.
@@ -348,14 +377,16 @@ final class RoomModel {
     /// "Conferi a sala": the person looked and decides; the draft stays.
     func dismissUnconfirmed() { unconfirmed = nil }
 
-    private func post(_ text: String, clientID: String, replyTo: Int?) async {
+    /// `typed`: the field's part of `text`, what clears the draft once sent.
+    private func post(_ text: String, clientID: String, replyTo: Int?, typed: String? = nil) async {
         let thread = thread
         if HomeModel.usesSampleData {
             let id = (byID.keys.max() ?? 0) + 1
             byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
                                text: text, replyTo: replyTo,
                                files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) })
-            clearDraft(thread: thread, ifStill: text)
+            clearDraft(thread: thread, ifStill: typed ?? text)
+            quotes[thread] = nil
             replyingTo = nil
             attachments = []
             return
@@ -367,7 +398,8 @@ final class RoomModel {
             if !attachments.isEmpty { params["files"] = attachments.map(\.id) }
             sendError = nil
             try await socket.send("msg", params)
-            clearDraft(thread: thread, ifStill: text)
+            clearDraft(thread: thread, ifStill: typed ?? text)
+            quotes[thread] = nil
             replyingTo = nil
             unconfirmed = nil
             attachments = []
@@ -895,7 +927,8 @@ extension RoomSnapshot {
                         text: "Plano: começo pelo épico 1 (Base).\n- login com escopo `person`\n- salas com **não lidas**\n\n```\nmake loop\n```",
                         kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2", reactions: ["👍": ["rafael@deco.cx"]]),
                 Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí @gui, veja https://github.com/decocms/chat-ios/pull/3",
-                        replyTo: 3, files: [Message.File(id: "f1", name: "briefing.pdf", type: "application/pdf")]),
+                        replyTo: 3, files: [Message.File(id: "f1", name: "briefing.pdf", type: "application/pdf"),
+                                Message.File(id: "a1", name: "nota de voz.wav", type: "audio/wav")]),
                 Message(id: 5, thread: "a5671a52", author: "gui@deco.cx", ts: now - 200_000, text: "funcionou"),
             ] + interactiveSamples(now: now),
             names: ["gui@deco.cx": "Gui", "rafael@deco.cx": "Rafael"],
