@@ -149,6 +149,21 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(next.waitForExistence(timeout: 2), "welcome didn't close")
     }
 
+    /// inbox.workspace: an Inbox item opens its thread with the thing it's about one tap away.
+    func testInboxItemOffersItsArtifact() {
+        let app = launch(accessToken: "test-token")
+        let chip = app.buttons["home.chip.waiting"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        chip.tap()
+        let item = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:b95"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        let bar = app.descendants(matching: .any)["room.artifact"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 8), "no artifact offered")
+        XCTAssertTrue(bar.staticTexts["briefing.pdf"].exists, "wrong artifact")
+        captureScreen("inbox-artifact")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {

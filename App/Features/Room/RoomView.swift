@@ -10,6 +10,9 @@ struct RoomView: View {
     @State private var showThreads = false
     @State private var switching = false
     @State private var welcoming = false
+    /// inbox.workspace: what the Inbox item that opened this room is about.
+    @State private var artifact: ItemArtifact?
+    private let fromInbox: Bool
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
@@ -32,6 +35,7 @@ struct RoomView: View {
         let model = RoomModel(book: book, thread: thread)
         model.waits = waits
         model.focus = focus
+        fromInbox = focus != nil
         _model = State(initialValue: model)
     }
 
@@ -45,7 +49,12 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
-                    .safeAreaInset(edge: .top) { statusBar }
+                    .safeAreaInset(edge: .top) {
+                        VStack(spacing: 0) {
+                            statusBar
+                            if let artifact { artifactBar(artifact) }
+                        }
+                    }
                     .safeAreaInset(edge: .bottom) { composer }
             }
         }
@@ -115,6 +124,16 @@ struct RoomView: View {
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)
                 } }
+            }
+            // inbox.wait-badges: what waits on you here goes once it's answered or read
+            // (the server resolves it); read it again on each thread and after you write.
+            .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
+            .task(id: model.loaded) {
+                guard fromInbox, model.loaded, artifact == nil else { return }
+                await model.fetchFiles()
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                artifact = ItemArtifact.find(focus: model.focus, messages: model.messages, files: model.files,
+                                             doc: model.docs[model.epic?.id ?? ""])
             }
             .onChange(of: model.loaded) { _, loaded in
                 if loaded, Welcome.shows(book: model.book, me: model.me) { welcoming = true }
@@ -475,6 +494,44 @@ struct RoomView: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Theme.card)
         .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 0.5) }
+    }
+
+    /// inbox.workspace on the phone: the thing the item is about, one tap away over the thread.
+    private func artifactBar(_ artifact: ItemArtifact) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: { if case .doc = artifact { return "doc.text" }; return "paperclip" }())
+                .foregroundStyle(Theme.mutedForeground)
+            Text(artifact.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            Spacer()
+            Button("Abrir") {
+                switch artifact {
+                case .doc: pane = .doc
+                case let .file(file):
+                    Task {
+                        viewing = try? await FileDownload.local(Message.File(id: file.id, name: file.name, type: file.type),
+                                                                room: model.book.id, api: api)
+                    }
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .accessibilityIdentifier(A11y.Room.artifactOpen)
+            Button { withAnimation { self.artifact = nil } } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+                .foregroundStyle(Theme.mutedForeground)
+                .accessibilityLabel("Fechar")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.artifact)
+    }
+
+    /// At most one /api/me per quiet 2 s: a busy room changes the id often, and each change cancels the last wait.
+    private func refreshWaits() async {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
+        model.waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
     }
 
     private var canSend: Bool {
