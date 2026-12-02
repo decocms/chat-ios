@@ -288,6 +288,24 @@ enum A11y {
         static func searchHit(_ id: Int) -> String { "pane.searchHit.\(id)" }
     }
 
+    /// Calls (call.*).
+    enum Call {
+        static let start = "call.start"
+        static let join = "call.join"
+        static let stage = "call.stage"
+        static let minimize = "call.minimize"
+        static let recording = "call.recording"
+        static let mic = "call.mic"
+        static let camera = "call.camera"
+        static let hangUp = "call.hangUp"
+        static let strip = "call.strip"
+        static let ring = "call.ring"
+        static let decline = "call.decline"
+        static let answer = "call.answer"
+        static func tile(_ email: String) -> String { "call.tile.\(email)" }
+        static func line(_ id: Int) -> String { "call.line.\(id)" }
+    }
+
     /// Inside one room.
     enum Room {
         static let timeline = "room.timeline"

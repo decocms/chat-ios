@@ -22,7 +22,7 @@ final class HomeModel {
 
     let api: ChatAPI
     private(set) var state: State = .loading
-    private(set) var me: Me?
+    private(set) var me: Me? { didSet { CallHub.shared.me = me?.email } }
     private(set) var inbox: Inbox?
     /// DM contacts with the app open (/ws-me presence).
     private(set) var online: Set<String> = []
@@ -146,6 +146,8 @@ final class HomeModel {
             switch event {
             case .meChanged: scheduleLoad()
             case let .alert(book): Chime.ring(for: book)
+            case let .ring(book, from, until, name):
+                CallHub.shared.ringing(room: book, from: from, name: name, until: until)
             case let .presence(people, all):
                 if all { online = [] }
                 for (email, on) in people { if on { online.insert(email) } else { online.remove(email) } }

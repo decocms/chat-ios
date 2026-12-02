@@ -8,6 +8,12 @@ options:
   createIntermediateGroups: true
   defaultConfig: Debug
 
+packages:
+  # Calls (call.*): Google's WebRTC as a binary framework (same SDP/SFU path as the web and Android).
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    exactVersion: 157.0.0
+
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -25,6 +31,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+    dependencies:
+      - package: WebRTC
     info:
       path: App/Info.plist
       properties:
@@ -34,7 +42,9 @@ targets:
         NSMicrophoneUsageDescription: Pra ditar mensagens e entrar em chamadas.
         NSSpeechRecognitionUsageDescription: Pra transformar o que você fala em texto no compositor.
         NSPhotoLibraryUsageDescription: Pra anexar fotos às mensagens.
-        NSCameraUsageDescription: Pra tirar uma foto e anexar.
+        NSCameraUsageDescription: Pra tirar uma foto e anexar, e pra câmera nas chamadas.
+        # A call keeps going with the app in the background (call.persist).
+        UIBackgroundModes: [audio]
         NSFaceIDUsageDescription: Para travar o deco.chat com o seu rosto, se você ligar a trava em Configurações.
         CFBundleLocalizations: [pt-BR, en]
         UILaunchScreen: {}

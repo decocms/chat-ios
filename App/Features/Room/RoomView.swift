@@ -53,6 +53,7 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
+                            if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
                         }
                     }
@@ -113,6 +114,11 @@ struct RoomView: View {
                         .accessibilityLabel("Pessoas")
                         .accessibilityIdentifier(A11y.Pane.people)
                     Menu {
+                        if model.callsOn {
+                            // call.start-join
+                            Button(action: startCall) { Label(callLabel, systemImage: "phone") }
+                                .accessibilityIdentifier(A11y.Call.start)
+                        }
                         if roomSwitching != nil {
                             Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
                                 .accessibilityIdentifier(A11y.Home.switcherOpen)
@@ -256,6 +262,7 @@ struct RoomView: View {
                                 // Keep the line that was on top where it was.
                                 if let anchor { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(anchor, anchor: .top) } }
                             }
+
                             .accessibilityIdentifier(A11y.Room.older)
                     }
                     let messages = model.messages.filter { !model.isHidden($0) }
@@ -278,7 +285,8 @@ struct RoomView: View {
                             onThread: { model.open($0) },
                             onFile: { file in Task { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
-                            onForward: { forwarding = [message] }
+                            onForward: { forwarding = [message] },
+                            onJoinCall: startCall
                         )
                         .id(message.id)
                         }
@@ -540,6 +548,43 @@ struct RoomView: View {
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         .background(Theme.background)
+    }
+
+    /// Who's in this room's call while you aren't (nil = no call, or you're in it).
+    private var othersInCall: [String]? {
+        let people = model.callPeers.filter { !$0.isRecorder && $0.email != model.me }
+        let mine = CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall
+        return people.isEmpty || mine ? nil : people.map { model.displayName($0.email) }
+    }
+
+    private var callLabel: String {
+        if othersInCall != nil { return String(localized: "Entrar na call") }
+        if model.book.isDM { return String(localized: "Ligar pra \(model.title)") }
+        return String(localized: "Iniciar chamada")
+    }
+
+    private func startCall() {
+        Task {
+            await CallHub.shared.join(room: model.book.id, title: model.title, thread: model.book.isDM ? RoomModel.main : model.thread,
+                                      me: model.me, names: model.names, avatars: model.avatars, auth: auth)
+        }
+    }
+
+    /// call.start-join: a call is on here — "Entrar na call: Ana, Bia".
+    private func joinBar(_ names: [String]) -> some View {
+        Button(action: startCall) {
+            HStack(spacing: 8) {
+                Image(systemName: "phone.fill").font(.caption)
+                Text("Entrar na call: \(names.prefix(4).joined(separator: ", "))\(names.count > 4 ? " +\(names.count - 4)" : "")")
+                    .font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer()
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x009A41)))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+        .accessibilityIdentifier(A11y.Call.join)
     }
 
     /// inbox.workspace on the phone: the thing the item is about, one tap away over the thread.

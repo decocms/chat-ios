@@ -42,6 +42,12 @@ final class RoomModel {
     private(set) var docs: [String: String] = [:]
     /// Removed from the room (or never in it): the socket stops and the screen says so.
     private(set) var lost: Bool?
+    /// The room's call (call.*): who's in it; nil-from-server = calls off.
+    var callPeers: [CallPeer] = []
+    var callsOn = false
+    var callThread: String?
+    var callRing: CallRing?
+
     /// What waits on you in this room, from /api/me (room-sidebar.thread-row).
     var waits: [Me.Wait] = []
     /// The last command error, for a toast.
@@ -153,6 +159,7 @@ final class RoomModel {
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
+            snapshot.call = []  // calls on, nobody in one
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
@@ -201,6 +208,10 @@ final class RoomModel {
         switch event {
         case let .state(snapshot):
             if let title = snapshot.book?.title, !title.isEmpty { self.title = title }
+            callsOn = snapshot.call != nil
+            callPeers = snapshot.call ?? []
+            callThread = snapshot.callThread
+            callRing = snapshot.ring
             me = snapshot.me
             names = snapshot.names ?? names
             avatars = snapshot.avatars ?? avatars
@@ -225,6 +236,13 @@ final class RoomModel {
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
             loaded = true
+        case .ring:
+            break  // rings arrive on /ws-me (CallHub)
+        case let .call(peers, thread, ring):
+            callsOn = true
+            callPeers = peers
+            callThread = thread
+            callRing = ring
         case let .message(message):
             byID[message.id] = message
             if let pending = unconfirmed, message.clientID == pending.clientID {

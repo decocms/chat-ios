@@ -394,6 +394,10 @@ struct Epic: Codable, Equatable, Identifiable {
 struct RoomSnapshot: Codable, Equatable {
     struct BookInfo: Codable, Equatable { let title: String? }
     var me: String?
+    /// The room's call (nil = calls off on the server: no call button).
+    var call: [CallPeer]?
+    var callThread: String?
+    var ring: CallRing?
     var book: BookInfo?
     var messages: [Message]
     var names: [String: String]?

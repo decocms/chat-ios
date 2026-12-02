@@ -15,6 +15,7 @@ struct MessageRow: View {
     var onFile: (Message.File) -> Void = { _ in }
     var onEmoji: () -> Void = {}
     var onForward: () -> Void = {}
+    var onJoinCall: () -> Void = {}
     @State private var confirmDelete = false
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,10 +25,20 @@ struct MessageRow: View {
     var body: some View {
         if message.tag == "call" {
             // chat.call-lines
-            Label(Self.callLine(message, name: model.displayName(message.author)), systemImage: "phone")
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
-                .accessibilityIdentifier(A11y.Interactive.call(message.id))
+            VStack(spacing: 6) {
+                Label(Self.callLine(message, name: model.displayName(message.author)), systemImage: "phone")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .accessibilityIdentifier(A11y.Interactive.call(message.id))
+                // chat.call-lines: the call is still on and you're not in it.
+                if CallPlan.isOngoing(message.text),
+                   model.callPeers.contains(where: { !$0.isRecorder && $0.email != model.me }),
+                   !(CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall) {
+                    Button("Entrar na call", action: onJoinCall)
+                        .font(.caption.weight(.semibold)).buttonStyle(.borderedProminent).tint(Color(hex: 0x009A41))
+                        .accessibilityIdentifier(A11y.Call.line(message.id))
+                }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 6)
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
             // Reminders, @vibe notes: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"

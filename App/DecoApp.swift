@@ -4,6 +4,7 @@ import SwiftUI
 struct DecoApp: App {
     @State private var auth = AuthModel()
     @State private var lock = AppLock()
+    @State private var calls = CallHub.shared
     @AppStorage(Prefs.theme) private var theme = Prefs.Theme.auto.rawValue
     @Environment(\.scenePhase) private var phase
 
@@ -16,6 +17,26 @@ struct DecoApp: App {
                 case .signedOut, .signingIn, .failed:
                     LoginView(auth: auth)
                 }
+            }
+            // call.persist / call.ring: the call lives above every screen.
+            .overlay(alignment: .bottom) {
+                if let call = calls.call, calls.inCall, !calls.showStage, calls.ring == nil {
+                    CallStrip(call: call, hub: calls).padding(.bottom, 84)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let ring = calls.ring, auth.state == .signedIn {
+                    RingCard(ring: ring) { Task { await calls.decline(auth: auth) } } answer: {
+                        Task {
+                            await calls.join(room: ring.room, title: ring.name, me: nil, names: [ring.from: ring.name],
+                                             avatars: [:], auth: auth)
+                        }
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .fullScreenCover(isPresented: $calls.showStage) {
+                if let call = calls.call { CallStage(call: call, hub: calls) }
             }
             .overlay { if lock.locked, auth.state == .signedIn { LockView(lock: lock) } }
             .preferredColorScheme(Prefs.Theme(rawValue: theme)?.scheme)
