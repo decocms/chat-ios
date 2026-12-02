@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 /// A person's profile (profile.page / profile.person-card): the holographic
@@ -13,15 +14,18 @@ struct ProfileView: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            card
-            if let error {
-                Text(error).font(.footnote).foregroundStyle(Theme.mutedForeground)
+        ScrollView {
+            VStack(spacing: 16) {
+                card
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(Theme.mutedForeground)
+                }
+                if let days = profile?.days, !days.isEmpty { usage(days) }
+                if let profile, profile.`self` || profile.limits != nil { limits(profile) }
             }
-            Spacer(minLength: 0)
+            .padding(20)
         }
-        .padding(20)
-        .presentationDetents([.height(250)])
+        .presentationDetents([.height(250), .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier(A11y.Account.profile)
         .task { await load() }
@@ -64,6 +68,76 @@ struct ProfileView: View {
         }
     }
 
+    /// profile.page: tokens per day, the last 30 days (web ProfileView, Android ProfileScreen).
+    private func usage(_ days: [Profile.Day]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Últimos 30 dias").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(Self.compact(days.reduce(0) { $0 + $1.tokens })) tokens").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+            Chart(days, id: \.day) { day in
+                BarMark(x: .value("Dia", day.day), y: .value("Tokens", day.tokens))
+                    .foregroundStyle(Color(hex: 0x6A58D6))
+                    .cornerRadius(2)
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis { AxisMarks(position: .trailing) { _ in AxisGridLine(); AxisValueLabel() } }
+            .frame(height: 112)
+            HStack {
+                Text(String(days.first?.day.dropFirst(5) ?? "")); Spacer(); Text(String(days.last?.day.dropFirst(5) ?? ""))
+            }
+            .font(.caption2).foregroundStyle(Theme.mutedForeground)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Account.usage)
+    }
+
+    /// The plan's limits now and the latest times they hit 100%.
+    private func limits(_ profile: Profile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Limites agora").font(.subheadline.weight(.semibold))
+            let rows = ["five_hour", "seven_day"].compactMap { kind in profile.limits?[kind].map { (kind, $0) } }
+            if rows.isEmpty {
+                Text("Nenhum Claude informou limites ainda.").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+            ForEach(rows, id: \.0) { kind, limit in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(Self.limitName(kind)).font(.caption)
+                        Spacer()
+                        Text(verbatim: "\(Int(limit.p))%").font(.caption.weight(.medium)).monospacedDigit()
+                    }
+                    ProgressView(value: min(max(limit.p / 100, 0), 1))
+                        .tint(limit.p >= 80 ? Color(hex: 0xC56E00) : Theme.foreground)
+                    Text("Renova \(Date(timeIntervalSince1970: limit.r), format: .dateTime.weekday().hour().minute())")
+                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
+                }
+            }
+            Text("Quando bateram 100%").font(.caption.weight(.semibold)).padding(.top, 4)
+            if (profile.hits ?? []).isEmpty {
+                Text("Nunca.").font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+            ForEach(Array((profile.hits ?? []).prefix(5).enumerated()), id: \.offset) { _, hit in
+                Text("⚡ \(Self.limitName(hit.kind)) · \(Date(timeIntervalSince1970: hit.at / 1000), format: .dateTime.day().month().hour().minute())")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Account.limits)
+    }
+
+    private static func limitName(_ kind: String) -> String {
+        kind == "five_hour" ? String(localized: "Sessão de 5h") : String(localized: "Semana")
+    }
+
     private func stat(_ value: String, _ label: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value).font(.headline).monospacedDigit()
@@ -78,8 +152,12 @@ struct ProfileView: View {
 
     private func load() async {
         if HomeModel.usesSampleData {
-            profile = Profile(handle: String(who.split(separator: "@").first ?? "gui"), name: name ?? "Gui", public: true, self: true,
-                              since: 1_760_000_000_000, totals: .init(tokens: 12_400_000, messages: 840, deploys: 31, limits: 4))
+            var sample = Profile(handle: String(who.split(separator: "@").first ?? "gui"), name: name ?? "Gui", public: true, self: true,
+                                 since: 1_760_000_000_000, totals: .init(tokens: 12_400_000, messages: 840, deploys: 31, limits: 4))
+            sample.days = (0 ..< 30).map { i in Profile.Day(day: "2026-11-\(String(format: "%02d", i + 1))", tokens: Double((i * 37) % 11 + 2) * 90_000) }
+            sample.limits = ["five_hour": .init(p: 42, r: Date().timeIntervalSince1970 + 7200), "seven_day": .init(p: 86, r: Date().timeIntervalSince1970 + 300_000)]
+            sample.hits = [.init(kind: "five_hour", at: Date().timeIntervalSince1970 * 1000 - 86_400_000)]
+            profile = sample
             return
         }
         do { profile = try await api.profile(who) } catch { self.error = error.localizedDescription }

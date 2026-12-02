@@ -413,6 +413,11 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "no person card")
         XCTAssertTrue(app.staticTexts["@rafael"].waitForExistence(timeout: 5), "card has no handle")
         captureScreen("person-card")
+        // profile.page: 30 days of tokens and the limits, further down the sheet.
+        app.descendants(matching: .any)["account.profile"].swipeUp()
+        XCTAssertTrue(app.descendants(matching: .any)["account.usage"].waitForExistence(timeout: 3), "no 30-day chart")
+        XCTAssertTrue(app.descendants(matching: .any)["account.limits"].waitForExistence(timeout: 3), "no limits")
+        captureScreen("profile-usage")
     }
 
     /// system.i18n: with the app in English, the interface is English.
