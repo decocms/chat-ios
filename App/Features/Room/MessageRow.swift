@@ -41,27 +41,26 @@ struct MessageRow: View {
     }
 
     private var row: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // room-shell.phone-layout: 28 from the edges, a 40 face, 16 to the text.
+        HStack(alignment: .top, spacing: 16) {
             if grouped {
-                Color.clear.frame(width: 32, height: 1)
+                Color.clear.frame(width: 40, height: 1)
             } else {
                 // A tap on a face opens the person's card (profile.person-card).
-                Button { onPerson(message.author) } label: {
-                    Avatar(email: message.author, name: model.displayName(message.author), isAgent: message.isAgent,
-                           photoVersion: model.avatars[message.author])
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(model.displayName(message.author))
-                .accessibilityIdentifier(A11y.Room.avatar(message.id))
+                Button { onPerson(message.author) } label: { face }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(model.displayName(message.author))
+                    .accessibilityIdentifier(A11y.Room.avatar(message.id))
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !grouped {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(model.name(of: message)).font(.subheadline.weight(.semibold))
-                            .foregroundStyle(message.isAgent ? Theme.brandGreenText : Theme.foreground)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(message.isAgent ? Theme.agentName(message.via) : Theme.foreground)
                         Text(message.date, format: .dateTime.hour().minute())
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                     }
+                    .padding(.bottom, -2)
                 }
                 if let quoted = message.replyTo {
                     quote(quoted)
@@ -74,26 +73,31 @@ struct MessageRow: View {
                 // room-sidebar.thread-cards: the thread this message started.
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
                     Button { onThread(epic.id) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "bubble.left.and.text.bubble.right").foregroundStyle(Theme.brandGreenText)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(epic.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.foreground).lineLimit(1)
-                                Text((model.counts[epic.id] ?? 0) == 1 ? LocalizedStringKey("1 resposta") : LocalizedStringKey("\(model.counts[epic.id] ?? 0) respostas")).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        HStack(spacing: 12) {
+                            Avatar(email: epic.owner ?? message.author, name: model.displayName(epic.owner ?? message.author),
+                                   photoVersion: model.avatars[epic.owner ?? message.author], size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                                    .multilineTextAlignment(.leading)
+                                Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.mutedForeground)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
                         }
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
+                            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
                     }
                     .buttonStyle(.plain)
+                    .padding(.top, 4)
                     .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, grouped ? 2 : 10)
+        .padding(.horizontal, 28)
+        .padding(.top, grouped ? 6 : 24)
         .contentShape(Rectangle())
         .offset(x: dragX)
         .overlay(alignment: .leading) {
@@ -193,11 +197,6 @@ struct MessageRow: View {
                 }
                 if !message.text.isEmpty {
                     MarkdownText(text: message.text)
-                        .padding(message.isAgent ? 10 : 0)
-                        .background {
-                            // Agents get a bubble of their own (chat.agent-style).
-                            if message.isAgent { RoundedRectangle(cornerRadius: 12).fill(Theme.muted) }
-                        }
                 }
                 if let choices = message.options {
                     ChoicesView(message: message, choices: choices, model: model)
@@ -215,6 +214,35 @@ struct MessageRow: View {
                     Text("(editada)").font(.caption2).foregroundStyle(Theme.mutedForeground)
                 }
             }
+        }
+    }
+
+    /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
+    private func threadLine(_ epic: Epic) -> String {
+        var parts: [String] = []
+        if epic.isDone { parts.append(String(localized: "✓ concluído")) }
+        if !epic.tasks.isEmpty { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
+        let replies = model.counts[epic.id] ?? 0
+        parts.append(replies == 1 ? String(localized: "1 resposta") : String(localized: "\(replies) respostas"))
+        return parts.joined(separator: " · ")
+    }
+
+    /// A person's round face; an agent's tile in its model's colour with the
+    /// face of the person it works for on the corner (web Message.svelte).
+    @ViewBuilder private var face: some View {
+        if message.isAgent {
+            RoundedRectangle(cornerRadius: 14).fill(Theme.agentTile(message.via))
+                .overlay { Text("✻").font(.system(size: 20, weight: .bold)).foregroundStyle(.white) }
+                .frame(width: 40, height: 40)
+                .overlay(alignment: .bottomTrailing) {
+                    Avatar(email: message.author, name: model.displayName(message.author),
+                           photoVersion: model.avatars[message.author], size: 20)
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                        .offset(x: 6, y: 6)
+                }
+        } else {
+            Avatar(email: message.author, name: model.displayName(message.author),
+                   photoVersion: model.avatars[message.author], size: 40)
         }
     }
 
@@ -239,15 +267,19 @@ struct MessageRow: View {
 
     /// Emoji chips with counts; yours highlighted; a tap toggles (chat.reactions).
     private var reactions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(message.reactions.keys.sorted(), id: \.self) { emoji in
                 let who = message.reactions[emoji] ?? []
                 let mine = model.me.map(who.contains) ?? false
                 Button { model.react(message.id, emoji) } label: {
-                    Text("\(emoji) \(who.count)").font(.caption.weight(.medium)).monospacedDigit()
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(mine ? Theme.highlight : Theme.muted))
-                        .overlay(Capsule().stroke(mine ? Color(hex: 0x216BF2) : .clear))
+                    HStack(spacing: 6) {
+                        Text(emoji).font(.system(size: 15))
+                        Text(verbatim: "\(who.count)").font(.caption.weight(.medium)).monospacedDigit()
+                            .foregroundStyle(mine ? Theme.unread : Theme.mutedForeground)
+                    }
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .background(Capsule().fill(mine ? Theme.unread.opacity(0.15) : Theme.muted))
+                    .overlay(Capsule().stroke(mine ? Theme.unread.opacity(0.6) : .clear))
                 }
                 .buttonStyle(.plain)
                 .contextMenu { ForEach(who, id: \.self) { Text(model.displayName($0.replacingOccurrences(of: "#agent", with: ""))) } }
@@ -280,17 +312,22 @@ struct FileChip: View {
                 .frame(width: 240, height: image.map { min(240, 240 * $0.size.height / max($0.size.width, 1)) } ?? 160)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: file.type.hasPrefix("audio/") ? "waveform" : file.type.contains("pdf") ? "doc.richtext" : "doc")
-                        .font(.title3).frame(width: 30)
-                    Text(file.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
+                // Web AttachmentCard: a tile, the name, the kind.
+                HStack(spacing: 12) {
+                    Image(systemName: file.type.contains("pdf") ? "doc.richtext" : file.type.contains("html") ? "app" : "doc")
+                        .font(.system(size: 18)).foregroundStyle(Theme.mutedForeground)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.input))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.name).font(.system(size: 15)).lineLimit(1)
+                        Text(file.name.split(separator: ".").last.map { $0.uppercased() } ?? "")
+                            .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                    }
                     Spacer(minLength: 0)
-                    Image(systemName: file.type.hasPrefix("audio/") ? "play.circle.fill" : "chevron.right")
-                        .foregroundStyle(Theme.mutedForeground)
                 }
-                .padding(10)
-                .frame(maxWidth: 280)
-                .background(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+                .padding(8).padding(.trailing, 4)
+                .frame(maxWidth: 448)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Theme.secondaryHover))
             }
         }
         .buttonStyle(.plain)
@@ -345,9 +382,9 @@ struct AudioChip: View {
                 Text(time).font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }
-        .padding(10)
-        .frame(maxWidth: 280)
-        .background(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        .padding(8).padding(.trailing, 4)
+        .frame(maxWidth: 448)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.secondaryHover))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.file(file.id))
         .task(id: playing) {

@@ -217,18 +217,21 @@ struct RoomView: View {
 
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
+        // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
         Button { showThreads = true } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 5) {
-                    if model.thread == RoomModel.main { RoomIcon(book: model.book, size: 20) }
-                    Text(model.threadTitle).font(.headline).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-                        .foregroundStyle(Theme.mutedForeground)
+            HStack(spacing: 8) {
+                RoomIcon(book: model.book, size: 36)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 4) {
+                        Text(model.threadTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                    Text(model.connected ? model.presence : String(localized: "reconectando…"))
+                        .font(.system(size: 12)).lineLimit(1)
+                        .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
+                        .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
                 }
-                Text(model.connected ? model.presence : String(localized: "reconectando…"))
-                    .font(.caption2)
-                    .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
-                    .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
             }
             .foregroundStyle(Theme.foreground)
             // What's left beside the back button and Doc/Pessoas/⋮ (~270pt);
@@ -291,6 +294,7 @@ struct RoomView: View {
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
+                    if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
                     // Whether you're at the end: only then does a new line pull the view down.
                     Color.clear.frame(height: 1)
                         .onAppear { atBottom = true }
@@ -372,16 +376,6 @@ struct RoomView: View {
                         }
                     }
                 }
-            }
-            if !model.workers.isEmpty {
-                // chat.thinking: who is on it right now.
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text(model.workers.count == 1 ? "\(model.workers[0]) está trabalhando nisso"
-                                                  : "\(model.workers.joined(separator: ", ")) estão trabalhando nisso")
-                }
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
-                .accessibilityIdentifier(A11y.Interactive.workers)
             }
             MentionSuggestions(model: model)
             if model.madeThread != nil {
@@ -475,62 +469,77 @@ struct RoomView: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            // room-shell.phone-layout: one rounded field (24) holding "+", the text,
+            // emoji and mic; send takes the mic's place once there's something to send.
+            HStack(alignment: .bottom, spacing: 2) {
                 Menu {
                     Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
                     Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
                     Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
                         .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 18, weight: .medium))
-                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
+                    Image(systemName: "plus").font(.system(size: 17, weight: .medium))
+                        .frame(width: 32, height: 32).contentShape(Circle())
                 }
+                .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Anexar")
                 .accessibilityIdentifier(A11y.Room.attach)
-                HStack(alignment: .bottom, spacing: 4) {
-                    TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
-                        .lineLimit(1 ... 6)
-                        .focused($composerFocused)
-                        .accessibilityIdentifier(A11y.Room.composer)
-                    Button { showEmoji = true } label: { Image(systemName: "face.smiling") }
-                        .foregroundStyle(Theme.mutedForeground)
-                        .accessibilityLabel("Emoji")
-                        .accessibilityIdentifier(A11y.Room.emoji)
+                TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
+                    .font(.system(size: 17))
+                    .lineLimit(1 ... 6)
+                    .padding(.horizontal, 6).padding(.vertical, 5)
+                    .frame(minHeight: 32)
+                    .focused($composerFocused)
+                    .accessibilityIdentifier(A11y.Room.composer)
+                Button { showEmoji = true } label: {
+                    Image(systemName: "face.smiling").font(.system(size: 17)).frame(width: 32, height: 32)
+                }
+                .foregroundStyle(Theme.mutedForeground)
+                .accessibilityLabel("Emoji")
+                .accessibilityIdentifier(A11y.Room.emoji)
+                if dictation.listening || (!canSend && model.editing == nil) {
                     Button { Task { await dictation.toggle(into: $model.draft) } } label: {
-                        Image(systemName: dictation.listening ? "stop.circle.fill" : "mic")
-                            .foregroundStyle(dictation.listening ? Theme.destructive : Theme.mutedForeground)
+                        Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.system(size: 16, weight: .medium))
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
+                            .foregroundStyle(dictation.listening ? .white : Theme.mutedForeground)
                     }
                     .accessibilityLabel(dictation.listening ? "Parar ditado" : "Ditar")
                     .accessibilityIdentifier(A11y.Room.dictate)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.border))
-                Button {
-                    Task {
-                        dictation.stop()
-                        sending = true
-                        let wasEditing = model.editing != nil
-                        await model.send()
-                        sending = false
-                        // An edit is a one-off: put the keyboard away when it's saved.
-                        if wasEditing, model.editing == nil { composerFocused = false }
+                    .transition(.scale(scale: 0.75).combined(with: .opacity))
+                } else {
+                    Button {
+                        Task {
+                            dictation.stop()
+                            sending = true
+                            let wasEditing = model.editing != nil
+                            await model.send()
+                            sending = false
+                            // An edit is a one-off: put the keyboard away when it's saved.
+                            if wasEditing, model.editing == nil { composerFocused = false }
+                        }
+                    } label: {
+                        Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(canSend ? Theme.primary : Theme.muted))
+                            .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
                     }
-                } label: {
-                    Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
-                        .font(.system(size: 16, weight: .bold))
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(canSend ? Theme.primary : Theme.muted))
-                        .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
+                    .disabled(!canSend)
+                    .accessibilityLabel(model.editing == nil ? "Enviar" : "Salvar edição")
+                    .accessibilityIdentifier(A11y.Room.send)
+                    .transition(.scale(scale: 0.75).combined(with: .opacity))
                 }
-                .disabled(!canSend)
-                .accessibilityLabel(model.editing == nil ? "Enviar" : "Salvar edição")
-                .accessibilityIdentifier(A11y.Room.send)
+            }
+            .animation(.easeOut(duration: 0.15), value: canSend)
+            .padding(.horizontal, 6).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.muted))
+            .overlay {
+                if composerFocused { RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.input, lineWidth: 1) }
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Theme.card)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 0.5) }
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
+        .background(Theme.background)
     }
 
     /// inbox.workspace on the phone: the thing the item is about, one tap away over the thread.
@@ -587,13 +596,14 @@ private struct DaySeparator: View {
     let date: Date
 
     var body: some View {
-        Text(label)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.mutedForeground)
-            .padding(.horizontal, 10).padding(.vertical, 3)
-            .background(Capsule().fill(Theme.muted))
-            .frame(maxWidth: .infinity)
-            .padding(.top, 14).padding(.bottom, 4)
+        // Web Chat.svelte: a hairline each side, the day in the middle.
+        HStack(spacing: 12) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground).fixedSize()
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 24)
     }
 
     private var label: String {
@@ -764,5 +774,31 @@ struct ProductionBanner: View {
         .padding(14)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11y.Interactive.production)
+    }
+}
+
+/// chat.thinking as the web's working card: the last thing in the chat, in the
+/// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner.
+private struct WorkingCard: View {
+    let workers: [String]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.18))
+                .overlay { Text("✻").font(.system(size: 15, weight: .bold)) }
+                .frame(width: 32, height: 32)
+            Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
+                                    : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
+                .font(.system(size: 14, weight: .medium))
+            Spacer(minLength: 0)
+            // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.
+            ProgressView().tint(.white)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.agentTile(nil)))
+        .padding(.horizontal, 12).padding(.top, 16)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11y.Interactive.workers)
     }
 }

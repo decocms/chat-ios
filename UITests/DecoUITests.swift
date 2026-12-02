@@ -63,7 +63,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
-        XCTAssertFalse(app.buttons["room.send"].isEnabled, "send enabled with an empty draft")
+        XCTAssertFalse(app.buttons["room.send"].exists, "send shown with an empty draft (the mic takes its place)")
+        XCTAssertTrue(app.buttons["room.dictate"].exists, "no mic with an empty draft")
         composer.tap()
         // Trailing space: the iPhone keyboard leaves one after autocorrect.
         composer.typeText("oi do iPhone ")

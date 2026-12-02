@@ -366,8 +366,20 @@ struct MessageFooter: View {
                 }
             }
             if !readers.isEmpty, message.author == model.me {
-                Text(readers.count < others ? "✓✓ visto por \(readers.count) de \(others)" : "✓✓ visto por \(readers.count)")
-                    .accessibilityLabel("Visto por \(readers.joined(separator: ", "))")
+                // chat.receipts as the web phone: one face, "+N", and ✓✓, at the right.
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    let first = model.readerEmails(of: message).first ?? ""
+                    Avatar(email: first, name: model.displayName(first), photoVersion: model.avatars[first], size: 16)
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
+                    if readers.count > 1 { Text(verbatim: "+\(readers.count - 1)").font(.caption2.weight(.medium)) }
+                    Text(verbatim: "✓✓").font(.system(size: 7, weight: .bold))
+                        .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
+                        .background(Capsule().fill(Theme.muted))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(readers.count < others ? "Visto por \(readers.count) de \(others): \(readers.joined(separator: ", "))"
+                                                           : "Visto por \(readers.joined(separator: ", "))")
             }
         }
         .font(.caption2)
@@ -377,9 +389,6 @@ struct MessageFooter: View {
     }
 }
 
-/// chat.embeds: an app the agent attached, inline with a capped height and a
-/// full-screen button. ponytail: no AppBridge yet, so the app can't post or
-/// move tasks (chat.embed-permission) — it only shows.
 /// chat.embeds + chat.embed-permission: an agent's HTML embed runs inline on
 /// the MCP Apps bridge, as the room's apps do — its height follows the page up
 /// to 420 pt / 55% of the screen, Expandir opens it full screen, and whatever it
