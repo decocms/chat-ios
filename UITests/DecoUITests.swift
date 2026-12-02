@@ -215,6 +215,10 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.buttons["call.mic"].label, "Ligar microfone", "mute didn't take")
         XCTAssertTrue(app.descendants(matching: .any)["call.output"].exists, "no audio output picker")
         XCTAssertTrue(app.buttons["call.more"].exists, "no Mais opções (mic)")
+        // call.per-person: silence Rafael for me only.
+        rafael.press(forDuration: 1.0)
+        app.buttons["call.silence.rafael@deco.cx"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["call.silenced.rafael@deco.cx"].waitForExistence(timeout: 3), "no silenced mark")
         app.buttons["call.minimize"].tap()
         let strip = app.buttons["call.strip"]
         XCTAssertTrue(strip.waitForExistence(timeout: 5), "no 'Na call' strip after minimizing")
@@ -300,6 +304,16 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(agent.waitForExistence(timeout: 5))
         agent.tap()
         XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].waitForExistence(timeout: 3), "no limits under the agent")
+    }
+
+    /// navigation.guide: 📖 opens your guide room.
+    func testGuideOpensItsRoom() {
+        let app = launch(accessToken: "test-token")
+        let guide = app.buttons["home.guide"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), "no guide button")
+        captureScreen("home-header")
+        guide.tap()
+        XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 5), "guide room didn't open")
     }
 
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room

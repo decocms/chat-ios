@@ -130,6 +130,19 @@ struct HomeView: View {
                     .foregroundStyle(Theme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                // navigation.guide: the guide is a room of your own the server keeps up to date.
+                Button {
+                    Task {
+                        if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
+                        do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
+                    }
+                } label: {
+                    Image(systemName: "book").font(.system(size: 17, weight: .medium))
+                        .frame(width: 40, height: 40).background(Circle().fill(Theme.muted))
+                }
+                .foregroundStyle(Theme.foreground)
+                .accessibilityLabel("Guia do deco.chat")
+                .accessibilityIdentifier(A11y.Home.guide)
                 Menu {
                     Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                         .accessibilityIdentifier(A11y.Home.newRoom)

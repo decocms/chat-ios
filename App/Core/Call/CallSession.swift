@@ -190,6 +190,31 @@ final class CallSession {
         cameraOn = false
     }
 
+    // MARK: Volume per person (call.per-person), yours only, kept on the device
+
+    private var volumes: [String: Double] = [:]
+
+    func volume(of email: String) -> Double {
+        volumes[email] ?? UserDefaults.standard.object(forKey: "call.volume.\(email)") as? Double ?? 1
+    }
+
+    /// 0 = silenced for you, 1 = as is, up to 2.
+    func setVolume(_ value: Double, for email: String) {
+        volumes[email] = value
+        if !HomeModel.usesSampleData { UserDefaults.standard.set(value, forKey: "call.volume.\(email)") }
+        applyVolumes()
+    }
+
+    private func applyVolumes() {
+        guard let pc else { return }
+        for transceiver in pc.transceivers {
+            guard let owner = owners[transceiver.mid], owner.name == "mic",
+                  let track = transceiver.receiver.track as? RTCAudioTrack else { continue }
+            // WebRTC's gain runs 0…10; 1 is as received.
+            track.source.volume = volume(of: owner.email)
+        }
+    }
+
     // MARK: Negotiation
 
     /// Offer → POST tracks (push) → the SFU's answer.
@@ -232,6 +257,7 @@ final class CallSession {
                 Task { try? await Task.sleep(nanoseconds: 3_000_000_000); self.enqueue { await self.sync() } }
             }
         }
+        applyVolumes()
         var cams: [String: RTCVideoTrack] = [:]
         if let me, let mine = videos[me] { cams[me] = mine }
         for transceiver in pc.transceivers {

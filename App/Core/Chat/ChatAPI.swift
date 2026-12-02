@@ -320,6 +320,17 @@ struct ChatAPI {
         return try await (send("POST", "/api/personas", json: body) as Result).id
     }
 
+    /// navigation.guide: your "deco.chat docs" room, made or updated by the server; `/guide` redirects to it.
+    func guideRoom() async throws -> String {
+        var request = URLRequest(url: URL(string: "/guide", relativeTo: origin)!)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (_, response) = try await session.data(for: request)
+        guard let path = response.url?.path, let id = path.split(separator: "/").last, path.hasPrefix("/b/") else {
+            throw APIError(status: 502, message: "sem sala do guia")
+        }
+        return String(id)
+    }
+
     /// Every session and app grant of yours (the server takes a native app's Bearer: it sends no Origin).
     func logoutAll() async throws {
         let _: Ignored = try await send("POST", "/auth/logout-all", json: [:])

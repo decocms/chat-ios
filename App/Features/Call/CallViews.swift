@@ -77,6 +77,28 @@ struct CallStage: View {
         }
         .frame(height: tall ? 260 : 180)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(speaking ? Color(hex: 0x009A41) : .clear, lineWidth: 3))
+        .overlay(alignment: .topTrailing) {
+            if peer.email != call.me, call.volume(of: peer.email) == 0 {
+                Image(systemName: "speaker.slash.fill").font(.caption).padding(8)
+                    .accessibilityLabel("Silenciado pra você").accessibilityIdentifier(A11y.Call.silenced(peer.email))
+            }
+        }
+        // call.per-person: how loud this person is, for you only.
+        .contextMenu {
+            if peer.email != call.me {
+                Button { call.setVolume(call.volume(of: peer.email) == 0 ? 1 : 0, for: peer.email) } label: {
+                    Label(call.volume(of: peer.email) == 0 ? "Ouvir de novo" : "Silenciar pra mim",
+                          systemImage: call.volume(of: peer.email) == 0 ? "speaker.wave.2" : "speaker.slash")
+                }
+                .accessibilityIdentifier(A11y.Call.silence(peer.email))
+                Picker("Volume", selection: Binding(get: { call.volume(of: peer.email) }, set: { call.setVolume($0, for: peer.email) })) {
+                    Text("50%").tag(0.5)
+                    Text("100%").tag(1.0)
+                    Text("150%").tag(1.5)
+                    Text("200%").tag(2.0)
+                }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityValue(speaking ? "falando" : "")
         .accessibilityIdentifier(A11y.Call.tile(peer.email))
