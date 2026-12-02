@@ -54,6 +54,11 @@ struct HomeView: View {
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
                          known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? []) { await model.load() }
+                    // A room's state belongs to that room: another link is a new view.
+                    .id(link)
+                    .environment(\.roomSwitching, RoomSwitching(model: model,
+                                                                 open: { path = NavigationPath([RoomLink(roomID: $0)]) },
+                                                                 home: { path = NavigationPath() }))
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
@@ -243,8 +248,8 @@ struct HomeView: View {
             ForEach(model.me?.invites ?? []) { invite in
                 NavigationLink(value: RoomLink(roomID: invite.book_id)) {
                     HStack(spacing: 12) {
-                        Image(systemName: "envelope.badge").font(.title3).frame(width: 44, height: 44)
-                            .background(RoundedRectangle(cornerRadius: 11).fill(Theme.muted))
+                        Image(systemName: "envelope.badge").font(.title3).frame(width: 48, height: 48)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(invite.title).font(.body.weight(.semibold))
                             Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
@@ -259,7 +264,9 @@ struct HomeView: View {
                 NavigationLink(value: RoomLink(roomID: book.id)) {
                     RoomRow(book: book, model: model)
                 }
+                .hidesLinkIndicator()
                 .accessibilityIdentifier(A11y.Home.row(book.id))
+                .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
                 .listRowBackground(Theme.background)
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .leading) {
@@ -272,7 +279,7 @@ struct HomeView: View {
             }
             ForEach(model.me?.sent ?? []) { sent in
                 HStack(spacing: 12) {
-                    Avatar(email: sent.email, name: sent.email, size: 44)
+                    Avatar(email: sent.email, name: sent.email, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sent.email).font(.body).lineLimit(1)
                         Text(sent.declined == true ? LocalizedStringKey("recusou") : LocalizedStringKey("esperando resposta"))
@@ -317,5 +324,12 @@ struct HomeView: View {
             Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
                 .accessibilityIdentifier(A11y.Home.leave)
         }
+    }
+}
+
+extension View {
+    /// The list rows carry their own marks; the chevron only takes room (as Messages).
+    @ViewBuilder func hidesLinkIndicator() -> some View {
+        if #available(iOS 26, *) { navigationLinkIndicatorVisibility(.hidden) } else { self }
     }
 }

@@ -89,6 +89,24 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pane.open.people"].isHittable, "Pessoas pushed into the overflow menu")
     }
 
+    /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
+    /// without the home; Início goes back to the list.
+    func testRoomSwitcher() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["home.switcher.open"].tap()
+        let other = app.buttons["home.switcher.room.f94aedb83899"]
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "switcher doesn't list the rooms")
+        XCTAssertTrue(app.buttons["home.switcher.room.5eb8262ac56f"].isSelected, "open room not marked")
+        other.tap()
+        let switched = app.buttons.matching(NSPredicate(format: "identifier == 'room.title' AND label CONTAINS 'chat-ux'")).firstMatch
+        XCTAssertTrue(switched.waitForExistence(timeout: 5), "didn't switch rooms")
+        app.buttons["pane.more"].tap()
+        app.buttons["home.switcher.open"].tap()
+        app.buttons["home.switcher.home"].tap()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "Início didn't go home")
+    }
+
     /// Threads: the drawer lists them with progress and news; opening one shows
     /// only its messages and writes into it.
     func testThreadDrawerOpensAThread() {
@@ -236,7 +254,8 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.staticTexts["home.preview.5eb8262ac56f"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["home.preview.5eb8262ac56f"].label, "Rafael: faz mais simétrico aí")
-        XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude: rail badges no ar")
+        // An agent at work here: the line says so instead of the last message (web ChatList).
+        XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude está trabalhando…")
         XCTAssertEqual(app.staticTexts["home.preview.dm0123456789abcdef0123"].label, "bora amanhã?", "a DM repeats the name")
         XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
         XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")

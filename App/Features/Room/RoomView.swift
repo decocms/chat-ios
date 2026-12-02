@@ -8,6 +8,8 @@ struct RoomView: View {
     @State private var model: RoomModel
     @State private var sending = false
     @State private var showThreads = false
+    @State private var switching = false
+    @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
     @State private var pane: RoomPane?
@@ -91,6 +93,10 @@ struct RoomView: View {
                         .accessibilityLabel("Pessoas")
                         .accessibilityIdentifier(A11y.Pane.people)
                     Menu {
+                        if roomSwitching != nil {
+                            Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
+                                .accessibilityIdentifier(A11y.Home.switcherOpen)
+                        }
                         Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
                             .accessibilityIdentifier(A11y.Room.threads)
                         ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
@@ -108,6 +114,9 @@ struct RoomView: View {
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)
                 } }
+            }
+            .sheet(isPresented: $switching) {
+                if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
             }
             .sheet(isPresented: $showThreads) {
                 ThreadsSheet(model: model) { thread in
@@ -455,7 +464,8 @@ struct RoomView: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.bar)
+        .background(Theme.card)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 0.5) }
     }
 
     private var canSend: Bool {

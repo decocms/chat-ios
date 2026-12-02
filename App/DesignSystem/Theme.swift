@@ -17,6 +17,8 @@ enum Theme {
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
     static let highlight = dynamic(0xE6EDFC, 0x1B2A4A)
+    /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
+    static let unread = dynamic(0x6A58D6, 0xA595FF)
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })

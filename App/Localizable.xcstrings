@@ -136,6 +136,26 @@
     "%lld": {
       "shouldTranslate": false
     },
+    "%lld esperando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting"
+          }
+        }
+      }
+    },
+    "%lld esperando você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting on you"
+          }
+        }
+      }
+    },
     "%lld na fila": {
       "localizations": {
         "en": {
@@ -467,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent listening to this room"
+          }
+        }
+      }
+    },
+    "Agent trabalhando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent working"
           }
         }
       }
@@ -897,6 +927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Light"
+          }
+        }
+      }
+    },
+    "Claude está trabalhando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude is working…"
           }
         }
       }
@@ -2004,6 +2044,16 @@
         }
       }
     },
+    "Início": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        }
+      }
+    },
     "Laranja": {
       "localizations": {
         "en": {
@@ -2157,6 +2207,16 @@
         }
       }
     },
+    "Menciona você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions you"
+          }
+        }
+      }
+    },
     "Mensagem": {
       "localizations": {
         "en": {
@@ -2193,6 +2253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Messages"
+          }
+        }
+      }
+    },
+    "Mensagens diretas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct messages"
           }
         }
       }
@@ -3886,6 +3956,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude token (sk-ant-…)"
+          }
+        }
+      }
+    },
+    "Trocar de sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch room"
           }
         }
       }

@@ -6,37 +6,32 @@ struct RoomRow: View {
     let book: Book
     let model: HomeModel
 
+    private var hasNews: Bool { book.unread != .none }
+    private var busy: Bool { (book.busyUntil ?? 0) > Date().timeIntervalSince1970 * 1000 }
+
     var body: some View {
         HStack(spacing: 12) {
-            if book.isDM, let me = model.me?.email {
-                let peer = book.peer(me: me) ?? me
-                Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 44)
-                    .overlay(alignment: .bottomTrailing) {
-                        // dms.list: online / offline.
-                        Circle().fill(model.online.contains(peer) ? Color(hex: 0x009A41) : Theme.border)
-                            .frame(width: 11, height: 11)
-                            .overlay(Circle().stroke(Theme.background, lineWidth: 2))
-                            .accessibilityIdentifier(model.online.contains(peer) ? A11y.Home.online(book.id) : A11y.Home.offline(book.id))
-                    }
-            } else {
-                RoomIcon(book: book, size: 44)
-            }
-            VStack(alignment: .leading, spacing: 2) {
+            face
+                .overlay(alignment: .topTrailing) { waitBadge }
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        .font(.body.weight(book.unread == .none ? .regular : .semibold))
+                        .font(.body.weight(hasNews ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(Self.when(book.updatedDate)).font(.caption).monospacedDigit()
-                        .foregroundStyle(book.unread == .none ? Theme.mutedForeground : Theme.destructive)
+                    // With news the time takes the badge's colour (web ChatRowEnd).
+                    Text(Self.when(book.updatedDate)).font(.footnote.weight(hasNews ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(hasNews ? Theme.unread : Theme.mutedForeground)
                 }
-                HStack(spacing: 6) {
-                    if let busy = book.busyUntil, busy > Date().timeIntervalSince1970 * 1000 {
+                HStack(spacing: 5) {
+                    if busy {
                         // navigation.room-badges: an agent is working here.
-                        Text("✻").foregroundStyle(Theme.brandGreenText).accessibilityIdentifier(A11y.Home.busy(book.id))
+                        Text("✻").font(.subheadline).foregroundStyle(Theme.brandGreenText)
+                            .accessibilityLabel("Agent trabalhando")
+                            .accessibilityIdentifier(A11y.Home.busy(book.id))
                     }
-                    Text(book.preview(me: model.me?.email ?? "") ?? "")
+                    Text(busy ? String(localized: "Claude está trabalhando…") : book.preview(me: model.me?.email ?? "") ?? "")
                         .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         .accessibilityIdentifier(A11y.Home.preview(book.id))
                     Spacer(minLength: 6)
@@ -44,29 +39,62 @@ struct RoomRow: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
-    @ViewBuilder private var marks: some View {
+    @ViewBuilder private var face: some View {
+        if book.isDM, let me = model.me?.email {
+            let peer = book.peer(me: me) ?? me
+            Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 48)
+                .overlay(alignment: .bottomTrailing) {
+                    // dms.list: online / offline.
+                    Circle().fill(model.online.contains(peer) ? Color(hex: 0x009A41) : Theme.border)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                        .accessibilityIdentifier(model.online.contains(peer) ? A11y.Home.online(book.id) : A11y.Home.offline(book.id))
+                }
+        } else {
+            RoomIcon(book: book, size: 48)
+        }
+    }
+
+    /// inbox.wait-badges: the red number of what waits on you here, on the face (web WaitBadge).
+    @ViewBuilder private var waitBadge: some View {
         let waits = model.me?.waitCount(book.id) ?? 0
         if waits > 0 {
-            // inbox.wait-badges: what waits on you here.
-            Label("\(waits)", systemImage: "hand.raised.fill").labelStyle(.titleAndIcon)
+            Text(verbatim: waits > 99 ? "99+" : "\(waits)")
                 .font(.caption2.weight(.bold)).monospacedDigit()
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().stroke(Theme.destructive)).foregroundStyle(Theme.destructive)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
+                .background(Capsule().fill(Theme.destructive))
+                .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
+                .offset(x: 5, y: -5)
+                .accessibilityLabel("\(waits) esperando você")
                 .accessibilityIdentifier(A11y.Home.waits(book.id))
+        }
+    }
+
+    /// The end of the row (web ChatRowEnd): "@" when someone asks you here,
+    /// then the unread count, a dot when only agents wrote.
+    @ViewBuilder private var marks: some View {
+        if (model.me?.waits ?? []).contains(where: { $0.book_id == book.id && $0.ref.hasPrefix("m") }) {
+            Text("@").font(.footnote.weight(.bold))
+                .foregroundStyle(Theme.background)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Theme.unread))
+                .accessibilityLabel("Menciona você")
         }
         switch book.unread {
         case .none: EmptyView()
         case let .human(count):
-            Text(count > 99 ? "99+" : "\(count)")
-                .font(.caption.weight(.bold)).monospacedDigit()
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
+            Text(verbatim: count > 99 ? "99+" : "\(count)")
+                .font(.footnote.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Theme.background)
+                .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+                .background(Capsule().fill(Theme.unread))
                 .accessibilityIdentifier(A11y.Home.unread(book.id))
         case .agent:
-            Circle().fill(Theme.destructive).frame(width: 8, height: 8)
+            Circle().fill(Theme.unread).frame(width: 10, height: 10).padding(5)
                 .accessibilityIdentifier(A11y.Home.unread(book.id))
         }
     }
@@ -149,7 +177,7 @@ struct RequestRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Avatar(email: request.email, name: request.name ?? request.email, photoVersion: request.avatar, size: 44)
+            Avatar(email: request.email, name: request.name ?? request.email, photoVersion: request.avatar, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.name ?? request.email).font(.body.weight(.semibold)).lineLimit(1)
                 Text(request.msg ?? String(localized: "quer conversar com você")).font(.caption)
@@ -163,7 +191,7 @@ struct RequestRow: View {
                     if let id { open(id) }
                 }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.primary).controlSize(.small)
+            .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
             .accessibilityIdentifier(A11y.Home.accept(request.email))
             Button("Recusar") { Task { await model.run { try await model.api.dismissRequest(request.email) } } }
                 .buttonStyle(.bordered).controlSize(.small)
