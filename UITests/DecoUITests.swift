@@ -268,6 +268,22 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["pane.searchField"].waitForExistence(timeout: 5), "search didn't open")
     }
 
+    /// account.signout-all: confirm, then you're out (samples skip the server call).
+    func testSignOutOfAllDevices() {
+        let app = launch(accessToken: "test-token")
+        let account = app.buttons["home.account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        account.tap()
+        app.buttons["account.open"].tap()
+        let all = app.buttons["account.signOutAll"]
+        app.scrollTo(all)
+        XCTAssertTrue(all.waitForExistence(timeout: 5), "no Sair de todos os aparelhos")
+        all.tap()
+        app.buttons["account.confirmSignOutAll"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["login.signin"].waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entrar'")).firstMatch.waitForExistence(timeout: 5),
+                      "still signed in")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {

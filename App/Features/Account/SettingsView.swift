@@ -13,6 +13,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Prefs.theme) private var theme = Prefs.Theme.auto.rawValue
     @AppStorage(Prefs.sound) private var sound = true
+    @State private var confirmAll = false
     @State private var name = ""
     @State private var handle = ""
     @State private var isPublic = false
@@ -115,6 +116,22 @@ struct SettingsView: View {
             .accessibilityIdentifier(A11y.Account.faceID)
             Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                 .accessibilityIdentifier(A11y.Home.signOut)
+            // account.signout-all: every session and app of yours, then this one.
+            Button("Sair de todos os aparelhos", role: .destructive) { confirmAll = true }
+                .accessibilityIdentifier(A11y.Account.signOutAll)
+                .confirmationDialog("Sair de todos os aparelhos?", isPresented: $confirmAll, titleVisibility: .visible) {
+                    Button("Sair de todos", role: .destructive) {
+                        Task {
+                            do {
+                                if !HomeModel.usesSampleData { try await api.logoutAll() }
+                                auth.signOut()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                    .accessibilityIdentifier(A11y.Account.confirmSignOutAll)
+                } message: {
+                    Text("Encerra a sua sessão nos navegadores, nos apps e nos agents conectados com a sua conta.")
+                }
         } header: {
             Text("Este aparelho")
         } footer: {
