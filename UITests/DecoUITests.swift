@@ -213,6 +213,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(rafael.value as? String, "falando", "speaking not shown")
         app.buttons["call.mic"].tap()
         XCTAssertEqual(app.buttons["call.mic"].label, "Ligar microfone", "mute didn't take")
+        XCTAssertTrue(app.descendants(matching: .any)["call.output"].exists, "no audio output picker")
+        XCTAssertTrue(app.buttons["call.more"].exists, "no Mais opções (mic)")
         app.buttons["call.minimize"].tap()
         let strip = app.buttons["call.strip"]
         XCTAssertTrue(strip.waitForExistence(timeout: 5), "no 'Na call' strip after minimizing")
@@ -282,6 +284,22 @@ final class DecoUITests: XCTestCase {
         app.buttons["account.confirmSignOutAll"].firstMatch.tap()
         XCTAssertTrue(app.buttons["login.signin"].waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'Entrar'")).firstMatch.waitForExistence(timeout: 5),
                       "still signed in")
+    }
+
+    /// navigation.room-badges: a room with a call on shows a green phone and who's in it.
+    /// room-sidebar.agent-presence: an agent in Pessoas opens its context and limits.
+    func testCallBadgeAndAgentLimitsInPeople() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.descendants(matching: .any)["home.call.f94aedb83899"].waitForExistence(timeout: 10), "no call mark on the room")
+        XCTAssertTrue(app.staticTexts["home.preview.f94aedb83899"].label.contains("Na call"), "the line doesn't say who's in the call")
+        app.buttons["home.row.5eb8262ac56f"].tap()
+        let people = app.buttons["pane.open.people"]
+        XCTAssertTrue(people.waitForExistence(timeout: 10))
+        people.tap()
+        let agent = app.descendants(matching: .any)["pane.agent.claude-2"]
+        XCTAssertTrue(agent.waitForExistence(timeout: 5))
+        agent.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].waitForExistence(timeout: 3), "no limits under the agent")
     }
 
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room

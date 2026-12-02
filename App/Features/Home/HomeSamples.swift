@@ -14,6 +14,7 @@ extension Me {
         desktop.owner = "rafael@deco.cx"  // someone else's room: the welcome shows there
         var ux = Book(id: "f94aedb83899", title: "chat-ux", updatedAt: now - 86_400_000, lastHumanID: 5, lastAgentID: 5, readID: 5)
         ux.lastBy = "gui@deco.cx"; ux.lastText = "manual de todas as features"
+        ux.inCall = ["Rafael", "Valls"]  // a call on here
         var dm = Book(id: "dm0123456789abcdef0123", title: "Rafael", updatedAt: now - 7_200_000,
                       lastHumanID: 3, lastAgentID: 0, readID: 3, isDM: true)
         dm.peerName = "Rafael Valls"; dm.members = "gui@deco.cx,rafael@deco.cx"; dm.lastBy = "rafael@deco.cx"; dm.lastText = "bora amanhã?"
