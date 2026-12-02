@@ -136,6 +136,16 @@ struct ChatAPI {
         return try await get("/api/search?q=\(q)")
     }
 
+    /// Your whole rail, rooms and folders in order (navigation.reorder, navigation.folders).
+    func saveRail(_ body: [String: Any]) async throws {
+        let _: Ignored = try await send("POST", "/api/rail", json: body)
+    }
+
+    /// "Configurações da pasta": its name (empty = none) and color.
+    func setFolder(_ id: String, name: String?, tint: String?) async throws {
+        let _: Ignored = try await send("POST", "/api/rail/folders/\(id)", json: ["name": name ?? NSNull(), "tint": tint ?? NSNull()])
+    }
+
     func setTint(_ bookID: String, _ tint: String?) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/tint", json: ["tint": tint ?? NSNull()])
     }

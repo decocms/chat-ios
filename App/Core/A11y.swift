@@ -14,6 +14,19 @@ enum A11y {
     enum Home {
         static let list = "home.list"
         static let switcher = "home.switcher"
+        static let order = "home.order"
+        static let organize = "home.organize"
+        static func folder(_ id: String) -> String { "home.folder.\(id)" }
+        static let folderName = "home.folder.name"
+        static func folderCount(_ id: String) -> String { "home.folder.count.\(id)" }
+        static let folderSave = "home.folder.save"
+        static let folderSettings = "home.folder.settings"
+        static let folderRead = "home.folder.read"
+        static let moveUp = "home.move.up"
+        static let moveDown = "home.move.down"
+        static let moveNewFolder = "home.move.newFolder"
+        static func moveTo(_ folder: String) -> String { "home.move.to.\(folder)" }
+        static let moveOut = "home.move.out"
         static let switcherOpen = "home.switcher.open"
         static let switcherHome = "home.switcher.home"
         static func switcherRoom(_ roomID: String) -> String { "home.switcher.room.\(roomID)" }

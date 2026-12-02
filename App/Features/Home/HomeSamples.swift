@@ -15,7 +15,12 @@ extension Me {
         var dm = Book(id: "dm0123456789abcdef0123", title: "Rafael", updatedAt: now - 7_200_000,
                       lastHumanID: 3, lastAgentID: 0, readID: 3, isDM: true)
         dm.peerName = "Rafael Valls"; dm.members = "gui@deco.cx,rafael@deco.cx"; dm.lastBy = "rafael@deco.cx"; dm.lastText = "bora amanhã?"
+        // Your rail: the two deco.chat clients in a folder, then chat-ux.
+        ios.position = 1; ios.railFolder = "fclients0001"
+        desktop.position = 2; desktop.railFolder = "fclients0001"
+        ux.position = 3
         var me = Me(email: "gui@deco.cx", name: "Gui", books: [ios, desktop, ux, dm])
+        me.folders = [Folder(id: "fclients0001", name: "Clientes deco.chat", tint: "purple", position: 0)]
         me.waits = [Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "m90", thread: "a5671a52", topic: nil,
                          author: "rafael@deco.cx", author_name: "Rafael", text: "pode revisar o ícone?", ts: now - 120_000),
                     Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "b95", thread: "main", topic: nil,

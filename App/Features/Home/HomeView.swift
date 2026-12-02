@@ -8,12 +8,13 @@ struct HomeView: View {
     let lock: AppLock
     @State private var model: HomeModel
     @State private var path = NavigationPath()
+    @State private var organizing = false
     @State private var sheet: Sheet?
     @State private var leaving: Book?
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion)
+        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder)
         var id: String {
             switch self {
             case .settings: "settings"
@@ -21,6 +22,7 @@ struct HomeView: View {
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
             case let .route(text, _): "route-\(text)"
+            case let .folder(folder): "folder-\(folder.id)"
             }
         }
     }
@@ -87,6 +89,8 @@ struct HomeView: View {
                 NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
             case let .edit(book):
                 EditRoomSheet(book: book, model: model, auth: auth)
+            case let .folder(folder):
+                FolderSettingsSheet(folder: folder, model: model)
             case let .route(text, suggestion):
                 RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
                     self.sheet = nil
@@ -190,6 +194,22 @@ struct HomeView: View {
                     if model.waitingCount > 0 || model.filter == .waiting {
                         chip("Esperando você", count: model.waitingCount, filter: .waiting)
                     }
+                    // navigation.reorder: newest first, or your own order with folders.
+                    Button { model.order = model.order == .recent ? .mine : .recent } label: {
+                        Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
+                            .font(.system(size: 15, weight: .medium))
+                            .padding(.horizontal, 14).frame(height: 32)
+                            .overlay(Capsule().stroke(Theme.border))
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(A11y.Home.order)
+                    if model.order == .mine {
+                        Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
+                            .font(.system(size: 15, weight: .semibold))
+                            .padding(.horizontal, 6).frame(height: 32)
+                            .accessibilityIdentifier(A11y.Home.organize)
+                    }
                 }
             }
         }
@@ -260,22 +280,10 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
                 .listRowBackground(Theme.background).listRowSeparator(.hidden)
             }
-            ForEach(model.shown) { book in
-                NavigationLink(value: RoomLink(roomID: book.id)) {
-                    RoomRow(book: book, model: model)
-                }
-                .hidesLinkIndicator()
-                .accessibilityIdentifier(A11y.Home.row(book.id))
-                .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
-                .listRowBackground(Theme.background)
-                .listRowSeparator(.hidden)
-                .swipeActions(edge: .leading) {
-                    if book.unread != .none {
-                        Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
-                            .tint(Color(hex: 0x216BF2))
-                    }
-                }
-                .contextMenu { roomMenu(book) }
+            if showsRail {
+                rail
+            } else {
+                ForEach(model.shown) { book in roomLink(book) }
             }
             ForEach(model.me?.sent ?? []) { sent in
                 HStack(spacing: 12) {
@@ -293,6 +301,7 @@ struct HomeView: View {
             if let result = model.searchResult { SearchSections(result: result) { link in open(link) } }
         }
         .listStyle(.plain)
+        .environment(\.editMode, .constant(organizing && showsRail ? .active : .inactive))
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
@@ -306,7 +315,111 @@ struct HomeView: View {
     }
 
     /// Long press on a room (navigation.room-menu).
+    /// Your order with folders shows when nothing narrows the list.
+    private var showsRail: Bool { model.order == .mine && model.filter == .all && model.query.isEmpty }
+
+    private func roomLink(_ book: Book, inFolder: Bool = false) -> some View {
+        NavigationLink(value: RoomLink(roomID: book.id)) {
+            RoomRow(book: book, model: model)
+        }
+        .hidesLinkIndicator()
+        .accessibilityIdentifier(A11y.Home.row(book.id))
+        .listRowInsets(EdgeInsets(top: 7, leading: inFolder ? 36 : 16, bottom: 7, trailing: 16))
+        .listRowBackground(Theme.background)
+        .listRowSeparator(.hidden)
+        .swipeActions(edge: .leading) {
+            if book.unread != .none {
+                Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
+                    .tint(Color(hex: 0x216BF2))
+            }
+        }
+        .contextMenu { roomMenu(book) }
+    }
+
+    /// navigation.reorder + navigation.folders: rooms and folders in your
+    /// order (drag a row, or Mover…), then your DMs, newest first.
+    @ViewBuilder private var rail: some View {
+        ForEach(Rail.entries(model.me)) { entry in
+            switch entry {
+            case let .room(book):
+                roomLink(book)
+            case let .folder(folder, rooms):
+                let open = !model.closedFolders.contains(folder.id)
+                Button {
+                    withAnimation(.snappy) {
+                        if open { model.closedFolders.insert(folder.id) } else { model.closedFolders.remove(folder.id) }
+                    }
+                } label: { FolderRow(folder: folder, rooms: rooms, open: open, model: model) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(A11y.Home.folder(folder.id))
+                .accessibilityValue(open ? "aberta" : "fechada")
+                .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+                .listRowBackground(Theme.background)
+                .listRowSeparator(.hidden)
+                .contextMenu { folderMenu(folder, rooms) }
+                if open {
+                    ForEach(rooms) { book in roomLink(book, inFolder: true) }
+                }
+            }
+        }
+        // Drag only while organizing: an always-on move makes the list never idle.
+        .onMove(perform: organizing ? { from, to in
+            var shape = model.railShape
+            shape.move(fromOffsets: from, toOffset: to)
+            Task { await model.saveRail(shape) }
+        } : nil)
+        ForEach(model.rooms.filter(\.isDM)) { book in roomLink(book) }
+    }
+
+    @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {
+        if rooms.contains(where: { $0.unread != .none }) {
+            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar pasta como lida", systemImage: "checkmark.circle") }
+                .accessibilityIdentifier(A11y.Home.folderRead)
+        }
+        Button { sheet = .folder(folder) } label: { Label("Configurações da pasta…", systemImage: "folder.badge.gearshape") }
+            .accessibilityIdentifier(A11y.Home.folderSettings)
+        moveSteps(folder.id)
+    }
+
+    @ViewBuilder private func moveSteps(_ id: String) -> some View {
+        let shape = model.railShape
+        if Rail.canStep(shape, id: id, by: -1) {
+            Button { Task { await model.saveRail(Rail.step(shape, id: id, by: -1)) } } label: { Label("Para cima", systemImage: "arrow.up") }
+                .accessibilityIdentifier(A11y.Home.moveUp)
+        }
+        if Rail.canStep(shape, id: id, by: 1) {
+            Button { Task { await model.saveRail(Rail.step(shape, id: id, by: 1)) } } label: { Label("Para baixo", systemImage: "arrow.down") }
+                .accessibilityIdentifier(A11y.Home.moveDown)
+        }
+    }
+
+    /// "Mover…": up and down among its siblings, into a new or another folder, or out.
+    @ViewBuilder private func moveMenu(_ book: Book) -> some View {
+        let shape = model.railShape
+        let current = Rail.folder(of: book.id, in: shape)
+        Menu {
+            moveSteps(book.id)
+            Button { Task { await model.saveRail(Rail.newFolder(shape, room: book.id, id: Rail.newFolderID())) } } label: {
+                Label("Nova pasta", systemImage: "folder.badge.plus")
+            }
+            .accessibilityIdentifier(A11y.Home.moveNewFolder)
+            ForEach(model.me?.folders?.filter { $0.id != current } ?? []) { folder in
+                Button { Task { await model.saveRail(Rail.moveToFolder(shape, room: book.id, folder: folder.id)) } } label: {
+                    Label("Para \(folder.name?.isEmpty == false ? folder.name! : String(localized: "Pasta"))", systemImage: "folder")
+                }
+                .accessibilityIdentifier(A11y.Home.moveTo(folder.id))
+            }
+            if current != nil {
+                Button { Task { await model.saveRail(Rail.takeOut(shape, room: book.id)) } } label: {
+                    Label("Tirar da pasta", systemImage: "folder.badge.minus")
+                }
+                .accessibilityIdentifier(A11y.Home.moveOut)
+            }
+        } label: { Label("Mover…", systemImage: "arrow.up.arrow.down") }
+    }
+
     @ViewBuilder private func roomMenu(_ book: Book) -> some View {
+        if showsRail, !book.isDM { moveMenu(book) }
         if book.unread != .none {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
