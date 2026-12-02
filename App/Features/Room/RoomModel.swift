@@ -27,7 +27,9 @@ final class RoomModel {
     private(set) var suggestions: [Suggestion] = []
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
-    private(set) var acks: [Ack] = []
+    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil } }
+    /// Each message's acks, grouped once per change (every row asks for its own).
+    @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
     private(set) var receipts: [Receipt] = []
     private(set) var handles: [String: String] = [:]
     /// Agent placeholders still thinking: message id → note.
@@ -167,6 +169,7 @@ final class RoomModel {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
             snapshot.call = []  // calls on, nobody in one
+            if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
@@ -208,7 +211,11 @@ final class RoomModel {
         var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
                                     names: names, epics: epics, members: members, online: [], unread: [], full: [])
         snapshot.avatars = avatars
-        if let data = try? JSONEncoder().encode(snapshot) { LocalCache.write("room-\(book.id).json", data) }
+        let name = "room-\(book.id).json"
+        // Encoded and written off the main thread: it runs on every state and was a visible stall.
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(snapshot) { LocalCache.write(name, data) }
+        }
     }
 
     func apply(_ event: RoomEvent) {
@@ -851,7 +858,10 @@ final class RoomModel {
 
     /// The latest ack per agent on a message.
     func acks(for message: Message) -> [Ack] {
-        let rows = acks.filter { $0.msg_id == message.id }
+        // Read `acks` itself so the row still redraws when they change (Observation).
+        guard !acks.isEmpty else { return [] }
+        if acksByMessage == nil { acksByMessage = Dictionary(grouping: acks, by: \.msg_id) }
+        let rows = acksByMessage?[message.id] ?? []
         var latest: [String: Ack] = [:]
         for row in rows { let key = "\(row.email)/\(row.name ?? row.who)"; if (latest[key]?.ts ?? 0) <= row.ts { latest[key] = row } }
         return latest.values.sorted { $0.ts < $1.ts }
@@ -955,6 +965,34 @@ extension RoomSnapshot {
         card.card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar iOS"},"children":["f","ch","a"]},"f":{"type":"Fields","props":{},"children":["f1","f2"]},"f1":{"type":"Field","props":{"label":"ok","value":"75"}},"f2":{"type":"Field","props":{"label":"parciais","value":"15"}},"ch":{"type":"Chart","props":{"kind":"bar","data":[{"label":"épico 1","value":27},{"label":"épico 2","value":23},{"label":"épico 3","value":25}]}},"a":{"type":"Actions","props":{},"children":["b"]},"b":{"type":"Button","props":{"label":"Seguir","action":{"reply":"segue"}}}}}"#
         let call = Message(id: -1, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 10000, text: "📞 Call de 12 min.", tag: "call")
         return [ask, permission, poll, card, call]
+    }
+
+    /// A busy room for profiling: 400 lines with Markdown, links and mentions,
+    /// reactions, files, agents' acks and 12 people's read marks.
+    static func heavy(_ base: RoomSnapshot) -> RoomSnapshot {
+        var snapshot = base
+        let now = Date().timeIntervalSince1970 * 1000
+        let people = (0 ..< 12).map { "p\($0)@deco.cx" }
+        snapshot.messages = (1 ... 400).map { i in
+            let author = i % 5 == 0 ? "gui@deco.cx" : people[i % people.count]
+            let text = i % 3 == 0
+                ? "**Plano \(i)**: revisar https://github.com/decocms/chat-ios/pull/\(i) com @gui\n- item `um`\n- item dois\n> nota \(i)"
+                : "mensagem \(i) com um texto um pouco mais longo pra quebrar linha e ocupar a largura do iPhone, como numa conversa normal"
+            return Message(id: i, author: author, ts: now - Double(400 - i) * 60_000, text: text,
+                                  kind: i % 7 == 0 ? "agent" : nil, via: i % 7 == 0 ? "Claude Opus 5.5" : nil,
+                                  agentName: i % 7 == 0 ? "claude" : nil, replyTo: i % 11 == 0 ? i - 3 : nil,
+                                  reactions: i % 4 == 0 ? ["👍": [people[0], people[1]], "🎉": [people[2]]] : [:],
+                                  files: i % 25 == 0 ? [Message.File(id: "h\(i)", name: "arquivo-\(i).pdf", type: "application/pdf")] : [])
+        }
+        snapshot.acks = (1 ... 400).filter { $0 % 5 == 0 }.map {
+            Ack(msg_id: $0, email: "gui@deco.cx", who: "claude", status: "done", ts: now, note: nil, name: "claude")
+        }
+        snapshot.receipts = people.enumerated().map { j, email in
+            Receipt(email: email, who: email, read: 400 - j * 10, delivered: 400, person: true, name: "Pessoa \(j)")
+        }
+        snapshot.names = (snapshot.names ?? [:]).merging(Dictionary(uniqueKeysWithValues: people.enumerated().map { ($1, "Pessoa \($0)") })) { a, _ in a }
+        snapshot.members = ["gui@deco.cx"] + people
+        return snapshot
     }
 
     static var sample: RoomSnapshot {

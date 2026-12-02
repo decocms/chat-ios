@@ -77,7 +77,7 @@ endif
 	fi; \
 	set -o pipefail; \
 	xcodebuild build -skipPackagePluginValidation \
-		-project Deco.xcodeproj -scheme $(SCHEME) \
+		-project Deco.xcodeproj -scheme $(SCHEME) -configuration Release \
 		-destination "id=$$udid" \
 		-derivedDataPath $(DERIVED) \
 		-allowProvisioningUpdates -allowProvisioningDeviceRegistration \
@@ -85,7 +85,7 @@ endif
 		CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
 		DEVELOPMENT_TEAM=$(TEAM) \
 		| xcbeautify --quiet && \
-	xcrun devicectl device install app --device $$udid "$(DERIVED)/Build/Products/Debug-iphoneos/Deco.app" && \
+	xcrun devicectl device install app --device $$udid "$(DERIVED)/Build/Products/Release-iphoneos/Deco.app" && \
 	xcrun devicectl device process launch --device $$udid $(BUNDLE_ID)
 
 logs: ## Tail this app's os_log output (Ctrl-C to stop)

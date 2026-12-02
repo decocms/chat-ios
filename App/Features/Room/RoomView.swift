@@ -1,3 +1,4 @@
+import os
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -10,6 +11,8 @@ struct RoomView: View {
     @State private var showThreads = false
     @State private var switching = false
     @State private var welcoming = false
+    static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
+    @MainActor static var openSpan: OSSignpostIntervalState?
     @State private var atBottom = true
     @State private var olderArmed = true
     @State private var enteredAt = Date()
@@ -160,7 +163,12 @@ struct RoomView: View {
                 artifact = ItemArtifact.find(focus: model.focus, messages: model.messages, files: model.files,
                                              doc: model.docs[model.epic?.id ?? ""])
             }
+            .onAppear { RoomView.openSpan = RoomView.signposter.beginInterval("RoomOpen", id: RoomView.signposter.makeSignpostID()) }
             .onChange(of: model.loaded) { _, loaded in
+                // Profiling: the room is open once the first frame with its messages is drawn.
+                if loaded, let span = RoomView.openSpan {
+                    DispatchQueue.main.async { RoomView.signposter.endInterval("RoomOpen", span); RoomView.openSpan = nil }
+                }
                 if loaded, Welcome.shows(book: model.book, me: model.me) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
@@ -275,7 +283,8 @@ struct RoomView: View {
                             }
                             .accessibilityIdentifier(A11y.Room.older)
                     }
-                    let messages = model.messages.filter { !model.isHidden($0) }
+                    let all = model.messages.filter { !model.isHidden($0) }
+                    let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×".

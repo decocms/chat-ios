@@ -169,6 +169,8 @@ final class RoomSocket {
     private let token: () async throws -> String
     private let session = URLSession(configuration: .ephemeral)
     private var task: URLSessionWebSocketTask?
+    /// Whether `onConnected(true)` was said for the current connection.
+    private var up = false
     private var loop: Task<Void, Never>?
     private var pending: [String: CheckedContinuation<Void, Error>] = [:]
     private var nextID = 0
@@ -268,13 +270,16 @@ final class RoomSocket {
                 while !Task.isCancelled {
                     let frame = try await task.receive()
                     backoff = 1
-                    onConnected(true)
+                    // Only when it changes: every frame used to say "connected" again, which redrew
+                    // the room and, on /ws-me, reloaded /api/me on every presence ping.
+                    if !up { up = true; onConnected(true) }
                     let data: Data = switch frame {
                     case let .string(text): Data(text.utf8)
                     case let .data(bytes): bytes
                     @unknown default: Data()
                     }
-                    guard let event = RoomEvent.parse(data) else { continue }
+                    // Parsed off the main thread: a room's state is a big JSON.
+                    guard let event = await Task.detached(priority: .userInitiated, operation: { RoomEvent.parse(data) }).value else { continue }
                     if case let .reply(id, error) = event { resolve(id, error: error) }
                     onEvent(event)
                 }
@@ -291,6 +296,7 @@ final class RoomSocket {
             }
             task = nil
             failPending("desconectado")
+            up = false
             onConnected(false)
             guard !Task.isCancelled else { return }
             try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
