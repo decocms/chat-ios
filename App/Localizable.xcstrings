@@ -332,12 +332,52 @@
         }
       }
     },
+    "100%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100%"
+          }
+        }
+      }
+    },
+    "150%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "150%"
+          }
+        }
+      }
+    },
+    "200%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200%"
+          }
+        }
+      }
+    },
     "24h · cerca de US$0,13/h na sua conta do freestyle.sh.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "24h · about US$0.13/h on your freestyle.sh account."
+          }
+        }
+      }
+    },
+    "50%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "50%"
           }
         }
       }
@@ -487,6 +527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add option"
+          }
+        }
+      }
+    },
+    "Agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
           }
         }
       }
@@ -1721,6 +1771,16 @@
         }
       }
     },
+    "Ele entra nesta sala ligado e responde por @%@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It joins this room switched on and answers to @%@."
+          }
+        }
+      }
+    },
     "Ele sai de todas as salas e para de receber pedidos.": {
       "localizations": {
         "en": {
@@ -2787,6 +2847,16 @@
         }
       }
     },
+    "Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer of yours yet. Open the deco.chat app on your computer, or use Session."
+          }
+        }
+      }
+    },
     "Nenhum lembrete.": {
       "localizations": {
         "en": {
@@ -3426,6 +3496,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Step %lld of 3"
+          }
+        }
+      }
+    },
+    "Passo 1 de 2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 1 of 2"
+          }
+        }
+      }
+    },
+    "Passo 2 de 2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 2 of 2"
           }
         }
       }
@@ -4670,6 +4760,16 @@
         }
       }
     },
+    "Trocar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        }
+      }
+    },
     "Trocar de sala": {
       "localizations": {
         "en": {
@@ -5271,6 +5371,16 @@
         }
       }
     },
+    "não instalado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not installed"
+          }
+        }
+      }
+    },
     "não é um objeto JSON": {
       "localizations": {
         "en": {
@@ -5653,6 +5763,16 @@
     },
     "✻": {
       "shouldTranslate": false
+    },
+    "✻ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✻ %@"
+          }
+        }
+      }
     },
     "✻ @%@%@": {
       "shouldTranslate": false

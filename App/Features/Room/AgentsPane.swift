@@ -163,7 +163,10 @@ struct AgentsPane: View {
                           context: .init(tokens: 120_000, window: 200_000, limits: .init(five_hour: .init(p: 42, r: Date().timeIntervalSince1970 + 3600),
                                                                                        seven_day: .init(p: 18, r: Date().timeIntervalSince1970 + 86400 * 3))),
                           id: "a1", persona: "p1", machine: "m1", delivery: true, name: "claude-2"),
-            ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true)], personas: nil, callable: nil)
+            ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true, kinds: ["claude": "2.1.4", "codex": "0.9.1"]),
+                          .init(id: "m2", name: "Mac mini do escritório", kind: "herdr", online: false, on: false,
+                                seen_at: Date().timeIntervalSince1970 * 1000 - 7_200_000, kinds: ["claude": "2.0.9"])],
+                personas: nil, callable: nil)
             return
         }
         do { room = try await api.agentsRoom(model.book.id); error = nil } catch { self.error = error.localizedDescription }
@@ -215,8 +218,62 @@ struct AddAgentSheet: View {
     let done: () -> Void
     @State private var place = "computer"
     @State private var name = ""
-    @State private var machine: String?
+    @State private var picked: (machine: AgentsRoom.Machine, kind: String)?
     @State private var error: String?
+
+    private static let runs = ["claude", "codex"]
+    static func kindName(_ kind: String) -> String { kind == "codex" ? "Codex" : "Claude Code" }
+
+    /// Web wizardCards: computers (not sandboxes), ready ones first; an older CLI = Claude only.
+    private var cards: [(machine: AgentsRoom.Machine, agents: [(kind: String, version: String?)], ready: Bool)] {
+        let all = (room?.machines ?? []).filter { $0.kind != "sandbox" }.map { machine in
+            let agents = Self.runs.map { kind in (kind: kind, version: machine.kinds == nil ? (kind == "claude" ? "" : nil) : machine.kinds?[kind]) }
+            return (machine: machine, agents: agents, ready: machine.online && agents.contains { $0.version != nil })
+        }
+        return all.filter(\.ready) + all.filter { !$0.ready }
+    }
+
+    /// The next free name for this kind here: claude, claude-2, …
+    private func freeName(_ kind: String) -> String {
+        let taken = Set((room?.agents ?? []).compactMap(\.name))
+        if !taken.contains(kind) { return kind }
+        return (2 ... 99).map { "\(kind)-\($0)" }.first { !taken.contains($0) } ?? kind
+    }
+
+    private func machineCard(_ card: (machine: AgentsRoom.Machine, agents: [(kind: String, version: String?)], ready: Bool)) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "laptopcomputer")
+                Text(card.machine.name).font(.subheadline.weight(.semibold))
+                Spacer()
+                if card.machine.online {
+                    Text("online").font(.caption).foregroundStyle(Color(hex: 0x009A41))
+                } else if let seen = card.machine.seen_at {
+                    Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                } else {
+                    Text("offline").font(.caption).foregroundStyle(Theme.mutedForeground)
+                }
+            }
+            ForEach(card.agents, id: \.kind) { agent in
+                Button {
+                    picked = (card.machine, agent.kind)
+                    name = freeName(agent.kind)
+                } label: {
+                    HStack {
+                        Text("✻ \(Self.kindName(agent.kind))")
+                        Spacer()
+                        Text(agent.version == nil ? String(localized: "não instalado") : agent.version!.isEmpty ? "" : "v\(agent.version!)")
+                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                }
+                .disabled(!card.machine.online || agent.version == nil)
+                .accessibilityIdentifier(A11y.Agents.pick(card.machine.id, agent.kind))
+            }
+        }
+        .opacity(card.ready ? 1 : 0.5)
+        .padding(.vertical, 4)
+    }
 
     var body: some View {
         NavigationStack {
@@ -230,14 +287,25 @@ struct AddAgentSheet: View {
                 .accessibilityIdentifier(A11y.Agents.place)
                 switch place {
                 case "computer":
-                    Section {
-                        Picker("Computador", selection: $machine) {
-                            Text("Escolha").tag(String?.none)
-                            ForEach((room?.machines ?? []).filter { $0.kind != "sandbox" }) { Text($0.name).tag(String?.some($0.id)) }
+                    // agents.add-wizard: step 1, one card per computer with its agents; step 2, the name.
+                    if let picked {
+                        Section {
+                            LabeledContent("Agent", value: "\(Self.kindName(picked.kind)) · \(picked.machine.name)")
+                            Button("Trocar") { self.picked = nil }.font(.footnote)
+                            TextField("Nome", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .accessibilityIdentifier(A11y.Agents.name)
+                        } header: { Text("Passo 2 de 2") } footer: {
+                            Text("Ele entra nesta sala ligado e responde por @\(name.isEmpty ? "nome" : name).")
                         }
-                        TextField("Nome (ex.: revisor)", text: $name).textInputAutocapitalization(.never)
-                            .accessibilityIdentifier(A11y.Agents.name)
-                    } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
+                    } else {
+                        Section {
+                            ForEach(cards, id: \.machine.id) { card in machineCard(card) }
+                            if cards.isEmpty {
+                                Text("Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.")
+                                    .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                            }
+                        } header: { Text("Passo 1 de 2") } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
+                    }
                 case "cloud":
                     Section { TextField("Nome da máquina", text: $name) } footer: {
                         Text("24h · cerca de US$0,13/h na sua conta do freestyle.sh.")
@@ -255,22 +323,21 @@ struct AddAgentSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { done() } }
                 if place != "session" {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Criar") { Task { await create() } }
-                            .disabled(place == "computer" && machine == nil && !HomeModel.usesSampleData)
+                        Button(place == "computer" ? "Adicionar" : "Criar") { Task { await create() } }
+                            .disabled(place == "computer" && picked == nil)
                             .accessibilityIdentifier(A11y.Agents.create)
                     }
                 }
             }
         }
-        .onAppear { machine = room?.machines?.first { $0.kind != "sandbox" }?.id }
+
     }
 
     private func create() async {
         guard !HomeModel.usesSampleData else { return done() }
         do {
-            if place == "computer", let machine {
-                let kind = room?.machines?.first { $0.id == machine }.map { _ in "claude" } ?? "claude"
-                _ = try await api.createPersona(machine: machine, kind: kind, name: name, book: model.book.id)
+            if place == "computer", let picked {
+                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: model.book.id)
             } else if place == "cloud" {
                 try await api.createSandbox(model.book.id, name: name)
             }

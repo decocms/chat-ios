@@ -648,6 +648,9 @@ struct AgentsRoom: Decodable, Equatable {
         let kind: String
         let online: Bool
         let on: Bool
+        var seen_at: Double? = nil
+        /// The agent CLIs it has and their versions (nil = an older CLI: Claude only).
+        var kinds: [String: String]? = nil
     }
 
     struct Persona: Decodable, Equatable, Identifiable {

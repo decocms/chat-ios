@@ -173,6 +173,7 @@ enum A11y {
     }
 
     enum Agents {
+        static func pick(_ machine: String, _ kind: String) -> String { "agents.pick.\(machine).\(kind)" }
         static func rename(_ key: String) -> String { "agents.rename.\(key)" }
         static func remove(_ key: String) -> String { "agents.remove.\(key)" }
         static let renameField = "agents.renameField"

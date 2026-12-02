@@ -1142,7 +1142,15 @@ final class DecoUITests: XCTestCase {
         app.scrollTo(app.buttons["agents.add"])
         app.buttons["agents.add"].tap()
         XCTAssertTrue(app.segmentedControls["agents.place"].waitForExistence(timeout: 3) || app.buttons["Computador"].exists, "no where-it-runs choice")
+        // agents.add-wizard: step 1 has a card per computer; the offline one can't be picked.
+        let codex = app.buttons["agents.pick.m1.codex"]
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no computer card with its agents")
+        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].isEnabled, "an offline computer can be picked")
         captureScreen("agents")
+        codex.tap()
+        let name = app.textFields["agents.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3), "no step 2")
+        XCTAssertEqual(name.value as? String, "codex", "no free name suggested")
     }
 
     /// sandboxes.power/cost/terminal + log.
