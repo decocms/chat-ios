@@ -11,6 +11,8 @@ struct RoomView: View {
     @State private var switching = false
     @State private var welcoming = false
     @State private var atBottom = true
+    @State private var olderArmed = true
+    @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
     @State private var artifact: ItemArtifact?
     private let fromInbox: Bool
@@ -257,12 +259,9 @@ struct RoomView: View {
                     } else if model.hasOlder {
                         ProgressView().frame(maxWidth: .infinity).padding(8)
                             .onAppear {
-                                let anchor = model.messages.first?.id
-                                model.loadOlder()
-                                // Keep the line that was on top where it was.
-                                if let anchor { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(anchor, anchor: .top) } }
+                                // iOS 17: the spinner coming into view is the cue (iOS 18+ reads the scroll offset).
+                                if #unavailable(iOS 18) { loadOlder(proxy) }
                             }
-
                             .accessibilityIdentifier(A11y.Room.older)
                     }
                     let messages = model.messages.filter { !model.isHidden($0) }
@@ -312,6 +311,7 @@ struct RoomView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            .olderOnReachingTop { loadOlder(proxy) }
             .accessibilityIdentifier(A11y.Room.timeline)
             .onChange(of: model.messages.last?.id) { _, last in
                 // Reading further up a busy room: stay there; your own line always comes into view.
@@ -548,6 +548,19 @@ struct RoomView: View {
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         .background(Theme.background)
+    }
+
+    /// One page of older lines per trip to the top. Not on the way in, and not
+    /// again until the last page has settled — the spinner's onAppear used to
+    /// fire after every page and pull the whole history.
+    private func loadOlder(_ proxy: ScrollViewProxy) {
+        guard model.hasOlder, olderArmed, Date().timeIntervalSince(enteredAt) > 1.5 else { return }
+        olderArmed = false
+        let anchor = model.messages.first?.id
+        model.loadOlder()
+        // Keep the line that was on top where it was.
+        if let anchor { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(anchor, anchor: .top) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { olderArmed = true }
     }
 
     /// Who's in this room's call while you aren't (nil = no call, or you're in it).
@@ -845,5 +858,18 @@ private struct WorkingCard: View {
         .padding(.horizontal, 12).padding(.top, 16)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11y.Interactive.workers)
+    }
+}
+
+extension View {
+    /// iOS 18+: `action` when the scroll comes within 80 pt of the top.
+    @ViewBuilder func olderOnReachingTop(_ action: @escaping () -> Void) -> some View {
+        if #available(iOS 18, *) {
+            onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 80 } action: { _, nearTop in
+                if nearTop { action() }
+            }
+        } else {
+            self
+        }
     }
 }

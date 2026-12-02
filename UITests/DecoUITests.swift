@@ -225,6 +225,18 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(strip.exists, "strip still up after hanging up")
     }
 
+    /// Entering a room brings its last page only; older lines come one page per
+    /// scroll to the top (it used to pull the whole history in a cascade).
+    func testOlderPagesOnlyWhenScrolledToTheTop() {
+        let app = openSampleRoom()
+        sleep(2)
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.-1001"].exists, "older lines loaded on the way in")
+        let timeline = app.scrollViews["room.timeline"]
+        for _ in 0 ..< 4 { timeline.swipeDown(velocity: .fast) }
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.-1001"].waitForExistence(timeout: 5), "no older page at the top")
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.-1040"].exists, "loaded far more than one page")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {
