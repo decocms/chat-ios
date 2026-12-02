@@ -107,7 +107,9 @@ final class RoomModel {
 
     func discardDraft(_ thread: String) { drafts[thread] = nil }
 
-    private var byID: [Int: Message] = [:]
+    private var byID: [Int: Message] = [:] { didSet { sorted = [:] } }
+    /// Each thread's messages, sorted once per change: rows read them many times per redraw.
+    @ObservationIgnored private var sorted: [String: [Message]] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
     private var complete: Set<String> = []
     private var socket: RoomSocket?
@@ -125,7 +127,12 @@ final class RoomModel {
     var messages: [Message] { messages(in: thread) }
 
     func messages(in thread: String) -> [Message] {
-        byID.values.filter { $0.thread == thread }.sorted { $0.id < $1.id }
+        // Read byID even on a hit: that's what makes a view redraw when it changes (Observation).
+        guard !byID.isEmpty else { return [] }
+        if let hit = sorted[thread] { return hit }
+        let list = byID.values.filter { $0.thread == thread }.sorted { $0.id < $1.id }
+        sorted[thread] = list
+        return list
     }
 
     func message(_ id: Int) -> Message? { byID[id] }
@@ -458,7 +465,7 @@ final class RoomModel {
         if HomeModel.usesSampleData {
             let name = epic.flatMap { id in epics.first { $0.id == id }?.title } ?? title
             let card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar"},"children":["t"]},"t":{"type":"Text","props":{"content":"75 ok"}}}}"#
-            docs[epic ?? ""] = docs[epic ?? ""] ?? "# \(name)\n\nO que entrega e pra quem.\n\n- Login\n- Salas\n\n```mermaid\ngraph TD; Login-->Salas\n```\n\n```card\n\(card)\n```\n\n[[app:room/placar]]"
+            docs[epic ?? ""] = docs[epic ?? ""] ?? "# \(name)\n\nO que entrega e pra quem.\n\n- Login\n- Salas\n  - [x] lista\n  - [ ] não lidas\n\n## Placar\n\n| Épico | iOS |\n|---|---|\n| Base | ✅ |\n| Home | 🟡 |\n\n> Medido contra o web.\n\n---\n\n```mermaid\ngraph TD; Login-->Salas\n```\n\n```card\n\(card)\n```\n\n[[app:room/placar]]"
             return
         }
         await command("doc.get", epic.map { ["epic": $0] } ?? [:])

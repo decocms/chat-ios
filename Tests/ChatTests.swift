@@ -104,10 +104,11 @@ final class RoomEventTests: XCTestCase {
 
 final class MarkdownTests: XCTestCase {
     func testBlocks() {
-        let blocks = MarkdownBlock.parse("# Plano\nprimeiro **passo**\n- um\n2. dois\n> citação\n```\nmake loop\n```\n| a | b |\n| 1 | 2 |")
+        let blocks = MarkdownBlock.parse("# Plano\nprimeiro **passo**\n- um\n  - [x] feito\n2. dois\n> citação\n```\nmake loop\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n---\n### Fim")
         XCTAssertEqual(blocks, [
-            .heading("Plano"), .paragraph("primeiro **passo**"), .bullet("um", marker: "•"), .bullet("dois", marker: "2."),
-            .quote("citação"), .code("make loop"), .code("| a | b |\n| 1 | 2 |"),
+            .heading("Plano", level: 1), .paragraph("primeiro **passo**"), .bullet("um", marker: "•"),
+            .bullet("feito", marker: "•", depth: 1, task: true), .bullet("dois", marker: "2."),
+            .quote("citação"), .code("make loop"), .table(header: ["a", "b"], rows: [["1", "2"]]), .rule, .heading("Fim", level: 3),
         ])
     }
 

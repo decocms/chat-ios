@@ -1,23 +1,40 @@
 import SwiftUI
 
-/// Message Markdown as blocks: paragraphs, bullets, numbered items, headings,
-/// quotes and fenced code. Inline syntax (bold, italics, code, links) inside
-/// each block comes from Foundation. ponytail: tables show as their source in a
-/// code block; a real table view when an agent's tables matter on the phone.
+/// Markdown as blocks: paragraphs, headings by level, bullets and numbered
+/// items (nested, `- [ ]` tasks), quotes, fenced code, tables and rules.
+/// Inline syntax (bold, italics, code, links) inside each block comes from
+/// Foundation. The web's renderer is features/rich-text/RichNodes.svelte.
 enum MarkdownBlock: Equatable {
     case paragraph(String)
-    case bullet(String, marker: String)
-    case heading(String)
+    /// `depth` 0 at the margin; `task` nil = not a task item, else done or not.
+    case bullet(String, marker: String, depth: Int = 0, task: Bool? = nil)
+    case heading(String, level: Int = 1)
     case quote(String)
     case code(String)
+    case table(header: [String], rows: [[String]])
+    case rule
 
+    /// Parsed once per text: a room redraws its rows often, and parsing each time made it slow.
     static func parse(_ text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let hit = parsed.object(forKey: key) { return hit.value }
+        let blocks = parseUncached(text)
+        parsed.setObject(Box(blocks), forKey: key)
+        return blocks
+    }
+
+    private static let parsed: NSCache<NSString, Box<[MarkdownBlock]>> = { let c = NSCache<NSString, Box<[MarkdownBlock]>>(); c.countLimit = 2000; return c }()
+    private static let inlined: NSCache<NSString, Box<AttributedString>> = { let c = NSCache<NSString, Box<AttributedString>>(); c.countLimit = 4000; return c }()
+
+    private static func parseUncached(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
         var code: [String]?
+        var table: [String] = []
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
             paragraph = []
+            if !table.isEmpty { blocks.append(makeTable(table)); table = [] }
         }
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -35,25 +52,34 @@ enum MarkdownBlock: Equatable {
                 code?.append(raw)
                 continue
             }
+            if line.hasPrefix("|") {
+                if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
+                table.append(line)
+                continue
+            }
             if line.isEmpty {
                 flush()
+            } else if line.range(of: #"^(-{3,}|\*{3,}|_{3,})$"#, options: .regularExpression) != nil {
+                flush()
+                blocks.append(.rule)
             } else if let range = line.range(of: #"^([-*+]|\d+[.)])\s+"#, options: .regularExpression) {
                 flush()
                 let marker = line[range].trimmingCharacters(in: .whitespaces)
-                blocks.append(.bullet(String(line[range.upperBound...]), marker: "-*+".contains(marker) ? "•" : marker))
+                var item = String(line[range.upperBound...])
+                var task: Bool?
+                if let box = item.range(of: #"^\[( |x|X)\]\s*"#, options: .regularExpression) {
+                    task = item[box].lowercased().contains("x")
+                    item = String(item[box.upperBound...])
+                }
+                let indent = raw.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+                blocks.append(.bullet(item, marker: "-*+".contains(marker) ? "•" : marker, depth: min(indent / 2, 4), task: task))
             } else if line.hasPrefix("#") {
                 flush()
-                blocks.append(.heading(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)))
+                let level = line.prefix { $0 == "#" }.count
+                blocks.append(.heading(line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces), level: min(level, 3)))
             } else if line.hasPrefix(">") {
                 flush()
                 blocks.append(.quote(line.dropFirst().trimmingCharacters(in: .whitespaces)))
-            } else if line.hasPrefix("|") {
-                flush()
-                if case let .code(previous)? = blocks.last, previous.hasPrefix("|") {
-                    blocks[blocks.count - 1] = .code(previous + "\n" + line)
-                } else {
-                    blocks.append(.code(line))
-                }
             } else {
                 paragraph.append(raw)
             }
@@ -63,7 +89,25 @@ enum MarkdownBlock: Equatable {
         return blocks
     }
 
+    /// `| a | b |` rows; the `|---|` line under the header is dropped.
+    private static func makeTable(_ lines: [String]) -> MarkdownBlock {
+        let rows = lines.map { line in
+            line.trimmingCharacters(in: CharacterSet(charactersIn: "| ")).components(separatedBy: "|")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let body = rows.dropFirst().filter { !$0.allSatisfy { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil } }
+        return .table(header: rows.first ?? [], rows: Array(body))
+    }
+
     static func inline(_ text: String, context: RichContext = RichContext()) -> AttributedString {
+        let key = "\(context.hashValue)|\(text)" as NSString
+        if let hit = inlined.object(forKey: key) { return hit.value }
+        let out = inlineUncached(text, context: context)
+        inlined.setObject(Box(out), forKey: key)
+        return out
+    }
+
+    private static func inlineUncached(_ text: String, context: RichContext) -> AttributedString {
         var out = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
         autolink(&out)
@@ -149,7 +193,12 @@ enum MarkdownBlock: Equatable {
 
 /// What rich text needs to know about the room: who you are (to light up your
 /// mentions) and the names behind file, thread and room ids.
-struct RichContext {
+final class Box<T> {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
+struct RichContext: Hashable {
     var me: Set<String> = []
     var files: [String: String] = [:]
     var threads: [String: String] = [:]
@@ -168,6 +217,7 @@ extension EnvironmentValues {
 struct MarkdownText: View {
     let text: String
     @Environment(\.richContext) private var context
+    @Environment(\.markdownStyle) private var style
 
     var body: some View {
         if MarkdownBlock.isJumbo(text) {
@@ -178,34 +228,115 @@ struct MarkdownText: View {
     }
 
     private var blocks: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let doc = style == .doc
+        return VStack(alignment: .leading, spacing: doc ? 10 : 6) {
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .paragraph(text):
                     Text(MarkdownBlock.inline(text, context: context))
-                case let .bullet(text, marker):
+                case let .bullet(text, marker, depth, task):
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(marker).foregroundStyle(Theme.mutedForeground)
+                        if let task {
+                            Image(systemName: task ? "checkmark.square.fill" : "square").foregroundStyle(task ? Theme.foreground : Theme.mutedForeground)
+                        }
                         Text(MarkdownBlock.inline(text, context: context))
+                            .strikethrough(task == true, color: Theme.mutedForeground)
+                            .foregroundStyle(task == true ? Theme.mutedForeground : Theme.foreground)
                     }
-                case let .heading(text):
-                    Text(MarkdownBlock.inline(text, context: context)).font(.body.weight(.bold))
+                    .padding(.leading, CGFloat(depth) * 20)
+                case let .heading(text, level):
+                    // Web: h1 20/28, h2 17/24, h3 15/24, weight 500, 12 above and below.
+                    Text(MarkdownBlock.inline(text, context: context))
+                        .font(.system(size: doc ? [20, 17, 15][level - 1] : 17, weight: .semibold))
+                        .padding(.top, doc ? 6 : 0)
                 case let .quote(text):
                     Text(MarkdownBlock.inline(text, context: context))
                         .foregroundStyle(Theme.mutedForeground)
-                        .padding(.leading, 10)
-                        .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 3) }
+                        .padding(.leading, 12)
+                        .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2) }
                 case let .code(text):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(text).font(.system(.footnote, design: .monospaced)).padding(10)
-                    }
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.muted))
+                    CodeBlock(text: text)
+                case let .table(header, rows):
+                    TableBlock(header: header, rows: rows, context: context)
+                case .rule:
+                    Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 6)
                 }
             }
         }
-        .font(.body)
-        .lineSpacing(3)  // web: 17/24
+        .font(doc ? .system(size: 15) : .body)
+        .lineSpacing(doc ? 6 : 3)  // web: chat 17/24; doc 15 on 24
         .foregroundStyle(Theme.foreground)
         .tint(Color(hex: 0x216BF2))
     }
+}
+
+/// Where Markdown is drawn: the chat (17/24) or a doc (the web's prose sizes).
+enum MarkdownStyle { case chat, doc }
+
+private struct MarkdownStyleKey: EnvironmentKey { static let defaultValue = MarkdownStyle.chat }
+
+extension EnvironmentValues {
+    var markdownStyle: MarkdownStyle {
+        get { self[MarkdownStyleKey.self] }
+        set { self[MarkdownStyleKey.self] = newValue }
+    }
+}
+
+/// Web CodeBlock: mono 12/20 on muted, radius 10, scrolls sideways, Copiar at the corner.
+private struct CodeBlock: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Text(text).font(.system(size: 12, design: .monospaced)).lineSpacing(8)
+                .padding(12).padding(.trailing, 32)
+        }
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                UIPasteboard.general.string = text
+                copied = true
+                Task { try? await Task.sleep(nanoseconds: 2_000_000_000); copied = false }
+            } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 13)) }
+                .foregroundStyle(Theme.mutedForeground).padding(8)
+                .accessibilityLabel("Copiar código")
+        }
+    }
+}
+
+/// Web table: hairline borders, header weight 500, 12×8 cells, scrolls sideways when wide.
+private struct TableBlock: View {
+    let header: [String]
+    let rows: [[String]]
+    let context: RichContext
+
+    var body: some View {
+        let columns = max(header.count, rows.map(\.count).max() ?? 0)
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { ForEach(0 ..< columns, id: \.self) { cell(header[safe: $0] ?? "", head: true) } }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow { ForEach(0 ..< columns, id: \.self) { cell(row[safe: $0] ?? "", head: false) } }
+                }
+            }
+            .overlay(Rectangle().stroke(Theme.border, lineWidth: 1))
+        }
+        .font(.system(size: 14))
+        .lineSpacing(2)
+    }
+
+    private func cell(_ text: String, head: Bool) -> some View {
+        Text(MarkdownBlock.inline(text, context: context))
+            .fontWeight(head ? .semibold : .regular)
+            .frame(minWidth: 60, maxWidth: 260, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .border(Theme.border, width: 0.5)
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
