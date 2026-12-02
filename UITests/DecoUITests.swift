@@ -200,6 +200,31 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Pausar"].waitForExistence(timeout: 5), "audio didn't start")
     }
 
+    /// call.start-join / stage / mic / persist (samples: no media): start from ⋮,
+    /// see who's in and who's speaking, mute, minimize to the strip, hang up.
+    func testCallStageMuteMinimizeHangUp() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["call.start"].tap()
+        let stage = app.descendants(matching: .any)["call.stage"]
+        XCTAssertTrue(stage.waitForExistence(timeout: 5), "no call stage")
+        let rafael = app.descendants(matching: .any)["call.tile.rafael@deco.cx"]
+        XCTAssertTrue(rafael.exists, "the other person isn't on the stage")
+        XCTAssertEqual(rafael.value as? String, "falando", "speaking not shown")
+        app.buttons["call.mic"].tap()
+        XCTAssertEqual(app.buttons["call.mic"].label, "Ligar microfone", "mute didn't take")
+        app.buttons["call.minimize"].tap()
+        let strip = app.buttons["call.strip"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 5), "no 'Na call' strip after minimizing")
+        captureScreen("call-strip")
+        strip.tap()
+        XCTAssertTrue(stage.waitForExistence(timeout: 5))
+        captureScreen("call-stage")
+        app.buttons["call.hangUp"].tap()
+        XCTAssertFalse(stage.waitForExistence(timeout: 2), "stage still up after hanging up")
+        XCTAssertFalse(strip.exists, "strip still up after hanging up")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {

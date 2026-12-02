@@ -44,6 +44,10 @@ enum RoomEvent: Equatable {
     case presence([String: Bool], all: Bool)
     /// The answer to a command sent with an id: nil = ok, else the refusal.
     case reply(id: String, error: String?)
+    /// The room's call changed (call.*): who's in it, its thread, a DM ring.
+    case call(peers: [CallPeer], thread: String?, ring: CallRing?)
+    /// On /ws-me: someone rings you (`from` set) or the ring stopped (`from` nil).
+    case ring(book: String, from: String?, until: Double, name: String?)
 
     /// One JSON-RPC 2.0 text frame → an event, or nil for what the app ignores.
     static func parse(_ data: Data) -> RoomEvent? {
@@ -133,6 +137,13 @@ enum RoomEvent: Equatable {
             guard let thread = params["thread"] as? String else { return nil }
             return .older(thread: thread, messages: decode([Message].self, params["messages"]) ?? [],
                           more: params["more"] as? Bool ?? false)
+        case "call":
+            return .call(peers: decode([CallPeer].self, params["call"]) ?? [], thread: params["thread"] as? String,
+                         ring: decode(CallRing.self, params["ring"]))
+        case "ring":
+            guard let book = params["book"] as? String else { return nil }
+            return .ring(book: book, from: params["from"] as? String, until: (params["until"] as? NSNumber)?.doubleValue ?? 0,
+                         name: params["name"] as? String)
         case "me":
             return .meChanged
         case "alert":
@@ -168,10 +179,14 @@ final class RoomSocket {
     var onConnected: (Bool) -> Void = { _ in }
 
     /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
-    init(origin: URL, path: String, thread: String? = nil, token: @escaping () async throws -> String) {
+    /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
+    init(origin: URL, path: String, thread: String? = nil, call: Bool = false, token: @escaping () async throws -> String) {
         var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
         components.scheme = origin.scheme == "http" ? "ws" : "wss"
-        if let thread { components.queryItems = [URLQueryItem(name: "t", value: thread)] }
+        var query: [URLQueryItem] = []
+        if let thread { query.append(URLQueryItem(name: "t", value: thread)) }
+        if call { query.append(URLQueryItem(name: "call", value: "1")) }
+        if !query.isEmpty { components.queryItems = query }
         url = components.url!
         self.token = token
     }
