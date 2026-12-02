@@ -673,9 +673,9 @@ struct FullAgent: Decodable, Equatable, Identifiable {
     struct Context: Decodable, Equatable {
         struct Limit: Decodable, Equatable { let p: Double; let r: Double }
         struct Limits: Decodable, Equatable { let five_hour: Limit?; let seven_day: Limit? }
-        let tokens: Double?
-        let window: Double?
-        let limits: Limits?
+        var tokens: Double?
+        var window: Double?
+        var limits: Limits? = nil
         var percent: Int? {
             guard let tokens, let window, window > 0 else { return nil }
             return Int((tokens / window * 100).rounded())

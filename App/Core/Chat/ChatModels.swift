@@ -105,10 +105,12 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     var createdAt: Double = 0
     /// Who made the room.
     var owner: String? = nil
+    /// Who's in the room's call right now (nil = no call): `in_call`, a JSON array of names.
+    var inCall: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, title, dm, icon, summary, members, tint, position
-        case railFolder = "rail_folder", createdAt = "created_at", owner
+        case railFolder = "rail_folder", createdAt = "created_at", owner, inCall = "in_call"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -158,6 +160,9 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         railFolder = (try? c.decodeIfPresent(String.self, forKey: .railFolder)) ?? nil
         createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
         owner = (try? c.decodeIfPresent(String.self, forKey: .owner)) ?? nil
+        if let raw = (try? c.decodeIfPresent(String.self, forKey: .inCall)) ?? nil, let data = raw.data(using: .utf8) {
+            inCall = try? JSONDecoder().decode([String].self, from: data)
+        }
     }
 
     /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
@@ -510,14 +515,8 @@ struct AccessRequest: Codable, Equatable, Identifiable {
 
 /// An agent in a room (GET /api/books/:id/agents).
 struct RoomAgent: Decodable, Equatable, Identifiable {
-    struct Context: Decodable, Equatable {
-        let tokens: Double?
-        let window: Double?
-        var percent: Int? {
-            guard let tokens, let window, window > 0 else { return nil }
-            return Int((tokens / window * 100).rounded())
-        }
-    }
+    /// Context use and the plan's limits (room-sidebar.agent-presence), as the Agents pane reads them.
+    typealias Context = FullAgent.Context
 
     let email: String
     let who: String

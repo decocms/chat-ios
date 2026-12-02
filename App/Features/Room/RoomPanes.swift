@@ -233,29 +233,37 @@ struct DocApp: View {
     let name: String
     let model: RoomModel
     let api: ChatAPI
-    @State private var size: CGFloat = 320
-    @State private var html: String?
+    /// Web DocumentApp heights: P 240, M 420, G 680.
+    @State private var size: CGFloat = 420
+    @State private var host: AppHost?
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
+        VStack(alignment: .trailing, spacing: 6) {
             Picker("Tamanho", selection: $size) {
-                Text("P").tag(CGFloat(220))
-                Text("M").tag(CGFloat(320))
-                Text("G").tag(CGFloat(480))
+                Text("P").tag(CGFloat(240))
+                Text("M").tag(CGFloat(420))
+                Text("G").tag(CGFloat(680))
             }
             .pickerStyle(.segmented).frame(width: 150)
             .accessibilityIdentifier(A11y.Doc.appSize)
-            WebHTML(html: html ?? "").frame(height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            // documents.embedded-apps: on the MCP Apps bridge, as in the Apps pane.
+            if let host {
+                AppFrame(host: host).id(size)
+            } else {
+                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: size).overlay(ProgressView())
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Doc.app(name))
+        .onChange(of: size) { _, now in host?.maxHeight = now; host?.height = now }
         .task(id: model.files.count) {
-            guard html == nil else { return }
-            if HomeModel.usesSampleData { html = "<h3>\(name)</h3>"; return }
+            guard host == nil else { return }
             let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
-            if let file, let data = try? await api.file(model.book.id, file.id) { html = String(decoding: data, as: UTF8.self) }
+            guard let id = file?.id ?? (HomeModel.usesSampleData ? "sample" : nil) else { return }
+            let made = AppHost(source: .room(name: name, fileID: id), model: model, api: api)
+            made.maxHeight = size
+            made.height = size
+            host = made
         }
     }
 }
@@ -483,7 +491,10 @@ struct PeoplePane: View {
         .task {
             guard !HomeModel.usesSampleData else {
                 agents = [RoomAgent(email: "gui@deco.cx", who: "Gui", repo: "deco-ios", seen_at: nil, listening: true,
-                                    context: .init(tokens: 64000, window: 200_000), name: "claude-2")]
+                                    context: .init(tokens: 64000, window: 200_000,
+                                                   limits: .init(five_hour: .init(p: 42, r: Date().timeIntervalSince1970 + 7200),
+                                                                 seven_day: .init(p: 71, r: Date().timeIntervalSince1970 + 300_000))),
+                                    name: "claude-2")]
                 return
             }
             agents = (try? await api.roomAgents(model.book.id)) ?? []
@@ -551,8 +562,19 @@ struct PeoplePane: View {
 /// One agent: mark, @name · repo, listening or when seen, context bar.
 struct AgentLine: View {
     let agent: RoomAgent
+    @State private var open = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            line
+            // A tap shows the context and the plan's limits with when they reset.
+            if open { AgentLimits(context: agent.context).padding(.leading, 20) }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy) { open.toggle() } }
+    }
+
+    private var line: some View {
         HStack(spacing: 8) {
             Text("✻").foregroundStyle(Theme.brandGreenText)
             VStack(alignment: .leading, spacing: 2) {

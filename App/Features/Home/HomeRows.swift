@@ -31,7 +31,14 @@ struct RoomRow: View {
                             .accessibilityLabel("Agent trabalhando")
                             .accessibilityIdentifier(A11y.Home.busy(book.id))
                     }
-                    Text(busy ? String(localized: "Claude está trabalhando…") : book.preview(me: model.me?.email ?? "") ?? "")
+                    if let call = book.inCall {
+                        // navigation.room-badges: a call is on here.
+                        Image(systemName: "phone.fill").font(.caption).foregroundStyle(Color(hex: 0x009A41))
+                            .accessibilityLabel("Call agora: \(call.joined(separator: ", "))")
+                            .accessibilityIdentifier(A11y.Home.call(book.id))
+                    }
+                    Text(book.inCall.map { String(localized: "Na call: \($0.prefix(4).joined(separator: ", "))") }
+                         ?? (busy ? String(localized: "Claude está trabalhando…") : book.preview(me: model.me?.email ?? "") ?? ""))
                         .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         .accessibilityIdentifier(A11y.Home.preview(book.id))
                     Spacer(minLength: 6)

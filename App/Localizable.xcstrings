@@ -911,6 +911,16 @@
         }
       }
     },
+    "Call agora: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call on: %@"
+          }
+        }
+      }
+    },
     "Call de %@": {
       "localizations": {
         "en": {
@@ -2457,6 +2467,16 @@
         }
       }
     },
+    "Mais opções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More options"
+          }
+        }
+      }
+    },
     "Mandar pra": {
       "localizations": {
         "en": {
@@ -2577,6 +2597,16 @@
         }
       }
     },
+    "Microfone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone"
+          }
+        }
+      }
+    },
     "Minha ordem": {
       "localizations": {
         "en": {
@@ -2633,6 +2663,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In a call · %@"
+          }
+        }
+      }
+    },
+    "Na call: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the call: %@"
           }
         }
       }
@@ -4166,6 +4206,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved"
+          }
+        }
+      }
+    },
+    "Saída de áudio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio output"
           }
         }
       }

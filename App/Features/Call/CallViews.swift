@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import WebRTC
 
@@ -82,11 +83,34 @@ struct CallStage: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 14) {
             round(call.muted ? "mic.slash.fill" : "mic.fill", on: !call.muted, label: call.muted ? "Ligar microfone" : "Silenciar",
                   id: A11y.Call.mic) { call.setMuted(!call.muted) }
             round(call.cameraOn ? "video.fill" : "video.slash.fill", on: call.cameraOn,
                   label: call.cameraOn ? "Desligar câmera" : "Ligar câmera", id: A11y.Call.camera) { call.toggleCamera() }
+            // call.devices: where the sound goes (the system's picker) and which mic.
+            Menu {
+                Section("Microfone") {
+                    ForEach(AVAudioSession.sharedInstance().availableInputs ?? [], id: \.uid) { input in
+                        Button {
+                            try? AVAudioSession.sharedInstance().setPreferredInput(input)
+                        } label: {
+                            if AVAudioSession.sharedInstance().currentRoute.inputs.contains(where: { $0.uid == input.uid }) {
+                                Label(input.portName, systemImage: "checkmark")
+                            } else {
+                                Text(input.portName)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.title3)
+                    .frame(width: 60, height: 60).background(Circle().fill(.white.opacity(0.15)))
+            }
+            .accessibilityLabel("Mais opções").accessibilityIdentifier(A11y.Call.more)
+            RoutePicker()
+                .frame(width: 60, height: 60).background(Circle().fill(.white.opacity(0.15)))
+                .accessibilityLabel("Saída de áudio").accessibilityIdentifier(A11y.Call.output)
             Button { Task { await hub.leave() } } label: {
                 Image(systemName: "phone.down.fill").font(.title3)
                     .frame(width: 60, height: 60).background(Circle().fill(Color(hex: 0xDF2225)))
@@ -105,6 +129,19 @@ struct CallStage: View {
         }
         .accessibilityLabel(label).accessibilityIdentifier(id)
     }
+}
+
+/// The system's audio output picker (speaker, AirPods, car…).
+private struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context _: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = .white
+        view.activeTintColor = .white
+        view.prioritizesVideoDevices = false
+        return view
+    }
+
+    func updateUIView(_: AVRoutePickerView, context _: Context) {}
 }
 
 /// A camera track on screen.
