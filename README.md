@@ -1,5 +1,7 @@
 # deco iOS
 
+[![deco.chat: sala do projeto](https://chat.decocms.com/badge.svg)](https://chat.decocms.com/b/5eb8262ac56f)
+
 The native client for [deco Studio](https://studio.decocms.com) — your orgs, your
 rooms, and the deco agents in them, on iPhone. The whole Studio cycle, on the phone.
 
