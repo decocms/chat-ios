@@ -127,6 +127,7 @@ final class RoomModel {
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
+            snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
             Task {

@@ -13,6 +13,10 @@ enum A11y {
     /// Home: your rooms.
     enum Home {
         static let list = "home.list"
+        static let switcher = "home.switcher"
+        static let switcherOpen = "home.switcher.open"
+        static let switcherHome = "home.switcher.home"
+        static func switcherRoom(_ roomID: String) -> String { "home.switcher.room.\(roomID)" }
         static func row(_ roomID: String) -> String { "home.row.\(roomID)" }
         static func unread(_ roomID: String) -> String { "home.unread.\(roomID)" }
         static let loading = "home.loading"
