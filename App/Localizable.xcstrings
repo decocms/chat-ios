@@ -5141,6 +5141,16 @@
         }
       }
     },
+    "✓ concluído": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ done"
+          }
+        }
+      }
+    },
     "✓✓ Verificado em prod": {
       "localizations": {
         "en": {

@@ -204,6 +204,7 @@ struct MarkdownText: View {
             }
         }
         .font(.body)
+        .lineSpacing(3)  // web: 17/24
         .foregroundStyle(Theme.foreground)
         .tint(Color(hex: 0x216BF2))
     }

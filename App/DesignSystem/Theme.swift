@@ -8,6 +8,9 @@ enum Theme {
     static let muted = dynamic(0xF5F4F2, 0x1E1E1E)
     static let mutedForeground = dynamic(0x676664, 0x878787)
     static let border = dynamic(0xEDECEA, 0x252525)
+    /// Web --vb-input and secondary-hover: a file card and its icon tile.
+    static let input = dynamic(0xE4E3E1, 0x2E2E2E)
+    static let secondaryHover = dynamic(0xEDECEA, 0x232323)
     static let foreground = dynamic(0x0A0A09, 0xF2F2F2)
     static let primary = dynamic(0x0A0A09, 0xC4C4C4)
     static let primaryForeground = dynamic(0xFFFFFF, 0x090909)
@@ -17,6 +20,34 @@ enum Theme {
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
     static let highlight = dynamic(0xE6EDFC, 0x1B2A4A)
+    /// An agent's tile and name colours by its model (web --vb-agent-*).
+    static func agentTile(_ via: String?) -> Color {
+        switch AgentKind(via) {
+        case .gemini: Color(hex: 0x4F7CF0)
+        case .codex: Color(hex: 0x111111)
+        case .cursor: Color(hex: 0x2B2B2B)
+        case .copilot: Color(hex: 0x6E40C9)
+        case .claude: Color(hex: 0xD97757)
+        }
+    }
+
+    static func agentName(_ via: String?) -> Color {
+        switch AgentKind(via) {
+        case .gemini: Color(hex: 0x2F5FD6)
+        case .claude: dynamic(0xA84A25, 0xE07F55)
+        default: foreground
+        }
+    }
+
+    enum AgentKind {
+        case claude, gemini, codex, cursor, copilot
+        init(_ via: String?) {
+            let v = (via ?? "").lowercased()
+            self = v.contains("gemini") ? .gemini : v.contains("codex") || v.contains("gpt") ? .codex
+                : v.contains("cursor") ? .cursor : v.contains("copilot") ? .copilot : .claude
+        }
+    }
+
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
 

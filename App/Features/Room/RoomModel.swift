@@ -823,6 +823,10 @@ final class RoomModel {
     func isFresh(_ ack: Ack, now: Date = Date()) -> Bool { now.timeIntervalSince1970 * 1000 - ack.ts < Self.fresh }
 
     /// People (not you, not the author) who read up to this message.
+    func readerEmails(of message: Message) -> [String] {
+        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
+    }
+
     func readers(of message: Message) -> [String] {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }
             .map { displayName($0.email) }
