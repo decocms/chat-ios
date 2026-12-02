@@ -291,6 +291,10 @@ enum A11y {
     /// Inside one room.
     enum Room {
         static let timeline = "room.timeline"
+        static let welcome = "room.welcome"
+        static let welcomeNext = "room.welcome.next"
+        static let welcomeBack = "room.welcome.back"
+        static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
         static let send = "room.send"
         static let sendError = "room.sendError"

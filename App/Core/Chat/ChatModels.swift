@@ -103,10 +103,12 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     var position: Double? = nil
     var railFolder: String? = nil
     var createdAt: Double = 0
+    /// Who made the room.
+    var owner: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, title, dm, icon, summary, members, tint, position
-        case railFolder = "rail_folder", createdAt = "created_at"
+        case railFolder = "rail_folder", createdAt = "created_at", owner
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -155,6 +157,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         position = (try? c.decodeIfPresent(Double.self, forKey: .position)) ?? nil
         railFolder = (try? c.decodeIfPresent(String.self, forKey: .railFolder)) ?? nil
         createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
+        owner = (try? c.decodeIfPresent(String.self, forKey: .owner)) ?? nil
     }
 
     /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",

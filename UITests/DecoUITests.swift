@@ -130,6 +130,25 @@ final class DecoUITests: XCTestCase {
         captureScreen("rail")
     }
 
+    /// onboarding.welcome: someone else's room greets you in four steps, once.
+    func testWelcome() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-welcomed.gui@deco.cx", "NO"]
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-prefs.theme", "auto"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_OPEN_URL"] = "https://chat.decocms.com/b/e557920a4fe6"
+        app.launch()
+        let next = app.buttons["room.welcome.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "no welcome in someone else's room")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Rafael'")).firstMatch.exists, "doesn't say who called you")
+        next.tap(); next.tap(); next.tap()
+        XCTAssertTrue(app.buttons["room.welcome.copy"].exists, "no setup line on the last step")
+        captureScreen("welcome")
+        app.buttons["Entrar na sala"].tap()
+        XCTAssertFalse(next.waitForExistence(timeout: 2), "welcome didn't close")
+    }
+
     /// navigation.room-switcher: ⋮ › Trocar de sala jumps to another room
     /// without the home; Início goes back to the list.
     func testRoomSwitcher() {
@@ -1005,6 +1024,8 @@ final class DecoUITests: XCTestCase {
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }
         // Newest first, folders open: whatever an earlier run left saved.
         app.launchArguments += ["-home.order", "recent", "-home.closedFolders", "()"]
+        // The welcome (testWelcome) shows once; every other test has seen it.
+        if !app.launchArguments.contains("-welcomed.gui@deco.cx") { app.launchArguments += ["-welcomed.gui@deco.cx", "YES"] }
         if let url { app.launchEnvironment["DECO_OPEN_URL"] = url }
         if let accessToken {
             app.launchEnvironment["DECO_ACCESS_TOKEN"] = accessToken
