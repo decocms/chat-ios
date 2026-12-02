@@ -6,6 +6,54 @@ see a preview of the branch. The whole Studio cycle, on the phone.
 
 This file is the contract for working here unattended. Read it before touching code.
 
+## How changes land (merge policy)
+
+Gui, 2026-12-02. The same section is in decocms/chat, chat-ux, chat-desktop, chat-ios and chat-android. Only "In this
+repo" changes from repo to repo. The goal: fast evolution with little review deadlock. Good tests let everyone on the
+team ship; a senior review is kept for the parts that are expensive to get wrong.
+
+Two tiers:
+
+- **Surfaces**: decocms/chat-desktop, chat-ios, chat-android and chat-ux. A green PR may be merged by its author.
+  Green = every CI check passes and the automated reviewer (cubic, where it is installed) has run, with each of its
+  comments fixed or answered. Everyone on the team is invited to open PRs here and ship them to production. No human
+  approval is needed; ask for one when you want a second opinion.
+- **Core**: decocms/chat, the whole repo: the web app, the Workers and the server, the CLI and the plugins, the data
+  model (D1 and Durable Object schemas, migrations, stored formats), the protocols and APIs that the clients depend on
+  (`/api`, `/ws`, `/realtime`, `/api/rpc`, `/mcp`, OAuth) and the architecture. A PR here also needs an approving review
+  from one senior engineer before it merges: Gimenes (`tlgimenes`), Dex (`vibe-dex`), Tavano (`guitavano`), Guilherme
+  (Gui, `vibegui`), Camudo or França (`pedrofrxncx`). The author is not the approver. In an incident (production
+  broken, `main` red) a fix may merge on green, and a senior reviews it after the merge, in the same PR.
+
+What makes green worth trusting:
+
+1. Tests cover the change. New behavior gets a test that fails without it; a bug fix gets a test that reproduces the
+   bug. A test that still passes with the feature removed does not count. Use the repo's end-to-end tools too ("In this
+   repo").
+2. CI runs on every PR. Never merge red. Never skip, weaken or turn off a check to get green.
+3. `main` is always shippable: a merge to `main` is a release, or goes out with the next one. If `main` breaks, fix
+   forward at once (a revert is a good fix) before other work.
+4. Risky, large or half-done work goes in behind a feature flag, off by default, so it merges early and in small PRs.
+   Remove the flag when the feature is done.
+5. Small PRs: one feature or one epic per PR.
+
+Across repos:
+
+- A surface change that needs a core change waits: the core PR merges and deploys first, then the surface PR.
+- Core keeps protocols backward compatible: add fields and routes; do not change or remove what a released client
+  reads until no supported client reads it (write the compatibility window in the PR). So each surface ships on its own.
+- When what a person sees changes, update decocms/chat-ux (status, `where`, CHANGELOG) in the same delivery.
+
+In this repo:
+
+- Tier: surface. Merge your own PR when it is green.
+- Green: there is no CI yet. Until there is, green = `make build` clean, `make test` green and `make loop` looked at,
+  on your Mac, with the commands and results in the PR (and the screenshot for a visible change).
+- Flags: none yet. `DECO_SAMPLE_DATA=1` is test data, not a flag. For a per-person flag, read the server's `flags` from
+  `/api/me` (decocms/chat `src/flags.ts`; adding a flag there is a core change).
+- Gaps: no CI (needs a macOS runner: `make build` and `make test` on a simulator); no cubic; the repo is private on
+  the free plan, so `main` can have no branch protection. Of the five repos, green means the least here today.
+
 ## The loop
 
 You can see this app. Use that.
@@ -105,7 +153,7 @@ Gotchas learned the hard way:
   with a width cap, and Doc/Pessoas/⋮ are one item.
 - `make device TEAM=V8H62PWVV9` installs on the connected iPhone; launching
   fails while it's locked (the install still happens).
-- One PR per epic, merged right away (Gui's call); main is where it lives.
+- One PR per epic, merged by its author as soon as it is green ("How changes land"); main is where it lives.
 
 Toolchain: Xcode 27.2 is installed (the Simulator app isn't; the simulator
 runs headless). `project.yml` still targets iOS 17 / Swift 5 settings.
