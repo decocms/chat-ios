@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var handle = ""
     @State private var isPublic = false
     @State private var readReceipts = true
+    @State private var messageVia = false
     @State private var faceID = false
     @State private var logins: [Login] = []
     @State private var photo: PhotosPickerItem?
@@ -148,6 +149,12 @@ struct SettingsView: View {
                     Task { await save { readReceipts = try await api.setReadReceipts(new) } }
                 }
                 .accessibilityIdentifier(A11y.Account.readReceipts)
+            Toggle("Mostrar de onde envio minhas mensagens", isOn: $messageVia)
+                .onChange(of: messageVia) { old, new in
+                    guard old != new else { return }
+                    Task { await save { messageVia = try await api.setMessageVia(new) } }
+                }
+                .accessibilityIdentifier(A11y.Account.messageVia)
             DisclosureGroup("Como você entra") {
                 if logins.isEmpty { Text("Carregando…").foregroundStyle(Theme.mutedForeground) }
                 ForEach(logins) { login in
@@ -167,6 +174,7 @@ struct SettingsView: View {
     private func load() async {
         name = me.name ?? ""
         readReceipts = me.read_receipts ?? true
+        messageVia = me.show_message_via ?? false
         faceID = lock.enabled
         if HomeModel.usesSampleData {
             handle = "gui"

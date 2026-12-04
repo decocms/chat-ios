@@ -9,6 +9,8 @@ struct Me: Decodable, Equatable {
     var avatar: Double? = nil
     /// Read receipts in DMs; on unless turned off.
     var read_receipts: Bool? = nil
+    /// "Mostrar de onde envio minhas mensagens": your messages keep the app they were sent from. Off unless turned on.
+    var show_message_via: Bool? = nil
     var invites: [Invite]? = nil
     /// Your self-DM ("Você").
     var dm: String? = nil
@@ -235,6 +237,9 @@ struct Message: Codable, Equatable, Identifiable {
     var choices: String? = nil
     var poll: String? = nil
     var card: String? = nil
+    /// The app it was sent from (`sent_via`: ios, web, cli…), kept only when its author shows it; nil from older servers.
+    /// Not `via`, which is an agent's model.
+    var sentVia: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -242,11 +247,31 @@ struct Message: Codable, Equatable, Identifiable {
         case choices, poll, card
         case agentName = "agent_name"
         case replyTo = "reply_to"
+        case sentVia = "sent_via"
+    }
+
+    /// This app, as `sent_via` on each message it sends.
+    static let thisClient = "ios"
+
+    /// The name of the app a `sent_via` names (decocms/chat's list). Any other value shows nothing.
+    static let clientNames = [
+        "web": "Decochat for Web", "pwa": "Decochat Web App", "ios": "Decochat for iOS",
+        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
+        "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
+        "mcp": "Decochat MCP", "studio": "Decochat Studio",
+    ]
+
+    /// "via Decochat for iOS", beside the time. An agent's line adds its model when the name line shows its @name
+    /// instead, without repeating the app when the model already starts with it.
+    var viaLine: String? {
+        guard let app = sentVia.flatMap({ Self.clientNames[$0] }) else { return nil }
+        guard isAgent, let name = agentName, let model = via, !model.isEmpty, model != name else { return "via \(app)" }
+        return model.lowercased().hasPrefix(app.lowercased()) ? "via \(model)" : "via \(app) · \(model)"
     }
 
     init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
          kind: String? = nil, via: String? = nil, agentName: String? = nil, replyTo: Int? = nil, tag: String? = nil,
-         reactions: [String: [String]] = [:], files: [File] = []) {
+         reactions: [String: [String]] = [:], files: [File] = [], sentVia: String? = nil) {
         self.id = id
         self.thread = thread
         self.author = author
@@ -259,6 +284,7 @@ struct Message: Codable, Equatable, Identifiable {
         self.tag = tag
         self.reactions = reactions
         self.files = files
+        self.sentVia = sentVia
         edited = false
         deleted = false
         quiet = false
@@ -290,6 +316,7 @@ struct Message: Codable, Equatable, Identifiable {
         choices = (try? c.decodeIfPresent(String.self, forKey: .choices)) ?? nil
         poll = (try? c.decodeIfPresent(String.self, forKey: .poll)) ?? nil
         card = (try? c.decodeIfPresent(String.self, forKey: .card)) ?? nil
+        sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
     }
 
     /// The options of an agent's question (chat-interactive.choices).

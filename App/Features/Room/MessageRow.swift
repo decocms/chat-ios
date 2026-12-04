@@ -68,8 +68,15 @@ struct MessageRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
                             .foregroundStyle(message.isAgent ? Theme.agentName(message.via) : Theme.foreground)
-                        Text(message.date, format: .dateTime.hour().minute())
-                            .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(message.date, format: .dateTime.hour().minute())
+                            // "14:21 · via Decochat for iOS": the app it was sent from, when its author shows it.
+                            if let via = message.viaLine {
+                                Text(verbatim: "· \(via)").lineLimit(1).layoutPriority(-1)
+                                    .accessibilityIdentifier(A11y.Room.sentVia(message.id))
+                            }
+                        }
+                        .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                     }
                     .padding(.bottom, -2)
                 }
