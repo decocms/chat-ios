@@ -133,6 +133,19 @@ final class SentViaTests: XCTestCase {
         XCTAssertNil(Message.clientNames["car"])
     }
 
+    /// The same cases as decocms/chat scripts/sent-via.test.ts, for shared/sentVia.ts sentViaText.
+    func testSentViaTextMatchesTheServer() {
+        XCTAssertEqual(Message.sentViaText("ios"), "Decochat for iOS")
+        XCTAssertEqual(Message.sentViaText("cli", model: "Claude Opus 5.5"), "Decochat CLI · Claude Opus 5.5")
+        XCTAssertEqual(Message.sentViaText("cli", model: "deco-chat CLI"), "Decochat CLI")
+        XCTAssertEqual(Message.sentViaText("cli", model: "Antigravity · Gemini 3.8 Flash"),
+                       "Decochat CLI · Antigravity · Gemini 3.8 Flash")
+        XCTAssertNil(Message.sentViaText("fax"))
+        XCTAssertNil(Message.sentViaText(nil, model: "Claude"))
+        // Parts are trimmed and empty ones dropped; every spelling of deco.chat is left out.
+        XCTAssertEqual(Message.sentViaText("mcp", model: " Deco.Chat ·  · Claude "), "Decochat MCP · Claude")
+    }
+
     /// An agent's model joins the app when the name line shows its @name, without saying the app twice.
     func testAgentLineAddsItsModelOnce() {
         func agent(_ via: String?, name: String?) -> String? {
@@ -145,7 +158,11 @@ final class SentViaTests: XCTestCase {
         XCTAssertEqual(agent("Antigravity · Gemini 3.8 Flash", name: "claude-2"), "via Decochat CLI · Antigravity · Gemini 3.8 Flash")
         // No @name: the name line already shows the model.
         XCTAssertEqual(agent("Opus 5.5", name: nil), "via Decochat CLI")
+        XCTAssertEqual(agent("Opus 5.5", name: ""), "via Decochat CLI")
         XCTAssertEqual(agent(nil, name: "claude-2"), "via Decochat CLI")
+        // A person's message never adds a model.
+        XCTAssertEqual(Message(id: 1, author: "a", ts: 0, text: "", via: "car", sentVia: "android-auto").viaLine,
+                       "via Decochat for Android Auto")
     }
 
     /// Every msg this app sends (posts, replies, answers, an app's post) says ios; other commands don't.

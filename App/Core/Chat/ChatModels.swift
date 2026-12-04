@@ -261,15 +261,20 @@ struct Message: Codable, Equatable, Identifiable {
         "mcp": "Decochat MCP", "studio": "Decochat Studio",
     ]
 
-    /// "via Decochat for iOS", beside the time. An agent's line adds its model when the name line shows its @name
-    /// instead, as decocms/chat's sentViaText: a part of the model that already names deco.chat ("deco-chat CLI") is
-    /// left out so the app is not said twice; a host app's part ("Antigravity · Gemini 3.8 Flash") stays.
-    var viaLine: String? {
-        guard let app = sentVia.flatMap({ Self.clientNames[$0] }) else { return nil }
-        guard isAgent, let name = agentName, let model = via, !model.isEmpty, model != name else { return "via \(app)" }
-        let rest = model.components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) }
+    /// decocms/chat shared/sentVia.ts `sentViaText`: the app, and an agent's model when given ("Decochat CLI · Claude
+    /// Opus 5.5"). A part of the model that already names deco.chat ("deco-chat CLI") is left out so the app is not
+    /// said twice; a host app's part ("Antigravity · Gemini 3.8 Flash") stays. Nil: no app, or one this version doesn't know.
+    static func sentViaText(_ sentVia: String?, model: String? = nil) -> String? {
+        guard let app = sentVia.flatMap({ clientNames[$0] }) else { return nil }
+        let rest = (model ?? "").components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0.range(of: #"deco[\s.-]?chat"#, options: [.regularExpression, .caseInsensitive]) == nil }
-        return "via " + ([app] + rest).joined(separator: " · ")
+        return ([app] + rest).joined(separator: " · ")
+    }
+
+    /// "via Decochat for iOS", the line under the author's name. An agent's model joins it when the name line shows its
+    /// @name instead of the model, as the web's row (Message.svelte).
+    var viaLine: String? {
+        Self.sentViaText(sentVia, model: isAgent && agentName?.isEmpty == false ? via : nil).map { "via \($0)" }
     }
 
     init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
