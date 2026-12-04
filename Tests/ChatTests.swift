@@ -140,6 +140,9 @@ final class SentViaTests: XCTestCase {
         }
         XCTAssertEqual(agent("Opus 5.5", name: "claude-2"), "via Decochat CLI · Opus 5.5")
         XCTAssertEqual(agent("Decochat CLI · Opus 5.5", name: "claude-2"), "via Decochat CLI · Opus 5.5")
+        XCTAssertEqual(agent("deco-chat CLI · Claude Opus 5.5", name: "claude-2"), "via Decochat CLI · Claude Opus 5.5")
+        // A host app's part stays (decocms/chat sentViaText).
+        XCTAssertEqual(agent("Antigravity · Gemini 3.8 Flash", name: "claude-2"), "via Decochat CLI · Antigravity · Gemini 3.8 Flash")
         // No @name: the name line already shows the model.
         XCTAssertEqual(agent("Opus 5.5", name: nil), "via Decochat CLI")
         XCTAssertEqual(agent(nil, name: "claude-2"), "via Decochat CLI")

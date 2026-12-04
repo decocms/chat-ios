@@ -262,11 +262,14 @@ struct Message: Codable, Equatable, Identifiable {
     ]
 
     /// "via Decochat for iOS", beside the time. An agent's line adds its model when the name line shows its @name
-    /// instead, without repeating the app when the model already starts with it.
+    /// instead, as decocms/chat's sentViaText: a part of the model that already names deco.chat ("deco-chat CLI") is
+    /// left out so the app is not said twice; a host app's part ("Antigravity · Gemini 3.8 Flash") stays.
     var viaLine: String? {
         guard let app = sentVia.flatMap({ Self.clientNames[$0] }) else { return nil }
         guard isAgent, let name = agentName, let model = via, !model.isEmpty, model != name else { return "via \(app)" }
-        return model.lowercased().hasPrefix(app.lowercased()) ? "via \(model)" : "via \(app) · \(model)"
+        let rest = model.components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.range(of: #"deco[\s.-]?chat"#, options: [.regularExpression, .caseInsensitive]) == nil }
+        return "via " + ([app] + rest).joined(separator: " · ")
     }
 
     init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
