@@ -65,11 +65,21 @@ struct MessageRow: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !grouped {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(message.isAgent ? Theme.agentName(message.via) : Theme.foreground)
-                        Text(message.date, format: .dateTime.hour().minute())
-                            .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(message.isAgent ? Theme.agentName(message.via) : Theme.foreground)
+                            Text(message.date, format: .dateTime.hour().minute())
+                                .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                        }
+                        // "via Decochat for iOS": the app it was sent from, when its author shows it. On a phone it is its
+                        // own line under the name, without the dot, as the web's at 390 px: next to the time, an agent's
+                        // app and model don't fit.
+                        if let via = message.viaLine {
+                            Text(verbatim: via).font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                                .lineLimit(1).truncationMode(.tail)
+                                .accessibilityIdentifier(A11y.Room.sentVia(message.id))
+                        }
                     }
                     .padding(.bottom, -2)
                 }

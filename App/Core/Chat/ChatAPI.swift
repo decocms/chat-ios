@@ -38,6 +38,12 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/read-receipts", json: ["on": on]) as Result).on
     }
 
+    /// "Mostrar de onde envio minhas mensagens": from now on your messages keep the app they were sent from.
+    func setMessageVia(_ on: Bool) async throws -> Bool {
+        struct Result: Decodable { let on: Bool }
+        return try await (send("POST", "/api/me/message-via", json: ["on": on]) as Result).on
+    }
+
     func setHandle(_ handle: String) async throws -> String {
         struct Result: Decodable { let handle: String }
         return try await (send("POST", "/api/me/handle", json: ["handle": handle]) as Result).handle
@@ -111,7 +117,7 @@ struct ChatAPI {
 
     /// A post over HTTP (the ask router's, inbox replies), as the web's.
     func post(_ bookID: String, text: String, thread: String, routed: Bool = false, files: [String] = []) async throws {
-        var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString]
+        var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString, "sent_via": Message.thisClient]
         if routed { body["routed"] = true }
         if !files.isEmpty { body["files"] = files }
         struct Result: Decodable { let ok: Bool; let error: String? }

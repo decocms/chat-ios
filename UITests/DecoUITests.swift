@@ -60,6 +60,11 @@ final class DecoUITests: XCTestCase {
     func testRoomShowsMessagesAndPosts() {
         let app = openSampleRoom()
         XCTAssertTrue(app.staticTexts["claude-2 de Gui"].exists, "agent not named as Gui's")
+        // sent_via: the app on its own line under the name, with the agent's model (its name line shows only the @name).
+        XCTAssertEqual(app.staticTexts["room.sentVia.3"].label, "via Decochat CLI · Claude Opus 5.5", "no sent via under the agent's name")
+        XCTAssertEqual(app.staticTexts["room.sentVia.4"].label, "via Decochat for Android", "no sent via under Rafael's name")
+        XCTAssertFalse(app.staticTexts["room.sentVia.2"].exists, "sent via on a message without one")
+        captureScreen("room-sent-via")
         XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
@@ -499,6 +504,11 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
+        // "Mostrar de onde envio minhas mensagens": off until you turn it on.
+        app.scrollTo(app.switches["account.messageVia"])
+        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "0", "sent via not off by default")
+        app.swipeUp(velocity: .slow)
+        captureScreen("settings-message-via")
     }
 
     /// profile.person-card: a tap on someone's face opens their card.

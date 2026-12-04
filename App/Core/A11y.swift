@@ -128,6 +128,7 @@ enum A11y {
         static let faceID = "account.faceID"
         static let sound = "account.sound"
         static let readReceipts = "account.readReceipts"
+        static let messageVia = "account.messageVia"
         static let logins = "account.logins"
         static let profile = "account.profile"
         static let unlock = "account.unlock"
@@ -383,6 +384,7 @@ enum A11y {
         static func message(_ id: Int) -> String { "room.message.\(id)" }
         static func quote(_ id: Int) -> String { "room.quote.\(id)" }
         static func avatar(_ id: Int) -> String { "room.avatar.\(id)" }
+        static func sentVia(_ id: Int) -> String { "room.sentVia.\(id)" }
         static func reaction(_ id: Int, _ emoji: String) -> String { "room.reaction.\(id).\(emoji)" }
     }
 }

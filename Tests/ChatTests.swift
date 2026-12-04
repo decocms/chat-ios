@@ -102,6 +102,83 @@ final class RoomEventTests: XCTestCase {
     }
 }
 
+/// "14:21 · via Decochat for iOS" (sent_via): what the row shows, what the app sends, the setting.
+final class SentViaTests: XCTestCase {
+    private func message(_ json: String) -> Message? {
+        guard case let .message(m) = RoomEvent.parse(Data(#"{"jsonrpc":"2.0","method":"msg","params":{"m":\#(json)}}"#.utf8))
+        else { return nil }
+        return m
+    }
+
+    func testMessageKeepsTheAppItWasSentFrom() {
+        let sent = message(#"{"id":9,"thread":"main","author":"b@x.com","ts":1,"text":"oi","via":null,"sent_via":"ios"}"#)
+        XCTAssertEqual(sent?.sentVia, "ios")
+        XCTAssertEqual(sent?.viaLine, "via Decochat for iOS")
+        // A server before sent_via, a null, an app this version doesn't know: nothing shown.
+        XCTAssertNil(message(#"{"id":9,"thread":"main","author":"b@x.com","ts":1,"text":"oi"}"#)?.viaLine)
+        XCTAssertNil(message(#"{"id":9,"thread":"main","author":"b@x.com","ts":1,"text":"oi","sent_via":null}"#)?.viaLine)
+        XCTAssertNil(message(#"{"id":9,"thread":"main","author":"b@x.com","ts":1,"text":"oi","sent_via":"fax"}"#)?.viaLine)
+        // The disk cache keeps it.
+        let cached = try? JSONDecoder().decode(Message.self, from: JSONEncoder().encode(sent))
+        XCTAssertEqual(cached?.sentVia, "ios")
+    }
+
+    func testEveryAppHasItsName() {
+        XCTAssertEqual(Message.clientNames, [
+            "web": "Decochat for Web", "pwa": "Decochat Web App", "ios": "Decochat for iOS",
+            "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
+            "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
+            "mcp": "Decochat MCP", "studio": "Decochat Studio",
+        ])
+        XCTAssertNil(Message.clientNames["car"])
+    }
+
+    /// The same cases as decocms/chat scripts/sent-via.test.ts, for shared/sentVia.ts sentViaText.
+    func testSentViaTextMatchesTheServer() {
+        XCTAssertEqual(Message.sentViaText("ios"), "Decochat for iOS")
+        XCTAssertEqual(Message.sentViaText("cli", model: "Claude Opus 5.5"), "Decochat CLI · Claude Opus 5.5")
+        XCTAssertEqual(Message.sentViaText("cli", model: "deco-chat CLI"), "Decochat CLI")
+        XCTAssertEqual(Message.sentViaText("cli", model: "Antigravity · Gemini 3.8 Flash"),
+                       "Decochat CLI · Antigravity · Gemini 3.8 Flash")
+        XCTAssertNil(Message.sentViaText("fax"))
+        XCTAssertNil(Message.sentViaText(nil, model: "Claude"))
+        // Parts are trimmed and empty ones dropped; every spelling of deco.chat is left out.
+        XCTAssertEqual(Message.sentViaText("mcp", model: " Deco.Chat ·  · Claude "), "Decochat MCP · Claude")
+    }
+
+    /// An agent's model joins the app when the name line shows its @name, without saying the app twice.
+    func testAgentLineAddsItsModelOnce() {
+        func agent(_ via: String?, name: String?) -> String? {
+            Message(id: 1, author: "a", ts: 0, text: "", kind: "agent", via: via, agentName: name, sentVia: "cli").viaLine
+        }
+        XCTAssertEqual(agent("Opus 5.5", name: "claude-2"), "via Decochat CLI · Opus 5.5")
+        XCTAssertEqual(agent("Decochat CLI · Opus 5.5", name: "claude-2"), "via Decochat CLI · Opus 5.5")
+        XCTAssertEqual(agent("deco-chat CLI · Claude Opus 5.5", name: "claude-2"), "via Decochat CLI · Claude Opus 5.5")
+        // A host app's part stays (decocms/chat sentViaText).
+        XCTAssertEqual(agent("Antigravity · Gemini 3.8 Flash", name: "claude-2"), "via Decochat CLI · Antigravity · Gemini 3.8 Flash")
+        // No @name: the name line already shows the model.
+        XCTAssertEqual(agent("Opus 5.5", name: nil), "via Decochat CLI")
+        XCTAssertEqual(agent("Opus 5.5", name: ""), "via Decochat CLI")
+        XCTAssertEqual(agent(nil, name: "claude-2"), "via Decochat CLI")
+        // A person's message never adds a model.
+        XCTAssertEqual(Message(id: 1, author: "a", ts: 0, text: "", via: "car", sentVia: "android-auto").viaLine,
+                       "via Decochat for Android Auto")
+    }
+
+    /// Every msg this app sends (posts, replies, answers, an app's post) says ios; other commands don't.
+    func testSendsSayTheyCameFromTheApp() {
+        XCTAssertEqual(RoomSocket.stamped("msg", ["thread": "main", "text": "oi"])["sent_via"] as? String, "ios")
+        XCTAssertNil(RoomSocket.stamped("react", ["id": 1, "emoji": "👍"])["sent_via"])
+    }
+
+    func testMeCarriesTheSetting() throws {
+        let on = try JSONDecoder().decode(Me.self, from: Data(#"{"email":"a@x.com","books":[],"show_message_via":true}"#.utf8))
+        XCTAssertEqual(on.show_message_via, true)
+        let older = try JSONDecoder().decode(Me.self, from: Data(#"{"email":"a@x.com","books":[]}"#.utf8))
+        XCTAssertNil(older.show_message_via)
+    }
+}
+
 final class MarkdownTests: XCTestCase {
     func testBlocks() {
         let blocks = MarkdownBlock.parse("# Plano\nprimeiro **passo**\n- um\n  - [x] feito\n2. dois\n> citação\n```\nmake loop\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n---\n### Fim")

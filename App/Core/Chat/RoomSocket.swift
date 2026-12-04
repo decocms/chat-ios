@@ -236,7 +236,7 @@ final class RoomSocket {
         guard let task else { throw SocketError.offline }
         nextID += 1
         let id = "c-\(nextID)"
-        let frame: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": params]
+        let frame: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method, "params": Self.stamped(method, params)]
         let text = String(decoding: try JSONSerialization.data(withJSONObject: frame), as: UTF8.self)
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
@@ -249,6 +249,15 @@ final class RoomSocket {
                 Task { @MainActor in self.resolve(id, error: error.localizedDescription) }
             }
         }
+    }
+
+    /// Every `msg` this app sends (posts, replies, answers, an app's post) says it came from here: `sent_via`. The
+    /// server keeps it only when its author shows where they send from; a server before it ignores the key.
+    nonisolated static func stamped(_ method: String, _ params: [String: Any]) -> [String: Any] {
+        guard method == "msg" else { return params }
+        var params = params
+        params["sent_via"] = Message.thisClient
+        return params
     }
 
     private func run() async {

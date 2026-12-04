@@ -9,6 +9,8 @@ struct Me: Decodable, Equatable {
     var avatar: Double? = nil
     /// Read receipts in DMs; on unless turned off.
     var read_receipts: Bool? = nil
+    /// "Mostrar de onde envio minhas mensagens": your messages keep the app they were sent from. Off unless turned on.
+    var show_message_via: Bool? = nil
     var invites: [Invite]? = nil
     /// Your self-DM ("Você").
     var dm: String? = nil
@@ -235,6 +237,9 @@ struct Message: Codable, Equatable, Identifiable {
     var choices: String? = nil
     var poll: String? = nil
     var card: String? = nil
+    /// The app it was sent from (`sent_via`: ios, web, cli…), kept only when its author shows it; nil from older servers.
+    /// Not `via`, which is an agent's model.
+    var sentVia: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -242,11 +247,39 @@ struct Message: Codable, Equatable, Identifiable {
         case choices, poll, card
         case agentName = "agent_name"
         case replyTo = "reply_to"
+        case sentVia = "sent_via"
+    }
+
+    /// This app, as `sent_via` on each message it sends.
+    static let thisClient = "ios"
+
+    /// The name of the app a `sent_via` names (decocms/chat's list). Any other value shows nothing.
+    static let clientNames = [
+        "web": "Decochat for Web", "pwa": "Decochat Web App", "ios": "Decochat for iOS",
+        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
+        "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
+        "mcp": "Decochat MCP", "studio": "Decochat Studio",
+    ]
+
+    /// decocms/chat shared/sentVia.ts `sentViaText`: the app, and an agent's model when given ("Decochat CLI · Claude
+    /// Opus 5.5"). A part of the model that already names deco.chat ("deco-chat CLI") is left out so the app is not
+    /// said twice; a host app's part ("Antigravity · Gemini 3.8 Flash") stays. Nil: no app, or one this version doesn't know.
+    static func sentViaText(_ sentVia: String?, model: String? = nil) -> String? {
+        guard let app = sentVia.flatMap({ clientNames[$0] }) else { return nil }
+        let rest = (model ?? "").components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.range(of: #"deco[\s.-]?chat"#, options: [.regularExpression, .caseInsensitive]) == nil }
+        return ([app] + rest).joined(separator: " · ")
+    }
+
+    /// "via Decochat for iOS", the line under the author's name. An agent's model joins it when the name line shows its
+    /// @name instead of the model, as the web's row (Message.svelte).
+    var viaLine: String? {
+        Self.sentViaText(sentVia, model: isAgent && agentName?.isEmpty == false ? via : nil).map { "via \($0)" }
     }
 
     init(id: Int, thread: String = "main", author: String, ts: Double, text: String,
          kind: String? = nil, via: String? = nil, agentName: String? = nil, replyTo: Int? = nil, tag: String? = nil,
-         reactions: [String: [String]] = [:], files: [File] = []) {
+         reactions: [String: [String]] = [:], files: [File] = [], sentVia: String? = nil) {
         self.id = id
         self.thread = thread
         self.author = author
@@ -259,6 +292,7 @@ struct Message: Codable, Equatable, Identifiable {
         self.tag = tag
         self.reactions = reactions
         self.files = files
+        self.sentVia = sentVia
         edited = false
         deleted = false
         quiet = false
@@ -290,6 +324,7 @@ struct Message: Codable, Equatable, Identifiable {
         choices = (try? c.decodeIfPresent(String.self, forKey: .choices)) ?? nil
         poll = (try? c.decodeIfPresent(String.self, forKey: .poll)) ?? nil
         card = (try? c.decodeIfPresent(String.self, forKey: .card)) ?? nil
+        sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
     }
 
     /// The options of an agent's question (chat-interactive.choices).

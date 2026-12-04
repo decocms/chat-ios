@@ -2707,6 +2707,16 @@
         }
       }
     },
+    "Mostrar de onde envio minhas mensagens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show where I send messages from"
+          }
+        }
+      }
+    },
     "Mostrar mais": {
       "localizations": {
         "en": {
