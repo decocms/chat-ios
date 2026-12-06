@@ -787,12 +787,6 @@ final class RoomModel {
 
     func detach(_ file: Attachment) { attachments.removeAll { $0.id == file.id } }
 
-    /// composer.mark-done: every task done and the thread still open.
-    var suggestsDone: Bool {
-        guard let epic, !epic.tasks.isEmpty, !epic.isDone else { return false }
-        return epic.tasksDone == epic.tasks.count
-    }
-
     /// forward.copy: the picked messages as text, oldest first.
     func copySelection() {
         let text = messages.filter { selected.contains($0.id) }

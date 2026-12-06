@@ -64,10 +64,14 @@ struct InboxList: View {
                 row(item)
                     .listRowBackground(Theme.background)
                     .swipeActions(edge: .trailing) {
-                        Button { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } } label: {
-                            Label("Resolver", systemImage: "checkmark")
+                        if item.isThreadToClose {
+                            closeThread(item)
+                        } else {
+                            Button { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } } label: {
+                                Label("Resolver", systemImage: "checkmark")
+                            }
+                            .tint(Color(hex: 0x009A41))
                         }
-                        .tint(Color(hex: 0x009A41))
                     }
             }
         }
@@ -110,7 +114,10 @@ struct InboxList: View {
             .buttonStyle(.plain)
 
             HStack(spacing: 8) {
-                if case let .task(task) = item {
+                if item.isThreadToClose {
+                    closeThread(item)
+                        .buttonStyle(.bordered)
+                } else if case let .task(task) = item {
                     // inbox.task-review
                     Button("Aprovar") { Task { await model.review(task, status: "done", auth: auth) } }
                         .buttonStyle(.borderedProminent).tint(Color(hex: 0x009A41))
@@ -123,9 +130,11 @@ struct InboxList: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier(A11y.Inbox.reply(item.id))
                 }
-                Button(kind == .toDo && item.canResolveAsDone ? LocalizedStringKey("Feito") : "Resolver") { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier(A11y.Inbox.resolve(item.id))
+                if !item.isThreadToClose {
+                    Button(kind == .toDo && item.canResolveAsDone ? LocalizedStringKey("Feito") : "Resolver") { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier(A11y.Inbox.resolve(item.id))
+                }
             }
             .controlSize(.small)
 
@@ -151,6 +160,12 @@ struct InboxList: View {
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Inbox.item(item.id))
+    }
+
+    private func closeThread(_ item: InboxItem) -> some View {
+        Button("Marcar como feita") { Task { await model.markThreadDone(item) } }
+            .disabled(model.closingThreads.contains(item.id))
+            .accessibilityIdentifier(A11y.Inbox.closeThread(item.id))
     }
 
     private func icon(_ item: InboxItem) -> String {

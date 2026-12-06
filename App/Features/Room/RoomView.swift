@@ -420,13 +420,6 @@ struct RoomView: View {
                 Label("Thread feita. Escreva aqui pra continuar.", systemImage: "checkmark.circle")
                     .font(.caption).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Room.threadEnd)
-            } else if model.suggestsDone, let epic = model.epic {
-                // composer.mark-done
-                Button { Task { await model.setStatus(epic.id, "done") } } label: {
-                    Label("Todas as tarefas feitas. Marcar como concluída", systemImage: "checkmark.circle")
-                        .font(.caption.weight(.semibold))
-                }
-                .accessibilityIdentifier(A11y.Room.markDone)
             }
             if let editing = model.editing {
                 HStack(spacing: 8) {

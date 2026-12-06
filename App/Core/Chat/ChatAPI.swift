@@ -80,6 +80,10 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/waits/resolve", json: ["book_id": bookID, "ref": ref])
     }
 
+    func markThreadDone(_ bookID: String, thread: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(thread)/done", json: [:])
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
