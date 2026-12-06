@@ -40,7 +40,11 @@ extension Inbox {
     static var sample: Inbox {
         let now = Date().timeIntervalSince1970 * 1000
         return Inbox(
-            waits: Me.sample.waits ?? [],
+            waits: (Me.sample.waits ?? []) + [
+                Me.Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "ec2c2c2c2",
+                        thread: "c2c2c2c2", topic: "Testes do login", author: nil, author_name: nil,
+                        text: "Todas as tarefas feitas", ts: now - 180_000)
+            ],
             mentions: [Mention(book_id: "f94aedb83899", room: "chat-ux", msg_id: 41, thread: "main", author: "valls@deco.cx",
                                author_name: "Valls", text: "@gui olha o placar", ts: now - 300_000)],
             tasks: [Task(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", epic_id: "a5671a52", epic: "Implementar o app iOS",

@@ -96,6 +96,7 @@ enum A11y {
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
         static func reply(_ id: String) -> String { "inbox.reply.\(id)" }
         static func resolve(_ id: String) -> String { "inbox.resolve.\(id)" }
+        static func closeThread(_ id: String) -> String { "inbox.closeThread.\(id)" }
         static func approve(_ id: String) -> String { "inbox.approve.\(id)" }
         static func reject(_ id: String) -> String { "inbox.reject.\(id)" }
     }
@@ -363,7 +364,6 @@ enum A11y {
         static let attach = "room.attach"
         static let emoji = "room.emoji"
         static let dictate = "room.dictate"
-        static let markDone = "room.markDone"
         static let threadEnd = "room.threadEnd"
         static func attachment(_ id: String) -> String { "room.attachment.\(id)" }
         static func file(_ id: String) -> String { "room.file.\(id)" }

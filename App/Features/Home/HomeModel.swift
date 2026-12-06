@@ -59,6 +59,8 @@ final class HomeModel {
     }
 
     var unreadCount: Int { rooms.filter { $0.unread != .none }.count }
+    private(set) var closingThreads: Set<String> = []
+
     var waitingCount: Int { inboxItems.count }
 
     /// The search narrows by title (accents and case ignored, as the web's `fold`).
@@ -242,6 +244,19 @@ final class HomeModel {
         }
     }
 
+    func markThreadDone(_ item: InboxItem) async {
+        guard item.isThreadToClose, closingThreads.insert(item.id).inserted else { return }
+        defer { closingThreads.remove(item.id) }
+        do {
+            if !Self.usesSampleData {
+                try await api.markThreadDone(item.bookID, thread: item.thread)
+            }
+            remove(item)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     /// Aprovar / Reprovar / Concluir a task in review (inbox.task-review).
     func review(_ task: Inbox.Task, status: String, auth: AuthModel) async {
         do {
@@ -333,14 +348,19 @@ enum InboxItem: Identifiable, Equatable {
     var isToDo: Bool {
         switch self {
         case .task: true
-        case let .wait(wait): wait.ref.first.map { "tabe".contains($0) } ?? false
+        case let .wait(wait): isThreadToClose || (wait.ref.first.map { "tab".contains($0) } ?? false)
         case .mention: false
         }
     }
 
-    var canResolveAsDone: Bool {
-        isToDo && !ref.hasPrefix("e")
+    var isThreadToClose: Bool {
+        if case let .wait(wait) = self {
+            return wait.ref.hasPrefix("e") && !thread.isEmpty && thread != RoomModel.main
+        }
+        return false
     }
+
+    var canResolveAsDone: Bool { isToDo && !isThreadToClose }
 
     var bookID: String {
         switch self {

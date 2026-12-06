@@ -992,13 +992,26 @@ final class DecoUITests: XCTestCase {
                       || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'decocms/chat-ios #3'")).count > 0, "no GitHub chip")
     }
 
-    /// composer.mark-done + chat.thread-end
-    func testMarkDoneSuggestionThenThreadEnd() {
+    func testReadyThreadClosesFromInboxInsteadOfComposer() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2")
-        let markDone = app.buttons["room.markDone"]
-        XCTAssertTrue(markDone.waitForExistence(timeout: 10), "no Marcar como concluída")
-        markDone.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.threadEnd"].waitForExistence(timeout: 3), "no thread-end notice")
+        XCTAssertTrue(app.textFields["room.composer"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["room.markDone"].exists)
+
+        let home = launch(accessToken: "test-token")
+        let waiting = home.buttons["home.chip.waiting"]
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10))
+        waiting.tap()
+        home.buttons["inbox.filter.toDo"].tap()
+        let close = home.buttons["inbox.closeThread.5eb8262ac56f:ec2c2c2c2"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        captureScreen("inbox-close-thread")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+    }
+
+    func testDoneThreadShowsItsEndNotice() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=8fc27f3c")
+        XCTAssertTrue(app.descendants(matching: .any)["room.threadEnd"].waitForExistence(timeout: 10))
     }
 
     /// chat.scroll-anchor: #m<id> opens on that message.
