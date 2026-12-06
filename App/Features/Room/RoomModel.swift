@@ -17,6 +17,7 @@ final class RoomModel {
     private(set) var epics: [Epic] = []
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
+    private var serverThreadsForYou: [String: [String]]?
     private(set) var pending: [String] = []
     private(set) var invited: [String] = []
     private(set) var requests: [AccessRequest] = []
@@ -211,6 +212,7 @@ final class RoomModel {
         var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
                                     names: names, epics: epics, members: members, online: [], unread: [], full: [])
         snapshot.avatars = avatars
+        snapshot.forYou = serverThreadsForYou
         let name = "room-\(book.id).json"
         // Encoded and written off the main thread: it runs on every state and was a visible stall.
         Task.detached(priority: .utility) {
@@ -233,6 +235,7 @@ final class RoomModel {
             online = snapshot.online ?? online
             epics = snapshot.epics ?? epics
             unreadThreads = Set(snapshot.unread ?? [])
+            serverThreadsForYou = snapshot.forYou
             complete = Set(snapshot.full ?? [])
             pending = snapshot.pending ?? pending
             invited = snapshot.invited ?? invited
@@ -653,6 +656,22 @@ final class RoomModel {
     }
 
     /// Threads as the drawer shows them: parents, each followed by its sub-threads.
+    var threadsForYou: [Epic] {
+        guard let me else { return [] }
+        let agent = "\(me)#agent"
+        let activeThreads = Set(byID.values.lazy.filter { message in
+            !message.deleted && (message.author == me || message.reactions.values.contains { $0.contains(agent) })
+        }.map(\.thread))
+        let waitingThreads = Set(waits.map { $0.thread ?? Self.main })
+
+        return threadsByLatestActivity(epics.filter { epic in
+            guard !epic.isDone else { return false }
+            if activeThreads.contains(epic.id) || waitingThreads.contains(epic.id) { return true }
+            if let serverThreadsForYou { return serverThreadsForYou[epic.id]?.isEmpty == false }
+            return epic.owner == me || epic.tasks.contains { !$0.done && $0.owner == me }
+        })
+    }
+
     func threadsByLatestActivity(_ threads: [Epic]) -> [Epic] {
         var latestMessage: [String: Double] = [:]
         for message in byID.values {
@@ -1031,7 +1050,7 @@ extension RoomSnapshot {
                     Epic.Task(id: "t1", title: "Login", done: true, owner: "gui@deco.cx"),
                     Epic.Task(id: "t2", title: "Salas", done: false, owner: "gui@deco.cx"),
                 ], owner: "gui@deco.cx", created: now - 1000, fromMsg: 2),
-                Epic(id: "b1b1b1b1", title: "Ícone novo", owner: "gui@deco.cx", created: now - 900, parent: "a5671a52"),
+                Epic(id: "b1b1b1b1", title: "Ícone novo", owner: "rafael@deco.cx", created: now - 900, parent: "a5671a52"),
                 Epic(id: "8fc27f3c", title: "Ícone do app", owner: "rafael@deco.cx", status: "done", created: now - 2000),
                 Epic(id: "d3d3d3d3", title: "Interativo", owner: "gui@deco.cx", created: now - 700),
                 Epic(id: "c2c2c2c2", title: "Testes do login", tasks: [Epic.Task(id: "t9", title: "UI test", done: true, owner: nil)],
@@ -1053,6 +1072,7 @@ extension RoomSnapshot {
             suggestions: [Suggestion(title: "Push nativo", tasks: ["APNs", "Avisos por sala"], why: "Motivo nº 1 de ter um app")],
             counts: ["a5671a52": 1]
         ).with {
+            $0.forYou = ["b1b1b1b1": ["mentioned"], "8fc27f3c": ["mentioned"]]
             $0.polls = ["poll1": Poll(id: "poll1", question: "Sexta tem deploy?", options: ["Sim", "Não"], multi: false, closed: false,
                                       author: "rafael@deco.cx", votes: [["rafael@deco.cx"], []])]
             $0.acks = [Ack(msg_id: 2, email: "gui@deco.cx", who: "Claude Opus 5.5", status: "doing", ts: now - 60000, note: nil, name: "claude-2")]

@@ -426,6 +426,19 @@ final class DecoUITests: XCTestCase {
         XCTAssertLessThan(newest.frame.minY, older.frame.minY)
     }
 
+    func testForYouShowsServerMentionOutsideTheLoadedMessages() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
+        let forYou = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pra você")).firstMatch
+        XCTAssertTrue(forYou.waitForExistence(timeout: 5))
+        forYou.tap()
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["room.thread.8fc27f3c"].exists)
+        XCTAssertFalse(app.buttons["room.thread.c2c2c2c2"].exists)
+        captureScreen("threads-for-you")
+    }
+
     /// Reply by swiping left, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")

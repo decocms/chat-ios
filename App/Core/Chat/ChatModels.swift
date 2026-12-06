@@ -449,6 +449,8 @@ struct RoomSnapshot: Codable, Equatable {
     var avatars: [String: Double]?
     /// Threads with a line you haven't seen.
     var unread: [String]?
+    /// Why open threads are relevant to the viewer, including unloaded messages.
+    var forYou: [String: [String]]?
     /// Threads sent whole: no older page to ask for.
     var full: [String]?
     var pending: [String]?
