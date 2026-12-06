@@ -119,15 +119,16 @@ struct MessageRow: View {
         }
         .padding(.horizontal, 28)
         .padding(.top, grouped ? 6 : 24)
-        .contentShape(Rectangle())
-        .offset(x: dragX)
-        .overlay(alignment: .leading) {
+        .offset(x: -dragX)
+        .overlay(alignment: .trailing) {
             Image(systemName: "arrowshape.turn.up.left.fill")
                 .foregroundStyle(Theme.mutedForeground)
                 .opacity(Double(min(dragX / 60, 1)))
-                .padding(.leading, 8)
+                .padding(.trailing, 8)
+                .allowsHitTesting(false)
         }
-        // Swipe right to reply (chat.swipe-reply). Horizontal only, so the
+        .contentShape(Rectangle())
+        // Swipe left to reply (chat.swipe-reply). Horizontal only, so the
         // timeline still scrolls: a SwiftUI drag on every row took the scroll
         // on iOS 18+, so there it's a pan that begins only when the move is sideways.
         .swipeToReply(dragX: $dragX) {
@@ -451,10 +452,11 @@ extension View {
                 DragGesture(minimumDistance: 20)
                     .onChanged { value in
                         guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                        dragX.wrappedValue = max(0, min(value.translation.width, 90))
+                        dragX.wrappedValue = max(0, min(-value.translation.width, 90))
                     }
-                    .onEnded { _ in
-                        if dragX.wrappedValue >= 60 { reply() }
+                    .onEnded { value in
+                        let offset = value.translation
+                        if offset.width <= -60, -offset.width > abs(offset.height) * 1.5 { reply() }
                         settle()
                     }
             )
@@ -462,7 +464,7 @@ extension View {
     }
 }
 
-/// A pan that only begins rightwards and mostly sideways, so a vertical drag
+/// A pan that only begins leftwards and mostly sideways, so a vertical drag
 /// stays the scroll view's.
 @available(iOS 18, *)
 struct SideSwipe: UIGestureRecognizerRepresentable {
@@ -479,11 +481,11 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context _: Context) {
-        let x = pan.translation(in: pan.view).x
+        let x = pan.translation(in: pan.view?.window).x
         switch pan.state {
-        case .changed: dragX = max(0, min(x, 90))
+        case .changed: dragX = max(0, min(-x, 90))
         case .ended:
-            if dragX >= 60 { reply() }
+            if x <= -60 { reply() }
             settle()
         case .cancelled, .failed: settle()
         default: break
@@ -493,8 +495,8 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-            let v = pan.velocity(in: pan.view)
-            return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+            let offset = pan.translation(in: pan.view?.window)
+            return offset.x < 0 && -offset.x > abs(offset.y) * 1.5
         }
     }
 }

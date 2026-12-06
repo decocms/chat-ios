@@ -66,6 +66,7 @@ struct RoomView: View {
             }
         }
             .background(Theme.background)
+            .modifier(ThreadEdgeBack(isInThread: model.thread != RoomModel.main) { model.open(RoomModel.main) })
             .navigationDestination(item: $pane) { pane in
                 RoomPaneView(pane: pane, model: model, api: api, auth: auth) { thread, _ in
                     self.pane = nil
@@ -897,6 +898,49 @@ extension View {
             }
         } else {
             self
+        }
+    }
+}
+
+
+/// Main uses the navigation stack's edge gesture. A thread lives inside the
+/// same destination, so its edge gesture opens the room's main conversation.
+private struct ThreadEdgeBack: ViewModifier {
+    let isInThread: Bool
+    let back: () -> Void
+
+    func body(content: Content) -> some View {
+        if !isInThread {
+            content
+        } else if #available(iOS 18, *) {
+            content.gesture(ThreadEdgePan(back: back))
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                    .onEnded { drag in
+                        let offset = drag.translation
+                        if drag.startLocation.x <= 20, offset.width >= 60, offset.width > abs(offset.height) * 1.5 {
+                            back()
+                        }
+                    }
+            )
+        }
+    }
+}
+
+@available(iOS 18, *)
+private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
+    let back: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let pan = UIScreenEdgePanGestureRecognizer()
+        pan.edges = .left
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIScreenEdgePanGestureRecognizer, context: Context) {
+        if pan.state == .ended, pan.translation(in: pan.view).x >= 60 {
+            back()
         }
     }
 }
