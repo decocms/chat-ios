@@ -415,6 +415,17 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "header doesn't name the thread")
     }
 
+    func testThreadDrawerShowsMostRecentActivityFirst() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
+        let newest = app.buttons["room.thread.d3d3d3d3"]
+        let older = app.buttons["room.thread.a5671a52"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        XCTAssertTrue(older.exists)
+        XCTAssertLessThan(newest.frame.minY, older.frame.minY)
+    }
+
     /// Reply by swiping left, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")

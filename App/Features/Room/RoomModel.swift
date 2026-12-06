@@ -519,6 +519,7 @@ final class RoomModel {
         let e = epics[i]
         var updated = Epic(id: e.id, title: e.title, tasks: tasks, owner: e.owner, status: e.status, done: e.done,
                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+        updated.last = e.last
         updated.prod = e.prod
         epics[i] = updated
     }
@@ -652,6 +653,19 @@ final class RoomModel {
     }
 
     /// Threads as the drawer shows them: parents, each followed by its sub-threads.
+    func threadsByLatestActivity(_ threads: [Epic]) -> [Epic] {
+        var latestMessage: [String: Double] = [:]
+        for message in byID.values {
+            latestMessage[message.thread] = max(latestMessage[message.thread] ?? 0, message.ts)
+        }
+        return threads.map { epic in
+            let created = epic.created < 1e12 ? epic.created * 1000 : epic.created
+            let last = epic.last ?? 0
+            let serverActivity = last < 1e12 ? last * 1000 : last
+            return (epic: epic, activity: max(created, serverActivity, latestMessage[epic.id] ?? 0))
+        }.sorted { $0.activity > $1.activity }.map(\.epic)
+    }
+
     func nested(_ list: [Epic]) -> [(epic: Epic, depth: Int)] {
         let ids = Set(list.map(\.id))
         func children(of id: String?, depth: Int) -> [(Epic, Int)] {
