@@ -645,6 +645,24 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
     }
 
+    func testInboxToDoShowsActionsWithoutMentions() {
+        let app = launch(accessToken: "test-token")
+        let chip = app.buttons["home.chip.waiting"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        chip.tap()
+        let question = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:b95"]
+        let mention = app.descendants(matching: .any)["inbox.item.f94aedb83899:d41"]
+        XCTAssertTrue(mention.waitForExistence(timeout: 5))
+        let toDo = app.buttons["inbox.filter.toDo"]
+        XCTAssertTrue(toDo.exists)
+        toDo.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists)
+        XCTAssertFalse(mention.exists)
+        XCTAssertEqual(app.buttons["inbox.resolve.5eb8262ac56f:b95"].label, "Feito")
+        captureScreen("inbox-to-do")
+    }
+
     /// inbox.global + resolve + undo + reply-inline + task-review.
     func testInbox() {
         let app = launch(accessToken: "test-token")
