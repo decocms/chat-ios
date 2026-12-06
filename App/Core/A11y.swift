@@ -89,6 +89,7 @@ enum A11y {
     enum Inbox {
         static let list = "inbox.list"
         static let filter = "inbox.filter"
+        static let toDo = "inbox.filter.toDo"
         static let undo = "inbox.undo"
         static let replyField = "inbox.replyField"
         static let send = "inbox.send"

@@ -330,6 +330,18 @@ enum InboxItem: Identifiable, Equatable {
         }
     }
 
+    var isToDo: Bool {
+        switch self {
+        case .task: true
+        case let .wait(wait): wait.ref.first.map { "tabe".contains($0) } ?? false
+        case .mention: false
+        }
+    }
+
+    var canResolveAsDone: Bool {
+        isToDo && !ref.hasPrefix("e")
+    }
+
     var bookID: String {
         switch self {
         case let .wait(w): w.book_id

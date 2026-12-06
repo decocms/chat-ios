@@ -13,11 +13,12 @@ struct InboxList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Kind: String, CaseIterable, Identifiable {
-        case all, ask, review, mention
+        case all, toDo, ask, review, mention
         var id: String { rawValue }
         var label: LocalizedStringKey {
             switch self {
             case .all: "Tudo"
+            case .toDo: "Pra fazer"
             case .ask: "Pedidos"
             case .review: "Revisões"
             case .mention: "Menções"
@@ -29,6 +30,7 @@ struct InboxList: View {
         model.inboxItems.filter { item in
             switch kind {
             case .all: true
+            case .toDo: item.isToDo
             case .ask: item.kind == .ask
             case .review: item.kind == .review
             case .mention: item.kind == .mention
@@ -39,7 +41,14 @@ struct InboxList: View {
     var body: some View {
         List {
             Picker("Filtro", selection: $kind) {
-                ForEach(Kind.allCases) { Text($0.label).tag($0) }
+                ForEach(Kind.allCases) { filter in
+                    if filter == .toDo {
+                        Text("Pra fazer \(model.inboxItems.filter(\.isToDo).count)").tag(filter)
+                            .accessibilityIdentifier(A11y.Inbox.toDo)
+                    } else {
+                        Text(filter.label).tag(filter)
+                    }
+                }
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
@@ -114,7 +123,7 @@ struct InboxList: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier(A11y.Inbox.reply(item.id))
                 }
-                Button("Resolver") { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } }
+                Button(kind == .toDo && item.canResolveAsDone ? LocalizedStringKey("Feito") : "Resolver") { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier(A11y.Inbox.resolve(item.id))
             }
