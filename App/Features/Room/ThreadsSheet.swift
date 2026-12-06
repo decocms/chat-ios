@@ -17,7 +17,7 @@ struct ThreadsSheet: View {
         var label: LocalizedStringKey {
             switch self {
             case .recent: "Recentes"
-            case .mine: "Minhas"
+            case .mine: "Pra você"
             case .open: "Abertas"
             case .done: "Feitas"
             }
@@ -28,7 +28,7 @@ struct ThreadsSheet: View {
         let epics = model.epics
         switch tab {
         case .recent: return model.threadsByLatestActivity(epics.filter { !$0.isDone })
-        case .mine: return epics.filter { !$0.isDone && ($0.owner == model.me || $0.tasks.contains { $0.owner == model.me }) }
+        case .mine: return model.threadsForYou
         case .open: return epics.filter { !$0.isDone }
         case .done: return epics.filter(\.isDone)
         }
