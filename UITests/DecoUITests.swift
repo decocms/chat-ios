@@ -182,8 +182,20 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "back on main didn't go home")
     }
 
-    /// The timeline scrolls back up after you write: a vertical drag that starts
-    /// on a message is the scroll's, not the swipe-to-reply's.
+    func testEdgeSwipeGoesBackFromThreadAndRoom() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        XCTAssertTrue(app.buttons["room.backToMain"].waitForExistence(timeout: 10))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55))
+            .withOffset(CGVector(dx: 3, dy: 0))
+        let destination = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55))
+        edge.press(forDuration: 0.05, thenDragTo: destination)
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["room.replyBar"].exists)
+        edge.press(forDuration: 0.05, thenDragTo: destination)
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5))
+    }
+
+    /// A vertical drag on a message scrolls the timeline.
     func testTimelineScrollsUpAfterReplying() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
         let option = app.buttons["interactive.option.-5.Z3b"]
@@ -403,23 +415,23 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "header doesn't name the thread")
     }
 
-    /// Reply by swiping right, then the posted reply quotes the original.
+    /// Reply by swiping left, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
-        let app = openSampleRoom()
-        // A plain line of our own, so nothing inside the row takes the drag.
-        let composer = app.textFields["room.composer"]
-        composer.tap()
-        composer.typeText("linha simples")
-        app.buttons["room.send"].tap()
-        let message = app.descendants(matching: .any)["room.message.6"]
-        XCTAssertTrue(message.waitForExistence(timeout: 5))
-        let start = message.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 0)))
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let message = app.descendants(matching: .any)["room.message.5"]
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        let rightwardStart = message.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let leftwardStart = rightwardStart.withOffset(CGVector(dx: 140, dy: 0))
+        rightwardStart.press(forDuration: 0.05, thenDragTo: leftwardStart)
+        XCTAssertFalse(app.descendants(matching: .any)["room.replyBar"].exists, "right swipe started a reply")
+        leftwardStart.press(forDuration: 0.05, thenDragTo: rightwardStart)
         XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].waitForExistence(timeout: 3), "swipe didn't start a reply")
+        captureScreen("swipe-reply")
+        let composer = app.textFields["room.composer"]
         composer.tap()
         composer.typeText("respondendo")
         app.buttons["room.send"].tap()
-        XCTAssertTrue(app.buttons["room.quote.7"].waitForExistence(timeout: 5), "reply has no quote")
+        XCTAssertTrue(app.buttons["room.quote.6"].waitForExistence(timeout: 5), "reply has no quote")
         XCTAssertFalse(app.descendants(matching: .any)["room.replyBar"].exists, "reply bar stayed after sending")
     }
 
