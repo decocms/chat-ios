@@ -360,6 +360,7 @@ struct Epic: Codable, Equatable, Identifiable {
     let status: String?
     let done: Bool
     let created: Double
+    var last: Double? = nil
     /// The message it was made from (its card shows under that message).
     var fromMsg: Int? = nil
     /// A sub-thread's parent thread.
@@ -384,7 +385,7 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, parent, pinned, prod, files
+        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files
         case fromMsg = "from_msg"
     }
 
@@ -410,6 +411,7 @@ struct Epic: Codable, Equatable, Identifiable {
         status = try? c.decodeIfPresent(String.self, forKey: .status)
         done = ((try? c.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) == true
         created = ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil) ?? 0
+        last = try? c.decodeIfPresent(Double.self, forKey: .last)
         fromMsg = (try? c.decodeIfPresent(Int.self, forKey: .fromMsg)) ?? nil
         parent = (try? c.decodeIfPresent(String.self, forKey: .parent)) ?? nil
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true

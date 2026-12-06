@@ -7,15 +7,16 @@ import SwiftUI
 struct ThreadsSheet: View {
     let model: RoomModel
     let open: (String) -> Void
-    @State private var tab: Tab = .open
+    @State private var tab: Tab = .recent
     @State private var preview: Int?
     @State private var editing = false
 
     enum Tab: String, CaseIterable, Identifiable {
-        case mine, open, done
+        case recent, mine, open, done
         var id: String { rawValue }
         var label: LocalizedStringKey {
             switch self {
+            case .recent: "Recentes"
             case .mine: "Minhas"
             case .open: "Abertas"
             case .done: "Feitas"
@@ -26,6 +27,7 @@ struct ThreadsSheet: View {
     private func filtered(_ tab: Tab) -> [Epic] {
         let epics = model.epics
         switch tab {
+        case .recent: return model.threadsByLatestActivity(epics.filter { !$0.isDone })
         case .mine: return epics.filter { !$0.isDone && ($0.owner == model.me || $0.tasks.contains { $0.owner == model.me }) }
         case .open: return epics.filter { !$0.isDone }
         case .done: return epics.filter(\.isDone)
@@ -50,7 +52,8 @@ struct ThreadsSheet: View {
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier(A11y.Room.threadTabs)
 
-                    let threads = model.nested(filtered(tab))
+                    let filteredThreads = filtered(tab)
+                    let threads = tab == .recent ? filteredThreads.map { (epic: $0, depth: 0) } : model.nested(filteredThreads)
                     if threads.isEmpty {
                         Text(tab == .done ? LocalizedStringKey("Nenhuma thread feita.") : LocalizedStringKey("Nenhuma thread aqui."))
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
