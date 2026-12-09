@@ -42,6 +42,11 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: deco.chat
+        # Versions come from build settings so `make testflight` can bump the build.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # HTTPS/TLS only: exempt, so TestFlight skips the export-compliance question.
+        ITSAppUsesNonExemptEncryption: false
         # Portuguese first, like the web; system strings and dates follow it.
         CFBundleDevelopmentRegion: pt-BR
         NSMicrophoneUsageDescription: Pra ditar mensagens e entrar em chamadas.
@@ -64,6 +69,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cx.deco.ios
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1" # iPhone only
         CODE_SIGN_ENTITLEMENTS: App/Deco.entitlements
