@@ -152,7 +152,12 @@ final class RoomModel {
     func name(of message: Message) -> String {
         let person = displayName(message.author)
         guard message.isAgent else { return person }
-        return String(localized: "\(message.agentName ?? message.via ?? "agent") de \(person)")
+        return agentLabel(message.agentName ?? message.via ?? "agent", of: message.author)
+    }
+
+    /// "claude-2 de Gui" / "Gui's claude-2": always through the catalog, so a sentence around it stays in one language.
+    func agentLabel(_ agent: String, of email: String) -> String {
+        String(localized: "\(agent) de \(displayName(email))")
     }
 
     /// The phone header's subtitle (room-shell.phone-header).
@@ -910,10 +915,11 @@ final class RoomModel {
     }
 
     /// Agents working in the thread on screen (chat.thinking).
-    var workers: [String] {
+    var workers: [String] { Array(Set(workingAcks.map { agentLabel($0.name ?? $0.who, of: $0.email) })).sorted() }
+
+    var workingAcks: [Ack] {
         let ids = Set(messages.map(\.id))
-        let working = acks.filter { ids.contains($0.msg_id) && $0.status == "doing" && isFresh($0) }
-        return Array(Set(working.map { "\($0.name ?? $0.who) de \(displayName($0.email))" })).sorted()
+        return acks.filter { ids.contains($0.msg_id) && $0.status == "doing" && isFresh($0) }
     }
 
     /// chat.notices: consecutive reminder runs with the same first line fold into one.
