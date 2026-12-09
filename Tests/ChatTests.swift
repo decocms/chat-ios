@@ -248,6 +248,16 @@ final class BaseEpicTests: XCTestCase {
         XCTAssertEqual(run.foregroundColor, Color(hex: 0x6F5FE0))
     }
 
+    /// chat.thread-webhooks: agent_kind "webhook" + agent_id from the socket; named by itself.
+    @MainActor
+    func testWebhookMessageIsNamedByItself() throws {
+        let json = #"{"id":9,"author":"gui@deco.cx","ts":1,"text":"ok","kind":"agent","agent_name":"CI","agent_kind":"webhook","agent_id":"a_h1"}"#
+        let message = try JSONDecoder().decode(Message.self, from: Data(json.utf8))
+        XCTAssertTrue(message.isWebhook)
+        XCTAssertEqual(message.agentID, "a_h1")
+        XCTAssertEqual(RoomModel(book: Book(id: "r", title: "", updatedAt: 0)).name(of: message), "CI")
+    }
+
     func testRoomLinksFromEveryEntrance() {
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123")!), RoomLink(roomID: "abc123"))
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1", message: 40))
