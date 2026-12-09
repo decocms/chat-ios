@@ -55,7 +55,8 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? []) { await model.load() }
+                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? [],
+                         unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
                     .environment(\.roomSwitching, RoomSwitching(model: model,
@@ -169,9 +170,9 @@ struct HomeView: View {
                     Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
                            photoVersion: model.me?.avatar, size: 34)
                         .overlay(alignment: .topTrailing) {
-                            // user-center.count: what waits on you, on your face.
-                            if model.waitingCount > 0 {
-                                Text("\(model.waitingCount)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                            // user-center.count: unread conversations addressed to you.
+                            if let unread = model.me?.unreadForYou, unread > 0 {
+                                Text("\(unread)").font(.system(size: 10, weight: .bold)).monospacedDigit()
                                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
                                     .offset(x: 5, y: -4)

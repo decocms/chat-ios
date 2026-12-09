@@ -18,6 +18,25 @@ final class ChatModelTests: XCTestCase {
         XCTAssertEqual(me.books.first?.unread, .human(5))
     }
 
+    /// inbox.wait-badges / user-center.count: /api/me's counts, one per conversation unread for you (shared/needsYou.ts).
+    func testUnreadForYouReadsTheServersCounts() throws {
+        let json = #"""
+        {"email":"a@x.com","name":"Ana","books":[],"friends":[],
+         "waits":[{"book_id":"r1","ref":"m9","thread":"main","ts":1},{"book_id":"r1","ref":"b3","thread":"main","ts":1}],
+         "counts":{"r1":{"main":1,"t2":1},"r2":{"main":1}}}
+        """#
+        let me = try JSONDecoder().decode(Me.self, from: Data(json.utf8))
+        XCTAssertEqual(me.unreadCounts(in: "r1"), ["main": 1, "t2": 1])
+        XCTAssertEqual(me.unreadForYou(in: "r1"), 2)
+        XCTAssertEqual(me.unreadForYou, 3)
+        // A cache from before counts: one per thread with an unread (u) wait; asks (m, b) are not counted.
+        var old = me
+        old.counts = nil
+        old.waits = [Me.Wait(book_id: "r1", room: nil, ref: "u5", thread: "t2", topic: nil, author: nil, author_name: nil, text: nil, ts: 1),
+                     Me.Wait(book_id: "r1", room: nil, ref: "m9", thread: "main", topic: nil, author: nil, author_name: nil, text: nil, ts: 1)]
+        XCTAssertEqual(old.unreadForYou, 1)
+    }
+
     /// The web's unread(): a person's line is a count, only agents' is a dot.
     func testUnreadFollowsTheWeb() {
         XCTAssertEqual(Book(id: "a", title: "", updatedAt: 0, lastHumanID: 12, lastAgentID: 10, readID: 10).unread, .human(2))

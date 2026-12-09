@@ -65,9 +65,9 @@ struct RoomRow: View {
         }
     }
 
-    /// inbox.wait-badges: the red number of what waits on you here, on the face (web WaitBadge).
+    /// inbox.wait-badges: the red number of conversations unread for you, on the face (web WaitBadge).
     @ViewBuilder private var waitBadge: some View {
-        let waits = model.me?.waitCount(book.id) ?? 0
+        let waits = model.me?.unreadForYou(in: book.id) ?? 0
         if waits > 0 {
             Text(verbatim: waits > 99 ? "99+" : "\(waits)")
                 .font(.caption2.weight(.bold)).monospacedDigit()
@@ -76,7 +76,7 @@ struct RoomRow: View {
                 .background(Capsule().fill(Theme.destructive))
                 .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
                 .offset(x: 5, y: -5)
-                .accessibilityLabel("\(waits) esperando você")
+                .accessibilityLabel("\(waits) não lidas para você")
                 .accessibilityIdentifier(A11y.Home.waits(book.id))
         }
     }

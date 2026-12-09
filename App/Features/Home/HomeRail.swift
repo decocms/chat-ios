@@ -9,7 +9,7 @@ struct FolderRow: View {
     let model: HomeModel
 
     var body: some View {
-        let waits = rooms.reduce(0) { $0 + (model.me?.waitCount($1.id) ?? 0) }
+        let waits = rooms.reduce(0) { $0 + (model.me?.unreadForYou(in: $1.id) ?? 0) }
         let unread = rooms.reduce(0) { total, book in
             if case let .human(count) = book.unread { return total + count }
             return total

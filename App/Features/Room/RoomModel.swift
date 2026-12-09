@@ -359,6 +359,7 @@ final class RoomModel {
     func open(_ thread: String) {
         self.thread = thread
         unreadThreads.remove(thread)
+        unreadCounts.removeValue(forKey: thread)
         replyingTo = nil
         guard let socket else { return }
         Task {
@@ -694,7 +695,9 @@ final class RoomModel {
         return children(of: nil, depth: 0).map { (epic: $0.0, depth: $0.1) }
     }
 
-    func waitCount(thread: String) -> Int { waits.filter { ($0.thread ?? RoomModel.main) == thread }.count }
+    var unreadCounts: [String: Int] = [:]
+
+    func unreadForYou(in thread: String) -> Int { thread == self.thread ? 0 : unreadCounts[thread, default: 0] }
 
     // MARK: Message actions (epic 4)
 

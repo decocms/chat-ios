@@ -40,7 +40,7 @@ struct ThreadsSheet: View {
                 Button { open(RoomModel.main) } label: {
                     row(title: model.title, subtitle: Text("Conversa principal"), icon: "number",
                         unread: model.unreadThreads.contains(RoomModel.main), selected: model.thread == RoomModel.main,
-                        waits: model.waitCount(thread: RoomModel.main))
+                        waits: model.unreadForYou(in: RoomModel.main))
                 }
                 .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
@@ -66,7 +66,7 @@ struct ThreadsSheet: View {
                                 icon: epic.isDone ? "checkmark.circle.fill" : StatusPill.icon(epic.displayStatus),
                                 unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
                                 progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count),
-                                waits: model.waitCount(thread: epic.id), id: epic.id)
+                                waits: model.unreadForYou(in: epic.id), id: epic.id)
                                 .padding(.leading, CGFloat(item.depth) * 18)
                         }
                         .accessibilityIdentifier(A11y.Room.thread(epic.id))
@@ -176,7 +176,7 @@ struct ThreadsSheet: View {
                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
                     .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
             }
-            if unread { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
+            if unread && waits == 0 { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
         }
         .padding(.vertical, 2)
         .listRowBackground(selected ? Theme.muted : Theme.background)
