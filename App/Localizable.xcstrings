@@ -1691,6 +1691,16 @@
         }
       }
     },
+    "Ditar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictate"
+          }
+        }
+      }
+    },
     "Doc": {
       "localizations": {
         "en": {
@@ -3500,6 +3510,16 @@
         }
       }
     },
+    "Parar ditado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop dictation"
+          }
+        }
+      }
+    },
     "Passo %lld de 3": {
       "localizations": {
         "en": {
@@ -4916,6 +4936,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seen by %@"
+          }
+        }
+      }
+    },
+    "Visto por %lld de %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seen by %1$lld of %2$lld: %3$@"
           }
         }
       }

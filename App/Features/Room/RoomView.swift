@@ -527,7 +527,7 @@ struct RoomView: View {
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
                             .foregroundStyle(dictation.listening ? .white : Theme.mutedForeground)
                     }
-                    .accessibilityLabel(dictation.listening ? "Parar ditado" : "Ditar")
+                    .accessibilityLabel(dictation.listening ? Text("Parar ditado") : Text("Ditar"))
                     .accessibilityIdentifier(A11y.Room.dictate)
                     .transition(.scale(scale: 0.75).combined(with: .opacity))
                 } else {

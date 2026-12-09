@@ -1064,6 +1064,24 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["interactive.workers"].exists, "no 'trabalhando nisso'")
     }
 
+    /// system.i18n: in English an agent is "Gui's claude-2", never "claude-2 de Gui is on it".
+    func testAgentWorkingIsOneLanguageInEnglish() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-welcomed.gui@deco.cx", "YES"]
+        app.launch()
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let footer = app.descendants(matching: .any)["interactive.footer.2"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 10), "no ack footer")
+        XCTAssertTrue(footer.label.contains("'s ") && footer.label.contains("is on it"), "ack mixes languages: \(footer.label)")
+        XCTAssertFalse(footer.label.contains(" de "), "ack mixes languages: \(footer.label)")
+        let workers = app.descendants(matching: .any)["interactive.workers"].label
+        XCTAssertTrue(workers.contains("'s ") && !workers.contains(" de "), "working card mixes languages: \(workers)")
+    }
+
     /// composer.poll-create
     func testCreatePoll() {
         let app = openSampleRoom()
