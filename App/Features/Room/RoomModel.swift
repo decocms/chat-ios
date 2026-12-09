@@ -151,6 +151,7 @@ final class RoomModel {
     /// "claude-2 de Gui" for an agent, the person's name otherwise.
     func name(of message: Message) -> String {
         let person = displayName(message.author)
+        if message.isWebhook { return message.agentName ?? String(localized: "Webhook") }
         guard message.isAgent else { return person }
         return agentLabel(message.agentName ?? message.via ?? "agent", of: message.author)
     }
@@ -988,6 +989,10 @@ final class RoomModel {
 extension RoomSnapshot {
     /// One thread with each interactive kind, apart from main so main's ids stay put.
     static func interactiveSamples(now: Double) -> [Message] {
+        var hook = Message(id: -20, thread: "c2c2c2c2", author: "gui@deco.cx", ts: now - 30000, text: "Build 42 passou ✅",
+                           kind: "agent", agentName: "GitHub Actions")
+        hook.agentKind = "webhook"
+        hook.agentID = "a_hook1"
         var ask = Message(id: -5, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 50000, text: "Qual ícone vai pro app?",
                           kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
         ask.choices = #"{"options":["Z3a","Z3b","Z3c"],"multi":false}"#
@@ -1000,7 +1005,7 @@ extension RoomSnapshot {
                            kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
         card.card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar iOS"},"children":["f","ch","a"]},"f":{"type":"Fields","props":{},"children":["f1","f2"]},"f1":{"type":"Field","props":{"label":"ok","value":"75"}},"f2":{"type":"Field","props":{"label":"parciais","value":"15"}},"ch":{"type":"Chart","props":{"kind":"bar","data":[{"label":"épico 1","value":27},{"label":"épico 2","value":23},{"label":"épico 3","value":25}]}},"a":{"type":"Actions","props":{},"children":["b"]},"b":{"type":"Button","props":{"label":"Seguir","action":{"reply":"segue"}}}}}"#
         let call = Message(id: -1, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 10000, text: "📞 Call de 12 min.", tag: "call")
-        return [ask, permission, poll, card, call]
+        return [hook, ask, permission, poll, card, call]
     }
 
     /// A busy room for profiling: 400 lines with Markdown, links and mentions,
