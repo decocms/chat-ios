@@ -223,6 +223,16 @@ final class RoomIconTests: XCTestCase {
 }
 
 final class BaseEpicTests: XCTestCase {
+    /// App Store: the privacy manifest ships in the app and gives UserDefaults its reason (CA92.1), no tracking.
+    func testPrivacyManifestIsInTheBundle() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
+        let apis = try XCTUnwrap(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let defaults = try XCTUnwrap(apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" })
+        XCTAssertEqual(defaults["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+    }
+
     func testRoomLinksFromEveryEntrance() {
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123")!), RoomLink(roomID: "abc123"))
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1", message: 40))
