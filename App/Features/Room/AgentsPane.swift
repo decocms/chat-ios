@@ -23,7 +23,7 @@ struct AgentsPane: View {
         let base: String
         if mine.isEmpty { base = String(localized: "Agent não conectado") }
         else if !room.claude_on { base = String(localized: "Agent desligado nesta sala") }
-        else if model.workers.contains(where: { $0.hasSuffix("de \(model.displayName(model.me ?? ""))") }) { base = String(localized: "Agent trabalhando aqui") }
+        else if model.workingAcks.contains(where: { $0.email == model.me }) { base = String(localized: "Agent trabalhando aqui") }
         else if mine.contains(where: \.listening) { base = String(localized: "Agent ouvindo esta sala") }
         else { base = String(localized: "Agent ainda não está ouvindo") }
         let queued = model.queue.count

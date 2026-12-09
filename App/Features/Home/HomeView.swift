@@ -14,7 +14,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder)
+        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
         var id: String {
             switch self {
             case .settings: "settings"
@@ -23,6 +23,7 @@ struct HomeView: View {
             case let .edit(book): "edit-\(book.id)"
             case let .route(text, _): "route-\(text)"
             case let .folder(folder): "folder-\(folder.id)"
+            case let .profile(link): "profile-\(link)"
             }
         }
     }
@@ -55,7 +56,8 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? []) { await model.load() }
+                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? [],
+                         unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
                     .environment(\.roomSwitching, RoomSwitching(model: model,
@@ -72,6 +74,7 @@ struct HomeView: View {
         .tint(Theme.foreground)
         // A room link opens in the app: tapped in a message, or handed to the app.
         .environment(\.openURL, OpenURLAction { url in
+            if let profile = ProfileLink(url) { sheet = .profile(profile); return .handled }
             guard let link = RoomLink(url) else { return .systemAction }
             path.append(link)
             return .handled
@@ -91,6 +94,8 @@ struct HomeView: View {
                 EditRoomSheet(book: book, model: model, auth: auth)
             case let .folder(folder):
                 FolderSettingsSheet(folder: folder, model: model)
+            case let .profile(link):
+                MentionProfile(api: model.api, link: link)
             case let .route(text, suggestion):
                 RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
                     self.sheet = nil
@@ -169,9 +174,9 @@ struct HomeView: View {
                     Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
                            photoVersion: model.me?.avatar, size: 34)
                         .overlay(alignment: .topTrailing) {
-                            // user-center.count: what waits on you, on your face.
-                            if model.waitingCount > 0 {
-                                Text("\(model.waitingCount)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                            // user-center.count: unread conversations addressed to you.
+                            if let unread = model.me?.unreadForYou, unread > 0 {
+                                Text("\(unread)").font(.system(size: 10, weight: .bold)).monospacedDigit()
                                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
                                     .offset(x: 5, y: -4)

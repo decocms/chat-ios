@@ -545,6 +545,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.switches["account.messageVia"].value as? String, "0", "sent via not off by default")
         app.swipeUp(velocity: .slow)
         captureScreen("settings-message-via")
+        // The footer names the build: "deco.chat <version> (<build>)".
+        let version = app.staticTexts["account.version"]
+        app.scrollTo(version)
+        XCTAssertNotNil(version.label.range(of: #"^deco\.chat [0-9.]+ \([0-9.]+\)$"#, options: .regularExpression),
+                        "no version footer: \(version.label)")
+        captureScreen("settings-version")
     }
 
     /// profile.person-card: a tap on someone's face opens their card.
@@ -585,8 +591,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
         XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
-        XCTAssertTrue(app.descendants(matching: .any)["home.waits.5eb8262ac56f"].exists, "no waiting-on-you badge")
-        XCTAssertTrue(app.descendants(matching: .any)["home.centerCount"].exists, "no count on your face")
+        XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 não lidas para você")
+        XCTAssertEqual(app.staticTexts["home.centerCount"].label, "1")
         captureScreen("home")
     }
 
@@ -1056,6 +1062,47 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         XCTAssertTrue(app.descendants(matching: .any)["interactive.footer.2"].label.contains("está fazendo isso"), "no doing ack")
         XCTAssertTrue(app.descendants(matching: .any)["interactive.workers"].exists, "no 'trabalhando nisso'")
+    }
+
+    /// system.i18n: in English an agent is "Gui's claude-2", never "claude-2 de Gui is on it".
+    func testAgentWorkingIsOneLanguageInEnglish() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-welcomed.gui@deco.cx", "YES"]
+        app.launch()
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let footer = app.descendants(matching: .any)["interactive.footer.2"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 10), "no ack footer")
+        XCTAssertTrue(footer.label.contains("'s ") && footer.label.contains("is on it"), "ack mixes languages: \(footer.label)")
+        XCTAssertFalse(footer.label.contains(" de "), "ack mixes languages: \(footer.label)")
+        let workers = app.descendants(matching: .any)["interactive.workers"].label
+        XCTAssertTrue(workers.contains("'s ") && !workers.contains(" de "), "working card mixes languages: \(workers)")
+    }
+
+    /// rich-text.mentions: a mention link opens the person's profile in the app.
+    func testMentionLinkOpensTheProfile() {
+        let app = openSampleRoom()
+        let mention = app.links["@gui"]
+        XCTAssertTrue(mention.waitForExistence(timeout: 5), "mention is not a link")
+        mention.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "profile not opened")
+        captureScreen("mention-profile")
+    }
+
+    /// chat.thread-webhooks: a webhook's message is named by the webhook, not as a person's agent.
+    func testWebhookMessageShowsItsName() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
+        let hook = app.descendants(matching: .any)["room.message.-20"]
+        _ = hook.waitForExistence(timeout: 10)
+        // The thread's first line: above the fold when it opens at the bottom.
+        for _ in 0 ..< 6 where !(hook.exists && hook.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(hook.exists, "webhook message not shown")
+        XCTAssertTrue(app.staticTexts["GitHub Actions"].exists, "webhook not named by itself")
+        XCTAssertFalse(app.staticTexts["GitHub Actions de Gui"].exists, "webhook named as Gui's agent")
+        captureScreen("webhook")
     }
 
     /// composer.poll-create

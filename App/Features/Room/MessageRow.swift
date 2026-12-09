@@ -68,7 +68,7 @@ struct MessageRow: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(message.isAgent ? Theme.agentName(message.via) : Theme.foreground)
+                                .foregroundStyle(message.isAgent && !message.isWebhook ? Theme.agentName(message.via) : Theme.foreground)
                             Text(message.date, format: .dateTime.hour().minute())
                                 .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                         }
@@ -252,7 +252,9 @@ struct MessageRow: View {
     /// A person's round face; an agent's tile in its model's colour with the
     /// face of the person it works for on the corner (web Message.svelte).
     @ViewBuilder private var face: some View {
-        if message.isAgent {
+        if message.isWebhook {
+            HookFace(path: message.agentID.map { "/api/books/\(model.book.id)/hook-avatar/\($0)" })
+        } else if message.isAgent {
             RoundedRectangle(cornerRadius: 14).fill(Theme.agentTile(message.via))
                 .overlay { Text("✻").font(.system(size: 20, weight: .bold)).foregroundStyle(.white) }
                 .frame(width: 40, height: 40)
@@ -497,6 +499,30 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let offset = pan.translation(in: pan.view?.window)
             return offset.x < 0 && -offset.x > abs(offset.y) * 1.5
+        }
+    }
+}
+
+/// A webhook's picture (web HookAvatar): its own image, else a plain tile; no person in the corner.
+private struct HookFace: View {
+    let path: String?
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Theme.muted
+                Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .task(id: path) {
+            guard let path, !HomeModel.usesSampleData else { return }
+            image = RemoteImages.shared.cached(path)
+            if image == nil { image = await RemoteImages.shared.load(path) }
         }
     }
 }

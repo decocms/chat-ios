@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Deco
@@ -16,6 +17,25 @@ final class ChatModelTests: XCTestCase {
         XCTAssertEqual(me.books.first?.title, "iOS")
         XCTAssertEqual(me.books.first?.isDM, false)
         XCTAssertEqual(me.books.first?.unread, .human(5))
+    }
+
+    /// inbox.wait-badges / user-center.count: /api/me's counts, one per conversation unread for you (shared/needsYou.ts).
+    func testUnreadForYouReadsTheServersCounts() throws {
+        let json = #"""
+        {"email":"a@x.com","name":"Ana","books":[],"friends":[],
+         "waits":[{"book_id":"r1","ref":"m9","thread":"main","ts":1},{"book_id":"r1","ref":"b3","thread":"main","ts":1}],
+         "counts":{"r1":{"main":1,"t2":1},"r2":{"main":1}}}
+        """#
+        let me = try JSONDecoder().decode(Me.self, from: Data(json.utf8))
+        XCTAssertEqual(me.unreadCounts(in: "r1"), ["main": 1, "t2": 1])
+        XCTAssertEqual(me.unreadForYou(in: "r1"), 2)
+        XCTAssertEqual(me.unreadForYou, 3)
+        // A cache from before counts: one per thread with an unread (u) wait; asks (m, b) are not counted.
+        var old = me
+        old.counts = nil
+        old.waits = [Me.Wait(book_id: "r1", room: nil, ref: "u5", thread: "t2", topic: nil, author: nil, author_name: nil, text: nil, ts: 1),
+                     Me.Wait(book_id: "r1", room: nil, ref: "m9", thread: "main", topic: nil, author: nil, author_name: nil, text: nil, ts: 1)]
+        XCTAssertEqual(old.unreadForYou, 1)
     }
 
     /// The web's unread(): a person's line is a count, only agents' is a dot.
@@ -204,6 +224,40 @@ final class RoomIconTests: XCTestCase {
 }
 
 final class BaseEpicTests: XCTestCase {
+    /// App Store: the privacy manifest ships in the app and gives UserDefaults its reason (CA92.1), no tracking.
+    func testPrivacyManifestIsInTheBundle() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
+        let apis = try XCTUnwrap(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let defaults = try XCTUnwrap(apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" })
+        XCTAssertEqual(defaults["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+    }
+
+    /// rich-text.mentions: a mention link is a person's (/u/) or an agent's (/a/) profile, bold, yours in purple.
+    func testMentionLinksOpenProfiles() throws {
+        XCTAssertEqual(ProfileLink(URL(string: "https://chat.decocms.com/u/gui")!), .person("gui"))
+        XCTAssertEqual(ProfileLink(URL(string: "https://chat.decocms.com/a/a_12ab")!), .agent("a_12ab"))
+        XCTAssertNil(ProfileLink(URL(string: "https://chat.decocms.com/b/5eb8262ac56f")!))
+        XCTAssertNil(ProfileLink(URL(string: "https://example.com/u/gui")!))
+        let text = MarkdownBlock.inline("oi [@gui](https://chat.decocms.com/u/gui)!", context: RichContext(me: ["gui"]))
+        let run = try XCTUnwrap(text.runs.first { $0.link != nil })
+        XCTAssertEqual(String(text[run.range].characters), "@gui")
+        XCTAssertEqual(run.link?.absoluteString, "https://chat.decocms.com/u/gui")
+        XCTAssertEqual(run.font, .body.weight(.bold))
+        XCTAssertEqual(run.foregroundColor, Color(hex: 0x6F5FE0))
+    }
+
+    /// chat.thread-webhooks: agent_kind "webhook" + agent_id from the socket; named by itself.
+    @MainActor
+    func testWebhookMessageIsNamedByItself() throws {
+        let json = #"{"id":9,"author":"gui@deco.cx","ts":1,"text":"ok","kind":"agent","agent_name":"CI","agent_kind":"webhook","agent_id":"a_h1"}"#
+        let message = try JSONDecoder().decode(Message.self, from: Data(json.utf8))
+        XCTAssertTrue(message.isWebhook)
+        XCTAssertEqual(message.agentID, "a_h1")
+        XCTAssertEqual(RoomModel(book: Book(id: "r", title: "", updatedAt: 0)).name(of: message), "CI")
+    }
+
     func testRoomLinksFromEveryEntrance() {
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123")!), RoomLink(roomID: "abc123"))
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1", message: 40))

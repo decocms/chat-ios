@@ -353,7 +353,7 @@ struct MessageFooter: View {
         let others = max(0, model.members.count - 1)
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(acks.enumerated()), id: \.offset) { _, ack in
-                let who = "\(ack.name ?? ack.who) de \(model.displayName(ack.email))"
+                let who = model.agentLabel(ack.name ?? ack.who, of: ack.email)
                 if ack.status == "blocked" {
                     Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
                 } else if ack.status == "doing", model.isFresh(ack) {
@@ -380,8 +380,8 @@ struct MessageFooter: View {
                         .background(Capsule().fill(Theme.muted))
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(readers.count < others ? "Visto por \(readers.count) de \(others): \(readers.joined(separator: ", "))"
-                                                           : "Visto por \(readers.joined(separator: ", "))")
+                .accessibilityLabel(readers.count < others ? Text("Visto por \(readers.count) de \(others): \(readers.joined(separator: ", "))")
+                                                           : Text("Visto por \(readers.joined(separator: ", "))"))
             }
         }
         .font(.caption2)

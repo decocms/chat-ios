@@ -15,6 +15,8 @@ struct Me: Decodable, Equatable {
     /// Your self-DM ("Você").
     var dm: String? = nil
     var waits: [Wait]? = nil
+    /// Unread conversations addressed to you, by room and thread.
+    var counts: [String: [String: Int]]? = nil
     /// Message requests waiting on you, and yours to others.
     var requests: [FriendRequest]? = nil
     var sent: [SentRequest]? = nil
@@ -66,7 +68,21 @@ struct Me: Decodable, Equatable {
     }
 
     /// How many things wait on you in each room (inbox.wait-badges).
-    func waitCount(_ bookID: String) -> Int { (waits ?? []).filter { $0.book_id == bookID }.count }
+    func unreadCounts(in room: String) -> [String: Int] {
+        if let counts { return counts[room] ?? [:] }
+        var unread: [String: Int] = [:]
+        for wait in waits ?? [] where wait.book_id == room && wait.ref.hasPrefix("u") {
+            unread[wait.thread ?? String(wait.ref.dropFirst())] = 1
+        }
+        return unread
+    }
+
+    func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+
+    var unreadForYou: Int {
+        let rooms = counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id))
+        return rooms.reduce(0) { $0 + unreadForYou(in: $1) }
+    }
 
     struct Invite: Decodable, Equatable, Identifiable {
         let book_id: String
@@ -240,6 +256,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// The app it was sent from (`sent_via`: ios, web, cli…), kept only when its author shows it; nil from older servers.
     /// Not `via`, which is an agent's model.
     var sentVia: String? = nil
+    /// The kind of agent that posted it ("webhook" for a thread's webhook), and its `a_` id (the hook's picture).
+    var agentKind: String? = nil
+    var agentID: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -248,6 +267,8 @@ struct Message: Codable, Equatable, Identifiable {
         case agentName = "agent_name"
         case replyTo = "reply_to"
         case sentVia = "sent_via"
+        case agentKind = "agent_kind"
+        case agentID = "agent_id"
     }
 
     /// This app, as `sent_via` on each message it sends.
@@ -325,6 +346,8 @@ struct Message: Codable, Equatable, Identifiable {
         poll = (try? c.decodeIfPresent(String.self, forKey: .poll)) ?? nil
         card = (try? c.decodeIfPresent(String.self, forKey: .card)) ?? nil
         sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
+        agentKind = (try? c.decodeIfPresent(String.self, forKey: .agentKind)) ?? nil
+        agentID = (try? c.decodeIfPresent(String.self, forKey: .agentID)) ?? nil
     }
 
     /// The options of an agent's question (chat-interactive.choices).
@@ -340,6 +363,8 @@ struct Message: Codable, Equatable, Identifiable {
     }
 
     var isAgent: Bool { kind == "agent" }
+    /// Posted by a thread's webhook (chat.thread-webhooks): a system with its own name and picture, not a person's agent.
+    var isWebhook: Bool { agentKind == "webhook" }
     var date: Date { Date(timeIntervalSince1970: ts / 1000) }
 }
 

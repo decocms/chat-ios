@@ -306,7 +306,10 @@ final class HomeModel {
     }
 
     func markRead(_ book: Book) async {
-        if Self.usesSampleData { me = me?.replacing(book.id) { $0.withRead() } }
+        if Self.usesSampleData {
+            me = me?.replacing(book.id) { $0.withRead() }
+            me?.counts?.removeValue(forKey: book.id)
+        }
         await run { try await self.api.markRead(book.id) }
     }
 

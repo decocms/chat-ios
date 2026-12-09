@@ -151,8 +151,14 @@ final class RoomModel {
     /// "claude-2 de Gui" for an agent, the person's name otherwise.
     func name(of message: Message) -> String {
         let person = displayName(message.author)
+        if message.isWebhook { return message.agentName ?? String(localized: "Webhook") }
         guard message.isAgent else { return person }
-        return String(localized: "\(message.agentName ?? message.via ?? "agent") de \(person)")
+        return agentLabel(message.agentName ?? message.via ?? "agent", of: message.author)
+    }
+
+    /// "claude-2 de Gui" / "Gui's claude-2": always through the catalog, so a sentence around it stays in one language.
+    func agentLabel(_ agent: String, of email: String) -> String {
+        String(localized: "\(agent) de \(displayName(email))")
     }
 
     /// The phone header's subtitle (room-shell.phone-header).
@@ -359,6 +365,7 @@ final class RoomModel {
     func open(_ thread: String) {
         self.thread = thread
         unreadThreads.remove(thread)
+        unreadCounts.removeValue(forKey: thread)
         replyingTo = nil
         guard let socket else { return }
         Task {
@@ -694,7 +701,9 @@ final class RoomModel {
         return children(of: nil, depth: 0).map { (epic: $0.0, depth: $0.1) }
     }
 
-    func waitCount(thread: String) -> Int { waits.filter { ($0.thread ?? RoomModel.main) == thread }.count }
+    var unreadCounts: [String: Int] = [:]
+
+    func unreadForYou(in thread: String) -> Int { thread == self.thread ? 0 : unreadCounts[thread, default: 0] }
 
     // MARK: Message actions (epic 4)
 
@@ -907,10 +916,11 @@ final class RoomModel {
     }
 
     /// Agents working in the thread on screen (chat.thinking).
-    var workers: [String] {
+    var workers: [String] { Array(Set(workingAcks.map { agentLabel($0.name ?? $0.who, of: $0.email) })).sorted() }
+
+    var workingAcks: [Ack] {
         let ids = Set(messages.map(\.id))
-        let working = acks.filter { ids.contains($0.msg_id) && $0.status == "doing" && isFresh($0) }
-        return Array(Set(working.map { "\($0.name ?? $0.who) de \(displayName($0.email))" })).sorted()
+        return acks.filter { ids.contains($0.msg_id) && $0.status == "doing" && isFresh($0) }
     }
 
     /// chat.notices: consecutive reminder runs with the same first line fold into one.
@@ -979,6 +989,10 @@ final class RoomModel {
 extension RoomSnapshot {
     /// One thread with each interactive kind, apart from main so main's ids stay put.
     static func interactiveSamples(now: Double) -> [Message] {
+        var hook = Message(id: -20, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 60000, text: "Build 42 passou ✅",
+                           kind: "agent", agentName: "GitHub Actions")
+        hook.agentKind = "webhook"
+        hook.agentID = "a_hook1"
         var ask = Message(id: -5, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 50000, text: "Qual ícone vai pro app?",
                           kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
         ask.choices = #"{"options":["Z3a","Z3b","Z3c"],"multi":false}"#
@@ -991,7 +1005,7 @@ extension RoomSnapshot {
                            kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
         card.card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar iOS"},"children":["f","ch","a"]},"f":{"type":"Fields","props":{},"children":["f1","f2"]},"f1":{"type":"Field","props":{"label":"ok","value":"75"}},"f2":{"type":"Field","props":{"label":"parciais","value":"15"}},"ch":{"type":"Chart","props":{"kind":"bar","data":[{"label":"épico 1","value":27},{"label":"épico 2","value":23},{"label":"épico 3","value":25}]}},"a":{"type":"Actions","props":{},"children":["b"]},"b":{"type":"Button","props":{"label":"Seguir","action":{"reply":"segue"}}}}}"#
         let call = Message(id: -1, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 10000, text: "📞 Call de 12 min.", tag: "call")
-        return [ask, permission, poll, card, call]
+        return [hook, ask, permission, poll, card, call]
     }
 
     /// A busy room for profiling: 400 lines with Markdown, links and mentions,
@@ -1033,7 +1047,7 @@ extension RoomSnapshot {
                         text: "Plano: começo pelo épico 1 (Base).\n- login com escopo `person`\n- salas com **não lidas**\n\n```\nmake loop\n```",
                         kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2", reactions: ["👍": ["rafael@deco.cx"]],
                         sentVia: "cli"),
-                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí @gui, veja https://github.com/decocms/chat-ios/pull/3",
+                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí [@gui](https://chat.decocms.com/u/gui), veja https://github.com/decocms/chat-ios/pull/3",
                         replyTo: 3, files: [Message.File(id: "f1", name: "briefing.pdf", type: "application/pdf"),
                                 Message.File(id: "a1", name: "nota de voz.wav", type: "audio/wav")], sentVia: "android"),
                 Message(id: 5, thread: "a5671a52", author: "gui@deco.cx", ts: now - 200_000, text: "funcionou"),

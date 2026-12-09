@@ -30,6 +30,22 @@ struct RoomLink: Hashable {
     }
 }
 
+/// A mention link (mentions-as-links, decocms/chat shared/inline/urls.ts): `/u/<uid or handle>` a person,
+/// `/a/<id>` an agent. Tapped, it opens the profile in the app.
+enum ProfileLink: Hashable {
+    case person(String), agent(String)
+
+    init?(_ url: URL) {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard url.host?.hasSuffix("chat.decocms.com") == true, parts.count == 2, !parts[1].isEmpty else { return nil }
+        switch parts[0] {
+        case "u": self = .person(parts[1])
+        case "a": self = .agent(parts[1])
+        default: return nil
+        }
+    }
+}
+
 /// A room you may not be in yet: asks the server where you stand
 /// (`/auth/room/:id`) and offers what fits — ask for access, accept an invite,
 /// or say the room doesn't exist (auth.access-request, auth.invite-accept,
@@ -40,6 +56,7 @@ struct RoomGate: View {
     let auth: AuthModel
     let known: Book?
     var waits: [Me.Wait] = []
+    var unreadCounts: [String: Int] = [:]
     let onJoined: () async -> Void
 
     @State private var access: RoomAccess?
@@ -49,7 +66,7 @@ struct RoomGate: View {
     var body: some View {
         if let known {
             RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main,
-                     waits: waits.filter { $0.book_id == known.id }, focus: link.message)
+                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts, focus: link.message)
         } else if access?.state == .member {
             RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api,
                      thread: link.thread ?? RoomModel.main)

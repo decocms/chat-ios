@@ -163,3 +163,30 @@ struct ProfileView: View {
         do { profile = try await api.profile(who) } catch { self.error = error.localizedDescription }
     }
 }
+
+/// A mention link's profile: a person's at once, an agent's through its person (`/auth/agent/:id`).
+struct MentionProfile: View {
+    let api: ChatAPI
+    let link: ProfileLink
+
+    @State private var owner: String?
+    @State private var failed = false
+
+    var body: some View {
+        switch link {
+        case let .person(who):
+            ProfileView(api: api, who: who)
+        case let .agent(id):
+            if let owner {
+                ProfileView(api: api, who: owner)
+            } else if failed {
+                ContentUnavailableView("Perfil indisponível", systemImage: "person.crop.circle.badge.questionmark")
+            } else {
+                ProgressView().task {
+                    if HomeModel.usesSampleData { owner = "gui"; return }
+                    do { owner = try await api.agent(id).owner } catch { failed = true }
+                }
+            }
+        }
+    }
+}

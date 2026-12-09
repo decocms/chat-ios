@@ -35,11 +35,12 @@ struct RoomView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main, waits: [Me.Wait] = [], focus: Int? = nil) {
+    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:], focus: Int? = nil) {
         self.auth = auth
         self.api = api
         let model = RoomModel(book: book, thread: thread)
         model.waits = waits
+        model.unreadCounts = unreadCounts
         model.focus = focus
         fromInbox = focus != nil
         _model = State(initialValue: model)
@@ -526,7 +527,7 @@ struct RoomView: View {
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
                             .foregroundStyle(dictation.listening ? .white : Theme.mutedForeground)
                     }
-                    .accessibilityLabel(dictation.listening ? "Parar ditado" : "Ditar")
+                    .accessibilityLabel(dictation.listening ? Text("Parar ditado") : Text("Ditar"))
                     .accessibilityIdentifier(A11y.Room.dictate)
                     .transition(.scale(scale: 0.75).combined(with: .opacity))
                 } else {
@@ -657,6 +658,7 @@ struct RoomView: View {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
         model.waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        model.unreadCounts = me.unreadCounts(in: model.book.id)
     }
 
     private var canSend: Bool {
