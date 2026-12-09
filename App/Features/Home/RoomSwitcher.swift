@@ -37,8 +37,8 @@ struct RoomSwitcherSheet: View {
                     }
                 }
                 .accessibilityIdentifier(A11y.Home.switcherHome)
-                section(rooms.filter { !$0.isDM }, title: nil)
-                section(rooms.filter(\.isDM), title: "Mensagens diretas")
+                section(rooms.filter { !$0.isConversation }, title: nil)
+                section(rooms.filter(\.isConversation), title: "Mensagens diretas")
             }
             .listStyle(.plain)
             .tint(Theme.foreground)

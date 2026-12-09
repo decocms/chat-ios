@@ -388,7 +388,8 @@ struct HomeView: View {
             shape.move(fromOffsets: from, toOffset: to)
             Task { await model.saveRail(shape) }
         } : nil)
-        ForEach(model.rooms.filter(\.isDM)) { book in roomLink(book) }
+        // dms.group: group conversations go with the DMs, never on the rail.
+        ForEach(model.rooms.filter(\.isConversation)) { book in roomLink(book) }
     }
 
     @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {
@@ -439,7 +440,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private func roomMenu(_ book: Book) -> some View {
-        if showsRail, !book.isDM { moveMenu(book) }
+        if showsRail, !book.isConversation { moveMenu(book) }
         if book.unread != .none {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
@@ -447,7 +448,7 @@ struct HomeView: View {
         Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
             Label("Copiar link", systemImage: "link")
         }
-        if !book.isDM {
+        if !book.isConversation {
             Button { sheet = .edit(book) } label: { Label("Editar sala…", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Home.edit)
         }

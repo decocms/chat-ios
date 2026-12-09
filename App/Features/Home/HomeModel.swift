@@ -74,7 +74,21 @@ final class HomeModel {
 
     func title(_ book: Book) -> String {
         if book.isDM, book.id == me?.dm { return String(localized: "Você") }
+        if book.isGroup, book.title.isEmpty {
+            return groupFaces(book).map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
+                .joined(separator: ", ")
+        }
         return book.isDM ? (book.peerName ?? book.title) : book.title
+    }
+
+    /// A group conversation's other people, named and with their photo when your
+    /// people list knows them (dms.group's face).
+    func groupFaces(_ book: Book) -> [GroupAvatar.Face] {
+        let people = Dictionary((me?.people ?? []).map { ($0.email, $0) }, uniquingKeysWith: { a, _ in a })
+        return book.others(me: me?.email ?? "").map { email in
+            GroupAvatar.Face(email: email, name: people[email]?.name ?? email.split(separator: "@").first.map(String.init) ?? email,
+                             photoVersion: people[email]?.avatar)
+        }
     }
 
     /// Everything waiting on you, newest first; the one being resolved is gone already.

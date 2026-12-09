@@ -24,11 +24,11 @@ enum Rail {
         }
     }
 
-    /// Rooms (not DMs) and folders by position; a folder's rooms in their own
+    /// Rooms (not DMs nor group conversations) and folders by position; a folder's rooms in their own
     /// order. A room whose folder is gone stands alone.
     static func entries(_ me: Me?) -> [Entry] {
         let known = Dictionary((me?.folders ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let rooms = (me?.books ?? []).filter { !$0.isDM }
+        let rooms = (me?.books ?? []).filter { !$0.isConversation }
             .sorted { ($0.position ?? 1e9, $0.createdAt) < ($1.position ?? 1e9, $1.createdAt) }
         var inside: [String: [Book]] = [:]
         var placed: [(Double, Entry)] = []

@@ -60,6 +60,10 @@ struct RoomRow: View {
                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                         .accessibilityIdentifier(model.online.contains(peer) ? A11y.Home.online(book.id) : A11y.Home.offline(book.id))
                 }
+        } else if book.isGroup {
+            // dms.group: two of its people's faces, and no presence dot (a DM's).
+            GroupAvatar(people: model.groupFaces(book), size: 48)
+                .accessibilityIdentifier(A11y.Home.groupFace(book.id))
         } else {
             RoomIcon(book: book, size: 48)
         }

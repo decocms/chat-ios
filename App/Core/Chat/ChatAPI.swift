@@ -142,6 +142,12 @@ struct ChatAPI {
         return try await (send("POST", "/api/friends", json: body) as Result).id
     }
 
+    /// dms.group: a private group conversation with these people (2 to 20, you not counted).
+    /// Whom you can DM without asking joins at once; the others get a room invite (`invited`).
+    func openGroup(_ emails: [String]) async throws -> GroupResult {
+        try await send("POST", "/api/groups", json: ["emails": emails])
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }
@@ -551,6 +557,12 @@ struct Inbox: Decodable, Equatable {
     var waits: [Me.Wait]
     var mentions: [Mention]
     var tasks: [Task]
+}
+
+/// `POST /api/groups` (shared/schemas.ts `GroupResult`).
+struct GroupResult: Decodable, Equatable {
+    let id: String
+    var invited: [String]? = nil
 }
 
 struct ArchivedRoom: Decodable, Equatable, Identifiable {

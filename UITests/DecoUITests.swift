@@ -623,6 +623,49 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "DM didn't open")
     }
 
+    /// dms.group: "+" adds people as chips; with one the button waits with a hint; with two
+    /// "Criar grupo com 2 pessoas" makes the group and opens it with a DM's bar.
+    func testNewGroupFromNewMessage() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.plus"].tap()
+        app.buttons["home.newMessage"].tap()
+        let addRafael = app.buttons["home.addToGroup.rafael@deco.cx"]
+        XCTAssertTrue(addRafael.waitForExistence(timeout: 5), "no + on a person's row")
+        XCTAssertFalse(app.buttons["home.createGroup"].exists, "Criar grupo before anyone is picked")
+        addRafael.tap()
+        XCTAssertTrue(app.buttons["home.groupChip.rafael@deco.cx"].waitForExistence(timeout: 5), "no chip for the person added")
+        XCTAssertFalse(app.descendants(matching: .any)["room.timeline"].exists, "the + opened the DM")
+        let create = app.buttons["home.createGroup"]
+        XCTAssertFalse(create.isEnabled, "a group of one")
+        XCTAssertTrue(app.staticTexts["home.groupHint"].exists, "no hint to add one more")
+        app.buttons["home.addToGroup.valls@deco.cx"].tap()
+        XCTAssertTrue(create.isEnabled)
+        XCTAssertTrue(create.label.contains("2"), "the button doesn't count the people: \(create.label)")
+        XCTAssertFalse(app.staticTexts["home.groupHint"].exists)
+        captureScreen("new-group")
+        create.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "group didn't open")
+        XCTAssertTrue(app.descendants(matching: .any)["room.groupFace"].waitForExistence(timeout: 5), "no group face in the bar")
+        captureScreen("group-room")
+        XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 5), "no DM search in the group's bar")
+        XCTAssertTrue(app.buttons["pane.open.people"].exists, "no Pessoas in the group's bar")
+        XCTAssertFalse(app.buttons["pane.open.doc"].exists, "a group shows Doc")
+    }
+
+    /// dms.group: the group sits in Conversas with the DMs, with its group face and author in the
+    /// last line, no presence dot, and never on the rail of your rooms.
+    func testGroupIsListedWithTheDMs() {
+        let app = launch(accessToken: "test-token")
+        let face = app.descendants(matching: .any)["home.groupFace.grp0123456789"]
+        XCTAssertTrue(face.waitForExistence(timeout: 10), "no group face in Conversas")
+        XCTAssertEqual(app.staticTexts["home.preview.grp0123456789"].label, "Valls: fechado, sexta então")
+        XCTAssertFalse(app.descendants(matching: .any)["home.offline.grp0123456789"].exists, "a group has a presence dot")
+        XCTAssertFalse(app.descendants(matching: .any)["home.online.grp0123456789"].exists, "a group has a presence dot")
+        captureScreen("group-conversas")
+        app.buttons["home.order"].tap()  // Minha ordem: the rail, then the DMs and groups
+        XCTAssertTrue(face.waitForExistence(timeout: 5), "group gone from Minha ordem")
+    }
+
     /// home.new-room: one sentence makes the room and opens it.
     func testNewRoom() {
         let app = launch(accessToken: "test-token")

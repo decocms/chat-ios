@@ -6,7 +6,7 @@ import SwiftUI
 /// device (web `vb.welcomed.<account>`; Android RoomStart.kt).
 enum Welcome {
     static func shows(book: Book, me: String?) -> Bool {
-        guard let me, let owner = book.owner, !owner.isEmpty, !book.isDM,
+        guard let me, let owner = book.owner, !owner.isEmpty, !book.isConversation,
               owner.caseInsensitiveCompare(me) != .orderedSame else { return false }
         return !UserDefaults.standard.bool(forKey: "welcomed.\(me)")
     }

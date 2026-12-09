@@ -106,11 +106,17 @@ struct RoomView: View {
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
                 // One item, so the bar can't fold Pessoas into its overflow.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
-                    if model.book.isDM {
+                    if model.book.isConversation {
                         // dms.conversation: a DM has no Doc or Pessoas; its search is "in the conversation".
                         Button { pane = .search } label: { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel("Buscar na conversa")
                             .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
+                        if model.book.isGroup {
+                            // dms.group: a DM's bar, with Pessoas (who's in it, invite one more), still no Doc.
+                            Button { pane = .people } label: { Image(systemName: "person.2") }
+                                .accessibilityLabel("Pessoas")
+                                .accessibilityIdentifier(A11y.Pane.people)
+                        }
                     } else {
                     Button { pane = .doc } label: {
                             // documents.task-progress: "Doc 2/4" in a thread with tasks.
@@ -247,6 +253,11 @@ struct RoomView: View {
             HStack(spacing: 8) {
                 if model.book.isDM, let peer = dmPeer {
                     Avatar(email: peer, name: model.displayName(peer), photoVersion: model.avatars[peer] ?? model.book.peerAvatar, size: 36)
+                } else if model.book.isGroup {
+                    GroupAvatar(people: model.groupPeople.map {
+                        GroupAvatar.Face(email: $0, name: model.displayName($0), photoVersion: model.avatars[$0])
+                    }, size: 36, ring: Theme.background)
+                    .accessibilityIdentifier(A11y.Room.groupFace)
                 } else {
                     RoomIcon(book: model.book, size: 36)
                 }
@@ -256,7 +267,7 @@ struct RoomView: View {
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.mutedForeground)
                     }
-                    Text(model.connected ? (model.book.isDM ? dmStatus : model.presence) : String(localized: "reconectando…"))
+                    Text(model.connected ? (model.book.isDM ? dmStatus : model.book.isGroup && model.thread == RoomModel.main ? model.groupSubtitle : model.presence) : String(localized: "reconectando…"))
                         .font(.system(size: 12)).lineLimit(1)
                         .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
                         .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
@@ -265,8 +276,8 @@ struct RoomView: View {
             .foregroundStyle(Theme.foreground)
             // What's left beside the back button and Doc/Pessoas/⋮ (~270pt);
             // without a cap the bar pushes those into its overflow menu.
-            // "Doc 1/2" is wider than the bare icon.
-            .frame(maxWidth: max(80, width - (model.epic?.tasks.isEmpty == false ? 310 : 270)), alignment: .leading)
+            // "Doc 1/2" is wider than the bare icon; a group's two faces and search + Pessoas take more too.
+            .frame(maxWidth: max(80, width - (model.epic?.tasks.isEmpty == false || model.book.isGroup ? 310 : 270)), alignment: .leading)
         }
         .accessibilityIdentifier(A11y.Room.title)
     }
@@ -312,7 +323,7 @@ struct RoomView: View {
                         .id(message.id)
                         }
                     }
-                    if model.loaded, model.thread == RoomModel.main, model.epics.isEmpty, !model.book.isDM {
+                    if model.loaded, model.thread == RoomModel.main, model.epics.isEmpty, !model.book.isConversation {
                         StartChecklist()
                     }
                     if let prod = model.epic?.prod {

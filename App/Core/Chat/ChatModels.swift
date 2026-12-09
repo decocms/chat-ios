@@ -102,6 +102,9 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     let lastAgentID: Int
     var readID: Int
     let isDM: Bool
+    /// A private group conversation (dms.group, decocms/chat#1094): `group: 1` in /api/me, only on its row.
+    /// An ordinary room on the wire, listed and drawn with the DMs.
+    var isGroup: Bool = false
     let busyUntil: Double?
     /// The room icon's version (nil = none): `/api/books/<id>/icon?v=<icon>`.
     var icon: Double? = nil
@@ -127,7 +130,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     var inCall: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, title, dm, icon, summary, members, tint, position
+        case id, title, dm, group, icon, summary, members, tint, position
         case railFolder = "rail_folder", createdAt = "created_at", owner, inCall = "in_call"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
@@ -162,6 +165,9 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         // 0/1 from SQLite; tolerate a bool too.
         isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
+        // 1 in /api/me (absent elsewhere), a boolean in /api/archived.
+        isGroup = !isDM && ((try? c.decodeIfPresent(Int.self, forKey: .group)).flatMap { $0 } == 1
+            || (try? c.decodeIfPresent(Bool.self, forKey: .group)).flatMap { $0 } == true)
         busyUntil = try? c.decodeIfPresent(Double.self, forKey: .busyUntil)
         icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
         lastBy = (try? c.decodeIfPresent(String.self, forKey: .lastBy)) ?? nil
@@ -198,8 +204,17 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
     /// The DM's other person's email, from the members list.
     func peer(me: String) -> String? {
-        members?.split(separator: ",").map(String.init).first { $0 != me }
+        others(me: me).first
     }
+
+    /// Everyone in it but you, from the members list (a group's faces).
+    func others(me: String) -> [String] {
+        (members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != me }
+    }
+
+    /// A DM or a group conversation: listed in "Conversas" with the DMs, never on the rail,
+    /// and opened with a DM's bar (no Doc, no room checklist).
+    var isConversation: Bool { isDM || isGroup }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 
