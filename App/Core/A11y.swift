@@ -134,6 +134,7 @@ enum A11y {
         static let logins = "account.logins"
         static let profile = "account.profile"
         static let unlock = "account.unlock"
+        static let version = "account.version"
     }
 
     /// A room opened from a link: access, invite, missing.
