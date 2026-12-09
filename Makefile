@@ -104,15 +104,19 @@ archive: project ## Release archive for the App Store, signed for TEAM (default 
 		| xcbeautify --quiet
 	@echo "$(ARCHIVE) (build $(BUILD_NO))"
 
-# App Store Connect API key (App Manager). Only the issuer id must come from env.
+# App Store Connect API key (App Manager). Env wins; otherwise the local env
+# file (plain KEY=VALUE: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH) fills them in.
+ifeq ($(origin ASC_ISSUER_ID),undefined)
+-include $(HOME)/.appstoreconnect/deco-ios.env
+endif
 ASC_KEY_ID   ?= 6XLGST79AD
 ASC_KEY_PATH ?= $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8
 ASC_AUTH = $(if $(ASC_ISSUER_ID),-authenticationKeyPath "$(ASC_KEY_PATH)" \
 	-authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID))
 
-testflight: ## Archive + upload to TestFlight. Needs ASC_ISSUER_ID (key id/path default).
+testflight: ## Archive + upload to TestFlight. Key from env or ~/.appstoreconnect/deco-ios.env.
 	@test -n "$(ASC_KEY_ID)" -a -n "$(ASC_ISSUER_ID)" -a -f "$(ASC_KEY_PATH)" || { \
-		echo "Set ASC_ISSUER_ID (and ASC_KEY_ID/ASC_KEY_PATH if not the default key)."; exit 1; }
+		echo "Set ASC_ISSUER_ID/ASC_KEY_ID/ASC_KEY_PATH, or put them in ~/.appstoreconnect/deco-ios.env."; exit 1; }
 	@$(MAKE) --no-print-directory archive
 	@set -o pipefail; xcodebuild -exportArchive -archivePath $(ARCHIVE) \
 		-exportOptionsPlist scripts/ExportOptions.plist \
