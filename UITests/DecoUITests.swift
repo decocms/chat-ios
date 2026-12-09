@@ -545,6 +545,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.switches["account.messageVia"].value as? String, "0", "sent via not off by default")
         app.swipeUp(velocity: .slow)
         captureScreen("settings-message-via")
+        // The footer names the build: "deco.chat <version> (<build>)".
+        let version = app.staticTexts["account.version"]
+        app.scrollTo(version)
+        XCTAssertNotNil(version.label.range(of: #"^deco\.chat [0-9.]+ \([0-9.]+\)$"#, options: .regularExpression),
+                        "no version footer: \(version.label)")
+        captureScreen("settings-version")
     }
 
     /// profile.person-card: a tap on someone's face opens their card.

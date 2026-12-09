@@ -35,6 +35,11 @@ struct SettingsView: View {
                 CloudSettings(api: api, status: $status, error: $error)
                 deviceSection
                 accountSection
+                Section {} footer: {
+                    Text(verbatim: "deco.chat \(Self.version)")
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier(A11y.Account.version)
+                }
             }
             .navigationTitle("Configurações")
             .navigationBarTitleDisplayMode(.inline)
@@ -138,6 +143,12 @@ struct SettingsView: View {
         } footer: {
             Text("Com a trava, abrir o app ou voltar depois de 5 minutos pede Face ID.")
         }
+    }
+
+    /// "1.0 (42)": CFBundleShortVersionString (CFBundleVersion), what TestFlight and a bug report name.
+    static var version: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
     }
 
     private var accountSection: some View {
