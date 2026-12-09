@@ -1082,6 +1082,16 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(workers.contains("'s ") && !workers.contains(" de "), "working card mixes languages: \(workers)")
     }
 
+    /// rich-text.mentions: a mention link opens the person's profile in the app.
+    func testMentionLinkOpensTheProfile() {
+        let app = openSampleRoom()
+        let mention = app.links["@gui"]
+        XCTAssertTrue(mention.waitForExistence(timeout: 5), "mention is not a link")
+        mention.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "profile not opened")
+        captureScreen("mention-profile")
+    }
+
     /// composer.poll-create
     func testCreatePoll() {
         let app = openSampleRoom()

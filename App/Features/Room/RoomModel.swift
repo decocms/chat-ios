@@ -1042,7 +1042,7 @@ extension RoomSnapshot {
                         text: "Plano: começo pelo épico 1 (Base).\n- login com escopo `person`\n- salas com **não lidas**\n\n```\nmake loop\n```",
                         kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2", reactions: ["👍": ["rafael@deco.cx"]],
                         sentVia: "cli"),
-                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí @gui, veja https://github.com/decocms/chat-ios/pull/3",
+                Message(id: 4, author: "rafael@deco.cx", ts: now - 300_000, text: "faz mais **simétrico** aí [@gui](https://chat.decocms.com/u/gui), veja https://github.com/decocms/chat-ios/pull/3",
                         replyTo: 3, files: [Message.File(id: "f1", name: "briefing.pdf", type: "application/pdf"),
                                 Message.File(id: "a1", name: "nota de voz.wav", type: "audio/wav")], sentVia: "android"),
                 Message(id: 5, thread: "a5671a52", author: "gui@deco.cx", ts: now - 200_000, text: "funcionou"),

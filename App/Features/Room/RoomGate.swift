@@ -30,6 +30,22 @@ struct RoomLink: Hashable {
     }
 }
 
+/// A mention link (mentions-as-links, decocms/chat shared/inline/urls.ts): `/u/<uid or handle>` a person,
+/// `/a/<id>` an agent. Tapped, it opens the profile in the app.
+enum ProfileLink: Hashable {
+    case person(String), agent(String)
+
+    init?(_ url: URL) {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard url.host?.hasSuffix("chat.decocms.com") == true, parts.count == 2, !parts[1].isEmpty else { return nil }
+        switch parts[0] {
+        case "u": self = .person(parts[1])
+        case "a": self = .agent(parts[1])
+        default: return nil
+        }
+    }
+}
+
 /// A room you may not be in yet: asks the server where you stand
 /// (`/auth/room/:id`) and offers what fits — ask for access, accept an invite,
 /// or say the room doesn't exist (auth.access-request, auth.invite-accept,

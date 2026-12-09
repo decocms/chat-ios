@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Deco
@@ -231,6 +232,20 @@ final class BaseEpicTests: XCTestCase {
         let apis = try XCTUnwrap(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         let defaults = try XCTUnwrap(apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" })
         XCTAssertEqual(defaults["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+    }
+
+    /// rich-text.mentions: a mention link is a person's (/u/) or an agent's (/a/) profile, bold, yours in purple.
+    func testMentionLinksOpenProfiles() throws {
+        XCTAssertEqual(ProfileLink(URL(string: "https://chat.decocms.com/u/gui")!), .person("gui"))
+        XCTAssertEqual(ProfileLink(URL(string: "https://chat.decocms.com/a/a_12ab")!), .agent("a_12ab"))
+        XCTAssertNil(ProfileLink(URL(string: "https://chat.decocms.com/b/5eb8262ac56f")!))
+        XCTAssertNil(ProfileLink(URL(string: "https://example.com/u/gui")!))
+        let text = MarkdownBlock.inline("oi [@gui](https://chat.decocms.com/u/gui)!", context: RichContext(me: ["gui"]))
+        let run = try XCTUnwrap(text.runs.first { $0.link != nil })
+        XCTAssertEqual(String(text[run.range].characters), "@gui")
+        XCTAssertEqual(run.link?.absoluteString, "https://chat.decocms.com/u/gui")
+        XCTAssertEqual(run.font, .body.weight(.bold))
+        XCTAssertEqual(run.foregroundColor, Color(hex: 0x6F5FE0))
     }
 
     func testRoomLinksFromEveryEntrance() {

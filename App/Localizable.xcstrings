@@ -3640,6 +3640,16 @@
         }
       }
     },
+    "Perfil indisponível": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile unavailable"
+          }
+        }
+      }
+    },
     "Perfil público": {
       "localizations": {
         "en": {

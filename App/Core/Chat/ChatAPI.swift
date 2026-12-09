@@ -58,6 +58,11 @@ struct ChatAPI {
         try await get("/auth/profile/\(who.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? who)")
     }
 
+    /// An agent and its person's handle (`/auth/agent/:id`), for a mention link to it.
+    func agent(_ id: String) async throws -> AgentInfo {
+        try await get("/auth/agent/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)")
+    }
+
     // MARK: Rooms by link
 
     /// Where you stand with a room from its link (`/auth/room/:id`).
@@ -482,6 +487,13 @@ struct RoomAccess: Decodable, Equatable {
 struct ProfileSettings: Decodable, Equatable {
     let handle: String
     let `public`: Bool
+}
+
+struct AgentInfo: Decodable, Equatable {
+    let id: String
+    let name: String
+    /// The handle of the agent's person.
+    let owner: String
 }
 
 struct Profile: Decodable, Equatable {
