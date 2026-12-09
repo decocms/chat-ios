@@ -14,7 +14,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder)
+        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
         var id: String {
             switch self {
             case .settings: "settings"
@@ -23,6 +23,7 @@ struct HomeView: View {
             case let .edit(book): "edit-\(book.id)"
             case let .route(text, _): "route-\(text)"
             case let .folder(folder): "folder-\(folder.id)"
+            case let .profile(link): "profile-\(link)"
             }
         }
     }
@@ -73,6 +74,7 @@ struct HomeView: View {
         .tint(Theme.foreground)
         // A room link opens in the app: tapped in a message, or handed to the app.
         .environment(\.openURL, OpenURLAction { url in
+            if let profile = ProfileLink(url) { sheet = .profile(profile); return .handled }
             guard let link = RoomLink(url) else { return .systemAction }
             path.append(link)
             return .handled
@@ -92,6 +94,8 @@ struct HomeView: View {
                 EditRoomSheet(book: book, model: model, auth: auth)
             case let .folder(folder):
                 FolderSettingsSheet(folder: folder, model: model)
+            case let .profile(link):
+                MentionProfile(api: model.api, link: link)
             case let .route(text, suggestion):
                 RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
                     self.sheet = nil

@@ -168,8 +168,15 @@ enum MarkdownBlock: Equatable {
         return "# " + (context.rooms[link.roomID] ?? String(localized: "sala"))
     }
 
-    /// @mentions in bold; yours in strong purple (rich-text.mentions).
+    /// @mentions in bold; yours in strong purple (rich-text.mentions). A mention link (`[@gui](…/u/gui)`) stays a
+    /// link to the profile, drawn the same way.
     private static func mentions(_ out: inout AttributedString, _ context: RichContext) {
+        for run in out.runs {
+            guard let url = run.link, ProfileLink(url) != nil else { continue }
+            out[run.range].font = .body.weight(.bold)
+            let name = String(out[run.range].characters).drop { $0 == "@" }.lowercased()
+            if context.me.contains(name) { out[run.range].foregroundColor = Color(hex: 0x6F5FE0) }
+        }
         let plain = String(out.characters)
         guard let regex = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#) else { return }
         for match in regex.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
