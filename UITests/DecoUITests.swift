@@ -585,8 +585,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
         XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
-        XCTAssertTrue(app.descendants(matching: .any)["home.waits.5eb8262ac56f"].exists, "no waiting-on-you badge")
-        XCTAssertTrue(app.descendants(matching: .any)["home.centerCount"].exists, "no count on your face")
+        XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 não lidas para você")
+        XCTAssertEqual(app.staticTexts["home.centerCount"].label, "1")
         captureScreen("home")
     }
 

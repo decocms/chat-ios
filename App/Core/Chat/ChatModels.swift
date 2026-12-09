@@ -15,6 +15,8 @@ struct Me: Decodable, Equatable {
     /// Your self-DM ("Você").
     var dm: String? = nil
     var waits: [Wait]? = nil
+    /// Unread conversations addressed to you, by room and thread.
+    var counts: [String: [String: Int]]? = nil
     /// Message requests waiting on you, and yours to others.
     var requests: [FriendRequest]? = nil
     var sent: [SentRequest]? = nil
@@ -66,7 +68,21 @@ struct Me: Decodable, Equatable {
     }
 
     /// How many things wait on you in each room (inbox.wait-badges).
-    func waitCount(_ bookID: String) -> Int { (waits ?? []).filter { $0.book_id == bookID }.count }
+    func unreadCounts(in room: String) -> [String: Int] {
+        if let counts { return counts[room] ?? [:] }
+        var unread: [String: Int] = [:]
+        for wait in waits ?? [] where wait.book_id == room && wait.ref.hasPrefix("u") {
+            unread[wait.thread ?? String(wait.ref.dropFirst())] = 1
+        }
+        return unread
+    }
+
+    func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+
+    var unreadForYou: Int {
+        let rooms = counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id))
+        return rooms.reduce(0) { $0 + unreadForYou(in: $1) }
+    }
 
     struct Invite: Decodable, Equatable, Identifiable {
         let book_id: String
