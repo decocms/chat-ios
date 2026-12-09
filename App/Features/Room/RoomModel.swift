@@ -989,7 +989,7 @@ final class RoomModel {
 extension RoomSnapshot {
     /// One thread with each interactive kind, apart from main so main's ids stay put.
     static func interactiveSamples(now: Double) -> [Message] {
-        var hook = Message(id: -20, thread: "c2c2c2c2", author: "gui@deco.cx", ts: now - 30000, text: "Build 42 passou ✅",
+        var hook = Message(id: -20, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 60000, text: "Build 42 passou ✅",
                            kind: "agent", agentName: "GitHub Actions")
         hook.agentKind = "webhook"
         hook.agentID = "a_hook1"

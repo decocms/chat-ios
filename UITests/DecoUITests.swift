@@ -1094,8 +1094,12 @@ final class DecoUITests: XCTestCase {
 
     /// chat.thread-webhooks: a webhook's message is named by the webhook, not as a person's agent.
     func testWebhookMessageShowsItsName() {
-        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2")
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.-20"].waitForExistence(timeout: 10), "webhook message not shown")
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
+        let hook = app.descendants(matching: .any)["room.message.-20"]
+        _ = hook.waitForExistence(timeout: 10)
+        // The thread's first line: above the fold when it opens at the bottom.
+        for _ in 0 ..< 6 where !(hook.exists && hook.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(hook.exists, "webhook message not shown")
         XCTAssertTrue(app.staticTexts["GitHub Actions"].exists, "webhook not named by itself")
         XCTAssertFalse(app.staticTexts["GitHub Actions de Gui"].exists, "webhook named as Gui's agent")
         captureScreen("webhook")
