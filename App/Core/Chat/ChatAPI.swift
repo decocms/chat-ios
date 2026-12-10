@@ -142,6 +142,12 @@ struct ChatAPI {
         return try await (send("POST", "/api/friends", json: body) as Result).id
     }
 
+    /// dms.group: a private group conversation with these people (2 to 20, you not counted).
+    /// Whom you can DM without asking joins at once; the others get a room invite (`invited`).
+    func openGroup(_ emails: [String]) async throws -> GroupResult {
+        try await send("POST", "/api/groups", json: ["emails": emails])
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }
@@ -553,11 +559,53 @@ struct Inbox: Decodable, Equatable {
     var tasks: [Task]
 }
 
+/// `POST /api/groups` (shared/schemas.ts `GroupResult`).
+struct GroupResult: Decodable, Equatable {
+    let id: String
+    var invited: [String]? = nil
+}
+
 struct ArchivedRoom: Decodable, Equatable, Identifiable {
     let id: String
     let title: String
     let archived_at: Double?
     let summary: String?
+    /// A DM, or a group conversation (dms.group): archived under "Conversas", not with the rooms.
+    var dm = false
+    var group = false
+
+    var isConversation: Bool { dm || group }
+
+    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false) {
+        self.id = id
+        self.title = title
+        self.archived_at = archived_at
+        self.summary = summary
+        self.dm = dm
+        self.group = group
+    }
+
+    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? ""
+        archived_at = (try? c.decodeIfPresent(Double.self, forKey: .archived_at)) ?? nil
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? nil
+        // A boolean in /api/archived; tolerate SQLite's 0/1 too.
+        func flag(_ key: CodingKeys) -> Bool {
+            ((try? c.decodeIfPresent(Bool.self, forKey: key)) ?? nil) == true
+                || ((try? c.decodeIfPresent(Int.self, forKey: key)) ?? nil) == 1
+        }
+        dm = flag(.dm)
+        group = flag(.group)
+    }
+
+    /// The archive's two lists, as the web's ArchivedPanel: rooms, then DMs and groups ("Conversas").
+    static func split(_ all: [ArchivedRoom]) -> (rooms: [ArchivedRoom], conversations: [ArchivedRoom]) {
+        (all.filter { !$0.isConversation }, all.filter(\.isConversation))
+    }
 }
 
 struct CompanyRooms: Decodable, Equatable {

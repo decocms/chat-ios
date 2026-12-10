@@ -37,6 +37,16 @@
         }
       }
     },
+    "%@ e mais %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %2$lld more"
+          }
+        }
+      }
+    },
     "%@ está fazendo isso · %@": {
       "localizations": {
         "en": {
@@ -202,6 +212,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld queued"
+          }
+        }
+      }
+    },
+    "%lld online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld online"
           }
         }
       }
@@ -511,6 +531,16 @@
         }
       }
     },
+    "Adicionar %@ ao grupo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@ to the group"
+          }
+        }
+      }
+    },
     "Adicionar agent": {
       "localizations": {
         "en": {
@@ -527,6 +557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add option"
+          }
+        }
+      }
+    },
+    "Adicione mais uma pessoa para criar o grupo privado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add one more person to start the private group."
           }
         }
       }
@@ -1511,6 +1551,26 @@
         }
       }
     },
+    "Criar grupo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start group"
+          }
+        }
+      }
+    },
+    "Criar grupo com %lld pessoas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start group with %lld people"
+          }
+        }
+      }
+    },
     "Criar sala": {
       "localizations": {
         "en": {
@@ -2300,6 +2360,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recording"
+          }
+        }
+      }
+    },
+    "Grupo com %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group with %@"
           }
         }
       }
@@ -4270,6 +4340,16 @@
         }
       }
     },
+    "Salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms"
+          }
+        }
+      }
+    },
     "Salas arquivadas": {
       "localizations": {
         "en": {
@@ -4726,6 +4806,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Threads"
+          }
+        }
+      }
+    },
+    "Tirar %@ do grupo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@ from the group"
           }
         }
       }

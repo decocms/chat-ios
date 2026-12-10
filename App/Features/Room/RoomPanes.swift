@@ -430,7 +430,7 @@ struct PeoplePane: View {
                         .disabled(!email.contains("@"))
                         .accessibilityIdentifier(A11y.Pane.invite)
                 }
-                if let domain = org?.domain, !model.book.isDM {
+                if let domain = org?.domain, !model.book.isConversation {
                     Toggle("Aberta pra @\(domain)", isOn: Binding(get: { org?.org != nil }, set: { on in
                         Task { await run { org = try await api.setOrgOpen(model.book.id, on) } }
                     }))

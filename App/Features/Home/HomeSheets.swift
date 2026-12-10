@@ -166,7 +166,9 @@ struct NewRoomSheet: View {
 }
 
 /// "Nova mensagem" (dms.new-message): someone from your rooms, or any email.
-/// The DM opens at once, or the message goes as a request.
+/// The DM opens at once, or the message goes as a request. The "+" on a person
+/// adds them to a group instead (dms.group): with two or more, "Criar grupo com
+/// N pessoas" makes a private group conversation and opens it.
 struct NewMessageSheet: View {
     let model: HomeModel
     let opened: (String) -> Void
@@ -174,7 +176,14 @@ struct NewMessageSheet: View {
     @State private var text = ""
     @State private var sentTo: String?
     @State private var error: String?
+    /// The people picked for a group, in the order they were added.
+    @State private var picked: [Me.Person] = []
+    @State private var creating = false
     @Environment(\.dismiss) private var dismiss
+
+    /// The server's bounds (shared/schemas.ts GroupBody): 2 to 20 people, you not counted.
+    static let groupMin = 2
+    static let groupMax = 20
 
     private var people: [Me.Person] {
         let all = model.me?.people ?? []
@@ -192,6 +201,7 @@ struct NewMessageSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if !picked.isEmpty { groupSection }
                 TextField("Nome ou email", text: $query)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Home.newMessageSearch)
@@ -207,24 +217,92 @@ struct NewMessageSheet: View {
                     }
                 }
                 Section("Pessoas das suas salas") {
-                    ForEach(people) { person in
-                        Button { Task { await write(person.email) } } label: {
-                            HStack(spacing: 10) {
-                                Avatar(email: person.email, name: person.name ?? person.email, photoVersion: person.avatar, size: 34)
-                                VStack(alignment: .leading) {
-                                    Text(person.name ?? person.email).foregroundStyle(Theme.foreground)
-                                    Text(person.email).font(.caption).foregroundStyle(Theme.mutedForeground)
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier(A11y.Home.person(person.email))
-                    }
+                    ForEach(people) { person in personRow(person) }
                 }
                 if let error { Text(error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Nova mensagem")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } } }
+        }
+    }
+
+    /// A tap on the person opens the DM in one step; the "+" adds them to the group.
+    private func personRow(_ person: Me.Person) -> some View {
+        let isPicked = picked.contains { $0.email == person.email }
+        return HStack(spacing: 10) {
+            Button { Task { await write(person.email) } } label: {
+                HStack(spacing: 10) {
+                    Avatar(email: person.email, name: person.name ?? person.email, photoVersion: person.avatar, size: 34)
+                    VStack(alignment: .leading) {
+                        Text(person.name ?? person.email).foregroundStyle(Theme.foreground)
+                        Text(person.email).font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier(A11y.Home.person(person.email))
+            Button { toggle(person) } label: {
+                Image(systemName: isPicked ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(isPicked ? Theme.primary : Theme.mutedForeground)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!isPicked && picked.count >= Self.groupMax)
+            .accessibilityLabel(isPicked ? "Tirar \(person.name ?? person.email) do grupo" : "Adicionar \(person.name ?? person.email) ao grupo")
+            .accessibilityIdentifier(A11y.Home.addToGroup(person.email))
+        }
+    }
+
+    /// The chips of the people picked, and the button that makes the group.
+    @ViewBuilder private var groupSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(picked) { person in
+                        Button { toggle(person) } label: {
+                            HStack(spacing: 4) {
+                                Text(person.name ?? person.email).lineLimit(1)
+                                Image(systemName: "xmark").font(.caption2.weight(.bold))
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 10).frame(height: 30)
+                            .background(Capsule().fill(Theme.muted))
+                            .foregroundStyle(Theme.foreground)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Tirar \(person.name ?? person.email) do grupo")
+                        .accessibilityIdentifier(A11y.Home.groupChip(person.email))
+                    }
+                }
+            }
+            Button { Task { await createGroup() } } label: {
+                HStack {
+                    Label(picked.count < Self.groupMin ? String(localized: "Criar grupo")
+                          : String(localized: "Criar grupo com \(picked.count) pessoas"), systemImage: "person.3")
+                        .font(.body.weight(.semibold))
+                    Spacer()
+                    if creating { ProgressView() }
+                }
+            }
+            .disabled(picked.count < Self.groupMin || creating)
+            .accessibilityIdentifier(A11y.Home.createGroup)
+        } footer: {
+            if picked.count < Self.groupMin {
+                Text("Adicione mais uma pessoa para criar o grupo privado.")
+                    .accessibilityIdentifier(A11y.Home.groupHint)
+            }
+        }
+    }
+
+    private func toggle(_ person: Me.Person) {
+        if let index = picked.firstIndex(where: { $0.email == person.email }) {
+            picked.remove(at: index)
+        } else if picked.count < Self.groupMax {
+            picked.append(person)
         }
     }
 
@@ -238,6 +316,18 @@ struct NewMessageSheet: View {
             }
             if let id { opened(id) } else { sentTo = email }
             await model.load()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// POST /api/groups, then /api/me again before it opens: the room opens with a DM's bar
+    /// only once the list knows it is a group.
+    private func createGroup() async {
+        creating = true
+        defer { creating = false }
+        do {
+            let id = HomeModel.usesSampleData ? Me.sampleGroupID : try await model.api.openGroup(picked.map(\.email)).id
+            await model.load()
+            opened(id)
         } catch { self.error = error.localizedDescription }
     }
 }

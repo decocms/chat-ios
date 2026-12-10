@@ -48,8 +48,18 @@ enum A11y {
         static let newMessageSearch = "home.newMessageSearch"
         static let writeTo = "home.writeTo"
         static let requestSent = "home.requestSent"
+        /// dms.group: "Criar grupo com N pessoas", and its hint while it needs one more person.
+        static let createGroup = "home.createGroup"
+        static let groupHint = "home.groupHint"
+        static func addToGroup(_ email: String) -> String { "home.addToGroup.\(email)" }
+        static func groupChip(_ email: String) -> String { "home.groupChip.\(email)" }
+        static func groupFace(_ id: String) -> String { "home.groupFace.\(id)" }
         static let archived = "home.archived"
         static let archivedList = "home.archivedList"
+        /// The archive's headings: rooms, then DMs and groups (dms.group).
+        static let archivedRooms = "home.archivedRooms"
+        static let archivedConversations = "home.archivedConversations"
+        static func archivedRow(_ id: String) -> String { "home.archivedRow.\(id)" }
         static let company = "home.company"
         static let markRead = "home.markRead"
         static let edit = "home.edit"
@@ -332,6 +342,8 @@ enum A11y {
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
         static let backToMain = "room.backToMain"
+        /// dms.group: the group's faces in the bar.
+        static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
         static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
         static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }

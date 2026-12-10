@@ -169,6 +169,24 @@ final class RoomModel {
         return people == 1 ? String(localized: "só você") : String(localized: "\(people) pessoas")
     }
 
+    /// A group conversation's other people: the room's members once the socket says,
+    /// else the list's members (dms.group).
+    var groupPeople: [String] {
+        let all = members.isEmpty ? book.others(me: me ?? "") : members
+        return all.filter { $0 != me }
+    }
+
+    /// A group conversation's subtitle, like a WhatsApp group's (web RoomHeader mainSubtitle):
+    /// "2 online" with someone here, else the others' first names (five, then "e mais N").
+    var groupSubtitle: String {
+        let people = groupPeople
+        let here = online.filter { $0 != me && people.contains($0) }.count
+        if here > 0 { return String(localized: "\(here) online") }
+        let names = people.map { displayName($0).split(separator: " ").first.map(String.init) ?? $0 }
+        let shown = names.prefix(5).joined(separator: ", ")
+        return names.count > 5 ? String(localized: "\(shown) e mais \(names.count - 5)") : shown
+    }
+
     // MARK: Socket
 
     func start(auth: AuthModel) {
@@ -180,6 +198,12 @@ final class RoomModel {
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
+            // A sample group conversation: its own people, nobody else online.
+            if book.isGroup, let people = book.members {
+                snapshot.members = people.split(separator: ",").map(String.init)
+                snapshot.online = [snapshot.me ?? ""]
+                snapshot.names?["valls@deco.cx"] = "Valls"
+            }
             Task {
                 if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
                 apply(.state(snapshot))
