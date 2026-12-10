@@ -647,9 +647,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "group didn't open")
         XCTAssertTrue(app.descendants(matching: .any)["room.groupFace"].waitForExistence(timeout: 5), "no group face in the bar")
         captureScreen("group-room")
-        XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 5), "no DM search in the group's bar")
-        XCTAssertTrue(app.buttons["pane.open.people"].exists, "no Pessoas in the group's bar")
+        // In the bar itself, not folded by iOS into its overflow ("TopOverflowBarButtonItem").
+        XCTAssertTrue(app.navigationBars.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas in the group's bar")
+        XCTAssertFalse(app.buttons["TopOverflowBarButtonItem"].exists, "iOS folded the group's bar into its overflow")
         XCTAssertFalse(app.buttons["pane.open.doc"].exists, "a group shows Doc")
+        // Search in the conversation is under ⋮.
+        app.buttons["pane.more"].tap()
+        XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 5), "no search under ⋮ in a group")
     }
 
     /// dms.group: the group sits in Conversas with the DMs, with its group face and author in the
@@ -771,6 +775,25 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
         restore.tap()
         XCTAssertFalse(restore.waitForExistence(timeout: 2))
+    }
+
+    /// dms.group: archived DMs and groups sit under "Conversas", after the rooms, not mixed with them.
+    func testArchivedConversationsHaveTheirOwnSection() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.account"].tap()
+        app.buttons["home.archived"].tap()
+        let rooms = app.staticTexts["home.archivedRooms"]
+        let conversations = app.staticTexts["home.archivedConversations"]
+        XCTAssertTrue(conversations.waitForExistence(timeout: 5), "no Conversas heading in the archive")
+        XCTAssertTrue(rooms.exists, "no Salas heading in the archive")
+        let room = app.descendants(matching: .any)["home.archivedRow.old0000001"]
+        let group = app.descendants(matching: .any)["home.archivedRow.grpold00001"]
+        let dm = app.descendants(matching: .any)["home.archivedRow.dmold000001"]
+        XCTAssertTrue(room.exists && group.exists && dm.exists)
+        XCTAssertLessThan(room.frame.minY, conversations.frame.minY, "a room under Conversas")
+        XCTAssertGreaterThan(group.frame.minY, conversations.frame.minY, "the group is with the rooms")
+        XCTAssertGreaterThan(dm.frame.minY, conversations.frame.minY, "the DM is with the rooms")
+        captureScreen("archived-conversations")
     }
 
     /// home.company-rooms: rooms of your domain with Entrar.

@@ -202,6 +202,7 @@ final class RoomModel {
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)
                 snapshot.online = [snapshot.me ?? ""]
+                snapshot.names?["valls@deco.cx"] = "Valls"
             }
             Task {
                 if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }

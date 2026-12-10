@@ -62,4 +62,20 @@ final class GroupTests: XCTestCase {
         group.lastBy = "bia@x.com"; group.lastByName = "Bia Souza"; group.lastText = "oi"
         XCTAssertEqual(group.preview(me: "a@x.com"), "Bia: oi")
     }
+
+    /// /api/archived: DMs and groups go under "Conversas", the rest are rooms (web ArchivedPanel).
+    func testArchiveSplitsConversationsFromRooms() throws {
+        let json = #"""
+        {"books":[
+          {"id":"r","title":"Sala","archived_at":3,"dm":false,"group":false,"folder":null,"members":"a@x.com"},
+          {"id":"g","title":"Ana, Bia","archived_at":2,"dm":false,"group":true},
+          {"id":"d","title":"Caio","archived_at":1,"dm":1}
+        ]}
+        """#
+        struct Result: Decodable { let books: [ArchivedRoom] }
+        let all = try JSONDecoder().decode(Result.self, from: Data(json.utf8)).books
+        let split = ArchivedRoom.split(all)
+        XCTAssertEqual(split.rooms.map(\.id), ["r"])
+        XCTAssertEqual(split.conversations.map(\.id), ["g", "d"])
+    }
 }

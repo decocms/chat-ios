@@ -4340,6 +4340,16 @@
         }
       }
     },
+    "Salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms"
+          }
+        }
+      }
+    },
     "Salas arquivadas": {
       "localizations": {
         "en": {

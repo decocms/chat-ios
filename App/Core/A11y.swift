@@ -56,6 +56,10 @@ enum A11y {
         static func groupFace(_ id: String) -> String { "home.groupFace.\(id)" }
         static let archived = "home.archived"
         static let archivedList = "home.archivedList"
+        /// The archive's headings: rooms, then DMs and groups (dms.group).
+        static let archivedRooms = "home.archivedRooms"
+        static let archivedConversations = "home.archivedConversations"
+        static func archivedRow(_ id: String) -> String { "home.archivedRow.\(id)" }
         static let company = "home.company"
         static let markRead = "home.markRead"
         static let edit = "home.edit"
