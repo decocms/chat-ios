@@ -394,6 +394,7 @@ enum A11y {
         static let suggestionDismiss = "room.suggestionDismiss"
         static let resend = "room.resend"
         static let checked = "room.checked"
+        static let typing = "room.typing"
         static func thread(_ id: String) -> String { "room.thread.\(id)" }
         static func message(_ id: Int) -> String { "room.message.\(id)" }
         static func quote(_ id: Int) -> String { "room.quote.\(id)" }
