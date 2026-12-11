@@ -310,7 +310,8 @@ struct RoomView: View {
                         }
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            grouped: previous.map { $0.author == message.author && $0.isAgent == message.isAgent
+                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
+                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             onReply: { model.replyingTo = message; composerFocused = true },

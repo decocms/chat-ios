@@ -66,6 +66,9 @@ struct MessageRow: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
+                if let quoted = message.replyTo {
+                    quote(quoted)
+                }
                 if !grouped {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: stacked ? .center : .firstTextBaseline, spacing: 8) {
@@ -95,9 +98,6 @@ struct MessageRow: View {
                         }
                     }
                     .padding(.bottom, -2)
-                }
-                if let quoted = message.replyTo {
-                    quote(quoted)
                 }
                 content
                 if !message.reactions.isEmpty {
@@ -294,22 +294,40 @@ struct MessageRow: View {
         }
     }
 
-    /// The message it answers; a tap scrolls there (chat.reply).
+    /// The message it answers, on a line of 22 above the name (web Message.svelte): its author's face 16, @name and
+    /// the start of its text; a line with a rounded corner ties it to this message's face. A tap scrolls there (chat.reply).
     private func quote(_ id: Int) -> some View {
         let original = model.message(id)
+        // Where this message's face is centred, from the content's leading edge, and how far the name starts.
+        let faceMid: CGFloat = stacked ? 14 : -36, nameX: CGFloat = stacked ? 36 : 0
         return Button { onQuote(id) } label: {
             HStack(spacing: 6) {
-                Rectangle().fill(Theme.border).frame(width: 3)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem")).font(.caption.weight(.semibold))
-                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
-                        .font(.caption).lineLimit(1)
+                if let original {
+                    Avatar(email: original.author, name: model.displayName(original.author),
+                           photoVersion: model.avatars[original.author], size: 16)
                 }
-                .foregroundStyle(Theme.mutedForeground)
+                Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground).lineLimit(1)
+                    .layoutPriority(1)
+                Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
+                    .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: 22)
+            .padding(.leading, nameX)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) {
+            // The tie: from the middle of the quote line, left and down to the face below.
+            Path { path in
+                path.move(to: CGPoint(x: nameX - 4, y: 11))
+                path.addLine(to: CGPoint(x: faceMid + 8, y: 11))
+                path.addQuadCurve(to: CGPoint(x: faceMid, y: 19), control: CGPoint(x: faceMid, y: 11))
+                path.addLine(to: CGPoint(x: faceMid, y: 26))
+            }
+            .stroke(Theme.border, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .allowsHitTesting(false)
+        }
         .accessibilityIdentifier(A11y.Room.quote(message.id))
     }
 

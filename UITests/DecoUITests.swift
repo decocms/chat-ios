@@ -72,6 +72,10 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(face.frame.width, 28, accuracy: 1, "the face is not the stacked 28")
         XCTAssertLessThan(file.frame.minX, face.frame.maxX, "the message's parts sit beside the face, not under it")
         XCTAssertLessThan(face.frame.maxY, file.frame.minY, "the parts are not under the name line")
+        // chat.reply: the quote is a line above the name, as on the web, not a block under it.
+        let quote = app.buttons["room.quote.4"]
+        XCTAssertTrue(quote.exists, "no quote on the reply")
+        XCTAssertLessThanOrEqual(quote.frame.maxY, face.frame.minY + 1, "the quote is not above the name line")
         XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
