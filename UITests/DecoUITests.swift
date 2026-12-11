@@ -1021,6 +1021,91 @@ final class DecoUITests: XCTestCase {
         app.buttons["room.send"].tap()
     }
 
+    /// chat.message-actions: each action of the long-press menu does what it says (thread, select, forward, edit and
+    /// delete have their own tests below), and the reactions sit on one row.
+    func testMessageMenuActions() {
+        let app = openSampleRoom()
+        longPress(app, message: 4)
+        let heart = app.buttons["❤️"], picker = app.buttons["Escolher emoji"]
+        XCTAssertTrue(heart.waitForExistence(timeout: 3), "no menu")
+        XCTAssertEqual(heart.frame.midY, picker.frame.midY, accuracy: 4, "the reactions wrap")
+        heart.tap()
+        XCTAssertTrue(app.buttons["room.reaction.4.❤️"].waitForExistence(timeout: 3), "didn't react")
+
+        longPress(app, message: 4)
+        picker.tap()
+        let field = app.textFields["emoji.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no emoji picker")
+        field.tap()
+        field.typeText("party")
+        app.buttons["emoji.🎉"].tap()
+        XCTAssertTrue(app.buttons["room.reaction.4.🎉"].waitForExistence(timeout: 3), "didn't react from the picker")
+
+        longPress(app, message: 4)
+        app.buttons["room.action.reply"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].waitForExistence(timeout: 3), "didn't reply")
+
+        for (action, copied) in [("copyText", "faz mais **simétrico** aí"), ("copyLink", "https://chat.decocms.com/b/5eb8262ac56f#m4")] {
+            let app = openSampleRoom()
+            longPress(app, message: 4)
+            app.buttons["room.action.\(action)"].tap()
+            let composer = app.textFields["room.composer"]
+            composer.tap()
+            composer.press(forDuration: 1.2)
+            let paste = app.descendants(matching: .any)["Colar"].firstMatch
+            XCTAssertTrue(paste.waitForExistence(timeout: 3), "no Colar")
+            paste.tap()
+            let pasted = composer.value as? String ?? ""
+            XCTAssertTrue(pasted.contains(copied), "\(action) copied \(pasted)")
+        }
+    }
+
+    /// The menu works while the room changes under it: every event used to replace its items, dropping the touch on them.
+    func testMessageMenuWorksWhileTheRoomChanges() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_BUSY"] = "0.5"
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        longPress(app, message: 4)
+        let reply = app.buttons["room.action.reply"]
+        XCTAssertTrue(reply.waitForExistence(timeout: 3), "no menu")
+        sleep(3)
+        XCTAssertTrue(reply.exists, "the menu closed by itself")
+        captureScreen("message-menu-busy")
+        // Held for longer than the room stays still.
+        reply.press(forDuration: 0.7)
+        XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].waitForExistence(timeout: 3), "the touch was dropped")
+    }
+
+    /// The lifted message has its own background: over the dimmed room, it's the only thing as light as the page.
+    func testLiftedMessageIsOpaque() throws {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f", pinTheme: false)
+            longPress(app, message: 3)
+            XCTAssertTrue(app.buttons["room.action.reply"].waitForExistence(timeout: 3), "no menu")
+            sleep(1)
+            captureScreen("message-menu-\(theme)")
+            let page: ClosedRange<UInt8> = theme == "light" ? 0xFA ... 0xFF : 0x11 ... 0x13  // Theme.background
+            XCTAssertGreaterThan(try share(of: page), 0.08, "the lifted message is see-through (\(theme))")
+            app.terminate()
+        }
+    }
+
+    /// How much of the screen has all three channels in `range`.
+    private func share(of range: ClosedRange<UInt8>) throws -> Double {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let width = 100, height = 200
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let hits = stride(from: 0, to: pixels.count, by: 4).filter { i in (0 ..< 3).allSatisfy { range.contains(pixels[i + $0]) } }
+        return Double(hits.count) / Double(width * height)
+    }
+
     /// chat.edit + chat.delete on your own message.
     func testEditAndDeleteYourMessage() {
         let app = openSampleRoom()
@@ -1032,6 +1117,11 @@ final class DecoUITests: XCTestCase {
         composer.clearAndType("versão dois")
         app.buttons["room.send"].tap()
         XCTAssertTrue(app.staticTexts["(editada)"].waitForExistence(timeout: 3), "no (editada)")
+        longPress(app, message: 6)
+        app.buttons["interactive.actionHistory"].tap()
+        XCTAssertTrue(app.staticTexts["primeira versão"].waitForExistence(timeout: 3), "no history")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(app.staticTexts["primeira versão"].waitForNonExistence(timeout: 3), "history still up")
         longPress(app, message: 6)
         app.buttons["room.action.delete"].tap()
         app.buttons["room.confirmDelete"].firstMatch.tap()

@@ -2091,6 +2091,16 @@
         }
       }
     },
+    "Escolher emoji": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick an emoji"
+          }
+        }
+      }
+    },
     "Escrever em %@": {
       "localizations": {
         "en": {

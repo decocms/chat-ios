@@ -222,6 +222,7 @@ final class RoomModel {
                 apply(.state(snapshot))
                 // chat.typing-indicator: Rafael typing in main, for the UI test.
                 if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
+                if let seconds = env["DECO_SAMPLE_BUSY"].flatMap(Double.init) { await sampleTraffic(every: seconds) }
                 if env["DECO_SAMPLE_LOST"] != nil { apply(.accessLost(removed: true)) }
             }
             return
@@ -246,6 +247,27 @@ final class RoomModel {
         // One read per open: only agents with a version get their picture fetched.
         Task { [weak self, api = ChatAPI(origin: auth.origin, token: auth.accessToken), id = book.id] in
             if let avatars = try? await api.agentAvatars(id) { self?.agentAvatars = avatars }
+        }
+    }
+
+    /// A room that never sits still, for the UI tests (DECO_SAMPLE_BUSY = seconds between changes): Rafael types on
+    /// and off, comes and goes, reads, an agent's answer streams in, and every two seconds there's a new message.
+    private func sampleTraffic(every seconds: Double) async {
+        let rafael = "rafael@deco.cx"
+        var wrote = Date()
+        apply(.message(Message(id: 999, author: "gui@deco.cx", ts: wrote.timeIntervalSince1970 * 1000, text: "resposta",
+                               kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")))
+        for tick in 1 ... Int(600 / seconds) {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            let on = tick % 2 == 0
+            apply(.typer(by: rafael, thread: Self.main, start: on))
+            apply(.online(on ? [me ?? "", rafael] : [me ?? ""]))
+            apply(.receipts([Receipt(email: rafael, who: "Rafael", read: on ? 4 : 1, delivered: 4, person: true, name: nil)]))
+            apply(.delta(id: 999, text: String(repeating: "resposta ", count: tick % 40 + 1)))
+            if Date().timeIntervalSince(wrote) > 2 {
+                wrote = Date()
+                apply(.message(Message(id: 1000 + tick, author: rafael, ts: wrote.timeIntervalSince1970 * 1000, text: "mais uma \(tick)")))
+            }
         }
     }
 

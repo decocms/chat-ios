@@ -131,7 +131,9 @@ struct MessageRow: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 28)
-        .padding(.top, grouped ? 6 : 24)
+        // 24 between people, 6 within a group: 3 of it below, so the lifted message isn't cut at its last line.
+        .padding(.top, grouped ? 3 : 21)
+        .padding(.bottom, 3)
         .offset(x: -dragX)
         .overlay(alignment: .trailing) {
             Image(systemName: "arrowshape.turn.up.left.fill")
@@ -150,51 +152,25 @@ struct MessageRow: View {
         } settle: {
             withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragX = 0 }
         }
+        .background {
+            // chat.scroll-anchor: the message a link pointed to, lit for a moment.
+            if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
+        }
+        .liftedPreview(top: grouped ? 0 : 10)
         // chat.message-actions: reagir, responder, copiar, criar thread,
         // selecionar/encaminhar, editar e apagar (as suas).
         .contextMenu {
-            ControlGroup {
-                ForEach(Self.quickReactions.prefix(3), id: \.self) { emoji in
-                    Button(emoji) { model.react(message.id, emoji) }
-                }
-                Button { onEmoji() } label: { Image(systemName: "face.smiling") }
-            }
-            Button { onReply() } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
-                .accessibilityIdentifier(A11y.Room.actionReply)
-            Button { UIPasteboard.general.string = message.text } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
-            Button {
-                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)#m\(message.id)"
-            } label: { Label("Copiar link", systemImage: "link") }
-            if model.thread == RoomModel.main, !model.epics.contains(where: { $0.fromMsg == message.id }) {
-                Button { Task { await model.createThread(from: message) } } label: {
-                    Label("Criar thread", systemImage: "bubble.left.and.text.bubble.right")
-                }
-                .accessibilityIdentifier(A11y.Room.actionThread)
-            }
-            Button { model.selecting = true; model.selected = [message.id] } label: {
-                Label("Selecionar", systemImage: "checkmark.circle")
-            }
-            .accessibilityIdentifier(A11y.Room.actionSelect)
-            Button { onForward() } label: { Label("Encaminhar", systemImage: "arrowshape.turn.up.right") }
-                .accessibilityIdentifier(A11y.Room.actionForward)
-            if message.edited || message.deleted {
-                Button { Task { await model.askHistory(message) } } label: { Label("Histórico", systemImage: "clock.arrow.circlepath") }
-                    .accessibilityIdentifier(A11y.Interactive.actionHistory)
-            }
-            if model.isMine(message), !message.deleted {
-                Button { model.startEditing(message) } label: { Label("Editar", systemImage: "pencil") }
-                    .accessibilityIdentifier(A11y.Room.actionEdit)
-                Button(role: .destructive) { confirmDelete = true } label: { Label("Apagar", systemImage: "trash") }
-                    .accessibilityIdentifier(A11y.Room.actionDelete)
-            }
+            MessageMenu(
+                canThread: model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
+                hasHistory: message.edited || message.deleted,
+                canEdit: model.isMine(message) && !message.deleted,
+                act: act
+            )
+            .equatable()
         }
         .confirmationDialog("Apagar mensagem?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Apagar", role: .destructive) { Task { await model.delete(message) } }
                 .accessibilityIdentifier(A11y.Room.confirmDelete)
-        }
-        .background {
-            // chat.scroll-anchor: the message a link pointed to, lit for a moment.
-            if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
         }
         .overlay(alignment: .leading) {
             // Selection mode only: a tap anywhere on the row picks it. Outside it
@@ -213,6 +189,24 @@ struct MessageRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.message(message.id))
+    }
+
+    private func act(_ action: MessageMenu.Action) {
+        // The menu may have been open for a while: act on the message as it is now.
+        let message = model.message(self.message.id) ?? self.message
+        switch action {
+        case let .react(emoji): model.react(message.id, emoji)
+        case .emoji: onEmoji()
+        case .reply: onReply()
+        case .copyText: UIPasteboard.general.string = message.text
+        case .copyLink: UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)#m\(message.id)"
+        case .thread: Task { await model.createThread(from: message) }
+        case .select: model.selecting = true; model.selected = [message.id]
+        case .forward: onForward()
+        case .history: Task { await model.askHistory(message) }
+        case .edit: model.startEditing(message)
+        case .delete: confirmDelete = true
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -356,6 +350,57 @@ struct MessageRow: View {
     }
 }
 
+/// A message's long-press menu (chat.message-actions). Equatable so an open menu is left alone while the room changes:
+/// the row redraws on every event (typing, receipts, a new message), and each time SwiftUI replaced the menu's items,
+/// which faded them out and in and dropped the touch that was on them.
+private struct MessageMenu: View, Equatable {
+    enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
+
+    let canThread: Bool
+    let hasHistory: Bool
+    let canEdit: Bool
+    let act: (Action) -> Void
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+    }
+
+    var body: some View {
+        ControlGroup {
+            ForEach(MessageRow.quickReactions.prefix(3), id: \.self) { emoji in
+                Button(emoji) { act(.react(emoji)) }
+            }
+            Button { act(.emoji) } label: { Label("Escolher emoji", systemImage: "face.smiling") }
+        }
+        // Four in one row; the default style fits three and wraps. (iOS drops identifiers in here: tests go by label.)
+        .controlGroupStyle(.compactMenu)
+        Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+            .accessibilityIdentifier(A11y.Room.actionReply)
+        Button { act(.copyText) } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
+            .accessibilityIdentifier(A11y.Room.actionCopyText)
+        Button { act(.copyLink) } label: { Label("Copiar link", systemImage: "link") }
+            .accessibilityIdentifier(A11y.Room.actionCopyLink)
+        if canThread {
+            Button { act(.thread) } label: { Label("Criar thread", systemImage: "bubble.left.and.text.bubble.right") }
+                .accessibilityIdentifier(A11y.Room.actionThread)
+        }
+        Button { act(.select) } label: { Label("Selecionar", systemImage: "checkmark.circle") }
+            .accessibilityIdentifier(A11y.Room.actionSelect)
+        Button { act(.forward) } label: { Label("Encaminhar", systemImage: "arrowshape.turn.up.right") }
+            .accessibilityIdentifier(A11y.Room.actionForward)
+        if hasHistory {
+            Button { act(.history) } label: { Label("Histórico", systemImage: "clock.arrow.circlepath") }
+                .accessibilityIdentifier(A11y.Interactive.actionHistory)
+        }
+        if canEdit {
+            Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
+                .accessibilityIdentifier(A11y.Room.actionEdit)
+            Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
+                .accessibilityIdentifier(A11y.Room.actionDelete)
+        }
+    }
+}
+
 /// A file under a message (chat.attachments): images as a preview, the rest as
 /// a card; a tap opens the viewer.
 struct FileChip: View {
@@ -488,6 +533,13 @@ struct AudioChip: View {
 }
 
 extension View {
+    /// What a long press lifts: without a background of its own a view is lifted see-through, its text over its
+    /// neighbours'. Opaque, with rounded corners. Goes right before `.contextMenu`.
+    func liftedPreview(top: CGFloat = 0) -> some View {
+        background(Theme.background)
+            .contentShape(.contextMenuPreview, LiftedShape(top: top))
+    }
+
     @ViewBuilder func swipeToReply(dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
         if #available(iOS 18, *) {
             gesture(SideSwipe(dragX: dragX, reply: reply, settle: settle))
@@ -505,6 +557,16 @@ extension View {
                     }
             )
         }
+    }
+}
+
+/// A rounded rectangle a little inside the view's sides, `top` below its top edge (a row's space above it). A message
+/// longer than the screen lifts its start only: whole, iOS shrinks it to an unreadable strip to fit beside the menu.
+private struct LiftedShape: Shape {
+    let top: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: CGRect(x: rect.minX + 12, y: rect.minY + top, width: rect.width - 24, height: min(rect.height - top, 420)),
+             cornerRadius: 18, style: .continuous)
     }
 }
 
