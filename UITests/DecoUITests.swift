@@ -766,6 +766,58 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 2), "left room still listed")
     }
 
+    /// Apagar sala (decocms/chat#1147): only on your own room, never in a DM or group; a confirm with the web's words,
+    /// then the room leaves the list.
+    func testDeleteRoomForEveryone() {
+        let app = launch(accessToken: "test-token")
+        // Someone else's room, a DM, a group: archive is there, delete isn't.
+        for id in ["e557920a4fe6", "dm0123456789abcdef0123", Self.sampleGroupID] {
+            let row = app.buttons["home.row.\(id)"]
+            app.scrollTo(row)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "no row \(id)")
+            row.press(forDuration: 1.2)
+            XCTAssertTrue(app.buttons["home.archive"].waitForExistence(timeout: 3), "no room menu on \(id)")
+            XCTAssertFalse(app.buttons["home.delete"].exists, "Apagar sala offered on \(id), not yours to delete")
+            app.buttons["Copiar link"].tap()
+            XCTAssertFalse(app.buttons["home.archive"].waitForExistence(timeout: 2), "menu stayed open")
+        }
+
+        app.swipeDown(velocity: .fast)
+        let mine = app.buttons["home.row.5eb8262ac56f"]
+        app.scrollTo(mine)
+        XCTAssertTrue(mine.waitForExistence(timeout: 5))
+        mine.press(forDuration: 1.2)
+        let delete = app.buttons["home.delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 3), "no Apagar sala on your own room")
+        captureScreen("delete-room-menu")
+        delete.tap()
+
+        XCTAssertTrue(app.staticTexts["Apagar “deco.chat iOS (Swift)” pra todos?"].waitForExistence(timeout: 3), "no confirm title")
+        XCTAssertTrue(app.staticTexts["Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer."].exists,
+                      "no confirm text")
+        captureScreen("delete-room-confirm")
+        app.buttons["home.confirmDelete"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 2), "deleted room still listed")
+        XCTAssertTrue(app.buttons["home.row.e557920a4fe6"].exists, "another room went with it")
+    }
+
+    /// A refused delete (here: a server without the route yet) keeps the room and says why.
+    func testDeleteRoomRefusedKeepsTheRoom() {
+        let app = launch(accessToken: "test-token", env: ["DECO_SAMPLE_DELETE_STATUS": "404"])
+        let mine = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(mine.waitForExistence(timeout: 10))
+        mine.press(forDuration: 1.2)
+        app.buttons["home.delete"].tap()
+        app.buttons["home.confirmDelete"].firstMatch.tap()
+        XCTAssertTrue(app.alerts["Não deu pra apagar a sala"].waitForExistence(timeout: 3), "no error after a refusal")
+        XCTAssertTrue(app.alerts.staticTexts["Este servidor ainda não apaga salas."].exists, "the error doesn't say why")
+        captureScreen("delete-room-error")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(mine.waitForExistence(timeout: 2), "a refused delete dropped the room")
+    }
+
+    private static let sampleGroupID = "grp0123456789"
+
     /// home.archived: the archived list restores a room.
     func testArchivedRestores() {
         let app = launch(accessToken: "test-token")
@@ -1435,8 +1487,10 @@ final class DecoUITests: XCTestCase {
 
     /// `pinTheme`: start on the automatic theme. The argument domain wins over
     /// what the app saves, so the theme test itself must not pin it.
-    private func launch(accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
+    private func launch(accessToken: String?, url: String? = nil, pinTheme: Bool = true,
+                        env: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment.merge(env) { _, new in new }
         // The screens are written in Portuguese first; the English test sets its own.
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }

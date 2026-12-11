@@ -791,12 +791,32 @@
         }
       }
     },
+    "Apagar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete room"
+          }
+        }
+      }
+    },
     "Apagar task": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Delete task"
+          }
+        }
+      }
+    },
+    "Apagar “%@” pra todos?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” for everyone?"
           }
         }
       }
@@ -2171,6 +2191,16 @@
         }
       }
     },
+    "Este servidor ainda não apaga salas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server can't delete rooms yet."
+          }
+        }
+      }
+    },
     "Estimativa indisponível": {
       "localizations": {
         "en": {
@@ -3267,6 +3297,26 @@
         }
       }
     },
+    "Não deu pra apagar a sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the room"
+          }
+        }
+      }
+    },
+    "Não deu pra apagar a sala. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the room. Try again."
+          }
+        }
+      }
+    },
     "Não deu pra ativar: o aparelho não tem Face ID nem código.": {
       "localizations": {
         "en": {
@@ -4340,6 +4390,16 @@
         }
       }
     },
+    "Sala não encontrada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room not found."
+          }
+        }
+      }
+    },
     "Salas": {
       "localizations": {
         "en": {
@@ -4690,6 +4750,16 @@
         }
       }
     },
+    "Só o dono da sala pode apagar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the room's owner can delete it."
+          }
+        }
+      }
+    },
     "Tamanho": {
       "localizations": {
         "en": {
@@ -4880,6 +4950,16 @@
         }
       }
     },
+    "Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone loses access to the room's messages, docs and files, and its agents and webhooks stop. This can't be undone."
+          }
+        }
+      }
+    },
     "Token do Claude (sk-ant-…)": {
       "localizations": {
         "en": {
@@ -4956,6 +5036,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "US$%1$@/h · US$%2$@"
+          }
+        }
+      }
+    },
+    "Uma conversa não pode ser apagada, só arquivada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversation can't be deleted, only archived."
           }
         }
       }

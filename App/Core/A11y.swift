@@ -68,6 +68,10 @@ enum A11y {
         static let archive = "home.archive"
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
+        /// "Apagar sala" (owner only), its confirm and the alert when the server refuses.
+        static let delete = "home.delete"
+        static let confirmDelete = "home.confirmDelete"
+        static let deleteError = "home.deleteError"
         static let ask = "home.ask"
         static let askSend = "home.askSend"
         static let routeNew = "home.routeNew"

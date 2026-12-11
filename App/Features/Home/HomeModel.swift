@@ -41,6 +41,8 @@ final class HomeModel {
     }
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
+    /// Why the last "Apagar sala" failed, for the home's alert (nil = nothing to say).
+    var deleteError: String?
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
@@ -336,6 +338,48 @@ final class HomeModel {
         if Self.usesSampleData { me = me?.removing(book.id) }
         await run { try await self.api.leave(book.id) }
     }
+
+    /// "Apagar sala" (web RoomMenu + rooms/session.ts `remove`): deletes the room for everyone. Once the server says
+    /// so, the room leaves the list, its disk cache and its drafts at once, then /api/me is read again. A refusal keeps
+    /// the room and says why in a line (`deleteMessage`); a 404 reads /api/me too, since the room may be gone already.
+    /// On samples, `DECO_SAMPLE_DELETE_STATUS=<status>` makes the server refuse (the UI tests' error path).
+    @discardableResult
+    func delete(_ book: Book) async -> Bool {
+        do {
+            if Self.usesSampleData {
+                if let status = ProcessInfo.processInfo.environment["DECO_SAMPLE_DELETE_STATUS"].flatMap(Int.init) {
+                    throw APIError(status: status, message: "HTTP \(status)")
+                }
+            } else {
+                try await api.deleteRoom(book.id)
+            }
+        } catch is CancellationError {
+            return false
+        } catch {
+            deleteError = Self.deleteMessage(error)
+            if (error as? APIError)?.status == 404, !Self.usesSampleData { await load() }
+            return false
+        }
+        deleteError = nil
+        me = me?.removing(book.id)
+        LocalCache.remove("room-\(book.id).json")
+        Drafts.save(room: book.id, [:])
+        if !Self.usesSampleData { await load() }
+        return true
+    }
+
+    /// A short line for a refused "Apagar sala", in the server's words (decocms/chat src/rooms.ts deleteRoom). A bare
+    /// 404 or 405 is a server without the route yet (before decocms/chat#1147 is deployed): it says so, not "gone".
+    nonisolated static func deleteMessage(_ error: Error) -> String {
+        guard let error = error as? APIError else { return String(localized: "Não deu pra apagar a sala. Tente de novo.") }
+        switch error.status {
+        case 403: return String(localized: "Só o dono da sala pode apagar a sala.")
+        case 400: return String(localized: "Uma conversa não pode ser apagada, só arquivada.")
+        case 404 where error.saysWhy: return String(localized: "Sala não encontrada.")
+        case 404, 405: return String(localized: "Este servidor ainda não apaga salas.")
+        default: return String(localized: "Não deu pra apagar a sala. Tente de novo.")
+        }
+    }
 }
 
 /// One thing waiting on you (inbox.global): an ask, a mention, a task in review.
@@ -451,6 +495,13 @@ extension Me {
 }
 
 extension Book {
+    /// "Apagar sala" in the room's menu: only its owner sees it, never in a DM or a group (web RoomMenu: those are only
+    /// archived, and the server answers 400).
+    func deletable(by email: String?) -> Bool {
+        guard !isConversation, let owner, !owner.isEmpty else { return false }
+        return owner == email
+    }
+
     func withRead() -> Book {
         var copy = self
         copy.readID = max(lastHumanID, lastAgentID)

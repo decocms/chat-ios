@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var organizing = false
     @State private var sheet: Sheet?
     @State private var leaving: Book?
+    @State private var deleting: Book?
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -109,6 +110,20 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.confirmLeave)
         } message: { book in
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
+        }
+        // "Apagar sala" (web AppNavigationDialogs, home/copy.ts deleteTitle / deleteHelp / deleteAction).
+        .confirmationDialog(Text("Apagar “\(deleting?.title ?? "")” pra todos?"),
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { book in
+            Button("Apagar sala", role: .destructive) { Task { await model.delete(book) } }
+                .accessibilityIdentifier(A11y.Home.confirmDelete)
+        } message: { _ in
+            Text("Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.")
+        }
+        .alert("Não deu pra apagar a sala", isPresented: Binding(get: { model.deleteError != nil }, set: { if !$0 { model.deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.deleteError ?? "").accessibilityIdentifier(A11y.Home.deleteError)
         }
         .task {
             await model.load()
@@ -457,6 +472,10 @@ struct HomeView: View {
         if !book.isDM {
             Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
                 .accessibilityIdentifier(A11y.Home.leave)
+        }
+        if book.deletable(by: model.me?.email) {
+            Button(role: .destructive) { deleting = book } label: { Label("Apagar sala", systemImage: "trash") }
+                .accessibilityIdentifier(A11y.Home.delete)
         }
     }
 }

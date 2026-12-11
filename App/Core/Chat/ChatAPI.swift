@@ -101,6 +101,13 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/leave", json: [:])
     }
 
+    /// "Apagar sala" (decocms/chat#1147): the owner deletes the room for everyone. The server answers 403 to anyone
+    /// else, 400 for a DM or a group (those are only archived) and 404 for a room that is gone. A native request carries
+    /// no Origin, which the route's same-origin guard lets through (it only refuses another site's Origin).
+    func deleteRoom(_ bookID: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)", body: nil, contentType: nil)
+    }
+
     func archived() async throws -> [ArchivedRoom] {
         struct Result: Decodable { let books: [ArchivedRoom] }
         return try await (get("/api/archived") as Result).books
@@ -464,6 +471,8 @@ struct APIError: Error, LocalizedError, Equatable {
     let status: Int
     let message: String
     var errorDescription: String? { message }
+    /// The server said why (a JSON `error`), not just the status: a route it doesn't have answers a bare 404.
+    var saysWhy: Bool { message != "HTTP \(status)" }
 }
 
 struct Login: Decodable, Equatable, Identifiable {
