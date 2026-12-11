@@ -185,7 +185,7 @@ struct SettingsView: View {
     private func load() async {
         name = me.name ?? ""
         readReceipts = me.read_receipts ?? true
-        messageVia = me.show_message_via ?? false
+        messageVia = me.showsMessageVia
         faceID = lock.enabled
         if HomeModel.usesSampleData {
             handle = "gui"

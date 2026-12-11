@@ -551,9 +551,9 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
-        // "Mostrar de onde envio minhas mensagens": off until you turn it on.
+        // "Mostrar de onde envio minhas mensagens": on unless /api/me says off (the sample leaves it out).
         app.scrollTo(app.switches["account.messageVia"])
-        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "0", "sent via not off by default")
+        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "1", "sent via not on by default")
         app.swipeUp(velocity: .slow)
         captureScreen("settings-message-via")
         // The footer names the build: "deco.chat <version> (<build>)".
