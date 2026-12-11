@@ -437,3 +437,13 @@ final class ChimeTests: XCTestCase {
         XCTAssertEqual(RoomEvent.parse(Data(#"{"jsonrpc":"2.0","method":"alert","params":{"book":"b"}}"#.utf8)), .alert(book: "b"))
     }
 }
+
+/// account.message-via: the switch reads on when /api/me leaves the field out.
+final class MessageViaDefaultTests: XCTestCase {
+    func testAbsentIsOn() throws {
+        let me = try JSONDecoder().decode(Me.self, from: Data(#"{"email":"gui@deco.cx","books":[]}"#.utf8))
+        XCTAssertTrue(me.showsMessageVia, "absent show_message_via reads as off")
+        let off = try JSONDecoder().decode(Me.self, from: Data(#"{"email":"gui@deco.cx","books":[],"show_message_via":false}"#.utf8))
+        XCTAssertFalse(off.showsMessageVia)
+    }
+}
