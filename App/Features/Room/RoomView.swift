@@ -329,13 +329,13 @@ struct RoomView: View {
                             grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
-                            onReply: { model.replyingTo = message; composerFocused = true },
+                            onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
                             onThread: { model.open($0) },
                             onFile: { file in Task { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
-                            onForward: { forwarding = [message] },
+                            onForward: { forwarding = [model.message(message.id) ?? message] },
                             onJoinCall: startCall
                         )
                         .id(message.id)
@@ -358,7 +358,7 @@ struct RoomView: View {
                         .onAppear { atBottom = true }
                         .onDisappear { atBottom = false }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, 5)
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
@@ -718,7 +718,8 @@ private struct DaySeparator: View {
             Rectangle().fill(Theme.border).frame(height: 1)
         }
         .padding(.horizontal, 28)
-        .padding(.top, 24)
+        .padding(.top, 21)
+        .padding(.bottom, 3)
     }
 
     private var label: String {

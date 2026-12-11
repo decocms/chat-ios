@@ -365,6 +365,8 @@ enum A11y {
         static let replyBar = "room.replyBar"
         static let unconfirmed = "room.unconfirmed"
         static let actionReply = "room.action.reply"
+        static let actionCopyText = "room.action.copyText"
+        static let actionCopyLink = "room.action.copyLink"
         static let actionThread = "room.action.thread"
         static let actionSelect = "room.action.select"
         static let actionForward = "room.action.forward"
