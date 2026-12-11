@@ -76,6 +76,8 @@ final class HomeModel {
     }
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
+    /// Why the last "Apagar sala" failed, for the home's alert (nil = nothing to say).
+    var deleteError: String?
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
@@ -760,6 +762,42 @@ final class HomeModel {
         if Self.usesSampleData { me = me?.removing(book.id) }
         await run { try await self.api.leave(book.id) }
     }
+
+    /// "Apagar sala" (web RoomMenu + rooms/session.ts `remove`): deletes the room for everyone. Once the server says
+    /// so, the room leaves the list, its disk cache and its drafts at once, then /api/me is read again. A refusal keeps
+    /// the room and says why (`deleteMessage`); a 404 reads /api/me too, since the room may be gone already.
+    /// On samples, `DECO_SAMPLE_DELETE_STATUS=403` makes the server refuse, in its words (the UI tests' error path).
+    @discardableResult
+    func delete(_ book: Book) async -> Bool {
+        do {
+            if Self.usesSampleData {
+                if let status = ProcessInfo.processInfo.environment["DECO_SAMPLE_DELETE_STATUS"].flatMap(Int.init) {
+                    throw APIError(status: status, message: String(localized: "Só o dono da sala pode apagar a sala."))
+                }
+            } else {
+                try await api.deleteRoom(book.id)
+            }
+        } catch is CancellationError {
+            return false
+        } catch {
+            deleteError = Self.deleteMessage(error)
+            if (error as? APIError)?.status == 404, !Self.usesSampleData { await load() }
+            return false
+        }
+        deleteError = nil
+        me = me?.removing(book.id)
+        LocalCache.remove("room-\(book.id).json")
+        Drafts.save(room: book.id, [:])
+        if !Self.usesSampleData { await load() }
+        return true
+    }
+
+    /// A refused "Apagar sala" in the server's words (decocms/chat src/rooms.ts deleteRoom: 403 not the owner, 400 a
+    /// conversation, 404 gone), as the web shows them (home/copy.ts homeIssue); without words, the web's `network` line.
+    nonisolated static func deleteMessage(_ error: Error) -> String {
+        if let error = error as? APIError, error.saysWhy { return error.message }
+        return String(localized: "Não deu para concluir. Tente novamente.")
+    }
 }
 
 extension InboxThread {
@@ -788,6 +826,13 @@ extension Me {
 }
 
 extension Book {
+    /// "Apagar sala" in the room's menu: only its owner sees it, never in a DM or a group (web RoomMenu: those are only
+    /// archived, and the server answers 400).
+    func deletable(by email: String?) -> Bool {
+        guard !isConversation, let owner, !owner.isEmpty else { return false }
+        return owner == email
+    }
+
     func withRead() -> Book {
         var copy = self
         copy.readID = max(lastHumanID, lastAgentID)

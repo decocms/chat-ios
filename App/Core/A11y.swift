@@ -105,6 +105,10 @@ enum A11y {
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
         static let confirmArchive = "home.confirmArchive"
+        /// "Apagar sala" (owner only), its confirm and the alert when the server refuses.
+        static let delete = "home.delete"
+        static let confirmDelete = "home.confirmDelete"
+        static let deleteError = "home.deleteError"
         static let userCenter = "home.userCenter"
         static func preview(_ id: String) -> String { "home.preview.\(id)" }
         static func waits(_ id: String) -> String { "home.waits.\(id)" }

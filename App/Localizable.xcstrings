@@ -10806,6 +10806,66 @@
           }
         }
       }
+    },
+    "Apagar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete room"
+          }
+        }
+      }
+    },
+    "Apagar “%@” pra todos?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” for everyone?"
+          }
+        }
+      }
+    },
+    "Não deu pra apagar a sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the room"
+          }
+        }
+      }
+    },
+    "Só o dono da sala pode apagar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the room's owner can delete it."
+          }
+        }
+      }
+    },
+    "Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone loses access to the room's messages, docs and files, and its agents and webhooks stop. This can't be undone."
+          }
+        }
+      }
+    },
+    "Não deu para concluir. Tente novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish. Try again."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
