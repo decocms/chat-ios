@@ -22,7 +22,12 @@ final class HomeModel {
 
     let api: ChatAPI
     private(set) var state: State = .loading
-    private(set) var me: Me? { didSet { CallHub.shared.me = me?.email } }
+    private(set) var me: Me? {
+        didSet {
+            CallHub.shared.me = me?.email
+            if let me { AppBadge.set(me.unreadForYou) }
+        }
+    }
     private(set) var inbox: Inbox?
     /// DM contacts with the app open (/ws-me presence).
     private(set) var online: Set<String> = []
