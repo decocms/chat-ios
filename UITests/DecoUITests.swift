@@ -683,19 +683,51 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "room didn't open")
     }
 
-    /// home.ask-router: the text gets a suggested room/thread, confirmed, and it opens there.
-    func testAskRouterSuggestsAndSends() {
+    /// No rooms (onboarding done): no ask bar, "Nada espera você." and the first room one tap away.
+    func testHomeEmptyHasNoAskBar() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "YES",
+                                "-welcomed.nova@deco.cx", "YES"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        app.launch()
+        let empty = app.staticTexts["home.empty"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 10), "no empty home")
+        XCTAssertEqual(empty.label, "Nada espera você.")
+        XCTAssertFalse(app.textFields["home.ask"].exists, "the ask bar is back")
+        XCTAssertFalse(app.buttons["home.askSend"].exists, "the ask bar is back")
+        captureScreen("home-empty")
+        app.buttons["home.firstRoom"].tap()
+        let text = app.textViews["home.newRoomText"].exists ? app.textViews["home.newRoomText"] : app.textFields["home.newRoomText"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "first room didn't open Nova sala")
+    }
+
+    /// inbox.global at zero: "Tudo em dia." in place of the ask bar.
+    func testInboxZero() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "YES",
+                                "-welcomed.nova@deco.cx", "YES"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        app.launchEnvironment["DECO_HOME_FILTER"] = "waiting"
+        app.launch()
+        let empty = app.descendants(matching: .any)["inbox.empty"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 10), "no caught-up inbox")
+        XCTAssertTrue(empty.label.contains("Tudo em dia."), empty.label)
+        XCTAssertFalse(app.textFields["home.ask"].exists, "the ask bar is back")
+        captureScreen("inbox-zero")
+    }
+
+    /// The home with rooms has no ask bar either: + keeps Nova sala and Nova mensagem.
+    func testHomeHasNoAskBar() {
         let app = launch(accessToken: "test-token")
-        let ask = app.textFields["home.ask"]
-        XCTAssertTrue(ask.waitForExistence(timeout: 10))
-        ask.tap()
-        ask.typeText("revisar o ícone do app")
-        app.buttons["home.askSend"].tap()
-        let pick = app.buttons["home.routePick.5eb8262ac56f"]
-        XCTAssertTrue(pick.waitForExistence(timeout: 5), "no suggestion")
-        XCTAssertTrue(app.buttons["home.routeNew"].exists, "no new-room option")
-        pick.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
+        XCTAssertTrue(app.buttons["home.plus"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["home.ask"].exists, "the ask bar is back")
+        app.buttons["home.plus"].tap()
+        XCTAssertTrue(app.buttons["home.newRoom"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home.newMessage"].exists)
     }
 
     func testInboxToDoShowsActionsWithoutMentions() {

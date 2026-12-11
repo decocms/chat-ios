@@ -14,14 +14,13 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
+        case settings, newRoom, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
         var id: String {
             switch self {
             case .settings: "settings"
             case .newRoom: "newRoom"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
-            case let .route(text, _): "route-\(text)"
             case let .folder(folder): "folder-\(folder.id)"
             case let .profile(link): "profile-\(link)"
             }
@@ -44,11 +43,6 @@ struct HomeView: View {
                     VStack(spacing: 0) {
                         header
                         content
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        if model.state == .ready, model.filter != .waiting {
-                            AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
-                        }
                     }
                 }
             }
@@ -96,11 +90,6 @@ struct HomeView: View {
                 FolderSettingsSheet(folder: folder, model: model)
             case let .profile(link):
                 MentionProfile(api: model.api, link: link)
-            case let .route(text, suggestion):
-                RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
-                    self.sheet = nil
-                    open(RoomLink(roomID: id, thread: thread))
-                }
             }
         }
         .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
@@ -116,6 +105,9 @@ struct HomeView: View {
             // The UI tests open a link the way iOS would hand one to the app.
             if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
                let link = RoomLink(url) { path = NavigationPath([link]) }
+            // The UI tests open a filter the samples can't reach by tap (an Inbox at zero hides its chip).
+            if HomeModel.usesSampleData, let raw = ProcessInfo.processInfo.environment["DECO_HOME_FILTER"],
+               let filter = HomeModel.Filter(rawValue: raw) { model.filter = filter }
         }
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }
@@ -325,7 +317,16 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
-            if model.shown.isEmpty, model.searchResult == nil, model.me?.invites?.isEmpty ?? true {
+            if model.rooms.isEmpty, model.query.isEmpty, model.me?.invites?.isEmpty ?? true, model.me?.requests?.isEmpty ?? true {
+                // No rooms yet (the web's Home): nothing waits, and the first room is one tap away.
+                VStack(spacing: 12) {
+                    Text("Nada espera você.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                        .accessibilityIdentifier(A11y.Home.empty)
+                    Button("Criar sua primeira sala") { sheet = .newRoom }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier(A11y.Home.firstRoom)
+                }
+            } else if model.shown.isEmpty, model.searchResult == nil, model.me?.invites?.isEmpty ?? true {
                 Text(model.query.isEmpty ? String(localized: "Tudo lido.") : String(localized: "Nenhuma conversa com “\(model.query)”."))
                     .font(.subheadline).foregroundStyle(Theme.mutedForeground)
             }

@@ -62,14 +62,6 @@ extension Inbox {
     }
 }
 
-extension RouteSuggestion {
-    static let sample = RouteSuggestion(
-        pick: Pick(book_id: "5eb8262ac56f", book_title: "deco.chat iOS (Swift)", epic_id: "a5671a52", epic_title: "Implementar o app iOS"),
-        reason: "Fala do app iOS.", alternatives: [Pick(book_id: "f94aedb83899", book_title: "chat-ux", epic_id: nil, epic_title: nil)],
-        new_room_title: "Revisão do app"
-    )
-}
-
 extension SearchResult {
     static func sample(_ query: String) -> SearchResult {
         SearchResult(epics: [Thread(id: "a5671a52", title: "Implementar o app iOS", done: false, room_id: "5eb8262ac56f",

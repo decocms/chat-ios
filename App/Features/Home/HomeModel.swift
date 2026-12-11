@@ -104,6 +104,7 @@ final class HomeModel {
         if Self.usesSampleData {
             if ProcessInfo.processInfo.environment["DECO_SAMPLE_EMPTY"] != nil, me == nil {
                 me = Me(email: "nova@deco.cx", name: nil, books: [])
+                inbox = Inbox(waits: [], mentions: [], tasks: [])
             }
             me = me ?? .sample
             inbox = inbox ?? .sample

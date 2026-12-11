@@ -56,9 +56,16 @@ struct InboxList: View {
             .accessibilityIdentifier(A11y.Inbox.filter)
 
             if items.isEmpty {
-                Text("Nada esperando você.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
-                    .frame(maxWidth: .infinity).padding(.top, 24)
-                    .listRowSeparator(.hidden).listRowBackground(Theme.background)
+                // Caught up (the web's Inbox at zero).
+                VStack(spacing: 4) {
+                    Text("Tudo em dia.").font(.headline).foregroundStyle(Theme.foreground)
+                    Text("Quando alguém precisar de você, aparece aqui.").font(.subheadline)
+                        .foregroundStyle(Theme.mutedForeground).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity).padding(.top, 24)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(A11y.Inbox.empty)
+                .listRowSeparator(.hidden).listRowBackground(Theme.background)
             }
             ForEach(items) { item in
                 row(item)

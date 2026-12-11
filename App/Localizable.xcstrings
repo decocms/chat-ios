@@ -1591,6 +1591,16 @@
         }
       }
     },
+    "Criar sua primeira sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create your first room"
+          }
+        }
+      }
+    },
     "Criar thread": {
       "localizations": {
         "en": {
@@ -1927,16 +1937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close poll"
-          }
-        }
-      }
-    },
-    "Encontrar destino": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find where it goes"
           }
         }
       }
@@ -2627,16 +2627,6 @@
         }
       }
     },
-    "Mandar pra": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send to"
-          }
-        }
-      }
-    },
     "Marcar como feita": {
       "localizations": {
         "en": {
@@ -2857,12 +2847,12 @@
         }
       }
     },
-    "Nada esperando você.": {
+    "Nada espera você.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing waiting on you."
+            "value": "Nothing waits on you."
           }
         }
       }
@@ -3337,16 +3327,6 @@
         }
       }
     },
-    "O que vamos resolver?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What are we solving?"
-          }
-        }
-      }
-    },
     "O que é e com quem?": {
       "localizations": {
         "en": {
@@ -3383,16 +3363,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offline — %lld"
-          }
-        }
-      }
-    },
-    "Onde mandar?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where to send it?"
           }
         }
       }
@@ -3890,6 +3860,16 @@
         }
       }
     },
+    "Quando alguém precisar de você, aparece aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When someone needs you, it shows up here."
+          }
+        }
+      }
+    },
     "Quando bateram 100%": {
       "localizations": {
         "en": {
@@ -4320,16 +4300,6 @@
         }
       }
     },
-    "Sala nova: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New room: %@"
-          }
-        }
-      }
-    },
     "Sala não encontrada": {
       "localizations": {
         "en": {
@@ -4640,16 +4610,6 @@
         }
       }
     },
-    "Sua mensagem": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your message"
-          }
-        }
-      }
-    },
     "Sua primeira sala": {
       "localizations": {
         "en": {
@@ -4926,6 +4886,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "Tudo em dia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All caught up."
           }
         }
       }

@@ -68,15 +68,12 @@ enum A11y {
         static let archive = "home.archive"
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
-        static let ask = "home.ask"
-        static let askSend = "home.askSend"
-        static let routeNew = "home.routeNew"
+        static let firstRoom = "home.firstRoom"
         static let centerCount = "home.centerCount"
         static let userCenter = "home.userCenter"
         static func agentAsk(_ id: String) -> String { "home.agentAsk.\(id)" }
         static func askApprove(_ id: String) -> String { "home.askApprove.\(id)" }
         static func askReply(_ id: String) -> String { "home.askReply.\(id)" }
-        static func routePick(_ id: String) -> String { "home.routePick.\(id)" }
         static func preview(_ id: String) -> String { "home.preview.\(id)" }
         static func waits(_ id: String) -> String { "home.waits.\(id)" }
         static func busy(_ id: String) -> String { "home.busy.\(id)" }
@@ -101,6 +98,7 @@ enum A11y {
         static let filter = "inbox.filter"
         static let toDo = "inbox.filter.toDo"
         static let undo = "inbox.undo"
+        static let empty = "inbox.empty"
         static let replyField = "inbox.replyField"
         static let send = "inbox.send"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
