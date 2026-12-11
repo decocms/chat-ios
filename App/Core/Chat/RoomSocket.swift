@@ -27,6 +27,8 @@ enum RoomEvent: Equatable {
     case acks([Ack], merge: Bool)
     case receipts([Receipt])
     case typing(id: Int, mode: String?, note: String?)
+    /// chat.typing-indicator: a person started or stopped typing in a thread.
+    case typer(by: String, thread: String, start: Bool)
     case delta(id: Int, text: String)
     case closed(id: Int, choices: String)
     case card(id: Int, card: String)
@@ -114,6 +116,9 @@ enum RoomEvent: Equatable {
         case "typing":
             guard let id = params["id"] as? Int else { return nil }
             return .typing(id: id, mode: params["mode"] as? String, note: params["note"] as? String)
+        case "typingStart", "typingEnd":
+            guard let by = params["by"] as? String, let thread = params["thread"] as? String else { return nil }
+            return .typer(by: by, thread: thread, start: method == "typingStart")
         case "delta":
             guard let id = params["id"] as? Int else { return nil }
             return .delta(id: id, text: params["text"] as? String ?? "")

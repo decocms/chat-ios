@@ -482,6 +482,11 @@ struct RoomView: View {
                 }
                 .accessibilityIdentifier(A11y.Room.unconfirmed)
             }
+            if let typing = model.typingLine {
+                Text(typing).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+                    .accessibilityIdentifier(A11y.Room.typing)
+            }
             if let error = model.sendError ?? dictation.error {
                 Text(error).font(.caption).foregroundStyle(Theme.destructive)
                     .accessibilityIdentifier(A11y.Room.sendError)

@@ -88,7 +88,10 @@ final class RoomModel {
     }
     var draft: String {
         get { drafts[thread] ?? "" }
-        set { drafts[thread] = newValue }
+        set {
+            drafts[thread] = newValue
+            typingEdited(newValue)
+        }
     }
     /// composer.app-reference: what an app quoted, as chips over the field; sent before the text.
     struct Quote: Identifiable, Equatable {
@@ -217,6 +220,8 @@ final class RoomModel {
             Task {
                 if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
                 apply(.state(snapshot))
+                // chat.typing-indicator: Rafael typing in main, for the UI test.
+                if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
                 if env["DECO_SAMPLE_LOST"] != nil { apply(.accessLost(removed: true)) }
             }
             return
@@ -245,6 +250,7 @@ final class RoomModel {
     }
 
     func stop() {
+        typingStopped()
         socket?.stop()
         socket = nil
         saveCache()
@@ -306,6 +312,8 @@ final class RoomModel {
             callRing = ring
         case let .message(message):
             byID[message.id] = message
+            // A person's new message ends their typing (web root-room/typers.ts).
+            if !message.isAgent, typers[message.author]?.thread == message.thread { typers[message.author] = nil }
             if let pending = unconfirmed, message.clientID == pending.clientID {
                 unconfirmed = nil
                 clearDraft(thread: message.thread, ifStill: pending.text)
@@ -372,6 +380,9 @@ final class RoomModel {
             receipts = rows
         case let .typing(id, mode, note):
             typing[id] = note ?? mode.map(Self.thinking) ?? String(localized: "pensando…")
+        case let .typer(by, thread, start):
+            typers[by] = start ? Typer(thread: thread, until: Date().addingTimeInterval(Self.typingTTL)) : nil
+            if start { expireTypers() }
         case let .delta(id, text):
             typing[id] = nil
             byID[id]?.text = text
@@ -396,11 +407,71 @@ final class RoomModel {
         }
     }
 
+    // MARK: Typing (chat.typing-indicator)
+
+    struct Typer: Equatable {
+        let thread: String
+        let until: Date
+    }
+
+    /// A typingStart counts this long; the sender repeats it every `typingRefresh` while it types (web typers.ts).
+    static let typingTTL: TimeInterval = 5
+    static let typingRefresh: TimeInterval = 3
+    /// Who types now, by email, and where.
+    private(set) var typers: [String: Typer] = [:]
+    @ObservationIgnored private var typingSent: (thread: String, at: Date)?
+    /// Sends typing.start / typing.end for a thread; the tests swap it.
+    @ObservationIgnored lazy var sendTyping: (_ method: String, _ thread: String) -> Void = { [weak self] method, thread in
+        guard let socket = self?.socket else { return }
+        Task { try? await socket.send(method, ["thread": thread], timeout: 3) }
+    }
+
+    /// "Ana está digitando…" for the thread on screen, never you; nil when nobody types.
+    var typingLine: String? {
+        let now = Date()
+        let names = typers.filter { $0.key != me && $0.value.thread == thread && $0.value.until > now }
+            .keys.sorted().map(displayName)
+        switch names.count {
+        case 0: return nil
+        case 1: return String(localized: "\(names[0]) está digitando…")
+        case 2: return String(localized: "\(names[0]) e \(names[1]) estão digitando…")
+        default: return String(localized: "Várias pessoas estão digitando…")
+        }
+    }
+
+    /// Drops the typers whose time ran out, once it has: a lost typingEnd leaves nobody typing for more than 5 s.
+    private func expireTypers() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((Self.typingTTL + 0.1) * 1_000_000_000))
+            guard let self else { return }
+            let now = Date()
+            if typers.values.contains(where: { $0.until <= now }) { typers = typers.filter { $0.value.until > now } }
+        }
+    }
+
+    /// The composer's text changed: typing.start at most every 3 s; an empty text is a stop.
+    // ponytail: no 1.5 s quiet wait after a typing.end (web composer/typing.ts); a start that soon is only dropped by the others.
+    func typingEdited(_ text: String) {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return typingStopped() }
+        let now = Date()
+        if let sent = typingSent, sent.thread == thread, now.timeIntervalSince(sent.at) < Self.typingRefresh { return }
+        typingSent = (thread, now)
+        sendTyping("typing.start", thread)
+    }
+
+    /// Sent, emptied, left the thread or the room: typing.end, unless the others already forgot the start.
+    func typingStopped() {
+        guard let sent = typingSent else { return }
+        typingSent = nil
+        if Date().timeIntervalSince(sent.at) < Self.typingTTL { sendTyping("typing.end", sent.thread) }
+    }
+
     // MARK: Actions
 
     /// Opens a thread: the server reads it for you, and its newest page comes in
     /// when the room's first frame only had a few of its lines.
     func open(_ thread: String) {
+        typingStopped()
         self.thread = thread
         unreadThreads.remove(thread)
         unreadCounts.removeValue(forKey: thread)
@@ -471,6 +542,7 @@ final class RoomModel {
 
     /// `typed`: the field's part of `text`, what clears the draft once sent.
     private func post(_ text: String, clientID: String, replyTo: Int?, typed: String? = nil) async {
+        typingStopped()
         let thread = thread
         if HomeModel.usesSampleData {
             let id = (byID.keys.max() ?? 0) + 1
