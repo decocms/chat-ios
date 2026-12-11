@@ -65,6 +65,17 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["room.sentVia.4"].label, "via Decochat for Android", "no sent via under Rafael's name")
         XCTAssertFalse(app.staticTexts["room.sentVia.2"].exists, "sent via on a message without one")
         captureScreen("room-sent-via")
+        // room-shell.phone-layout: stacked on a phone. The face sits on the name line and the parts go under it, from
+        // 28, not in a column at 84 beside a 40 face.
+        let face = app.buttons["room.avatar.4"], file = app.buttons["room.file.f1"]
+        XCTAssertTrue(file.waitForExistence(timeout: 5), "no file chip")
+        XCTAssertEqual(face.frame.width, 28, accuracy: 1, "the face is not the stacked 28")
+        XCTAssertLessThan(file.frame.minX, face.frame.maxX, "the message's parts sit beside the face, not under it")
+        XCTAssertLessThan(face.frame.maxY, file.frame.minY, "the parts are not under the name line")
+        // chat.reply: the quote is a line above the name, as on the web, not a block under it.
+        let quote = app.buttons["room.quote.4"]
+        XCTAssertTrue(quote.exists, "no quote on the reply")
+        XCTAssertLessThanOrEqual(quote.frame.maxY, face.frame.minY + 1, "the quote is not above the name line")
         XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
@@ -540,9 +551,9 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
-        // "Mostrar de onde envio minhas mensagens": off until you turn it on.
+        // "Mostrar de onde envio minhas mensagens": on unless /api/me says off (the sample leaves it out).
         app.scrollTo(app.switches["account.messageVia"])
-        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "0", "sent via not off by default")
+        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "1", "sent via not on by default")
         app.swipeUp(velocity: .slow)
         captureScreen("settings-message-via")
         // The footer names the build: "deco.chat <version> (<build>)".
@@ -744,6 +755,24 @@ final class DecoUITests: XCTestCase {
 
         app.buttons["inbox.approve.5eb8262ac56f:tt1"].tap()
         XCTAssertFalse(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists, "approved task still listed")
+    }
+
+    /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
+    /// in the main conversation neither shows.
+    func testThreadMenuCopiesLink() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let more = app.buttons["pane.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let copy = app.buttons["room.copyThreadLink"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 3), "no Copiar link da thread in a thread's ⋮")
+        XCTAssertTrue(app.buttons["room.threadDoneMenu"].exists, "no Marcar como feita in a thread's ⋮")
+        copy.tap()
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "no copied notice")
+        app.buttons["room.backToMain"].tap()
+        more.tap()
+        XCTAssertTrue(app.buttons["room.threads"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "thread link offered in the main conversation")
     }
 
     /// navigation.room-menu + inbox.mark-read + leave-archive.
@@ -1158,6 +1187,21 @@ final class DecoUITests: XCTestCase {
         captureScreen("mention-profile")
     }
 
+    /// chat.typing-indicator: someone typing in the thread shows over the composer, and goes after 5 s with no news.
+    func testTypingLine() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_TYPING"] = "1"
+        let opened = launch(app, accessToken: "test-token")
+        opened.buttons["home.row.5eb8262ac56f"].tap()
+        let line = opened.staticTexts["room.typing"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "no typing line")
+        XCTAssertEqual(line.label, "Rafael está digitando…")
+        captureScreen("typing")
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: line)], timeout: 8), .completed,
+                       "the typing line outlived its 5 s")
+    }
+
     /// chat.thread-webhooks: a webhook's message is named by the webhook, not as a person's agent.
     func testWebhookMessageShowsItsName() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
@@ -1168,6 +1212,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(hook.exists, "webhook message not shown")
         XCTAssertTrue(app.staticTexts["GitHub Actions"].exists, "webhook not named by itself")
         XCTAssertFalse(app.staticTexts["GitHub Actions de Gui"].exists, "webhook named as Gui's agent")
+        XCTAssertTrue(app.descendants(matching: .any)["room.botTag.-20"].exists, "no BOT tag on the webhook's name")
         captureScreen("webhook")
     }
 
@@ -1436,7 +1481,10 @@ final class DecoUITests: XCTestCase {
     /// `pinTheme`: start on the automatic theme. The argument domain wins over
     /// what the app saves, so the theme test itself must not pin it.
     private func launch(accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
-        let app = XCUIApplication()
+        launch(XCUIApplication(), accessToken: accessToken, url: url, pinTheme: pinTheme)
+    }
+
+    private func launch(_ app: XCUIApplication, accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
         // The screens are written in Portuguese first; the English test sets its own.
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }

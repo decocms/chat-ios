@@ -143,6 +143,21 @@ struct RoomView: View {
                             Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
                                 .accessibilityIdentifier(A11y.Home.switcherOpen)
                         }
+                        // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
+                        // thread list's long press (web: 🔗 after the status pill; on the phone the bar has no room for it).
+                        if let epic = model.epic {
+                            Button {
+                                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+                                model.notice = String(localized: "Link da thread copiado")
+                            } label: { Label("Copiar link da thread", systemImage: "link") }
+                                .accessibilityIdentifier(A11y.Room.copyThreadLink)
+                            Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
+                                epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
+                                    : Label("Marcar como feita", systemImage: "checkmark.circle")
+                            }
+                            .accessibilityIdentifier(A11y.Room.threadDoneMenu)
+                            Divider()
+                        }
                         Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
                             .accessibilityIdentifier(A11y.Room.threads)
                         ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
@@ -310,7 +325,8 @@ struct RoomView: View {
                         }
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            grouped: previous.map { $0.author == message.author && $0.isAgent == message.isAgent
+                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
+                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             onReply: { model.replyingTo = message; composerFocused = true },
@@ -480,6 +496,11 @@ struct RoomView: View {
                         .accessibilityIdentifier(A11y.Room.resend)
                 }
                 .accessibilityIdentifier(A11y.Room.unconfirmed)
+            }
+            if let typing = model.typingLine {
+                Text(typing).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+                    .accessibilityIdentifier(A11y.Room.typing)
             }
             if let error = model.sendError ?? dictation.error {
                 Text(error).font(.caption).foregroundStyle(Theme.destructive)

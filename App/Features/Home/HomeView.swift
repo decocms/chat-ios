@@ -113,6 +113,7 @@ struct HomeView: View {
         .task {
             await model.load()
             model.goLive(auth: auth)
+            await AppBadge.askPermission()
             // The UI tests open a link the way iOS would hand one to the app.
             if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
                let link = RoomLink(url) { path = NavigationPath([link]) }

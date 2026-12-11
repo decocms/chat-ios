@@ -19,6 +19,7 @@ struct MessageRow: View {
     @State private var confirmDelete = false
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
 
@@ -51,24 +52,38 @@ struct MessageRow: View {
         }
     }
 
+    /// room-shell.phone-layout: below 600 (an iPhone's compact width) the message is stacked: a 28 face on the name
+    /// line and the text under it, 28 from the edge, the whole width. From a tablet up, the 40 face column and text at 84.
+    private var stacked: Bool { sizeClass != .regular }
+
     private var row: some View {
-        // room-shell.phone-layout: 28 from the edges, a 40 face, 16 to the text.
         HStack(alignment: .top, spacing: 16) {
-            if grouped {
-                Color.clear.frame(width: 40, height: 1)
-            } else {
-                // A tap on a face opens the person's card (profile.person-card).
-                Button { onPerson(message.author) } label: { face }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.displayName(message.author))
-                    .accessibilityIdentifier(A11y.Room.avatar(message.id))
+            if !stacked {
+                if grouped {
+                    Color.clear.frame(width: 40, height: 1)
+                } else {
+                    faceButton(size: 40)
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
+                if let quoted = message.replyTo {
+                    quote(quoted)
+                }
                 if !grouped {
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: stacked ? .center : .firstTextBaseline, spacing: 8) {
+                            if stacked { faceButton(size: 28) }
                             Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(message.isAgent && !message.isWebhook ? Theme.agentName(message.via) : Theme.foreground)
+                                .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.foreground)
+                            if message.isBot {
+                                // web BotTag: a small solid "BOT" pill in the mention purple.
+                                Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.background)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color(hex: 0x7C3AED)))
+                                    .accessibilityLabel("Bot")
+                                    .accessibilityIdentifier(A11y.Room.botTag(message.id))
+                            }
                             Text(message.date, format: .dateTime.hour().minute())
                                 .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                         }
@@ -78,13 +93,11 @@ struct MessageRow: View {
                         if let via = message.viaLine {
                             Text(verbatim: via).font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                                 .lineLimit(1).truncationMode(.tail)
+                                .padding(.leading, stacked ? 36 : 0)
                                 .accessibilityIdentifier(A11y.Room.sentVia(message.id))
                         }
                     }
                     .padding(.bottom, -2)
-                }
-                if let quoted = message.replyTo {
-                    quote(quoted)
                 }
                 content
                 if !message.reactions.isEmpty {
@@ -249,43 +262,72 @@ struct MessageRow: View {
         return parts.joined(separator: " · ")
     }
 
-    /// A person's round face; an agent's tile in its model's colour with the
-    /// face of the person it works for on the corner (web Message.svelte).
-    @ViewBuilder private var face: some View {
-        if message.isWebhook {
-            HookFace(path: message.agentID.map { "/api/books/\(model.book.id)/hook-avatar/\($0)" })
+    /// A tap on a face opens the person's card (profile.person-card).
+    private func faceButton(size: CGFloat) -> some View {
+        Button { onPerson(message.author) } label: { face(size: size) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.displayName(message.author))
+            .accessibilityIdentifier(A11y.Room.avatar(message.id))
+    }
+
+    /// A person's round face; an agent's tile in its model's colour with the face of the person it works for on the
+    /// corner (web Message.svelte). At 28 (stacked) the tile scales: corner 10, ✻ 14, the person's face 14, 4 out.
+    @ViewBuilder private func face(size: CGFloat) -> some View {
+        let small = size < 40
+        if message.isBot {
+            HookFace(path: message.botPicturePath(room: model.book.id), size: size)
         } else if message.isAgent {
-            RoundedRectangle(cornerRadius: 14).fill(Theme.agentTile(message.via))
-                .overlay { Text("✻").font(.system(size: 20, weight: .bold)).foregroundStyle(.white) }
-                .frame(width: 40, height: 40)
-                .overlay(alignment: .bottomTrailing) {
-                    Avatar(email: message.author, name: model.displayName(message.author),
-                           photoVersion: model.avatars[message.author], size: 20)
-                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
-                        .offset(x: 6, y: 6)
-                }
+            // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
+            HookFace(path: model.agentPicturePath(message), size: size) {
+                Theme.agentTile(message.via)
+                Text("✻").font(.system(size: small ? 14 : 20, weight: .bold)).foregroundStyle(.white)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Avatar(email: message.author, name: model.displayName(message.author),
+                       photoVersion: model.avatars[message.author], size: small ? 14 : 20)
+                    .overlay(Circle().stroke(Theme.background, lineWidth: small ? 1.5 : 2))
+                    .offset(x: small ? 4 : 6, y: small ? 4 : 6)
+            }
         } else {
             Avatar(email: message.author, name: model.displayName(message.author),
-                   photoVersion: model.avatars[message.author], size: 40)
+                   photoVersion: model.avatars[message.author], size: size)
         }
     }
 
-    /// The message it answers; a tap scrolls there (chat.reply).
+    /// The message it answers, on a line of 22 above the name (web Message.svelte): its author's face 16, @name and
+    /// the start of its text; a line with a rounded corner ties it to this message's face. A tap scrolls there (chat.reply).
     private func quote(_ id: Int) -> some View {
         let original = model.message(id)
+        // Where this message's face is centred, from the content's leading edge, and how far the name starts.
+        let faceMid: CGFloat = stacked ? 14 : -36, nameX: CGFloat = stacked ? 36 : 0
         return Button { onQuote(id) } label: {
             HStack(spacing: 6) {
-                Rectangle().fill(Theme.border).frame(width: 3)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem")).font(.caption.weight(.semibold))
-                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
-                        .font(.caption).lineLimit(1)
+                if let original {
+                    Avatar(email: original.author, name: model.displayName(original.author),
+                           photoVersion: model.avatars[original.author], size: 16)
                 }
-                .foregroundStyle(Theme.mutedForeground)
+                Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground).lineLimit(1)
+                    .layoutPriority(1)
+                Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
+                    .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: 22)
+            .padding(.leading, nameX)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) {
+            // The tie: from the middle of the quote line, left and down to the face below.
+            Path { path in
+                path.move(to: CGPoint(x: nameX - 4, y: 11))
+                path.addLine(to: CGPoint(x: faceMid + 8, y: 11))
+                path.addQuadCurve(to: CGPoint(x: faceMid, y: 19), control: CGPoint(x: faceMid, y: 11))
+                path.addLine(to: CGPoint(x: faceMid, y: 26))
+            }
+            .stroke(Theme.border, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .allowsHitTesting(false)
+        }
         .accessibilityIdentifier(A11y.Room.quote(message.id))
     }
 
@@ -504,8 +546,10 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
 }
 
 /// A webhook's picture (web HookAvatar): its own image, else a plain tile; no person in the corner.
-private struct HookFace: View {
+private struct HookFace<Placeholder: View>: View {
     let path: String?
+    var size: CGFloat = 40
+    @ViewBuilder var placeholder: Placeholder
     @State private var image: UIImage?
 
     var body: some View {
@@ -513,16 +557,27 @@ private struct HookFace: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Theme.muted
-                Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
+                placeholder
             }
         }
-        .frame(width: 40, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size < 40 ? 10 : 14))
         .task(id: path) {
             guard let path, !HomeModel.usesSampleData else { return }
             image = RemoteImages.shared.cached(path)
             if image == nil { image = await RemoteImages.shared.load(path) }
+        }
+    }
+}
+
+extension HookFace where Placeholder == AnyView {
+    /// A bot without a picture: a plain tile.
+    init(path: String?, size: CGFloat = 40) {
+        self.init(path: path, size: size) {
+            AnyView(ZStack {
+                Theme.muted
+                Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
+            })
         }
     }
 }
