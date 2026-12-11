@@ -12,6 +12,8 @@ final class RoomModel {
     private(set) var me: String?
     private(set) var names: [String: String] = [:]
     private(set) var avatars: [String: Double] = [:]
+    /// Agent id → its own picture's version (the room's roster); none: the agent's tile with ✻.
+    var agentAvatars: [String: Double] = [:]
     private(set) var members: [String] = []
     private(set) var online: [String] = []
     private(set) var epics: [Epic] = []
@@ -152,8 +154,16 @@ final class RoomModel {
     func name(of message: Message) -> String {
         let person = displayName(message.author)
         if message.isWebhook { return message.agentName ?? String(localized: "Webhook") }
+        if message.isChannelBot { return message.agentName ?? "Bot" }
         guard message.isAgent else { return person }
         return agentLabel(message.agentName ?? message.via ?? "agent", of: message.author)
+    }
+
+    /// An agent's own picture (GET /api/books/:id/agent-avatar/:agent), versioned so a new one isn't cached; nil when
+    /// the roster gives it none.
+    func agentPicturePath(_ message: Message) -> String? {
+        guard message.isAgent, !message.isBot, let id = message.agentID, let v = agentAvatars[id] else { return nil }
+        return "/api/books/\(book.id)/agent-avatar/\(id)?v=\(Int(v))"
     }
 
     /// "claude-2 de Gui" / "Gui's claude-2": always through the catalog, so a sentence around it stays in one language.
@@ -228,6 +238,10 @@ final class RoomModel {
         }
         self.socket = socket
         socket.start()
+        // One read per open: only agents with a version get their picture fetched.
+        Task { [weak self, api = ChatAPI(origin: auth.origin, token: auth.accessToken), id = book.id] in
+            if let avatars = try? await api.agentAvatars(id) { self?.agentAvatars = avatars }
+        }
     }
 
     func stop() {

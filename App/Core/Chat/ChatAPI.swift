@@ -195,6 +195,12 @@ struct ChatAPI {
         return try await (get("/api/books/\(bookID)/agents") as Result).agents
     }
 
+    /// The room's agents' picture versions by agent id (the roster of GET /api/books/:id/agents, removed ones too, so
+    /// their old messages keep their face). No version: no picture.
+    func agentAvatars(_ bookID: String) async throws -> [String: Double] {
+        try await (get("/api/books/\(bookID)/agents") as AgentRoster).avatars
+    }
+
     func invite(_ bookID: String, email: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/members", json: ["email": email])
     }
@@ -820,4 +826,23 @@ struct SandboxList: Decodable, Equatable {
 struct StudioProject: Decodable, Equatable, Identifiable {
     let id: String
     let title: String
+}
+
+/// The roster part of GET /api/books/:id/agents: agent id → picture version (web chat/model.ts agentsByIdOf).
+struct AgentRoster: Decodable {
+    struct Seat: Decodable {
+        let agent_id: String?
+        let avatar: Double?
+    }
+
+    let roster: [Seat]?
+    let roster_removed: [Seat]?
+
+    var avatars: [String: Double] {
+        var out: [String: Double] = [:]
+        for seat in (roster_removed ?? []) + (roster ?? []) {
+            if let id = seat.agent_id, let v = seat.avatar, v > 0 { out[id] = v }
+        }
+        return out
+    }
 }
