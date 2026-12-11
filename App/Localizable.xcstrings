@@ -2584,6 +2584,16 @@
         }
       }
     },
+    "Link da thread copiado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread link copied"
+          }
+        }
+      }
+    },
     "Link de convite": {
       "localizations": {
         "en": {
