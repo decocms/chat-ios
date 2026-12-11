@@ -210,6 +210,8 @@ final class RoomModel {
             Task {
                 if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
                 apply(.state(snapshot))
+                // chat.typing-indicator: Rafael typing in main, for the UI test.
+                if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
                 if env["DECO_SAMPLE_LOST"] != nil { apply(.accessLost(removed: true)) }
             }
             return

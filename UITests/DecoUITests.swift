@@ -1158,6 +1158,21 @@ final class DecoUITests: XCTestCase {
         captureScreen("mention-profile")
     }
 
+    /// chat.typing-indicator: someone typing in the thread shows over the composer, and goes after 5 s with no news.
+    func testTypingLine() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_TYPING"] = "1"
+        let opened = launch(app, accessToken: "test-token")
+        opened.buttons["home.row.5eb8262ac56f"].tap()
+        let line = opened.staticTexts["room.typing"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "no typing line")
+        XCTAssertEqual(line.label, "Rafael está digitando…")
+        captureScreen("typing")
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: line)], timeout: 8), .completed,
+                       "the typing line outlived its 5 s")
+    }
+
     /// chat.thread-webhooks: a webhook's message is named by the webhook, not as a person's agent.
     func testWebhookMessageShowsItsName() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
@@ -1436,7 +1451,10 @@ final class DecoUITests: XCTestCase {
     /// `pinTheme`: start on the automatic theme. The argument domain wins over
     /// what the app saves, so the theme test itself must not pin it.
     private func launch(accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
-        let app = XCUIApplication()
+        launch(XCUIApplication(), accessToken: accessToken, url: url, pinTheme: pinTheme)
+    }
+
+    private func launch(_ app: XCUIApplication, accessToken: String?, url: String? = nil, pinTheme: Bool = true) -> XCUIApplication {
         // The screens are written in Portuguese first; the English test sets its own.
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }
