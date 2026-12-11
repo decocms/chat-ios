@@ -13,7 +13,7 @@ final class AppBadgeTests: XCTestCase {
         var shown: [Int] = []
         AppBadge.reset()
         AppBadge.apply = { shown.append($0) }
-        let json = #"{"email":"gui@deco.cx","books":[],"counts":{"r1":{"main":1,"e1":1},"r2":{"main":1}},"waits":[{"ref":"t1","book_id":"r1"},{"ref":"a2","book_id":"r1"}]}"#
+        let json = #"{"email":"gui@deco.cx","books":[],"counts":{"r1":{"main":1,"e1":1},"r2":{"main":1}},"waits":[{"ref":"t1","book_id":"r1","ts":1},{"ref":"a2","book_id":"r1","ts":1}]}"#
         let me = try JSONDecoder().decode(Me.self, from: Data(json.utf8))
         AppBadge.set(me.unreadForYou)
         AppBadge.set(me.unreadForYou)
