@@ -71,7 +71,16 @@ struct MessageRow: View {
                         HStack(alignment: stacked ? .center : .firstTextBaseline, spacing: 8) {
                             if stacked { faceButton(size: 28) }
                             Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(message.isAgent && !message.isWebhook ? Theme.agentName(message.via) : Theme.foreground)
+                                .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.foreground)
+                            if message.isBot {
+                                // web BotTag: a small solid "BOT" pill in the mention purple.
+                                Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.background)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color(hex: 0x7C3AED)))
+                                    .accessibilityLabel("Bot")
+                                    .accessibilityIdentifier(A11y.Room.botTag(message.id))
+                            }
                             Text(message.date, format: .dateTime.hour().minute())
                                 .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
                         }
@@ -265,18 +274,20 @@ struct MessageRow: View {
     /// corner (web Message.svelte). At 28 (stacked) the tile scales: corner 10, ✻ 14, the person's face 14, 4 out.
     @ViewBuilder private func face(size: CGFloat) -> some View {
         let small = size < 40
-        if message.isWebhook {
-            HookFace(path: message.agentID.map { "/api/books/\(model.book.id)/hook-avatar/\($0)" }, size: size)
+        if message.isBot {
+            HookFace(path: message.botPicturePath(room: model.book.id), size: size)
         } else if message.isAgent {
-            RoundedRectangle(cornerRadius: small ? 10 : 14).fill(Theme.agentTile(message.via))
-                .overlay { Text("✻").font(.system(size: small ? 14 : 20, weight: .bold)).foregroundStyle(.white) }
-                .frame(width: size, height: size)
-                .overlay(alignment: .bottomTrailing) {
-                    Avatar(email: message.author, name: model.displayName(message.author),
-                           photoVersion: model.avatars[message.author], size: small ? 14 : 20)
-                        .overlay(Circle().stroke(Theme.background, lineWidth: small ? 1.5 : 2))
-                        .offset(x: small ? 4 : 6, y: small ? 4 : 6)
-                }
+            // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
+            HookFace(path: model.agentPicturePath(message), size: size) {
+                Theme.agentTile(message.via)
+                Text("✻").font(.system(size: small ? 14 : 20, weight: .bold)).foregroundStyle(.white)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Avatar(email: message.author, name: model.displayName(message.author),
+                       photoVersion: model.avatars[message.author], size: small ? 14 : 20)
+                    .overlay(Circle().stroke(Theme.background, lineWidth: small ? 1.5 : 2))
+                    .offset(x: small ? 4 : 6, y: small ? 4 : 6)
+            }
         } else {
             Avatar(email: message.author, name: model.displayName(message.author),
                    photoVersion: model.avatars[message.author], size: size)
@@ -517,9 +528,10 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
 }
 
 /// A webhook's picture (web HookAvatar): its own image, else a plain tile; no person in the corner.
-private struct HookFace: View {
+private struct HookFace<Placeholder: View>: View {
     let path: String?
     var size: CGFloat = 40
+    @ViewBuilder var placeholder: Placeholder
     @State private var image: UIImage?
 
     var body: some View {
@@ -527,8 +539,7 @@ private struct HookFace: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Theme.muted
-                Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
+                placeholder
             }
         }
         .frame(width: size, height: size)
@@ -537,6 +548,18 @@ private struct HookFace: View {
             guard let path, !HomeModel.usesSampleData else { return }
             image = RemoteImages.shared.cached(path)
             if image == nil { image = await RemoteImages.shared.load(path) }
+        }
+    }
+}
+
+extension HookFace where Placeholder == AnyView {
+    /// A bot without a picture: a plain tile.
+    init(path: String?, size: CGFloat = 40) {
+        self.init(path: path, size: size) {
+            AnyView(ZStack {
+                Theme.muted
+                Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
+            })
         }
     }
 }

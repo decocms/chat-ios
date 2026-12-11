@@ -1175,6 +1175,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(hook.exists, "webhook message not shown")
         XCTAssertTrue(app.staticTexts["GitHub Actions"].exists, "webhook not named by itself")
         XCTAssertFalse(app.staticTexts["GitHub Actions de Gui"].exists, "webhook named as Gui's agent")
+        XCTAssertTrue(app.descendants(matching: .any)["room.botTag.-20"].exists, "no BOT tag on the webhook's name")
         captureScreen("webhook")
     }
 

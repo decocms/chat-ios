@@ -380,6 +380,17 @@ struct Message: Codable, Equatable, Identifiable {
     var isAgent: Bool { kind == "agent" }
     /// Posted by a thread's webhook (chat.thread-webhooks): a system with its own name and picture, not a person's agent.
     var isWebhook: Bool { agentKind == "webhook" }
+    /// A channel bot's line (chat.channel-bots): an outside system talking in the room; its author is
+    /// `bot-<id>@channel.invalid` (shared/channelBot.ts).
+    var isChannelBot: Bool { agentKind == "channel" }
+    /// A webhook or a channel bot: a system, drawn with its own name and picture and the BOT tag, no person's corner.
+    var isBot: Bool { isWebhook || isChannelBot }
+    /// The bot's picture (web shared/avatar.ts botAvatarUrl), nil when it has no way to have one.
+    func botPicturePath(room: String) -> String? {
+        if isWebhook { return agentID.map { "/api/books/\(room)/hook-avatar/\($0)" } }
+        guard isChannelBot, let match = author.wholeMatch(of: /bot-([0-9a-f]{16})@channel\.invalid/) else { return nil }
+        return "/api/books/\(room)/bot-avatar/\(match.1)"
+    }
     var date: Date { Date(timeIntervalSince1970: ts / 1000) }
 }
 

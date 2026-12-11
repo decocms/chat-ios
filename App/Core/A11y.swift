@@ -398,6 +398,7 @@ enum A11y {
         static func message(_ id: Int) -> String { "room.message.\(id)" }
         static func quote(_ id: Int) -> String { "room.quote.\(id)" }
         static func avatar(_ id: Int) -> String { "room.avatar.\(id)" }
+        static func botTag(_ id: Int) -> String { "room.botTag.\(id)" }
         static func sentVia(_ id: Int) -> String { "room.sentVia.\(id)" }
         static func reaction(_ id: Int, _ emoji: String) -> String { "room.reaction.\(id).\(emoji)" }
     }
