@@ -65,6 +65,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["room.sentVia.4"].label, "via Decochat for Android", "no sent via under Rafael's name")
         XCTAssertFalse(app.staticTexts["room.sentVia.2"].exists, "sent via on a message without one")
         captureScreen("room-sent-via")
+        // room-shell.phone-layout: stacked on a phone. The face sits on the name line and the parts go under it, from
+        // 28, not in a column at 84 beside a 40 face.
+        let face = app.buttons["room.avatar.4"], file = app.buttons["room.file.f1"]
+        XCTAssertTrue(file.waitForExistence(timeout: 5), "no file chip")
+        XCTAssertEqual(face.frame.width, 28, accuracy: 1, "the face is not the stacked 28")
+        XCTAssertLessThan(file.frame.minX, face.frame.maxX, "the message's parts sit beside the face, not under it")
+        XCTAssertLessThan(face.frame.maxY, file.frame.minY, "the parts are not under the name line")
         XCTAssertTrue(app.staticTexts["Hoje"].exists, "no day separator")
 
         let composer = app.textFields["room.composer"]
