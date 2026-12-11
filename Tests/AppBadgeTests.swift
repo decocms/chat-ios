@@ -6,7 +6,21 @@ import XCTest
 final class AppBadgeTests: XCTestCase {
     override func tearDown() {
         AppBadge.apply = { count in UNUserNotificationCenter.current().setBadgeCount(count) { _ in } }
+        AppBadge.request = AppBadge.systemRequest
         AppBadge.reset()
+    }
+
+    func testNumberSetBeforeThePermissionShowsOnceAllowed() async {
+        var shown: [Int] = []
+        AppBadge.reset()
+        AppBadge.apply = { shown.append($0) }
+        AppBadge.set(3)
+        AppBadge.request = { false }
+        await AppBadge.askPermission()
+        XCTAssertEqual(shown, [3], "set again without the permission")
+        AppBadge.request = { true }
+        await AppBadge.askPermission()
+        XCTAssertEqual(shown, [3, 3], "the number set before the answer never reaches the icon")
     }
 
     func testIconFollowsUnreadForYouAndOnlyOnChange() throws {
