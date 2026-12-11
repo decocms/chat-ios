@@ -26,14 +26,14 @@ final class TypingTests: XCTestCase {
         model.apply(.typer(by: "ana@x.com", thread: "other", start: true))
         XCTAssertNil(model.typingLine, "a typer of another thread is shown")
         model.apply(.typer(by: "ana@x.com", thread: "main", start: true))
-        XCTAssertEqual(model.typingLine, "Ana está digitando…")
+        XCTAssertEqual(model.typingLine, String(localized: "\("Ana") está digitando…"))
         model.apply(.typer(by: "bia@x.com", thread: "main", start: true))
-        XCTAssertEqual(model.typingLine, "Ana e Bia estão digitando…")
+        XCTAssertEqual(model.typingLine, String(localized: "\("Ana") e \("Bia") estão digitando…"))
         model.apply(.typer(by: "caio@x.com", thread: "main", start: true))
-        XCTAssertEqual(model.typingLine, "Várias pessoas estão digitando…")
+        XCTAssertEqual(model.typingLine, String(localized: "Várias pessoas estão digitando…"))
         model.apply(.typer(by: "caio@x.com", thread: "main", start: false))
         model.apply(.message(Message(id: 9, author: "bia@x.com", ts: 0, text: "oi")))
-        XCTAssertEqual(model.typingLine, "Ana está digitando…", "a typingEnd or a new message doesn't end the typing")
+        XCTAssertEqual(model.typingLine, String(localized: "\("Ana") está digitando…"), "a typingEnd or a new message doesn't end the typing")
     }
 
     func testComposerSendsStartAtMostEvery3sAndEndOnSend() async {

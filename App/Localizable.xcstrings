@@ -37,12 +37,32 @@
         }
       }
     },
+    "%@ e %@ estão digitando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %2$@ are typing…"
+          }
+        }
+      }
+    },
     "%@ e mais %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ and %2$lld more"
+          }
+        }
+      }
+    },
+    "%@ está digitando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is typing…"
           }
         }
       }
@@ -5166,6 +5186,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Poll closed"
+          }
+        }
+      }
+    },
+    "Várias pessoas estão digitando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several people are typing…"
           }
         }
       }
