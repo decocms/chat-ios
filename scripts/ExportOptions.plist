@@ -6,8 +6,17 @@
 	<string>app-store-connect</string>
 	<key>destination</key>
 	<string>upload</string>
+	<key>teamID</key>
+	<string>V8H62PWVV9</string>
 	<key>signingStyle</key>
-	<string>automatic</string>
+	<string>manual</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>provisioningProfiles</key>
+	<dict>
+		<key>cx.deco.ios</key>
+		<string>deco.chat App Store</string>
+	</dict>
 	<key>manageAppVersionAndBuildNumber</key>
 	<false/>
 </dict>
