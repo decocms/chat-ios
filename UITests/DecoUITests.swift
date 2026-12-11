@@ -1158,6 +1158,24 @@ final class DecoUITests: XCTestCase {
         captureScreen("mention-profile")
     }
 
+    /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
+    /// in the main conversation neither shows.
+    func testThreadMenuCopiesLink() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let more = app.buttons["pane.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let copy = app.buttons["room.copyThreadLink"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 3), "no Copiar link da thread in a thread's ⋮")
+        XCTAssertTrue(app.buttons["room.threadDoneMenu"].exists, "no Marcar como feita in a thread's ⋮")
+        copy.tap()
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "no copied notice")
+        app.buttons["room.backToMain"].tap()
+        more.tap()
+        XCTAssertTrue(app.buttons["room.threads"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "thread link offered in the main conversation")
+    }
+
     /// chat.thread-webhooks: a webhook's message is named by the webhook, not as a person's agent.
     func testWebhookMessageShowsItsName() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
