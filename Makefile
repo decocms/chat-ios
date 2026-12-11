@@ -114,6 +114,9 @@ ASC_KEY_PATH ?= $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8
 ASC_AUTH = $(if $(ASC_ISSUER_ID),-authenticationKeyPath "$(ASC_KEY_PATH)" \
 	-authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID))
 
+# The export signs by hand (scripts/ExportOptions.plist): the API key may not use
+# Apple's cloud-managed certificate. This Mac needs the team's "Apple Distribution"
+# certificate in the keychain and the "deco.chat App Store" profile installed.
 testflight: ## Archive + upload to TestFlight. Key from env or ~/.appstoreconnect/deco-ios.env.
 	@test -n "$(ASC_KEY_ID)" -a -n "$(ASC_ISSUER_ID)" -a -f "$(ASC_KEY_PATH)" || { \
 		echo "Set ASC_ISSUER_ID/ASC_KEY_ID/ASC_KEY_PATH, or put them in ~/.appstoreconnect/deco-ios.env."; exit 1; }
