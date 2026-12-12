@@ -795,6 +795,61 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 2), "left room still listed")
     }
 
+    /// navigation.room-menu, navigation.folders, room-sidebar.thread-menu: the long-press menus of a room, a folder and
+    /// a thread, and the home's + menu, work while the home or the room changes under them.
+    func testListMenusWorkWhileTheyChange() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_BUSY"] = "0.5"
+        _ = launch(app, accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.order"].waitForExistence(timeout: 10))
+        app.buttons["home.order"].tap()
+        let line = app.staticTexts["home.preview.5eb8262ac56f"]
+        func hold(_ menu: XCUIElement, by press: TimeInterval, _ item: XCUIElement, what: String) {
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "no \(what)")
+            menu.press(forDuration: press)
+            XCTAssertTrue(item.waitForExistence(timeout: 3), "no menu on \(what)")
+            // Held for longer than the list stays still.
+            item.press(forDuration: 0.7)
+            XCTAssertTrue(item.waitForNonExistence(timeout: 3), "\(what): the touch was dropped")
+        }
+        let before = line.label
+        hold(app.buttons["home.row.5eb8262ac56f"], by: 1.2, app.buttons["Copiar link"], what: "the room")
+        XCTAssertNotEqual(line.label, before, "the home sat still")
+        hold(app.buttons["home.folder.fclients0001"], by: 1.2, app.buttons["home.folder.settings"], what: "the folder")
+        app.terminate()
+
+        for (menu, item) in [("home.plus", "home.newRoom"), ("home.account", "account.open")] {
+            _ = launch(app, accessToken: "test-token")
+            hold(app.buttons[menu], by: 0.1, app.buttons[item], what: menu)
+            app.terminate()
+        }
+
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 10))
+        app.buttons["room.title"].tap()
+        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["Copiar link da thread"], what: "the thread")
+    }
+
+    /// The room's own menus (⋮, the composer's +, a thread's status) work while the room changes under them, as the
+    /// message menu does: each event used to replace their items, dropping the touch on them.
+    func testRoomMenusWorkWhileTheRoomChanges() {
+        for (menu, item, thread, then) in [("pane.more", "pane.open.tasks", "", "pane.view.tasks"),
+                                           ("room.attach", "interactive.pollCreate", "", "Nova votação"),
+                                           ("room.status", "Feito", "?t=a5671a52", "Thread feita. Escreva aqui pra continuar.")] {
+            let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_BUSY"] = "0.5"
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f\(thread)")
+            XCTAssertTrue(app.buttons[menu].waitForExistence(timeout: 10))
+            app.buttons[menu].tap()
+            let button = app.buttons[item]
+            XCTAssertTrue(button.waitForExistence(timeout: 3), "no \(menu) menu")
+            // Held for longer than the room stays still.
+            button.press(forDuration: 0.7)
+            XCTAssertTrue(app.descendants(matching: .any)[then].waitForExistence(timeout: 3), "\(menu): the touch was dropped")
+            app.terminate()
+        }
+    }
+
     /// home.archived: the archived list restores a room.
     func testArchivedRestores() {
         let app = launch(accessToken: "test-token")

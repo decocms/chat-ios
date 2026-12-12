@@ -160,7 +160,8 @@ final class HomeModel {
     /// says which DM contacts have the app open. Refetch at most every 300 ms,
     /// and once on every (re)connect, as the desktop does.
     func goLive(auth: AuthModel) {
-        guard live == nil, !Self.usesSampleData else { return }
+        if Self.usesSampleData { sampleTraffic(); return }
+        guard live == nil else { return }
         let socket = RoomSocket(origin: auth.origin, path: "/ws-me", token: auth.accessToken)
         socket.onEvent = { [weak self] event in
             guard let self else { return }
@@ -178,6 +179,19 @@ final class HomeModel {
         socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
         live = socket
         socket.start()
+    }
+
+    /// A home that never sits still, for the UI tests (DECO_SAMPLE_BUSY, as in RoomModel): Rafael comes and goes, and
+    /// the iOS room gets a new line each time.
+    private func sampleTraffic() {
+        guard let seconds = ProcessInfo.processInfo.environment["DECO_SAMPLE_BUSY"].flatMap(Double.init), reload == nil else { return }
+        reload = Task {
+            for tick in 1 ... Int(600 / seconds) {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                online = tick % 2 == 0 ? ["rafael@deco.cx"] : []
+                me = me?.replacing("5eb8262ac56f") { var book = $0; book.lastText = "linha \(tick)"; return book }
+            }
+        }
     }
 
     private func scheduleLoad() {

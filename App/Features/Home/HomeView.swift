@@ -150,10 +150,12 @@ struct HomeView: View {
                 .accessibilityLabel("Guia do deco.chat")
                 .accessibilityIdentifier(A11y.Home.guide)
                 Menu {
-                    Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
-                        .accessibilityIdentifier(A11y.Home.newRoom)
-                    Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
-                        .accessibilityIdentifier(A11y.Home.newMessage)
+                    StillItems(key: 0) {
+                        Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
+                            .accessibilityIdentifier(A11y.Home.newRoom)
+                        Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
+                            .accessibilityIdentifier(A11y.Home.newMessage)
+                    }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 20, weight: .medium))
                         .frame(width: 38, height: 38)
@@ -162,15 +164,19 @@ struct HomeView: View {
                 .accessibilityLabel("Novo")
                 .accessibilityIdentifier(A11y.Home.plus)
                 Menu {
-                    if let me = model.me { Text(me.email) }
-                    Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
-                        .accessibilityIdentifier(A11y.Account.open)
-                    Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
-                        .accessibilityIdentifier(A11y.Home.archived)
-                    Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
-                        .accessibilityIdentifier(A11y.Home.company)
-                    Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
-                        .accessibilityIdentifier(A11y.Home.signOut)
+                    // The e-mail comes as the key: `model.me` read in here would redraw the items with every room update.
+                    let email = model.me?.email
+                    StillItems(key: email) {
+                        if let email { Text(email) }
+                        Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
+                            .accessibilityIdentifier(A11y.Account.open)
+                        Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
+                            .accessibilityIdentifier(A11y.Home.archived)
+                        Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
+                            .accessibilityIdentifier(A11y.Home.company)
+                        Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
+                            .accessibilityIdentifier(A11y.Home.signOut)
+                    }
                 } label: {
                     Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
                            photoVersion: model.me?.avatar, size: 34)
