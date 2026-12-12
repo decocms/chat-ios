@@ -315,7 +315,7 @@ struct TasksPane: View {
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
                                 Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.title3)
-                                    .foregroundStyle(task.done ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                                    .foregroundStyle(task.done ? Theme.success : Theme.mutedForeground)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -437,7 +437,7 @@ struct PeoplePane: View {
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
-                if let status { Text(status).font(.footnote).foregroundStyle(Color(hex: 0x009A41)) }
+                if let status { Text(status).font(.footnote).foregroundStyle(Theme.success) }
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
             }
             if !model.requests.isEmpty {
@@ -447,7 +447,7 @@ struct PeoplePane: View {
                             Text(request.name ?? request.email)
                             Spacer()
                             Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
-                                .buttonStyle(.borderedProminent).tint(Theme.primary).controlSize(.small)
+                                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
                             Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
                                 .buttonStyle(.bordered).controlSize(.small)
@@ -508,7 +508,7 @@ struct PeoplePane: View {
             HStack(spacing: 10) {
                 Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 32)
                     .overlay(alignment: .bottomTrailing) {
-                        Circle().fill(online ? Color(hex: 0x009A41) : Theme.border).frame(width: 9, height: 9)
+                        Circle().fill(online ? Theme.success : Theme.border).frame(width: 9, height: 9)
                             .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
                     }
                 Text(model.displayName(email)).opacity(online ? 1 : 0.6)
@@ -581,7 +581,7 @@ struct AgentLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.caption.weight(.medium))
                 if agent.listening {
-                    Text("ouvindo").font(.caption2).foregroundStyle(Color(hex: 0x009A41))
+                    Text("ouvindo").font(.caption2).foregroundStyle(Theme.success)
                 } else if let seen = agent.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
                         .font(.caption2).foregroundStyle(Theme.mutedForeground)
@@ -590,7 +590,7 @@ struct AgentLine: View {
             Spacer()
             if let percent = agent.context?.percent {
                 ProgressView(value: Double(percent), total: 100)
-                    .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Color(hex: 0xC56E00) : Color(hex: 0x009A41))
+                    .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                     .frame(width: 50)
                 Text("\(percent)%").font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }

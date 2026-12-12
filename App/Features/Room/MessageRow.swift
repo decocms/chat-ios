@@ -25,21 +25,7 @@ struct MessageRow: View {
 
     var body: some View {
         if message.tag == "call" {
-            // chat.call-lines
-            VStack(spacing: 6) {
-                Label(Self.callLine(message, name: model.displayName(message.author)), systemImage: "phone")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
-                    .accessibilityIdentifier(A11y.Interactive.call(message.id))
-                // chat.call-lines: the call is still on and you're not in it.
-                if CallPlan.isOngoing(message.text),
-                   model.callPeers.contains(where: { !$0.isRecorder && $0.email != model.me }),
-                   !(CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall) {
-                    Button("Entrar na call", action: onJoinCall)
-                        .font(.caption.weight(.semibold)).buttonStyle(.borderedProminent).tint(Color(hex: 0x009A41))
-                        .accessibilityIdentifier(A11y.Call.line(message.id))
-                }
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 6)
+            callLine
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
             // Reminders, @vibe notes: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
@@ -179,7 +165,7 @@ struct MessageRow: View {
                 ZStack(alignment: .leading) {
                     Color.clear.contentShape(Rectangle())
                     Image(systemName: model.selected.contains(message.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.title3).foregroundStyle(model.selected.contains(message.id) ? Color(hex: 0x216BF2) : Theme.mutedForeground)
+                        .font(.title3).foregroundStyle(model.selected.contains(message.id) ? Theme.link : Theme.mutedForeground)
                         .padding(.leading, 2)
                 }
                 .onTapGesture {
@@ -454,13 +440,46 @@ struct FileChip: View {
 }
 
 extension MessageRow {
-    /// The web's call lines (shared/call.ts): started, missed, lasted N min.
-    static func callLine(_ message: Message, name: String) -> String {
-        let text = message.text
-        if text.contains("iniciou uma call") || text.contains("started a call") { return String(localized: "\(name) iniciou uma call.") }
-        if text.contains("não atendida") || text.contains("missed") { return String(localized: "\(name) não atendeu.") }
-        if let range = text.range(of: #"\d+ min"#, options: .regularExpression) { return String(localized: "Call de \(String(text[range]))") }
-        return text
+    /// chat.call-lines (web CallLine.svelte): a phone on green (grey when nobody answered), who and what, the time; and
+    /// Entrar while the call is on and you're not in it.
+    private var callLine: some View {
+        HStack(spacing: 12) {
+            let missed = CallPlan.isMissed(message.text)
+            Image(systemName: "phone.fill").font(.system(size: 14))
+                .foregroundStyle(missed ? Theme.mutedForeground : .white)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(missed ? Theme.muted : Theme.success))
+                .accessibilityHidden(true)
+            (callSentence + Text(verbatim: " ") + Text(message.date, format: .dateTime.hour().minute()).font(.caption))
+                .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(A11y.Interactive.call(message.id))
+            if CallPlan.isOngoing(message.text),
+               model.callPeers.contains(where: { !$0.isRecorder && $0.email != model.me }),
+               !(CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall) {
+                Button("Entrar na call", action: onJoinCall)
+                    .font(.subheadline.weight(.medium)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .controlSize(.small).tint(Theme.success)
+                    .accessibilityIdentifier(A11y.Call.line(message.id))
+            }
+        }
+        .padding(.horizontal, 28).padding(.top, 12).padding(.vertical, 4)
+    }
+
+    private var callSentence: Text {
+        let mine = message.author == model.me
+        func name(_ email: String) -> Text {
+            Text(model.displayName(email).split(separator: " ").first.map(String.init) ?? email)
+                .fontWeight(.medium).foregroundStyle(Theme.foreground)
+        }
+        if CallPlan.isMissed(message.text) {
+            return mine ? Text("\(name(model.members.first { $0 != message.author } ?? "")) não atendeu.")
+                : Text("Você perdeu uma call de \(name(message.author)).")
+        }
+        let started = mine ? Text("Você iniciou uma call.") : Text("\(name(message.author)) iniciou uma call.")
+        guard !CallPlan.isOngoing(message.text) else { return started }
+        guard let range = message.text.range(of: #"\d+ min"#, options: .regularExpression) else { return Text(verbatim: message.text) }
+        return started + Text(verbatim: " · ") + Text("Call de \(String(message.text[range]))")
     }
 }
 

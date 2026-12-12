@@ -1153,7 +1153,9 @@ extension RoomSnapshot {
                            kind: "agent", via: "Claude Opus 5.5", agentName: "claude-2")
         card.card = #"{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar iOS"},"children":["f","ch","a"]},"f":{"type":"Fields","props":{},"children":["f1","f2"]},"f1":{"type":"Field","props":{"label":"ok","value":"75"}},"f2":{"type":"Field","props":{"label":"parciais","value":"15"}},"ch":{"type":"Chart","props":{"kind":"bar","data":[{"label":"épico 1","value":27},{"label":"épico 2","value":23},{"label":"épico 3","value":25}]}},"a":{"type":"Actions","props":{},"children":["b"]},"b":{"type":"Button","props":{"label":"Seguir","action":{"reply":"segue"}}}}}"#
         let call = Message(id: -1, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 10000, text: "📞 Call de 12 min.", tag: "call")
-        return [hook, ask, permission, poll, card, call]
+        let missed = Message(id: -7, thread: "d3d3d3d3", author: "rafael@deco.cx", ts: now - 59000, text: "📞 Call não atendida.", tag: "call")
+        let started = Message(id: -6, thread: "d3d3d3d3", author: "gui@deco.cx", ts: now - 58000, text: "📞 iniciou uma call.", tag: "call")
+        return [hook, missed, started, ask, permission, poll, card, call]
     }
 
     /// A busy room for profiling: 400 lines with Markdown, links and mentions,

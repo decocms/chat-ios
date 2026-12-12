@@ -38,6 +38,21 @@ final class ChatModelTests: XCTestCase {
         XCTAssertEqual(old.unreadForYou, 1)
     }
 
+    /// ds.avatar: the same pictures as the web (values printed by its web/lib/components/boring.ts).
+    func testGeneratedPicturesAreTheWebs() {
+        let gui = Generated.Face(" Gui@deco.cx")
+        XCTAssertEqual([gui.background, gui.body], [0xD0EC1A, 0x151042])
+        XCTAssertEqual([gui.x, gui.y, gui.angle, gui.faceX, gui.faceY, gui.faceAngle, gui.mouth, gui.eyes], [5, 5, 311, 7, 5, 1, 21, 1])
+        XCTAssertEqual([gui.round, gui.smile], [false, false])
+        let rafael = Generated.Face("rafael@deco.cx")
+        XCTAssertEqual([rafael.x, rafael.y, rafael.angle, rafael.scale, rafael.faceX, rafael.faceY, rafael.eyes], [7, -3, 217, 1.1, 3.5, -1, 2])
+        XCTAssertTrue(rafael.smile)
+        let room = Generated.Marble("deco.chat iOS (Swift)")
+        XCTAssertEqual([room.background, room.first.color, room.second.color], [0x69DAEC, 0x151042, 0xD0EC1A])
+        XCTAssertEqual([room.first.angle, room.second.x, room.second.y, room.second.angle, room.scale], [152, -4, 4, -228, 1.2])
+        XCTAssertEqual(Generated.Marble("Operação").first.angle, 56)
+    }
+
     /// inbox.threads: the chip counts threads only (a room's main and a DM aren't in the list).
     func testInboxNumberLeavesOutTheMains() {
         var me = Me(email: "a@x.com", name: nil, books: [])
@@ -271,7 +286,7 @@ final class BaseEpicTests: XCTestCase {
         XCTAssertEqual(String(text[run.range].characters), "@gui")
         XCTAssertEqual(run.link?.absoluteString, "https://chat.decocms.com/u/gui")
         XCTAssertEqual(run.font, .body.weight(.bold))
-        XCTAssertEqual(run.foregroundColor, Color(hex: 0x6F5FE0))
+        XCTAssertEqual(run.foregroundColor, Theme.special)
     }
 
     /// chat.thread-webhooks: agent_kind "webhook" + agent_id from the socket; named by itself.

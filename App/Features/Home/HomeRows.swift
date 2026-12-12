@@ -33,7 +33,7 @@ struct RoomRow: View {
                     }
                     if let call = book.inCall {
                         // navigation.room-badges: a call is on here.
-                        Image(systemName: "phone.fill").font(.caption).foregroundStyle(Color(hex: 0x009A41))
+                        Image(systemName: "phone.fill").font(.caption).foregroundStyle(Theme.success)
                             .accessibilityLabel("Call agora: \(call.joined(separator: ", "))")
                             .accessibilityIdentifier(A11y.Home.call(book.id))
                     }
@@ -55,7 +55,7 @@ struct RoomRow: View {
             Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 48)
                 .overlay(alignment: .bottomTrailing) {
                     // dms.list: online / offline.
-                    Circle().fill(model.online.contains(peer) ? Color(hex: 0x009A41) : Theme.border)
+                    Circle().fill(model.online.contains(peer) ? Theme.success : Theme.border)
                         .frame(width: 12, height: 12)
                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                         .accessibilityIdentifier(model.online.contains(peer) ? A11y.Home.online(book.id) : A11y.Home.offline(book.id))
@@ -124,24 +124,24 @@ struct RoomIcon: View {
     @State private var image: UIImage?
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size / 4)
-            .fill(Tint.color(book.tint)?.opacity(0.2) ?? Avatar.color(for: book.id).opacity(0.15))
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Text(String(book.title.first ?? "#")).font(.headline)
-                        .foregroundStyle(Tint.color(book.tint) ?? Avatar.color(for: book.id))
-                }
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                let marble = Generated.Marble(book.title)
+                Canvas { context, size in marble.draw(&context, size: size) }
             }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size / 4))
-            .task(id: book.icon) {
-                guard let path = book.iconPath else { image = nil; return }
-                image = RemoteImages.shared.cached(path)
-                if image == nil { image = await RemoteImages.shared.load(path) }
-            }
-            .accessibilityHidden(true)
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+        // The colour picked for the room (the web paints it behind the rail's tile).
+        .overlay { if let tint = Tint.color(book.tint) { RoundedRectangle(cornerRadius: size * 0.3).strokeBorder(tint, lineWidth: 2) } }
+        .task(id: book.icon) {
+            guard let path = book.iconPath else { image = nil; return }
+            image = RemoteImages.shared.cached(path)
+            if image == nil { image = await RemoteImages.shared.load(path) }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -258,7 +258,7 @@ struct UserCenterBox: View {
                 Text("Seu agent").font(.subheadline.weight(.semibold))
                 Spacer()
                 switch model.agentConnected {
-                case true?: Text("conectado").font(.caption).foregroundStyle(Color(hex: 0x009A41))
+                case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
                 case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
                 case nil: EmptyView()
                 }
@@ -269,7 +269,7 @@ struct UserCenterBox: View {
                     Text(String.strippingMarkdownForPreview(ask.text ?? "")).font(.subheadline).lineLimit(3)
                     HStack {
                         Button("Aprovar") { Task { await model.approve(ask, auth: auth) } }
-                            .buttonStyle(.borderedProminent).tint(Color(hex: 0x009A41))
+                            .buttonStyle(.borderedProminent).tint(Theme.success)
                             .accessibilityIdentifier(A11y.Home.askApprove(ask.id))
                         Button("Responder") { open(ask) }.buttonStyle(.bordered)
                             .accessibilityIdentifier(A11y.Home.askReply(ask.id))
