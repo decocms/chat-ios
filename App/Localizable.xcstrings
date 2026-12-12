@@ -831,6 +831,16 @@
         }
       }
     },
+    "App não encontrado nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App not found in this room"
+          }
+        }
+      }
+    },
     "Apps": {
       "localizations": {
         "en": {
@@ -2737,6 +2747,16 @@
         }
       }
     },
+    "Mensagem não encontrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message not found"
+          }
+        }
+      }
+    },
     "Mensagens": {
       "localizations": {
         "en": {
@@ -3273,6 +3293,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't read %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Não deu pra abrir o arquivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the file"
           }
         }
       }

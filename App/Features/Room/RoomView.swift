@@ -18,7 +18,11 @@ struct RoomView: View {
     @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
     @State private var artifact: ItemArtifact?
-    private let fromInbox: Bool
+    /// The link that opened this room, followed once its state is here (navigation.deep-links).
+    private let link: RoomLink
+    /// The app a link points to, for the Apps pane.
+    @State private var linkedApp: RoomLink.Target?
+    @Environment(\.openURL) private var openURL
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
@@ -35,14 +39,13 @@ struct RoomView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, thread: String = RoomModel.main, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:], focus: Int? = nil) {
+    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:]) {
         self.auth = auth
         self.api = api
-        let model = RoomModel(book: book, thread: thread)
+        let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
         model.waits = waits
         model.unreadCounts = unreadCounts
-        model.focus = focus
-        fromInbox = focus != nil
+        self.link = link
         _model = State(initialValue: model)
     }
 
@@ -69,11 +72,16 @@ struct RoomView: View {
             .background(Theme.background)
             .modifier(ThreadEdgeBack(isInThread: model.thread != RoomModel.main) { model.open(RoomModel.main) })
             .navigationDestination(item: $pane) { pane in
-                RoomPaneView(pane: pane, model: model, api: api, auth: auth) { thread, _ in
-                    self.pane = nil
-                    model.open(thread)
+                RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp) { thread, message in
+                    Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                 }
             }
+            .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
+            // A link to this room moves inside it, as on the web; any other is the home's.
+            .environment(\.openURL, OpenURLAction { url in
+                if let link = RoomLink(url), link.roomID == model.book.id { Task { await follow(link) } } else { openURL(url) }
+                return .handled
+            })
             .overlay(alignment: .top) {
                 if let notice = model.notice {
                     Text(notice).font(.footnote.weight(.medium))
@@ -145,12 +153,9 @@ struct RoomView: View {
                                     .accessibilityIdentifier(A11y.Home.switcherOpen)
                             }
                             // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
-                            // thread list's long press (web: 🔗 after the status pill; on the phone the bar has no room for it).
+                            // thread list's long press.
                             if let epic = model.epic {
-                                Button {
-                                    UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
-                                    model.notice = String(localized: "Link da thread copiado")
-                                } label: { Label("Copiar link da thread", systemImage: "link") }
+                                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
                                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
                                 Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
                                     epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
@@ -182,10 +187,12 @@ struct RoomView: View {
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             .task(id: model.loaded) {
-                guard fromInbox, model.loaded, artifact == nil else { return }
+                guard model.loaded else { return }
+                await follow(link)
+                guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                artifact = ItemArtifact.find(focus: model.focus, messages: model.messages, files: model.files,
+                artifact = ItemArtifact.find(focus: message, messages: model.messages, files: model.files,
                                              doc: model.docs[model.epic?.id ?? ""])
             }
             .onAppear { RoomView.openSpan = RoomView.signposter.beginInterval("RoomOpen", id: RoomView.signposter.makeSignpostID()) }
@@ -375,8 +382,8 @@ struct RoomView: View {
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
-            .onChange(of: model.loaded) { _, loaded in
-                guard loaded, let focus = model.focus else { return }
+            .onChange(of: model.focus) { _, focus in
+                guard let focus else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
             }
@@ -623,6 +630,26 @@ struct RoomView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { olderArmed = true }
     }
 
+    /// Goes where a link to this room points: its thread, then the message, the doc, the file or the app.
+    private func follow(_ link: RoomLink) async {
+        pane = nil
+        let thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
+        if thread != model.thread { model.open(thread) }
+        if let message = link.message {
+            await model.reach(message)
+            if model.message(message) == nil { model.notice = String(localized: "Mensagem não encontrada") } else { model.focus = message }
+        }
+        switch link.target {
+        case .doc: pane = .doc
+        case .app: linkedApp = link.target; pane = .apps
+        case let .file(id):
+            if model.file(id) == nil { await model.fetchFiles() }
+            if let file = model.file(id) { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) }
+            if viewing == nil { model.notice = String(localized: "Não deu pra abrir o arquivo") }
+        case nil: break
+        }
+    }
+
     /// Who's in this room's call while you aren't (nil = no call, or you're in it).
     private var othersInCall: [String]? {
         let people = model.callPeers.filter { !$0.isRecorder && $0.email != model.me }
@@ -734,6 +761,11 @@ private struct DaySeparator: View {
 }
 
 extension RoomView {
+    private func copyThreadLink(_ epic: Epic) {
+        UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+        model.notice = String(localized: "Link da thread copiado")
+    }
+
     /// room-sidebar.status: a thread's status pill; the menu changes it.
     @ViewBuilder var statusBar: some View {
         if let epic = model.epic {
@@ -750,6 +782,13 @@ extension RoomView {
                     StatusPill(status: epic.displayStatus)
                 }
                 .accessibilityIdentifier(A11y.Room.status)
+                // room-sidebar.thread-copy-link: 🔗 right after the status, as on the web.
+                Button { copyThreadLink(epic) } label: {
+                    Image(systemName: "link").font(.caption.weight(.semibold)).frame(width: 32, height: 26).contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.mutedForeground)
+                .accessibilityLabel("Copiar link da thread")
+                .accessibilityIdentifier(A11y.Room.threadLink)
                 Button { pane = .tasks } label: {
                     Text(epic.tasks.isEmpty ? LocalizedStringKey("Tarefas") : LocalizedStringKey("\(epic.tasksDone)/\(epic.tasks.count) tarefas"))
                         .font(.caption).foregroundStyle(Theme.mutedForeground)

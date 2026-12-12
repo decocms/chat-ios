@@ -7,6 +7,8 @@ struct AppsPane: View {
     let model: RoomModel
     let api: ChatAPI
     let auth: AuthModel
+    /// The app a link points to: open once it's in the list (navigation.deep-links).
+    @State var linked: RoomLink.Target?
     @State private var connections: [Connection] = []
     @State private var open: AppSource?
     @State private var connecting = false
@@ -104,11 +106,24 @@ struct AppsPane: View {
             .accessibilityIdentifier(A11y.Apps.confirmRemove)
         }
         .task {
+            openLinked()
             await model.fetchFiles()
             await load()
+            openLinked()
+            if case .app(_, .some) = linked { error = String(localized: "App não encontrado nesta sala") }
         }
         // The socket says `conns` when connections change.
         .onChange(of: model.connectionsVersion) { _, _ in Task { await load() } }
+    }
+
+    private func openLinked() {
+        guard case let .app(connection, tool?) = linked else { return }
+        if connection == "room" {
+            open = roomApps.first { $0.name == tool }.map { .room(name: $0.name, fileID: $0.file.id) }
+        } else if let app = connections.first(where: { $0.id == connection })?.apps.first(where: { $0.tool == tool }) {
+            open = .connection(id: connection, tool: tool, title: app.title ?? tool)
+        }
+        if open != nil { linked = nil }
     }
 
     private func load() async {

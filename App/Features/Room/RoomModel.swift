@@ -529,6 +529,22 @@ final class RoomModel {
         }
     }
 
+    /// Pages back until a linked message is here: ten pages at most, and none when it can't be further up.
+    func reach(_ id: Int) async {
+        for _ in 0 ..< 10 {
+            // A thread just opened may have no message here yet: its newest page comes first.
+            guard message(id) == nil, hasOlder, messages.first.map({ $0.id > id }) ?? true else { return }
+            loadOlder()
+            for _ in 0 ..< 100 where loadingOlder { try? await Task.sleep(nanoseconds: 50_000_000) }
+        }
+    }
+
+    /// A file by its id: the room's, or one on a message already here.
+    func file(_ id: String) -> Message.File? {
+        files.first { $0.id == id }.map { Message.File(id: $0.id, name: $0.name, type: $0.type) }
+            ?? byID.values.lazy.flatMap(\.files).first { $0.id == id }
+    }
+
     /// Sends the draft over the socket. The message comes back as a `msg` event
     /// like everyone else's, so nothing is appended here (no duplicates, no lies).
     func send() async {
