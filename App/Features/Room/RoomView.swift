@@ -134,35 +134,37 @@ struct RoomView: View {
                             .accessibilityIdentifier(A11y.Pane.people)
                     }
                     Menu {
-                        if model.callsOn {
-                            // call.start-join
-                            Button(action: startCall) { Label(callLabel, systemImage: "phone") }
-                                .accessibilityIdentifier(A11y.Call.start)
-                        }
-                        if roomSwitching != nil {
-                            Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
-                                .accessibilityIdentifier(A11y.Home.switcherOpen)
-                        }
-                        // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
-                        // thread list's long press (web: 🔗 after the status pill; on the phone the bar has no room for it).
-                        if let epic = model.epic {
-                            Button {
-                                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
-                                model.notice = String(localized: "Link da thread copiado")
-                            } label: { Label("Copiar link da thread", systemImage: "link") }
-                                .accessibilityIdentifier(A11y.Room.copyThreadLink)
-                            Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
-                                epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
-                                    : Label("Marcar como feita", systemImage: "checkmark.circle")
+                        StillItems(key: roomSwitching != nil) {
+                            if model.callsOn {
+                                // call.start-join
+                                Button(action: startCall) { Label(callLabel, systemImage: "phone") }
+                                    .accessibilityIdentifier(A11y.Call.start)
                             }
-                            .accessibilityIdentifier(A11y.Room.threadDoneMenu)
-                            Divider()
-                        }
-                        Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
-                            .accessibilityIdentifier(A11y.Room.threads)
-                        ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
-                            Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
-                                .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+                            if roomSwitching != nil {
+                                Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
+                                    .accessibilityIdentifier(A11y.Home.switcherOpen)
+                            }
+                            // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
+                            // thread list's long press (web: 🔗 after the status pill; on the phone the bar has no room for it).
+                            if let epic = model.epic {
+                                Button {
+                                    UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+                                    model.notice = String(localized: "Link da thread copiado")
+                                } label: { Label("Copiar link da thread", systemImage: "link") }
+                                    .accessibilityIdentifier(A11y.Room.copyThreadLink)
+                                Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
+                                    epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
+                                        : Label("Marcar como feita", systemImage: "checkmark.circle")
+                                }
+                                .accessibilityIdentifier(A11y.Room.threadDoneMenu)
+                                Divider()
+                            }
+                            Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
+                                .accessibilityIdentifier(A11y.Room.threads)
+                            ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
+                                Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
+                                    .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+                            }
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -530,10 +532,12 @@ struct RoomView: View {
             // emoji and mic; send takes the mic's place once there's something to send.
             HStack(alignment: .bottom, spacing: 2) {
                 Menu {
-                    Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
-                    Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
-                    Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
-                        .accessibilityIdentifier(A11y.Interactive.pollCreate)
+                    StillItems(key: 0) {
+                        Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
+                        Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
+                        Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
+                            .accessibilityIdentifier(A11y.Interactive.pollCreate)
+                    }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 17, weight: .medium))
                         .frame(width: 32, height: 32).contentShape(Circle())
@@ -735,9 +739,11 @@ extension RoomView {
         if let epic = model.epic {
             HStack {
                 Menu {
-                    ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
-                        Button { Task { await model.setStatus(epic.id, status) } } label: {
-                            Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
+                    StillItems(key: epic.id) {
+                        ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
+                            Button { Task { await model.setStatus(epic.id, status) } } label: {
+                                Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
+                            }
                         }
                     }
                 } label: {
