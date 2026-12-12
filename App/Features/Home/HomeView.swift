@@ -209,10 +209,8 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip("Todas", count: nil, filter: .all)
+                    chip("Pra você", count: model.waitingCount > 0 ? model.waitingCount : nil, filter: .waiting)
                     if model.unreadCount > 0 { chip("Não lidas", count: model.unreadCount, filter: .unread) }
-                    if model.waitingCount > 0 || model.filter == .waiting {
-                        chip("Esperando você", count: model.waitingCount, filter: .waiting)
-                    }
                     // navigation.reorder: newest first, or your own order with folders.
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
@@ -267,40 +265,43 @@ struct HomeView: View {
             }
             .accessibilityIdentifier(A11y.Home.error)
         case .ready where model.filter == .waiting:
-            InboxList(model: model, auth: auth) { item in
-                open(RoomLink(roomID: item.bookID, thread: item.thread, message: item.messageID))
-            }
+            InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
         case .ready:
             list
         }
     }
 
-    private var list: some View {
-        List {
-            if !model.agentAsks.isEmpty || model.agentConnected == false {
-                UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
-                    .listRowBackground(Theme.background).listRowSeparator(.hidden)
-            }
-            // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
-            ForEach(model.me?.requests ?? []) { request in
-                RequestRow(request: request, model: model) { id in open(RoomLink(roomID: id)) }
-                    .listRowBackground(Theme.background).listRowSeparator(.hidden)
-            }
-            ForEach(model.me?.invites ?? []) { invite in
-                NavigationLink(value: RoomLink(roomID: invite.book_id)) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "envelope.badge").font(.title3).frame(width: 48, height: 48)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(invite.title).font(.body.weight(.semibold))
-                            Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
+    /// What waits on you outside a thread: your agent's asks, message requests and invites. Over both lists.
+    @ViewBuilder private var waiting: some View {
+        if !model.agentAsks.isEmpty || model.agentConnected == false {
+            UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
+                .listRowBackground(Theme.background).listRowSeparator(.hidden)
+        }
+        // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
+        ForEach(model.me?.requests ?? []) { request in
+            RequestRow(request: request, model: model) { id in open(RoomLink(roomID: id)) }
+                .listRowBackground(Theme.background).listRowSeparator(.hidden)
+        }
+        ForEach(model.me?.invites ?? []) { invite in
+            NavigationLink(value: RoomLink(roomID: invite.book_id)) {
+                HStack(spacing: 12) {
+                    Image(systemName: "envelope.badge").font(.title3).frame(width: 48, height: 48)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(invite.title).font(.body.weight(.semibold))
+                        Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
+                            .foregroundStyle(Theme.mutedForeground)
                     }
                 }
-                .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
-                .listRowBackground(Theme.background).listRowSeparator(.hidden)
             }
+            .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
+            .listRowBackground(Theme.background).listRowSeparator(.hidden)
+        }
+    }
+
+    private var list: some View {
+        List {
+            waiting
             if showsRail {
                 rail
             } else {

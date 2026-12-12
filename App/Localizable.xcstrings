@@ -196,22 +196,22 @@
     "%lld": {
       "shouldTranslate": false
     },
+    "%lld conversas não lidas pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld conversations unread for you"
+          }
+        }
+      }
+    },
     "%lld de 4": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld of 4"
-          }
-        }
-      }
-    },
-    "%lld esperando": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld waiting"
           }
         }
       }
@@ -358,6 +358,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "(edited)"
+          }
+        }
+      }
+    },
+    "1 conversa não lida pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 conversation unread for you"
           }
         }
       }
@@ -2071,16 +2081,6 @@
         }
       }
     },
-    "Enviar e resolver": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send and resolve"
-          }
-        }
-      }
-    },
     "Escolha": {
       "localizations": {
         "en": {
@@ -2147,16 +2147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for your agent…"
-          }
-        }
-      }
-    },
-    "Esperando você": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting on you"
           }
         }
       }
@@ -2327,16 +2317,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your agent's queue"
-          }
-        }
-      }
-    },
-    "Filtro": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter"
           }
         }
       }
@@ -2777,16 +2757,6 @@
         }
       }
     },
-    "Menções": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mentions"
-          }
-        }
-      }
-    },
     "Microfone": {
       "localizations": {
         "en": {
@@ -2897,16 +2867,6 @@
         }
       }
     },
-    "Nada esperando você.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing waiting on you."
-          }
-        }
-      }
-    },
     "Nada fixado.": {
       "localizations": {
         "en": {
@@ -2923,6 +2883,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing queued: everything you asked here in the last 48h was done or answered."
+          }
+        }
+      }
+    },
+    "Nada pra você agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing for you now."
           }
         }
       }
@@ -3317,6 +3287,16 @@
         }
       }
     },
+    "Não deu pra carregar a caixa de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load your inbox"
+          }
+        }
+      }
+    },
     "Não deu pra carregar suas salas": {
       "localizations": {
         "en": {
@@ -3700,16 +3680,6 @@
         }
       }
     },
-    "Pedidos": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asks"
-          }
-        }
-      }
-    },
     "Pedindo pra entrar — %lld": {
       "localizations": {
         "en": {
@@ -3866,6 +3836,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "To %@"
+          }
+        }
+      }
+    },
+    "Pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For you"
           }
         }
       }
@@ -4150,42 +4130,12 @@
         }
       }
     },
-    "Reprovar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send back"
-          }
-        }
-      }
-    },
     "Requer ação": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Needs action"
-          }
-        }
-      }
-    },
-    "Resolver": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolve"
-          }
-        }
-      }
-    },
-    "Resolvido": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resolved"
           }
         }
       }
@@ -4206,16 +4156,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply"
-          }
-        }
-      }
-    },
-    "Responder em %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reply in %@"
           }
         }
       }
@@ -4246,16 +4186,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Review draft"
-          }
-        }
-      }
-    },
-    "Revisões": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reviews"
           }
         }
       }

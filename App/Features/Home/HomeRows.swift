@@ -73,14 +73,9 @@ struct RoomRow: View {
     @ViewBuilder private var waitBadge: some View {
         let waits = model.me?.unreadForYou(in: book.id) ?? 0
         if waits > 0 {
-            Text(verbatim: waits > 99 ? "99+" : "\(waits)")
-                .font(.caption2.weight(.bold)).monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
-                .background(Capsule().fill(Theme.destructive))
+            CountBadge(count: waits)
                 .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
                 .offset(x: 5, y: -5)
-                .accessibilityLabel("\(waits) não lidas para você")
                 .accessibilityIdentifier(A11y.Home.waits(book.id))
         }
     }

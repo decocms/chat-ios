@@ -1,178 +1,119 @@
 import SwiftUI
 
-/// What waits on you across rooms (inbox.global): asks, reviews, mentions, with
-/// Tudo / Pedidos / Revisões / Menções. Each item answers inline, resolves with a
-/// 5 s undo, and a task in review is approved or sent back from here.
-struct InboxList: View {
+/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, newest first.
+/// A row has no action: opening the thread reads it, here and in its room. `header`: what waits on you outside a thread
+/// (your agent's asks, requests, invites), as over the web's list.
+struct InboxList<Header: View>: View {
     let model: HomeModel
-    let auth: AuthModel
-    let open: (InboxItem) -> Void
-    @State private var kind: Kind = .all
-    @State private var replying: String?
-    @State private var reply = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    enum Kind: String, CaseIterable, Identifiable {
-        case all, toDo, ask, review, mention
-        var id: String { rawValue }
-        var label: LocalizedStringKey {
-            switch self {
-            case .all: "Tudo"
-            case .toDo: "Pra fazer"
-            case .ask: "Pedidos"
-            case .review: "Revisões"
-            case .mention: "Menções"
-            }
-        }
-    }
-
-    private var items: [InboxItem] {
-        model.inboxItems.filter { item in
-            switch kind {
-            case .all: true
-            case .toDo: item.isToDo
-            case .ask: item.kind == .ask
-            case .review: item.kind == .review
-            case .mention: item.kind == .mention
-            }
-        }
-    }
+    let open: (InboxThread) -> Void
+    @ViewBuilder let header: Header
 
     var body: some View {
         List {
-            Picker("Filtro", selection: $kind) {
-                ForEach(Kind.allCases) { filter in
-                    if filter == .toDo {
-                        Text("Pra fazer \(model.inboxItems.filter(\.isToDo).count)").tag(filter)
-                            .accessibilityIdentifier(A11y.Inbox.toDo)
-                    } else {
-                        Text(filter.label).tag(filter)
-                    }
-                }
-            }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Theme.background)
-            .accessibilityIdentifier(A11y.Inbox.filter)
-
-            if items.isEmpty {
-                Text("Nada esperando você.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
-                    .frame(maxWidth: .infinity).padding(.top, 24)
-                    .listRowSeparator(.hidden).listRowBackground(Theme.background)
-            }
-            ForEach(items) { item in
-                row(item)
+            header
+            ForEach(model.threads) { item in
+                Button { open(item) } label: { InboxRow(item: item, model: model) }
+                    .accessibilityIdentifier(A11y.Inbox.item(item.id))
+                    .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
                     .listRowBackground(Theme.background)
-                    .swipeActions(edge: .trailing) {
-                        if item.isThreadToClose {
-                            closeThread(item)
-                        } else {
-                            Button { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } } label: {
-                                Label("Resolver", systemImage: "checkmark")
-                            }
-                            .tint(Color(hex: 0x009A41))
-                        }
-                    }
+                    .listRowSeparator(.hidden)
+            }
+            if model.inboxNext != nil {
+                ProgressView().frame(maxWidth: .infinity)
+                    .listRowBackground(Theme.background).listRowSeparator(.hidden)
+                    // Again when a page left this row in view; not after a failed read (the count didn't change).
+                    .task(id: model.threads.count) { await model.loadMoreInbox() }
+                    .accessibilityIdentifier(A11y.Inbox.more)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .refreshable { await model.loadInbox() }
-        .accessibilityIdentifier(A11y.Inbox.list)
-        .overlay(alignment: .bottom) {
-            if model.resolving != nil {
-                HStack {
-                    Text("Resolvido").font(.subheadline.weight(.medium))
-                    Spacer()
-                    Button("Desfazer") { withAnimation(reduceMotion ? nil : .default) { model.undoResolve() } }
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityIdentifier(A11y.Inbox.undo)
-                }
-                .padding(.horizontal, 16).frame(height: 48)
-                .background(Capsule().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
-                .padding(16)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-    }
-
-    private func row(_ item: InboxItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { open(item) } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: icon(item)).foregroundStyle(Theme.destructive).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.room).font(.caption.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
-                        if let author = item.author {
-                            Text(author).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.foreground)
-                        }
-                        Text(String.strippingMarkdownForPreview(item.text)).font(.subheadline)
-                            .foregroundStyle(Theme.foreground).lineLimit(3)
+        .overlay {
+            if model.threads.isEmpty {
+                switch model.inboxState {
+                case .loading:
+                    ProgressView()
+                case .ready:
+                    Text("Nada pra você agora.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                        .accessibilityIdentifier(A11y.Inbox.empty)
+                case let .failed(message):
+                    ContentUnavailableView {
+                        Label("Não deu pra carregar a caixa de entrada", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Tentar de novo") { Task { await model.loadInbox() } }
                     }
                 }
             }
-            .buttonStyle(.plain)
-
-            HStack(spacing: 8) {
-                if item.isThreadToClose {
-                    closeThread(item)
-                        .buttonStyle(.bordered)
-                } else if case let .task(task) = item {
-                    // inbox.task-review
-                    Button("Aprovar") { Task { await model.review(task, status: "done", auth: auth) } }
-                        .buttonStyle(.borderedProminent).tint(Color(hex: 0x009A41))
-                        .accessibilityIdentifier(A11y.Inbox.approve(item.id))
-                    Button("Reprovar") { Task { await model.review(task, status: "todo", auth: auth) } }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier(A11y.Inbox.reject(item.id))
-                } else {
-                    Button("Responder") { replying = item.id; reply = "" }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier(A11y.Inbox.reply(item.id))
-                }
-                if !item.isThreadToClose {
-                    Button(kind == .toDo && item.canResolveAsDone ? LocalizedStringKey("Feito") : "Resolver") { withAnimation(reduceMotion ? nil : .default) { model.resolve(item) } }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier(A11y.Inbox.resolve(item.id))
-                }
-            }
-            .controlSize(.small)
-
-            if replying == item.id {
-                // inbox.reply-inline: answer in the item's thread, and resolve with it.
-                HStack(spacing: 8) {
-                    TextField("Responder em \(item.room)", text: $reply, axis: .vertical)
-                        .lineLimit(1 ... 4)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.muted))
-                        .accessibilityIdentifier(A11y.Inbox.replyField)
-                    Button {
-                        Task {
-                            if await model.reply(item, text: reply, resolve: true) { replying = nil }
-                        }
-                    } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
-                        .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityLabel("Enviar e resolver")
-                        .accessibilityIdentifier(A11y.Inbox.send)
-                }
-            }
         }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Inbox.item(item.id))
+        .refreshable { await model.loadInbox() }
+        .accessibilityIdentifier(A11y.Inbox.list)
+    }
+}
+
+/// A thread in Pra você, the size of a room's row: who spoke last with the room's tile on the corner, the title and the
+/// time, then "room · Name: preview" and the red number.
+private struct InboxRow: View {
+    let item: InboxThread
+    let model: HomeModel
+
+    private var unread: Int { model.me?.unreadCounts(in: item.book_id)[item.thread] ?? 0 }
+    private var strong: Bool { unread > 0 }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            face.overlay(alignment: .bottomTrailing) {
+                RoomIcon(book: model.me?.books.first { $0.id == item.book_id }
+                    ?? Book(id: item.book_id, title: item.room, updatedAt: 0), size: 20)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Theme.background))
+                    .padding(2).background(RoundedRectangle(cornerRadius: 7).fill(Theme.background))
+                    .offset(x: 5, y: 5)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(RoomRow.when(Date(timeIntervalSince1970: item.ts / 1000)))
+                        .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
+                }
+                HStack(spacing: 6) {
+                    preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    Spacer(minLength: 0)
+                    CountBadge(count: unread)
+                        .accessibilityIdentifier(A11y.Inbox.unread(item.id))
+                }
+            }
+            .foregroundStyle(Theme.foreground)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
-    private func closeThread(_ item: InboxItem) -> some View {
-        Button("Marcar como feita") { Task { await model.markThreadDone(item) } }
-            .disabled(model.closingThreads.contains(item.id))
-            .accessibilityIdentifier(A11y.Inbox.closeThread(item.id))
+    private var preview: Text {
+        let room = Text(item.room).fontWeight(.medium).foregroundStyle(Theme.foreground.opacity(0.7))
+        guard let last = item.last else { return room }
+        let text = Text(" ") + Text(verbatim: .strippingMarkdownForPreview(last.text))
+        return room + Text(verbatim: " · ") + Text(verbatim: "\(name(last)):").fontWeight(.medium) + text
     }
 
-    private func icon(_ item: InboxItem) -> String {
-        switch item.kind {
-        case .ask: "hand.raised.fill"
-        case .review: "checkmark.seal"
-        case .mention: "at"
+    private func name(_ last: InboxThread.Last) -> String {
+        if last.kind == "agent" { return last.name ?? "agent" }
+        if last.author == model.me?.email { return String(localized: "Você") }
+        return last.author_name ?? last.author.split(separator: "@").first.map(String.init) ?? last.author
+    }
+
+    /// Who spoke last (an agent: its tile), else whoever opened the thread.
+    @ViewBuilder private var face: some View {
+        let agent = item.last.map { $0.kind == "agent" } ?? (item.creator_agent != nil)
+        if agent {
+            AgentTile(via: item.last?.via ?? item.creator_agent?.via, size: 48)
+        } else {
+            let email = item.last?.author ?? item.creator ?? ""
+            Avatar(email: email, name: item.last?.author_name ?? email,
+                   photoVersion: email == model.me?.email ? model.me?.avatar : model.me?.people?.first { $0.email == email }?.avatar,
+                   size: 48)
         }
     }
 }

@@ -30,10 +30,8 @@ struct RoomSwitcherSheet: View {
                             .background(Circle().fill(Theme.muted))
                         Text("Início").font(.body)
                         Spacer()
-                        let waits = switching.model.me?.waits?.count ?? 0
-                        if waits > 0 {
-                            Text("\(waits) esperando").font(.footnote.weight(.semibold)).foregroundStyle(Theme.destructive)
-                        }
+                        CountBadge(count: switching.model.me?.unreadForYou ?? 0)
+                            .accessibilityIdentifier(A11y.Home.switcherWaits)
                     }
                 }
                 .accessibilityIdentifier(A11y.Home.switcherHome)

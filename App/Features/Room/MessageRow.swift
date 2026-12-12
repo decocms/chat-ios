@@ -273,8 +273,7 @@ struct MessageRow: View {
         } else if message.isAgent {
             // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
             HookFace(path: model.agentPicturePath(message), size: size) {
-                Theme.agentTile(message.via)
-                Text("✻").font(.system(size: small ? 14 : 20, weight: .bold)).foregroundStyle(.white)
+                AgentTile(via: message.via, size: size)
             }
             .overlay(alignment: .bottomTrailing) {
                 Avatar(email: message.author, name: model.displayName(message.author),
