@@ -38,6 +38,32 @@ final class ChatModelTests: XCTestCase {
         XCTAssertEqual(old.unreadForYou, 1)
     }
 
+    /// inbox.threads: the chip counts threads only (a room's main and a DM aren't in the list).
+    func testInboxNumberLeavesOutTheMains() {
+        var me = Me(email: "a@x.com", name: nil, books: [])
+        me.counts = ["r1": ["main": 1, "t2": 1], "r2": ["main": 1], "r3": ["t9": 1]]
+        XCTAssertEqual(me.unreadThreads, 2)
+        XCTAssertEqual(me.unreadForYou, 4)
+    }
+
+    /// GET /api/inbox/threads, with the nulls the server sends; a page joins the list once per thread, latest first.
+    func testInboxThreadsDecodeAndJoin() throws {
+        let json = #"""
+        {"threads":[{"book_id":"r1","room":"iOS","thread":"t1","title":"Login","why":["need","wrote"],"creator":"a@x.com",
+          "creator_agent":null,"last":{"id":9,"author":"b@x.com","author_name":null,"kind":null,"name":null,"via":null,"text":"oi"},
+          "ts":5,"done":false,"status":"todo","tasks":{"done":0,"total":2}},
+         {"book_id":"r1","room":"iOS","thread":"t2","title":"Vazia","why":["wrote"],"creator":null,"creator_agent":{"via":"gemini"},
+          "last":null,"ts":3,"done":false,"status":"doing","tasks":{"done":0,"total":0}}],"next":"WzNd"}
+        """#
+        let page = try JSONDecoder().decode(InboxPage.self, from: Data(json.utf8))
+        XCTAssertEqual(page.next, "WzNd")
+        XCTAssertEqual(page.threads[0].last?.text, "oi")
+        XCTAssertNil(page.threads[1].last)
+        XCTAssertEqual(page.threads[1].creator_agent?.via, "gemini")
+        let newer = InboxThread(book_id: "r2", room: "ux", thread: "t1", title: "Nova", ts: 9)
+        XCTAssertEqual(InboxThread.joined(page.threads, [page.threads[1], newer]).map(\.id), ["r2/t1", "r1/t1", "r1/t2"])
+    }
+
     /// The web's unread(): a person's line is a count, only agents' is a dot.
     func testUnreadFollowsTheWeb() {
         XCTAssertEqual(Book(id: "a", title: "", updatedAt: 0, lastHumanID: 12, lastAgentID: 10, readID: 10).unread, .human(2))

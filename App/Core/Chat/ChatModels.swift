@@ -81,9 +81,13 @@ struct Me: Decodable, Equatable {
 
     func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
 
-    var unreadForYou: Int {
-        let rooms = counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id))
-        return rooms.reduce(0) { $0 + unreadForYou(in: $1) }
+    private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
+
+    var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
+
+    /// Pra você's number: the threads unread for you. A room's main and a DM aren't in that list (web inboxNeedsYou).
+    var unreadThreads: Int {
+        roomsWithCounts.reduce(0) { $0 + unreadCounts(in: $1).filter { $0.key != RoomModel.main }.values.reduce(0, +) }
     }
 
     struct Invite: Decodable, Equatable, Identifiable {

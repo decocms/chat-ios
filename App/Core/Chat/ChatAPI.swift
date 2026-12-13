@@ -78,15 +78,14 @@ struct ChatAPI {
 
     // MARK: Home, inbox, rooms
 
-    func inbox() async throws -> Inbox { try await get("/api/inbox") }
+    /// The open threads that are for you, newest first, a page at a time (shared/schemas.ts InboxThreadsResult).
+    func inboxThreads(limit: Int, cursor: String? = nil) async throws -> InboxPage {
+        try await get("/api/inbox/threads?limit=\(limit)" + (cursor.map { "&cursor=\($0)" } ?? ""))
+    }
 
     /// `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention).
     func resolveWait(_ bookID: String, ref: String) async throws {
         let _: Ignored = try await send("POST", "/api/waits/resolve", json: ["book_id": bookID, "ref": ref])
-    }
-
-    func markThreadDone(_ bookID: String, thread: String) async throws {
-        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(thread)/done", json: [:])
     }
 
     func markRead(_ bookID: String) async throws {
@@ -534,35 +533,37 @@ struct Profile: Decodable, Equatable {
     var hits: [Hit]? = nil
 }
 
-struct Inbox: Decodable, Equatable {
-    struct Mention: Decodable, Equatable, Identifiable {
-        let book_id: String
-        let room: String?
-        let msg_id: Int
-        let thread: String?
-        let author: String?
-        let author_name: String?
-        let text: String?
-        let ts: Double
-        var id: String { "\(book_id):d\(msg_id)" }
-        var ref: String { "d\(msg_id)" }
+struct InboxPage: Decodable, Equatable {
+    let threads: [InboxThread]
+    /// The next page's cursor; nil at the end.
+    var next: String? = nil
+}
+
+/// A thread that is for you (shared/schemas.ts InboxThread).
+struct InboxThread: Decodable, Equatable, Identifiable {
+    struct Agent: Decodable, Equatable { let via: String? }
+
+    /// The newest line: who and what. `kind` "agent" = an agent wrote it.
+    struct Last: Decodable, Equatable {
+        let id: Int
+        let author: String
+        var author_name: String? = nil
+        var kind: String? = nil
+        var name: String? = nil
+        var via: String? = nil
+        let text: String
     }
 
-    struct Task: Decodable, Equatable, Identifiable {
-        let book_id: String
-        let room: String?
-        let epic_id: String
-        let epic: String?
-        let task_id: String
-        let title: String
-        let status: String
-        var id: String { "\(book_id):t\(task_id)" }
-        var ref: String { "t\(task_id)" }
-    }
-
-    var waits: [Me.Wait]
-    var mentions: [Mention]
-    var tasks: [Task]
+    let book_id: String
+    let room: String
+    let thread: String
+    let title: String
+    /// Who opened it, and with which agent.
+    var creator: String? = nil
+    var creator_agent: Agent? = nil
+    var last: Last? = nil
+    let ts: Double
+    var id: String { "\(book_id)/\(thread)" }
 }
 
 /// `POST /api/groups` (shared/schemas.ts `GroupResult`).

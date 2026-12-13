@@ -167,18 +167,12 @@ final class DecoUITests: XCTestCase {
     }
 
     /// inbox.workspace: an Inbox item opens its thread with the thing it's about one tap away.
-    func testInboxItemOffersItsArtifact() {
-        let app = launch(accessToken: "test-token")
-        let chip = app.buttons["home.chip.waiting"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        chip.tap()
-        let item = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:b95"]
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        item.tap()
+    func testMessageLinkOffersItsArtifact() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m95")
         let bar = app.descendants(matching: .any)["room.artifact"]
         XCTAssertTrue(bar.waitForExistence(timeout: 8), "no artifact offered")
         XCTAssertTrue(bar.staticTexts["briefing.pdf"].exists, "wrong artifact")
-        captureScreen("inbox-artifact")
+        captureScreen("link-artifact")
     }
 
     /// In a thread, back opens the room's main conversation; there, back goes home.
@@ -400,6 +394,8 @@ final class DecoUITests: XCTestCase {
         let other = app.buttons["home.switcher.room.f94aedb83899"]
         XCTAssertTrue(other.waitForExistence(timeout: 5), "switcher doesn't list the rooms")
         XCTAssertTrue(app.buttons["home.switcher.room.5eb8262ac56f"].isSelected, "open room not marked")
+        // inbox.wait-badges: conversations unread for you (1), not the asks waiting on you (2).
+        XCTAssertTrue(app.buttons["home.switcher.home"].label.contains("1 conversa não lida pra você"), app.buttons["home.switcher.home"].label)
         other.tap()
         let switched = app.buttons.matching(NSPredicate(format: "identifier == 'room.title' AND label CONTAINS 'chat-ux'")).firstMatch
         XCTAssertTrue(switched.waitForExistence(timeout: 5), "didn't switch rooms")
@@ -602,7 +598,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
         XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
-        XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 não lidas para você")
+        XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 conversa não lida pra você")
         XCTAssertEqual(app.staticTexts["home.centerCount"].label, "1")
         captureScreen("home")
     }
@@ -709,52 +705,49 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
     }
 
-    func testInboxToDoShowsActionsWithoutMentions() {
-        let app = launch(accessToken: "test-token")
-        let chip = app.buttons["home.chip.waiting"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        chip.tap()
-        let question = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:b95"]
-        let mention = app.descendants(matching: .any)["inbox.item.f94aedb83899:d41"]
-        XCTAssertTrue(mention.waitForExistence(timeout: 5))
-        let toDo = app.buttons["inbox.filter.toDo"]
-        XCTAssertTrue(toDo.exists)
-        toDo.tap()
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists)
-        XCTAssertFalse(mention.exists)
-        XCTAssertEqual(app.buttons["inbox.resolve.5eb8262ac56f:b95"].label, "Feito")
-        captureScreen("inbox-to-do")
+    /// inbox.threads: Pra você lists the threads that are for you in every room, newest first, with no action on the
+    /// row; the red number is the thread's, in /api/me's counts; a tap opens the thread and back returns to the list.
+    func testInboxListsThreadsForYou() {
+        for theme in ["dark", "light"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let chip = app.buttons["home.chip.waiting"]
+            XCTAssertTrue(chip.waitForExistence(timeout: 10))
+            XCTAssertEqual(chip.label, "Pra você, 1", "the chip doesn't count the threads unread for you")
+            chip.tap()
+            let rows = ["5eb8262ac56f/a5671a52", "5eb8262ac56f/c2c2c2c2", "f94aedb83899/d4d4d4d4", "e557920a4fe6/e5e5e5e5"]
+                .map { app.buttons["inbox.item.\($0)"] }
+            XCTAssertTrue(rows[0].waitForExistence(timeout: 5), "no thread")
+            XCTAssertEqual(rows.map(\.frame.minY), rows.map(\.frame.minY).sorted(), "not the latest first")
+            XCTAssertTrue(rows[0].label.contains("deco.chat iOS (Swift) · Rafael Valls: pode revisar o ícone?"), rows[0].label)
+            XCTAssertTrue(rows[0].label.contains("1 conversa não lida pra você"), "no red number: \(rows[0].label)")
+            XCTAssertTrue(rows[1].label.contains("claude-2: Todas as tarefas feitas"), rows[1].label)
+            XCTAssertFalse(rows[1].label.contains("não lida"), "a number on a thread you read")
+            XCTAssertTrue(rows[2].label.contains("Você: manda o link"), rows[2].label)
+            XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].exists, "your agent's ask isn't over the list")
+            captureScreen("inbox-\(theme)")
+        }
+        let app = XCUIApplication()
+        app.buttons["inbox.item.5eb8262ac56f/a5671a52"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the thread")
+        app.buttons["room.backToMain"].tap()
+        app.goBack()
+        XCTAssertTrue(app.buttons["inbox.item.5eb8262ac56f/a5671a52"].waitForExistence(timeout: 5), "back doesn't return to the list")
     }
 
-    /// inbox.global + resolve + undo + reply-inline + task-review.
-    func testInbox() {
-        let app = launch(accessToken: "test-token")
-        let chip = app.buttons["home.chip.waiting"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        chip.tap()
-        let ask = app.descendants(matching: .any)["inbox.item.5eb8262ac56f:m90"]
-        XCTAssertTrue(ask.waitForExistence(timeout: 5), "ask missing")
-        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.f94aedb83899:d41"].exists, "mention missing")
-        XCTAssertTrue(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists, "task missing")
-        captureScreen("inbox")
-
-        app.buttons["inbox.resolve.5eb8262ac56f:m90"].tap()
-        XCTAssertFalse(ask.exists, "resolved item still listed")
-        app.buttons["inbox.undo"].tap()
-        XCTAssertTrue(ask.waitForExistence(timeout: 3), "undo didn't bring it back")
-
-        app.buttons["inbox.reply.5eb8262ac56f:m90"].tap()
-        let field = app.textFields["inbox.replyField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        field.tap()
-        field.typeText("já vi, tá ótimo")
-        app.buttons["inbox.send"].tap()
-        XCTAssertTrue(app.buttons["inbox.undo"].waitForExistence(timeout: 3), "reply didn't resolve")
-        XCTAssertFalse(ask.exists)
-
-        app.buttons["inbox.approve.5eb8262ac56f:tt1"].tap()
-        XCTAssertFalse(app.descendants(matching: .any)["inbox.item.5eb8262ac56f:tt1"].exists, "approved task still listed")
+    /// inbox.threads: ten threads at a time, the next ones as you scroll.
+    func testInboxLoadsMoreAsYouScroll() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_HEAVY"] = "1"
+        _ = launch(app, accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.chip.waiting"].waitForExistence(timeout: 10))
+        app.buttons["home.chip.waiting"].tap()
+        XCTAssertTrue(app.buttons["inbox.item.5eb8262ac56f/a5671a52"].waitForExistence(timeout: 5))
+        let last = app.buttons["inbox.item.f94aedb83899/fill25"]
+        for _ in 0 ..< 10 where !last.exists { app.swipeUp() }
+        XCTAssertTrue(last.exists, "the next pages never loaded")
+        XCTAssertFalse(app.descendants(matching: .any)["inbox.more"].exists, "still loading at the end")
     }
 
     /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
@@ -1246,23 +1239,6 @@ final class DecoUITests: XCTestCase {
         let row = app.descendants(matching: .any)["room.message.4"]
         XCTAssertTrue(row.label.contains("decocms/chat-ios #3") || app.links["⌥ decocms/chat-ios #3"].exists
                       || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'decocms/chat-ios #3'")).count > 0, "no GitHub chip")
-    }
-
-    func testReadyThreadClosesFromInboxInsteadOfComposer() {
-        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2")
-        XCTAssertTrue(app.textFields["room.composer"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["room.markDone"].exists)
-
-        let home = launch(accessToken: "test-token")
-        let waiting = home.buttons["home.chip.waiting"]
-        XCTAssertTrue(waiting.waitForExistence(timeout: 10))
-        waiting.tap()
-        home.buttons["inbox.filter.toDo"].tap()
-        let close = home.buttons["inbox.closeThread.5eb8262ac56f:ec2c2c2c2"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
-        captureScreen("inbox-close-thread")
-        close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
     func testDoneThreadShowsItsEndNotice() {

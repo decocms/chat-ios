@@ -31,6 +31,7 @@ enum A11y {
         static let moveOut = "home.move.out"
         static let switcherOpen = "home.switcher.open"
         static let switcherHome = "home.switcher.home"
+        static let switcherWaits = "home.switcherWaits"
         static func switcherRoom(_ roomID: String) -> String { "home.switcher.room.\(roomID)" }
         static func row(_ roomID: String) -> String { "home.row.\(roomID)" }
         static func unread(_ roomID: String) -> String { "home.unread.\(roomID)" }
@@ -95,20 +96,13 @@ enum A11y {
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
     }
 
-    /// Esperando você.
+    /// Pra você.
     enum Inbox {
         static let list = "inbox.list"
-        static let filter = "inbox.filter"
-        static let toDo = "inbox.filter.toDo"
-        static let undo = "inbox.undo"
-        static let replyField = "inbox.replyField"
-        static let send = "inbox.send"
+        static let empty = "inbox.empty"
+        static let more = "inbox.more"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
-        static func reply(_ id: String) -> String { "inbox.reply.\(id)" }
-        static func resolve(_ id: String) -> String { "inbox.resolve.\(id)" }
-        static func closeThread(_ id: String) -> String { "inbox.closeThread.\(id)" }
-        static func approve(_ id: String) -> String { "inbox.approve.\(id)" }
-        static func reject(_ id: String) -> String { "inbox.reject.\(id)" }
+        static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }
 
     enum Onboarding {

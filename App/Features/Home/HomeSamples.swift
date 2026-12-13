@@ -45,20 +45,36 @@ extension Me {
     }
 }
 
-extension Inbox {
-    static var sample: Inbox {
-        let now = Date().timeIntervalSince1970 * 1000
-        return Inbox(
-            waits: (Me.sample.waits ?? []) + [
-                Me.Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "ec2c2c2c2",
-                        thread: "c2c2c2c2", topic: "Testes do login", author: nil, author_name: nil,
-                        text: "Todas as tarefas feitas", ts: now - 180_000)
-            ],
-            mentions: [Mention(book_id: "f94aedb83899", room: "chat-ux", msg_id: 41, thread: "main", author: "valls@deco.cx",
-                               author_name: "Valls", text: "@gui olha o placar", ts: now - 300_000)],
-            tasks: [Task(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", epic_id: "a5671a52", epic: "Implementar o app iOS",
-                         task_id: "t1", title: "Login com escopo person", status: "review")]
-        )
+extension InboxPage {
+    /// Pages as the server cuts them; DECO_SAMPLE_HEAVY: more threads than a page.
+    static func sample(limit: Int, cursor: String?, empty: Bool) -> InboxPage {
+        let heavy = ProcessInfo.processInfo.environment["DECO_SAMPLE_HEAVY"] != nil
+        let all = empty ? [] : InboxThread.samples + (heavy ? (1 ... 25).map(InboxThread.filler) : [])
+        let from = cursor.flatMap { Int($0) } ?? 0, to = min(all.count, from + limit)
+        return InboxPage(threads: Array(all[from ..< to]), next: to < all.count ? String(to) : nil)
+    }
+}
+
+extension InboxThread {
+    static var samples: [InboxThread] {
+        let now = Date().timeIntervalSince1970 * 1000, ios = "deco.chat iOS (Swift)"
+        return [
+            InboxThread(book_id: "5eb8262ac56f", room: ios, thread: "a5671a52", title: "Implementar o app iOS", creator: "gui@deco.cx",
+                        last: Last(id: 90, author: "rafael@deco.cx", author_name: "Rafael Valls", text: "pode revisar o **ícone**?"), ts: now - 120_000),
+            InboxThread(book_id: "5eb8262ac56f", room: ios, thread: "c2c2c2c2", title: "Testes do login", creator: "gui@deco.cx",
+                        last: Last(id: 88, author: "gui@deco.cx", kind: "agent", name: "claude-2", via: "Claude Opus 5.5",
+                                   text: "Todas as tarefas feitas"), ts: now - 180_000),
+            InboxThread(book_id: "f94aedb83899", room: "chat-ux", thread: "d4d4d4d4", title: "Placar por superfície", creator: "gui@deco.cx",
+                        last: Last(id: 41, author: "gui@deco.cx", text: "manda o link quando der"), ts: now - 86_400_000),
+            // Nobody wrote yet: whoever opened it.
+            InboxThread(book_id: "e557920a4fe6", room: "deco.chat desktop (Rust)", thread: "e5e5e5e5", title: "Atalhos da bandeja",
+                        creator: "rafael@deco.cx", ts: now - 3 * 86_400_000),
+        ]
+    }
+
+    static func filler(_ i: Int) -> InboxThread {
+        InboxThread(book_id: "f94aedb83899", room: "chat-ux", thread: "fill\(i)", title: "Thread \(i)",
+                    ts: Date().timeIntervalSince1970 * 1000 - Double(i + 3) * 86_400_000)
     }
 }
 
