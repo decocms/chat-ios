@@ -259,9 +259,7 @@ enum A11y {
     }
 
     enum Tasks {
-        static let new = "tasks.new"
         static let open = "tasks.open"
-        static let add = "tasks.add"
         static let progress = "tasks.progress"
         static let title = "tasks.title"
         static let owner = "tasks.owner"
@@ -277,6 +275,8 @@ enum A11y {
         static let doc = "pane.open.doc"
         static let people = "pane.open.people"
         static let more = "pane.more"
+        static let back = "pane.back"
+        static let peek = "pane.peek"
         static let docText = "pane.docText"
         static let inviteEmail = "pane.inviteEmail"
         static let invite = "pane.invite"

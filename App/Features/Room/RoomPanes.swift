@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// The room's side panes (room-shell.panes). On a phone each replaces the chat
-/// under the top bar, and ← goes back to it (room-shell.phone-sheet).
+/// under the top bar, and ← goes back to it (room-shell.phone-sheet). Doc and
+/// Tarefas keep the room's bar and composer (RoomView.docked).
 enum RoomPane: String, Identifiable, CaseIterable {
     case doc, tasks, people, agents, sandboxes, files, apps, pins, decisions, reminders, search
     var id: String { rawValue }
@@ -47,12 +48,13 @@ struct RoomPaneView: View {
     let api: ChatAPI
     let auth: AuthModel
     var app: RoomLink.Target?
+    var docMode: Binding<DocPane.Mode> = .constant(.read)
     let openThread: (String, Int?) -> Void
 
     var body: some View {
         Group {
             switch pane {
-            case .doc: DocPane(model: model, api: api)
+            case .doc: DocPane(model: model, api: api, mode: docMode)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .agents: AgentsPane(model: model, api: api)
@@ -65,8 +67,6 @@ struct RoomPaneView: View {
             case .search: RoomSearchPane(model: model, api: api, openThread: openThread)
             }
         }
-        .navigationTitle(pane.title)
-        .navigationBarTitleDisplayMode(.inline)
         .background(Theme.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Pane.view(pane.rawValue))
@@ -78,18 +78,28 @@ struct RoomPaneView: View {
 struct DocPane: View {
     let model: RoomModel
     let api: ChatAPI
-    @State private var editing = false
+    /// The room's bar sets it (its ⋯ is the doc's while it's open) and reads it: no composer while you edit.
+    @Binding var mode: Mode
     @State private var text = ""
-    @State private var full = false
-    @State private var showVersions = false
+
+    enum Mode { case read, edit, versions, full }
 
     var body: some View {
         Group {
-            if editing {
+            if mode == .edit {
                 TextEditor(text: $text)
                     .font(.system(.body, design: .monospaced))
                     .padding(8)
+                    .onAppear { text = model.docs[model.docKey] ?? "" }
                     .accessibilityIdentifier(A11y.Doc.editor)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Pronto") {
+                                Task { await model.saveDoc(text); mode = .read }
+                            }
+                            .accessibilityIdentifier(A11y.Doc.done)
+                        }
+                    }
             } else {
                 ScrollView {
                     if let doc = model.docs[model.docKey] {
@@ -106,38 +116,21 @@ struct DocPane: View {
                         ProgressView().padding(.top, 40)
                     }
                 }
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if editing {
-                    Button("Pronto") {
-                        Task { await model.saveDoc(text); editing = false }
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .top) {
+                    if mode == .full {
+                        Button("Sair da tela cheia") { mode = .read }
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityIdentifier(A11y.Doc.exitFull)
+                            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(.bar)
                     }
-                    .accessibilityIdentifier(A11y.Doc.done)
-                } else {
-                    Menu {
-                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", systemImage: "pencil") }
-                            .accessibilityIdentifier(A11y.Doc.edit)
-                        Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
-                            .accessibilityIdentifier(A11y.Doc.versions)
-                        Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
-                            .accessibilityIdentifier(A11y.Doc.expand)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityIdentifier(A11y.Doc.menu)
                 }
             }
         }
-        .sheet(isPresented: $showVersions) { DocVersionsSheet(model: model) }
-        .fullScreenCover(isPresented: $full) {
-            NavigationStack {
-                ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(16).environment(\.markdownStyle, .doc) }
-                    .toolbar {
-                        Button("Sair da tela cheia") { full = false }.accessibilityIdentifier(A11y.Doc.exitFull)
-                    }
-            }
-        }
-        .task {
+        .sheet(isPresented: Binding(get: { mode == .versions }, set: { if !$0 { mode = .read } })) { DocVersionsSheet(model: model) }
+        // A link in the doc can lead to another thread's doc.
+        .task(id: model.docKey) {
             await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
             await model.fetchFiles()
         }
@@ -300,17 +293,19 @@ struct DocVersionsSheet: View {
     }
 }
 
-/// Tarefas (tasks.*): the thread's tasks with owner, due and a done box;
-/// Nova tarefa, tap to edit, swipe to delete.
+/// Tarefas (tasks.*): the thread's tasks with owner, due and a done box; tap to edit, swipe to delete.
+/// No field to add one: you say it in the message box under the list, and the agent writes the task.
 struct TasksPane: View {
     let model: RoomModel
-    @State private var newTitle = ""
     @State private var editing: Epic.Task?
 
     var body: some View {
         List {
             if let epic = model.epic {
                 Section {
+                    if epic.tasks.isEmpty {
+                        Text("Nenhuma tarefa ainda. Diga o que precisa e o agent escreve.").foregroundStyle(Theme.mutedForeground)
+                    }
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
@@ -335,12 +330,6 @@ struct TasksPane: View {
                         }
                         .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteTask(task, in: epic.id) } } }
                     }
-                    HStack {
-                        TextField("Nova tarefa", text: $newTitle).onSubmit { add(epic) }
-                            .accessibilityIdentifier(A11y.Tasks.new)
-                        Button("Adicionar") { add(epic) }.disabled(newTitle.isEmpty)
-                            .accessibilityIdentifier(A11y.Tasks.add)
-                    }
                 } header: {
                     Text("\(epic.tasksDone)/\(epic.tasks.count) feitas")
                         .accessibilityIdentifier(A11y.Tasks.progress)
@@ -349,16 +338,10 @@ struct TasksPane: View {
                 Text("Abra uma thread pra ver as tarefas dela.").foregroundStyle(Theme.mutedForeground)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(item: $editing) { task in
             if let epic = model.epic { TaskEditor(task: task, epic: epic, model: model) }
         }
-    }
-
-    private func add(_ epic: Epic) {
-        let title = newTitle.trimmingCharacters(in: .whitespaces)
-        guard !title.isEmpty else { return }
-        newTitle = ""
-        Task { await model.addTask(title, to: epic.id) }
     }
 }
 

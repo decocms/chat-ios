@@ -29,6 +29,9 @@ struct RoomView: View {
     @State private var width: CGFloat = 390
     @State private var person: String?
     @State private var pane: RoomPane?
+    @State private var docMode = DocPane.Mode.read
+    /// The newest message when the doc opened: the line over the composer shows what came after it.
+    @State private var openedAt = 0
     @State private var showEmoji = false
     @State private var emojiFor: Message?
     @State private var showPhotos = false
@@ -51,6 +54,15 @@ struct RoomView: View {
         _model = State(initialValue: model)
     }
 
+    /// Doc and Tarefas open in the chat's place inside the room, not as a page over it: the bar (the Doc button closes
+    /// what it opened), the composer and the chat's scroll stay (documents.message-box).
+    private var docked: RoomPane? { pane == .doc || pane == .tasks ? pane : nil }
+
+    /// ← and the left edge: out of the doc to the chat, then out of the thread to the room's main conversation.
+    private func goBack() {
+        if docked != nil { pane = nil } else { model.open(RoomModel.main) }
+    }
+
     var body: some View {
         Group {
             if let removed = model.lost {
@@ -61,24 +73,44 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
-                    .safeAreaInset(edge: .top) {
-                        VStack(spacing: 0) {
-                            statusBar
-                            if let names = othersInCall { joinBar(names) }
-                            if let artifact { artifactBar(artifact) }
+                    .accessibilityHidden(docked != nil)
+                    .overlay {
+                        if let docked {
+                            RoomPaneView(pane: docked, model: model, api: api, auth: auth, docMode: $docMode) { _, _ in }
+                                // In a thread the room's own edge gesture does it (ThreadEdgeBack below).
+                                .modifier(ThreadEdgeBack(isInThread: model.thread == RoomModel.main, back: goBack))
                         }
                     }
-                    .safeAreaInset(edge: .bottom) { composer }
+                    .safeAreaInset(edge: .top) {
+                        if docMode != .full {
+                            VStack(spacing: 0) {
+                                statusBar
+                                if let names = othersInCall { joinBar(names) }
+                                if let artifact { artifactBar(artifact) }
+                            }
+                        }
+                    }
+                    .safeAreaInset(edge: .bottom) {
+                        // The keyboard leaves room for one field: the doc's, while you edit it.
+                        if docMode != .edit { composer }
+                    }
             }
         }
             .background(Theme.background)
-            .modifier(ThreadEdgeBack(isInThread: model.thread != RoomModel.main) { model.open(RoomModel.main) })
-            .navigationDestination(item: $pane) { pane in
+            .modifier(ThreadEdgeBack(isInThread: model.thread != RoomModel.main, back: goBack))
+            .navigationDestination(item: Binding(get: { docked == nil ? pane : nil }, set: { if docked == nil { pane = $0 } })) { pane in
                 RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp) { thread, message in
                     Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                 }
+                .navigationTitle(pane.title)
+                .navigationBarTitleDisplayMode(.inline)
             }
-            .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
+            .onChange(of: pane) { _, now in
+                if now == nil { linkedApp = nil }
+                docMode = .read
+                if docked != nil { composerFocused = false; openedAt = model.newestID }
+            }
+            .toolbar(docMode == .full ? .hidden : .visible, for: .navigationBar)
             // A link to this room moves inside it, as on the web; any other is the home's.
             .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
             .onChange(of: tapped) { _, link in
@@ -97,17 +129,18 @@ struct RoomView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(model.thread != RoomModel.main)
+            .navigationBarBackButtonHidden(model.thread != RoomModel.main || docked != nil)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .toolbar {
                 // Leading, after the back button: centered, a long name runs
                 // under the back button and the three buttons (iOS 26 glass).
                 // In a thread, back goes to the room's main conversation, not home (as the web's ←).
-                if model.thread != RoomModel.main {
+                // From the doc, back goes to the chat it covers.
+                if model.thread != RoomModel.main || docked != nil {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { model.open(RoomModel.main) } label: { Image(systemName: "chevron.left").font(.body.weight(.semibold)) }
-                            .accessibilityLabel("Voltar pra conversa principal")
-                            .accessibilityIdentifier(A11y.Room.backToMain)
+                        Button(action: goBack) { Image(systemName: "chevron.left").font(.body.weight(.semibold)) }
+                            .accessibilityLabel(docked == nil ? "Voltar pra conversa principal" : "Voltar pra conversa")
+                            .accessibilityIdentifier(docked == nil ? A11y.Room.backToMain : A11y.Pane.back)
                     }
                 }
                 if #available(iOS 26, *) {
@@ -117,7 +150,8 @@ struct RoomView: View {
                 }
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
                 // One item, so the bar can't fold Pessoas into its overflow.
-                ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
+                // Editing the doc, its "Pronto" takes their place.
+                if docMode != .edit { ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
                     if model.book.isGroup {
                         // dms.group: a DM's bar with Pessoas (who's in it, invite one more) in sight and no Doc.
                         // Its search stays under ⋮, so the title keeps a DM's width (a third button cut it to "Rafa…").
@@ -130,7 +164,8 @@ struct RoomView: View {
                             .accessibilityLabel("Buscar na conversa")
                             .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
                     } else {
-                    Button { pane = .doc } label: {
+                    // One tap opens the doc, the next one closes it, back to the chat as it was.
+                    Button { pane = pane == .doc ? nil : .doc } label: {
                             // documents.task-progress: "Doc 2/4" in a thread with tasks.
                             if let epic = model.epic, !epic.tasks.isEmpty {
                                 Label("\(epic.tasksDone)/\(epic.tasks.count)", systemImage: "doc.text").labelStyle(.titleAndIcon)
@@ -139,6 +174,8 @@ struct RoomView: View {
                                 Image(systemName: "doc.text")
                             }
                         }
+                        .symbolVariant(pane == .doc ? .fill : .none)
+                        .accessibilityAddTraits(pane == .doc ? .isSelected : [])
                         .accessibilityLabel(model.epic.map { $0.tasks.isEmpty ? "Doc" : "Doc \($0.tasksDone)/\($0.tasks.count)" } ?? "Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
                         Button { pane = .people } label: { Image(systemName: "person.2") }
@@ -147,7 +184,7 @@ struct RoomView: View {
                     }
                     let epic = model.epic, call = model.callsOn ? callLabel : nil
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
+                    if pane == .doc { docMenu } else { StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
                         if let call {
                             // call.start-join
                             Button(action: startCall) { Label(call, systemImage: "phone") }
@@ -184,8 +221,8 @@ struct RoomView: View {
                             }
                     }
                     .accessibilityLabel("Mais")
-                    .accessibilityIdentifier(A11y.Pane.more)
-                } }
+                    .accessibilityIdentifier(A11y.Pane.more) }
+                } } }
             }
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
@@ -219,6 +256,7 @@ struct RoomView: View {
             }
             .sheet(isPresented: $showThreads) {
                 ThreadsSheet(model: model) { thread in
+                    pane = nil
                     model.open(thread)
                     showThreads = false
                 }
@@ -276,6 +314,19 @@ struct RoomView: View {
             .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
+    /// The doc's own ⋯, in the room's bar while the doc is open.
+    private var docMenu: some View {
+        StillMenu(key: []) {
+            Button { docMode = .edit } label: { Label("Editar", systemImage: "pencil") }
+                .accessibilityIdentifier(A11y.Doc.edit)
+            Button { docMode = .versions } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
+                .accessibilityIdentifier(A11y.Doc.versions)
+            Button { docMode = .full } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
+                .accessibilityIdentifier(A11y.Doc.expand)
+        } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityIdentifier(A11y.Doc.menu)
+    }
+
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
         // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
@@ -293,7 +344,7 @@ struct RoomView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
-                        Text(model.threadTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        (docked.map { Text($0.title) } ?? Text(model.threadTitle)).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.mutedForeground)
                     }
@@ -301,7 +352,7 @@ struct RoomView: View {
                         // Who's here isn't known yet (it read "0 pessoas").
                         Skeleton(width: 72, height: 10).frame(height: 15)
                     } else {
-                        Text(model.connected ? (model.book.isDM ? dmStatus : model.book.isGroup && model.thread == RoomModel.main ? model.groupSubtitle : model.presence) : String(localized: "reconectando…"))
+                        Text(model.connected ? (docked != nil ? model.threadTitle : model.book.isDM ? dmStatus : model.book.isGroup && model.thread == RoomModel.main ? model.groupSubtitle : model.presence) : String(localized: "reconectando…"))
                             .font(.system(size: 12)).lineLimit(1)
                             .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
                             .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
@@ -402,7 +453,7 @@ struct RoomView: View {
     }
 
     @ViewBuilder private var composer: some View {
-        if model.selecting {
+        if model.selecting, docked == nil {
             selectionBar
         } else {
             composerBody
@@ -456,6 +507,7 @@ struct RoomView: View {
                     }
                 }
             }
+            if docked != nil { PeekLine(model: model, after: openedAt, sending: sending) { pane = nil } }
             MentionSuggestions(model: model)
             if model.madeThread != nil {
                 HStack {
@@ -796,7 +848,7 @@ extension RoomView {
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Copiar link da thread")
                 .accessibilityIdentifier(A11y.Room.threadLink)
-                Button { pane = .tasks } label: {
+                Button { pane = pane == .tasks ? nil : .tasks } label: {
                     Text(epic.tasks.isEmpty ? LocalizedStringKey("Tarefas") : LocalizedStringKey("\(epic.tasksDone)/\(epic.tasks.count) tarefas"))
                         .font(.caption).foregroundStyle(Theme.mutedForeground)
                 }
@@ -970,18 +1022,70 @@ struct ProductionBanner: View {
     }
 }
 
+/// documents.message-box, the web's FocusPeek: over the composer while the doc hides the chat, what came back after you
+/// wrote. Your message as sent for 4 s, then the last reply or who works; a tap goes to the chat. One that didn't go
+/// stays in the field, with its error right over it.
+private struct PeekLine: View {
+    let model: RoomModel
+    /// Only messages after this id.
+    let after: Int
+    let sending: Bool
+    let open: () -> Void
+    @State private var seen: Int?
+
+    var body: some View {
+        let last = model.messages.last { $0.id > after && !model.isHidden($0) && !($0.text.isEmpty && $0.files.isEmpty) }
+        // Your agents write with your email: theirs is a reply, not your message.
+        let mine = last.map { $0.author == model.me && !$0.isAgent } ?? false
+        let workers = model.workers
+        if sending {
+            line(Image(systemName: "arrow.up.circle"), Text("Enviando…"))
+        } else if let last, !(mine && seen == last.id) {
+            let text = last.text.isEmpty ? last.files.first?.name ?? "" : String.strippingMarkdownForPreview(last.text)
+            line(Image(systemName: mine ? "checkmark" : workers.isEmpty ? "bubble.left" : "ellipsis.bubble"),
+                 Text(mine ? String(localized: "Você") : model.name(of: last)).fontWeight(.semibold).foregroundColor(Theme.foreground)
+                     + Text(verbatim: "  \(text)"))
+                .task(id: last.id) {
+                    guard mine, (try? await Task.sleep(nanoseconds: 4_000_000_000)) != nil else { return }
+                    seen = last.id
+                }
+        } else if !workers.isEmpty {
+            line(Image(systemName: "ellipsis.bubble"), WorkingCard.text(workers))
+        }
+    }
+
+    private func line(_ icon: Image, _ text: Text) -> some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                icon.font(.caption)
+                text.font(.footnote).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.mutedForeground)
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(A11y.Pane.peek)
+    }
+}
+
 /// chat.thinking as the web's working card: the last thing in the chat, in the
 /// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner.
 private struct WorkingCard: View {
     let workers: [String]
+
+    static func text(_ workers: [String]) -> Text {
+        Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
+                                : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.18))
                 .overlay { Text("✻").font(.system(size: 15, weight: .bold)) }
                 .frame(width: 32, height: 32)
-            Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
-                                    : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
+            Self.text(workers)
                 .font(.system(size: 14, weight: .medium))
             Spacer(minLength: 0)
             // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.

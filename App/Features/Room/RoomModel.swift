@@ -144,6 +144,8 @@ final class RoomModel {
     }
 
     func message(_ id: Int) -> Message? { byID[id] }
+    /// The newest message here, of any thread.
+    var newestID: Int { byID.keys.max() ?? 0 }
 
     var epic: Epic? { epics.first { $0.id == thread } }
     var threadTitle: String { epic?.title ?? title }
@@ -582,7 +584,8 @@ final class RoomModel {
     private func post(_ text: String, clientID: String, replyTo: Int?, typed: String? = nil) async {
         typingStopped()
         let thread = thread
-        if HomeModel.usesSampleData {
+        // DECO_SAMPLE_OFFLINE: a send that fails as one without a connection, for the UI test.
+        if HomeModel.usesSampleData, ProcessInfo.processInfo.environment["DECO_SAMPLE_OFFLINE"] == nil {
             let id = (byID.keys.max() ?? 0) + 1
             byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
                                text: text, replyTo: replyTo,
@@ -609,7 +612,7 @@ final class RoomModel {
             // Keep the draft: it may not have landed. Nothing claims either way.
             unconfirmed = (text, clientID, replyTo)
         } catch {
-            sendError = error.localizedDescription
+            sendError = String(localized: "Não enviada. \(error.localizedDescription)")
         }
     }
 
@@ -692,14 +695,6 @@ final class RoomModel {
             return
         }
         await command("task.toggle", ["id": task.id])
-    }
-
-    func addTask(_ title: String, to epic: String) async {
-        if HomeModel.usesSampleData {
-            changeTask("", in: epic) { $0.append(Epic.Task(id: UUID().uuidString, title: title, done: false, owner: nil)) }
-            return
-        }
-        await command("task.add", ["epic": epic, "title": title])
     }
 
     func updateTask(_ task: Epic.Task, in epic: String, title: String, owner: String?, due: String?) async {

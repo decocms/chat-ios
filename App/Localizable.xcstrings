@@ -2061,6 +2061,16 @@
         }
       }
     },
+    "Enviando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending…"
+          }
+        }
+      }
+    },
     "Enviar": {
       "localizations": {
         "en": {
@@ -3037,6 +3047,16 @@
         }
       }
     },
+    "Nenhuma tarefa ainda. Diga o que precisa e o agent escreve.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks yet. Say what you need and the agent writes them."
+          }
+        }
+      }
+    },
     "Nenhuma thread aqui.": {
       "localizations": {
         "en": {
@@ -3217,16 +3237,6 @@
         }
       }
     },
-    "Nova tarefa": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New task"
-          }
-        }
-      }
-    },
     "Nova thread": {
       "localizations": {
         "en": {
@@ -3343,6 +3353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't sign in."
+          }
+        }
+      }
+    },
+    "Não enviada. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent. %@"
           }
         }
       }
@@ -5156,6 +5176,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back"
+          }
+        }
+      }
+    },
+    "Voltar pra conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the conversation"
           }
         }
       }

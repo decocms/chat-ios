@@ -1494,7 +1494,90 @@ final class DecoUITests: XCTestCase {
         app.buttons["doc.expand"].tap()
         let exit = app.buttons["doc.exitFull"]
         XCTAssertTrue(exit.waitForExistence(timeout: 3), "no full screen")
+        XCTAssertTrue(app.textFields["room.composer"].isHittable, "no message box in full screen")
+        captureScreen("doc-full")
         exit.tap()
+        XCTAssertTrue(app.buttons["pane.open.doc"].waitForExistence(timeout: 3), "the top bar didn't come back")
+    }
+
+    /// room-shell.phone-sheet: the Doc button closes the doc it opened; the chat is where it was.
+    func testDocButtonToggles() {
+        let app = openSampleRoom()
+        let timeline = app.descendants(matching: .any)["room.timeline"]
+        timeline.swipeDown(velocity: .slow)
+        let place = app.descendants(matching: .any)["room.message.1"]
+        XCTAssertTrue(place.waitForExistence(timeout: 5))
+        sleep(2)  // an older page, if the swipe asked for one, has settled
+        let before = place.frame.minY
+        for close in ["pane.open.doc", "pane.back"] {
+            app.buttons["pane.open.doc"].tap()
+            let pane = app.descendants(matching: .any)["pane.view.doc"]
+            XCTAssertTrue(pane.waitForExistence(timeout: 5), "doc didn't open")
+            XCTAssertTrue(app.buttons["pane.open.doc"].isSelected, "the Doc button doesn't show it's open")
+            app.buttons[close].tap()
+            XCTAssertTrue(pane.waitForNonExistence(timeout: 3), "\(close) didn't close the doc")
+            XCTAssertEqual(place.frame.minY, before, accuracy: 2, "the chat moved")
+        }
+        captureScreen("doc-closed")
+        // The left edge too: out of the doc, still in the room.
+        app.buttons["pane.open.doc"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.55)).withOffset(CGVector(dx: 3, dy: 0))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)))
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForNonExistence(timeout: 3), "the edge swipe kept the doc")
+        XCTAssertTrue(app.buttons["pane.open.doc"].exists, "the edge swipe left the room")
+    }
+
+    /// documents.message-box: the room's own composer stays under the doc and writes to the doc's thread; you see it went.
+    func testMessageFromTheDoc() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let field = app.textFields["room.composer"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Tira o ")
+        app.buttons["pane.open.doc"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5))
+        captureScreen("doc-composer")
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()  // the caret at the end
+        XCTAssertEqual(field.value as? String, "Tira o ", "not the chat's draft")
+        field.typeText("placar")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard")
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY, "keyboard over the message box")
+        captureScreen("doc-keyboard")
+        app.buttons["room.send"].tap()
+        let peek = app.buttons["pane.peek"]
+        XCTAssertTrue(peek.waitForExistence(timeout: 3), "nothing says it was sent")
+        XCTAssertTrue(peek.label.contains("Você") && peek.label.contains("Tira o placar"), peek.label)
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].exists, "sending left the doc")
+        captureScreen("doc-sent")
+        app.buttons["pane.open.doc"].tap()
+        let sent = app.staticTexts["Tira o placar"]
+        XCTAssertTrue(sent.waitForExistence(timeout: 3), "not in the doc's thread")
+        captureScreen("doc-back-in-chat")
+        app.buttons["room.backToMain"].tap()
+        XCTAssertFalse(sent.waitForExistence(timeout: 2), "sent to the main conversation")
+        // Editing the doc: one field on screen.
+        app.buttons["pane.open.doc"].tap()
+        app.buttons["doc.menu"].tap()
+        app.buttons["doc.edit"].tap()
+        XCTAssertTrue(app.textViews["doc.editor"].waitForExistence(timeout: 3))
+        XCTAssertFalse(field.exists, "two fields while editing the doc")
+        captureScreen("doc-edit")
+    }
+
+    func testMessageFromTheDocThatDidNotGo() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_OFFLINE"] = "1"
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#doc")
+        XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 10))
+        let field = app.textFields["room.composer"]
+        field.tap()
+        field.typeText("oi")
+        app.buttons["room.send"].tap()
+        let error = app.staticTexts["room.sendError"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5), "nothing says it didn't go")
+        XCTAssertTrue(error.label.hasPrefix("Não enviada."), error.label)
+        XCTAssertEqual(field.value as? String, "oi", "the text was lost")
+        captureScreen("doc-not-sent")
     }
 
     /// documents.task-progress + tasks.list/toggle/edit.
@@ -1507,11 +1590,10 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1/2 feitas"].waitForExistence(timeout: 5))
         app.buttons["tasks.toggle.t2"].tap()
         XCTAssertTrue(app.staticTexts["2/2 feitas"].waitForExistence(timeout: 3), "toggle didn't update progress")
-        let field = app.textFields["tasks.new"]
-        field.tap()
-        field.typeText("Push nativo")
-        app.buttons["tasks.add"].tap()
-        XCTAssertTrue(app.staticTexts["2/3 feitas"].waitForExistence(timeout: 3), "new task not added")
+        // No field to add a task: you say it in the message box, and the agent writes it.
+        XCTAssertFalse(app.textFields["tasks.new"].exists, "a field to add a task")
+        XCTAssertTrue(app.textFields["room.composer"].isHittable, "no message box under the tasks")
+        captureScreen("tasks")
         app.buttons["tasks.row.t1"].tap()
         let title = app.textFields["tasks.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
