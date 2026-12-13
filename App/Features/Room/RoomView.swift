@@ -22,7 +22,8 @@ struct RoomView: View {
     private let link: RoomLink
     /// The app a link points to, for the Apps pane.
     @State private var linkedApp: RoomLink.Target?
-    @Environment(\.openURL) private var openURL
+    /// A link to this room tapped inside it.
+    @State private var tapped: RoomLink?
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
@@ -78,10 +79,12 @@ struct RoomView: View {
             }
             .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
             // A link to this room moves inside it, as on the web; any other is the home's.
-            .environment(\.openURL, OpenURLAction { url in
-                if let link = RoomLink(url), link.roomID == model.book.id { Task { await follow(link) } } else { openURL(url) }
-                return .handled
-            })
+            .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
+            .onChange(of: tapped) { _, link in
+                guard let link else { return }
+                tapped = nil
+                Task { await follow(link) }
+            }
             .overlay(alignment: .top) {
                 if let notice = model.notice {
                     Text(notice).font(.footnote.weight(.medium))
@@ -141,40 +144,40 @@ struct RoomView: View {
                             .accessibilityLabel("Pessoas")
                             .accessibilityIdentifier(A11y.Pane.people)
                     }
-                    Menu {
-                        StillItems(key: roomSwitching != nil) {
-                            if model.callsOn {
-                                // call.start-join
-                                Button(action: startCall) { Label(callLabel, systemImage: "phone") }
-                                    .accessibilityIdentifier(A11y.Call.start)
+                    let epic = model.epic, call = model.callsOn ? callLabel : nil
+                    let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
+                        if let call {
+                            // call.start-join
+                            Button(action: startCall) { Label(call, systemImage: "phone") }
+                                .accessibilityIdentifier(A11y.Call.start)
+                        }
+                        if roomSwitching != nil {
+                            Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
+                                .accessibilityIdentifier(A11y.Home.switcherOpen)
+                        }
+                        // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
+                        // thread list's long press.
+                        if let epic {
+                            Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
+                                .accessibilityIdentifier(A11y.Room.copyThreadLink)
+                            Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
+                                epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
+                                    : Label("Marcar como feita", systemImage: "checkmark.circle")
                             }
-                            if roomSwitching != nil {
-                                Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
-                                    .accessibilityIdentifier(A11y.Home.switcherOpen)
-                            }
-                            // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
-                            // thread list's long press.
-                            if let epic = model.epic {
-                                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
-                                    .accessibilityIdentifier(A11y.Room.copyThreadLink)
-                                Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
-                                    epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
-                                        : Label("Marcar como feita", systemImage: "checkmark.circle")
-                                }
-                                .accessibilityIdentifier(A11y.Room.threadDoneMenu)
-                                Divider()
-                            }
-                            Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
-                                .accessibilityIdentifier(A11y.Room.threads)
-                            ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
-                                Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
-                                    .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
-                            }
+                            .accessibilityIdentifier(A11y.Room.threadDoneMenu)
+                            Divider()
+                        }
+                        Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
+                            .accessibilityIdentifier(A11y.Room.threads)
+                        ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
+                            Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
+                                .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .overlay(alignment: .topTrailing) {
-                                if !model.unreadThreads.subtracting([model.thread]).isEmpty {
+                                if unread {
                                     Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: 4, y: -3)
                                 }
                             }
@@ -538,13 +541,11 @@ struct RoomView: View {
             // room-shell.phone-layout: one rounded field (24) holding "+", the text,
             // emoji and mic; send takes the mic's place once there's something to send.
             HStack(alignment: .bottom, spacing: 2) {
-                Menu {
-                    StillItems(key: 0) {
-                        Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
-                        Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
-                        Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
-                            .accessibilityIdentifier(A11y.Interactive.pollCreate)
-                    }
+                StillMenu(key: []) {
+                    Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
+                    Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
+                    Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
+                        .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
                     Image(systemName: "plus").font(.system(size: 17, weight: .medium))
                         .frame(width: 32, height: 32).contentShape(Circle())
@@ -770,12 +771,10 @@ extension RoomView {
     @ViewBuilder var statusBar: some View {
         if let epic = model.epic {
             HStack {
-                Menu {
-                    StillItems(key: epic.id) {
-                        ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
-                            Button { Task { await model.setStatus(epic.id, status) } } label: {
-                                Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
-                            }
+                StillMenu(key: [epic.id, epic.displayStatus]) {
+                    ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
+                        Button { Task { await model.setStatus(epic.id, status) } } label: {
+                            Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
                         }
                     }
                 } label: {
@@ -839,6 +838,21 @@ struct StatusPill: View {
         case "done": Color(hex: 0x009A41)
         default: Theme.mutedForeground
         }
+    }
+}
+
+/// Links to the room that's open stay in it. A modifier of its own, as HomeView's AppLinks: a redraw of the room doesn't
+/// make a new action, which would redraw everything that reads it.
+private struct OwnLinks: ViewModifier {
+    let room: String
+    @Binding var tapped: RoomLink?
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            if let link = RoomLink(url), link.roomID == room { tapped = link } else { openURL(url) }
+            return .handled
+        })
     }
 }
 

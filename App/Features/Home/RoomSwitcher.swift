@@ -2,10 +2,12 @@ import SwiftUI
 
 /// What a room needs to jump to another without going through the home:
 /// the home's list and how to navigate. Set by HomeView.
-struct RoomSwitching {
+struct RoomSwitching: Equatable {
     let model: HomeModel
     let open: (String) -> Void
     let home: () -> Void
+    /// The same home is the same value: a new one for each redraw of the home would redraw the room, and an open menu in it.
+    static func == (a: Self, b: Self) -> Bool { a.model === b.model }
 }
 
 extension EnvironmentValues {
