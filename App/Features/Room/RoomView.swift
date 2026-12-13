@@ -866,7 +866,7 @@ struct RoomSkeleton: View {
                             Skeleton(width: 40, height: 10)
                         }
                         ForEach([text, more].filter { $0 > 0 }, id: \.self) { share in
-                            Skeleton(height: 14).containerRelativeFrame(.horizontal) { width, _ in (width - (stacked ? 56 : 112)) * share }
+                            Skeleton(height: 14).containerRelativeFrame(.horizontal) { width, _ in max(0, width - (stacked ? 56 : 112)) * share }
                         }
                     }
                 }
