@@ -20,6 +20,7 @@ struct RoomView: View {
     @State private var artifact: ItemArtifact?
     /// The link that opened this room, followed once its state is here (navigation.deep-links).
     private let link: RoomLink
+    @State private var arrived = false
     /// The app a link points to, for the Apps pane.
     @State private var linkedApp: RoomLink.Target?
     /// A link to this room tapped inside it.
@@ -190,7 +191,9 @@ struct RoomView: View {
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             .task(id: model.loaded) {
-                guard model.loaded else { return }
+                // Once: this runs again each time the room comes back from a pane.
+                guard model.loaded, !arrived else { return }
+                arrived = true
                 await follow(link)
                 guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()

@@ -1249,6 +1249,21 @@ final class DecoUITests: XCTestCase {
                       || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'decocms/chat-ios #3'")).count > 0, "no GitHub chip")
     }
 
+    /// A link to this room inside a message moves in it; the room isn't opened again on top of itself.
+    func testLinkInAMessageStaysInTheRoom() {
+        let app = openSampleRoom()
+        send(app, "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52#doc")
+        let link = app.descendants(matching: .any)["room.message.6"].links.firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5), "no link in the message")
+        link.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 5), "the link didn't open the doc")
+        XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "not the thread's doc")
+        app.goBack()
+        app.buttons["room.backToMain"].tap()
+        app.goBack()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "the room was opened twice")
+    }
+
     /// A message link says where it is even without its thread, and says so when it isn't there.
     func testMessageLinkFindsItsThread() {
         var app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m5")
@@ -1277,6 +1292,10 @@ final class DecoUITests: XCTestCase {
                 XCTAssertTrue(app.staticTexts["Implementar o app iOS"].waitForExistence(timeout: 3), "not the thread's doc")
             }
             captureScreen("link-\(link.filter(\.isLetter))")
+            guard link == "#doc" else { continue }
+            app.goBack()
+            XCTAssertTrue(app.textFields["room.composer"].waitForExistence(timeout: 5), "back from the doc isn't the room")
+            XCTAssertFalse(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 2), "the link was followed again")
         }
     }
 
