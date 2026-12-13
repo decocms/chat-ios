@@ -1,18 +1,30 @@
 import SwiftUI
 
 /// Where a room link goes in the app (navigation.deep-links): a room, and
-/// optionally a thread (`?t=`) — from `https://chat.decocms.com/b/<id>`, from
+/// optionally a thread (`?t=`, `#e<id>`), a message, the doc, a file or an app
+/// in it, as the web's router.ts reads them — from `https://chat.decocms.com/b/<id>`, from
 /// `cx.deco.ios://b/<id>`, or from a link tapped inside a message.
 struct RoomLink: Hashable {
     let roomID: String
     var thread: String?
     /// `#m<id>`: the message to scroll to and light up.
     var message: Int?
+    var target: Target?
 
-    init(roomID: String, thread: String? = nil, message: Int? = nil) {
+    enum Target: Hashable {
+        /// `#doc`, or a thread's doc: `#doc:<thread>`.
+        case doc
+        /// `#f<id>`
+        case file(String)
+        /// `#app:room/<name>`, `#app:<connection>/<tool>`; no tool: the room's apps.
+        case app(connection: String, tool: String?)
+    }
+
+    init(roomID: String, thread: String? = nil, message: Int? = nil, target: Target? = nil) {
         self.roomID = roomID
         self.thread = thread
         self.message = message
+        self.target = target
     }
 
     init?(_ url: URL) {
@@ -24,9 +36,21 @@ struct RoomLink: Hashable {
         else { id = nil }
         guard let id, !id.isEmpty else { return nil }
         roomID = id
-        thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
-            ?? url.fragment.flatMap { $0.hasPrefix("e") ? String($0.dropFirst()) : nil }
-        message = url.fragment.flatMap { $0.hasPrefix("m") ? Int($0.dropFirst()) : nil }
+        let fragment = url.fragment ?? ""
+        var fragmentThread: String?
+        if let match = fragment.wholeMatch(of: /m(\d+)/) {
+            message = Int(match.1)
+        } else if let match = fragment.wholeMatch(of: /e([\w-]+)/) {
+            fragmentThread = String(match.1)
+        } else if let match = fragment.wholeMatch(of: /doc(?::([\w-]+))?/) {
+            target = .doc
+            fragmentThread = match.1.map(String.init)
+        } else if let match = fragment.wholeMatch(of: /f([a-z0-9]+)/) {
+            target = .file(String(match.1))
+        } else if let match = fragment.wholeMatch(of: /app:(room|[a-f0-9]{12})(?:\/([\w.-]{1,100}))?/) {
+            target = .app(connection: String(match.1), tool: match.2.map(String.init))
+        }
+        thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value ?? fragmentThread
     }
 }
 
@@ -65,11 +89,10 @@ struct RoomGate: View {
 
     var body: some View {
         if let known {
-            RoomView(book: known, auth: auth, api: api, thread: link.thread ?? RoomModel.main,
-                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts, focus: link.message)
+            RoomView(book: known, auth: auth, api: api, link: link,
+                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts)
         } else if access?.state == .member {
-            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api,
-                     thread: link.thread ?? RoomModel.main)
+            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link)
         } else {
             gate
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

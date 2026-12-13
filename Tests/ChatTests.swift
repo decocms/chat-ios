@@ -289,6 +289,16 @@ final class BaseEpicTests: XCTestCase {
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123?t=e1#m40")!), RoomLink(roomID: "abc123", thread: "e1", message: 40))
         XCTAssertEqual(RoomLink(URL(string: "https://chat.decocms.com/b/abc123#ee1")!), RoomLink(roomID: "abc123", thread: "e1"))
         XCTAssertEqual(RoomLink(URL(string: "cx.deco.ios://b/abc123")!), RoomLink(roomID: "abc123"))
+        for base in ["https://chat.decocms.com/b/abc123", "cx.deco.ios://b/abc123"] {
+            func link(_ tail: String) -> RoomLink? { RoomLink(URL(string: base + tail)!) }
+            XCTAssertEqual(link("#doc"), RoomLink(roomID: "abc123", target: .doc))
+            XCTAssertEqual(link("#doc:e1"), RoomLink(roomID: "abc123", thread: "e1", target: .doc))
+            XCTAssertEqual(link("?t=e2#doc:e1"), RoomLink(roomID: "abc123", thread: "e2", target: .doc))
+            XCTAssertEqual(link("#f9c0d"), RoomLink(roomID: "abc123", target: .file("9c0d")))
+            XCTAssertEqual(link("#app:room/placar"), RoomLink(roomID: "abc123", target: .app(connection: "room", tool: "placar")))
+            XCTAssertEqual(link("#app:abc123abc123"), RoomLink(roomID: "abc123", target: .app(connection: "abc123abc123", tool: nil)))
+            for other in ["#app:../x", "#mx", "#foo/bar", "#docs"] { XCTAssertEqual(link(other), RoomLink(roomID: "abc123"), other) }
+        }
         XCTAssertNil(RoomLink(URL(string: "https://example.com/b/abc123")!))
         XCTAssertNil(RoomLink(URL(string: "https://chat.decocms.com/settings")!))
     }

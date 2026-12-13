@@ -168,7 +168,7 @@ final class DecoUITests: XCTestCase {
 
     /// inbox.workspace: an Inbox item opens its thread with the thing it's about one tap away.
     func testMessageLinkOffersItsArtifact() {
-        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m95")
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m4")
         let bar = app.descendants(matching: .any)["room.artifact"]
         XCTAssertTrue(bar.waitForExistence(timeout: 8), "no artifact offered")
         XCTAssertTrue(bar.staticTexts["briefing.pdf"].exists, "wrong artifact")
@@ -762,7 +762,15 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["room.threadDoneMenu"].exists, "no Marcar como feita in a thread's ⋮")
         copy.tap()
         XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "no copied notice")
+        // room-sidebar.thread-copy-link: and 🔗 right after the status.
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForNonExistence(timeout: 6))
+        let link = app.buttons["room.threadLink"]
+        XCTAssertGreaterThan(link.frame.minX, app.buttons["room.status"].frame.maxX - 1, "🔗 isn't after the status")
+        captureScreen("thread-link")
+        link.tap()
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "🔗 copied nothing")
         app.buttons["room.backToMain"].tap()
+        XCTAssertFalse(link.exists, "🔗 in the main conversation")
         more.tap()
         XCTAssertTrue(app.buttons["room.threads"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "thread link offered in the main conversation")
@@ -1241,9 +1249,54 @@ final class DecoUITests: XCTestCase {
                       || app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'decocms/chat-ios #3'")).count > 0, "no GitHub chip")
     }
 
+    /// A link to this room inside a message moves in it; the room isn't opened again on top of itself.
+    func testLinkInAMessageStaysInTheRoom() {
+        let app = openSampleRoom()
+        send(app, "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52#doc")
+        let link = app.descendants(matching: .any)["room.message.6"].links.firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5), "no link in the message")
+        link.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 5), "the link didn't open the doc")
+        XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "not the thread's doc")
+        app.goBack()
+        app.buttons["room.backToMain"].tap()
+        app.goBack()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "the room was opened twice")
+    }
+
+    /// A message link says where it is even without its thread, and says so when it isn't there.
+    func testMessageLinkFindsItsThread() {
+        var app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m5")
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the message's thread")
+        app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m999999")
+        XCTAssertTrue(app.staticTexts["Mensagem não encontrada"].waitForExistence(timeout: 10), "a missing message says nothing")
+        XCTAssertFalse(app.descendants(matching: .any)["room.artifact"].exists, "an artifact for a message that isn't there")
+    }
+
     func testDoneThreadShowsItsEndNotice() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=8fc27f3c")
         XCTAssertTrue(app.descendants(matching: .any)["room.threadEnd"].waitForExistence(timeout: 10))
+    }
+
+    /// navigation.deep-links: each link opens in the right place, from the app's own scheme through iOS.
+    func testLinksToDocFileAndApp() {
+        let room = "cx.deco.ios://b/5eb8262ac56f"
+        for (link, place) in [("#doc", "pane.view.doc"), ("#doc:a5671a52", "pane.view.doc"), ("#app:room/placar", "apps.web"),
+                              ("#app:abc123abc123/board", "apps.web"), ("#ff5", "notas")] {
+            let app = launch(accessToken: "test-token")
+            XCTAssertTrue(app.staticTexts["Conversas"].waitForExistence(timeout: 10))
+            app.open(URL(string: room + link)!)
+            let found = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label == %@", place, place)).firstMatch
+            XCTAssertTrue(found.waitForExistence(timeout: 10), "\(link) didn't open")
+            if link == "#doc:a5671a52" {
+                XCTAssertTrue(app.staticTexts["Implementar o app iOS"].waitForExistence(timeout: 3), "not the thread's doc")
+            }
+            captureScreen("link-\(link.filter(\.isLetter))")
+            guard link == "#doc" else { continue }
+            app.goBack()
+            XCTAssertTrue(app.textFields["room.composer"].waitForExistence(timeout: 5), "back from the doc isn't the room")
+            XCTAssertFalse(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 2), "the link was followed again")
+        }
     }
 
     /// chat.scroll-anchor: #m<id> opens on that message.

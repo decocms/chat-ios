@@ -352,6 +352,7 @@ enum A11y {
         static let presence = "room.presence"
         static let title = "room.title"
         static let threads = "room.threads"
+        static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"
         static let threadDoneMenu = "room.threadDoneMenu"
         static let threadTabs = "room.threadTabs"

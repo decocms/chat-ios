@@ -46,6 +46,7 @@ struct RoomPaneView: View {
     let model: RoomModel
     let api: ChatAPI
     let auth: AuthModel
+    var app: RoomLink.Target?
     let openThread: (String, Int?) -> Void
 
     var body: some View {
@@ -57,7 +58,7 @@ struct RoomPaneView: View {
             case .agents: AgentsPane(model: model, api: api)
             case .sandboxes: SandboxesPane(model: model, api: api)
             case .files: FilesPane(model: model, api: api)
-            case .apps: AppsPane(model: model, api: api, auth: auth)
+            case .apps: AppsPane(model: model, api: api, auth: auth, linked: app)
             case .pins: PinsPane(model: model)
             case .decisions: DecisionsPane(model: model)
             case .reminders: RemindersPane(model: model, api: api)
