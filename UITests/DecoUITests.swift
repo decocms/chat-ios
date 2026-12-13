@@ -846,6 +846,16 @@ final class DecoUITests: XCTestCase {
             // Held for longer than the room stays still.
             button.press(forDuration: 0.7)
             XCTAssertTrue(app.descendants(matching: .any)[then].waitForExistence(timeout: 3), "\(menu): the touch was dropped")
+            // Back and forth: what redraws the room from outside (the home behind it) dropped one touch in five.
+            for n in 0 ..< 6 where menu == "room.status" {
+                let (icon, name) = n % 2 == 0 ? ("circle.lefthalf.filled", "Fazendo") : ("checkmark.circle.fill", "Feito")
+                app.buttons[menu].tap()
+                let next = app.buttons.matching(identifier: icon).firstMatch
+                XCTAssertTrue(next.waitForExistence(timeout: 3), "no \(menu) menu")
+                next.press(forDuration: 0.7)
+                XCTAssertTrue(next.waitForNonExistence(timeout: 3), "\(menu): the touch was dropped, time \(n + 2)")
+                XCTAssertEqual(app.buttons[menu].label, name)
+            }
             app.terminate()
         }
     }
