@@ -133,10 +133,12 @@ struct RoomView: View {
                             .accessibilityLabel("Pessoas")
                             .accessibilityIdentifier(A11y.Pane.people)
                     }
-                    Menu {
-                        if model.callsOn {
+                    let epic = model.epic, call = model.callsOn ? callLabel : nil
+                    let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
+                        if let call {
                             // call.start-join
-                            Button(action: startCall) { Label(callLabel, systemImage: "phone") }
+                            Button(action: startCall) { Label(call, systemImage: "phone") }
                                 .accessibilityIdentifier(A11y.Call.start)
                         }
                         if roomSwitching != nil {
@@ -145,7 +147,7 @@ struct RoomView: View {
                         }
                         // room-sidebar.thread-copy-link: the open thread's link and status at hand, not only in the
                         // thread list's long press (web: 🔗 after the status pill; on the phone the bar has no room for it).
-                        if let epic = model.epic {
+                        if let epic {
                             Button {
                                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
                                 model.notice = String(localized: "Link da thread copiado")
@@ -167,7 +169,7 @@ struct RoomView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .overlay(alignment: .topTrailing) {
-                                if !model.unreadThreads.subtracting([model.thread]).isEmpty {
+                                if unread {
                                     Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: 4, y: -3)
                                 }
                             }
@@ -529,7 +531,7 @@ struct RoomView: View {
             // room-shell.phone-layout: one rounded field (24) holding "+", the text,
             // emoji and mic; send takes the mic's place once there's something to send.
             HStack(alignment: .bottom, spacing: 2) {
-                Menu {
+                StillMenu(key: []) {
                     Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
                     Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
                     Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
@@ -734,7 +736,7 @@ extension RoomView {
     @ViewBuilder var statusBar: some View {
         if let epic = model.epic {
             HStack {
-                Menu {
+                StillMenu(key: [epic.id, epic.displayStatus]) {
                     ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
                         Button { Task { await model.setStatus(epic.id, status) } } label: {
                             Label(StatusPill.label(status), systemImage: StatusPill.icon(status))

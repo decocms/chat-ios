@@ -73,12 +73,7 @@ struct HomeView: View {
         }
         .tint(Theme.foreground)
         // A room link opens in the app: tapped in a message, or handed to the app.
-        .environment(\.openURL, OpenURLAction { url in
-            if let profile = ProfileLink(url) { sheet = .profile(profile); return .handled }
-            guard let link = RoomLink(url) else { return .systemAction }
-            path.append(link)
-            return .handled
-        })
+        .modifier(AppLinks(path: $path, sheet: $sheet))
         .onOpenURL { url in if let link = RoomLink(url) { path = NavigationPath([link]) } }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -149,7 +144,7 @@ struct HomeView: View {
                 .foregroundStyle(Theme.foreground)
                 .accessibilityLabel("Guia do deco.chat")
                 .accessibilityIdentifier(A11y.Home.guide)
-                Menu {
+                StillMenu(key: []) {
                     Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                         .accessibilityIdentifier(A11y.Home.newRoom)
                     Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
@@ -161,8 +156,9 @@ struct HomeView: View {
                 }
                 .accessibilityLabel("Novo")
                 .accessibilityIdentifier(A11y.Home.plus)
-                Menu {
-                    if let me = model.me { Text(me.email) }
+                let me = model.me, unread = me?.unreadForYou ?? 0
+                StillMenu(key: [me?.email, me?.name, me?.avatar, unread]) {
+                    if let me { Text(me.email) }
                     Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
                         .accessibilityIdentifier(A11y.Account.open)
                     Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
@@ -172,11 +168,10 @@ struct HomeView: View {
                     Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                         .accessibilityIdentifier(A11y.Home.signOut)
                 } label: {
-                    Avatar(email: model.me?.email ?? "", name: model.me?.name ?? model.me?.email ?? "?",
-                           photoVersion: model.me?.avatar, size: 34)
+                    Avatar(email: me?.email ?? "", name: me?.name ?? me?.email ?? "?", photoVersion: me?.avatar, size: 34)
                         .overlay(alignment: .topTrailing) {
                             // user-center.count: unread conversations addressed to you.
-                            if let unread = model.me?.unreadForYou, unread > 0 {
+                            if unread > 0 {
                                 Text("\(unread)").font(.system(size: 10, weight: .bold)).monospacedDigit()
                                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
@@ -466,5 +461,21 @@ extension View {
     /// The list rows carry their own marks; the chevron only takes room (as Messages).
     @ViewBuilder func hidesLinkIndicator() -> some View {
         if #available(iOS 26, *) { navigationLinkIndicatorVisibility(.hidden) } else { self }
+    }
+}
+
+/// A room link or a profile link tapped anywhere opens in the app. A modifier of its own, so a redraw of the home doesn't
+/// make a new action: everything under it would redraw, an open menu in the room included.
+private struct AppLinks: ViewModifier {
+    @Binding var path: NavigationPath
+    @Binding var sheet: HomeView.Sheet?
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            if let profile = ProfileLink(url) { sheet = .profile(profile); return .handled }
+            guard let link = RoomLink(url) else { return .systemAction }
+            path.append(link)
+            return .handled
+        })
     }
 }
