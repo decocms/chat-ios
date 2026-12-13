@@ -75,7 +75,7 @@ struct PollView: View {
                             Spacer()
                             Text("\(voters.count)").monospacedDigit()
                         }
-                        ProgressView(value: Double(voters.count), total: Double(total)).tint(Color(hex: 0x6F5FE0))
+                        ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
                         if !voters.isEmpty {
                             Text(voters.map(model.displayName).joined(separator: ", ")).font(.caption2)
                                 .foregroundStyle(Theme.mutedForeground)
@@ -210,6 +210,7 @@ struct CardView: View {
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
                 .buttonStyle(.borderedProminent)
                 .tint(props["style"] as? String == "danger" ? Theme.destructive : Theme.primary)
+                .foregroundStyle(props["style"] as? String == "danger" ? .white : Theme.primaryForeground)
                 .controlSize(.small)
                 .disabled(off || !model.canAnswer(message))
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))

@@ -50,7 +50,7 @@ struct ArchivedView: View {
             Spacer()
             Button("Abrir") { open(room.id) }.buttonStyle(.bordered).controlSize(.small)
             Button("Restaurar") { Task { await restore(room) } }
-                .buttonStyle(.borderedProminent).tint(Theme.primary).controlSize(.small)
+                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.restore(room.id))
         }
         .accessibilityElement(children: .contain)
@@ -103,7 +103,7 @@ struct CompanyRoomsView: View {
                     }
                     Spacer()
                     Button("Entrar") { Task { await join(room) } }
-                        .buttonStyle(.borderedProminent).tint(Theme.primary).controlSize(.small)
+                        .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
                         .accessibilityIdentifier(A11y.Home.join(room.id))
                 }
             }
@@ -170,7 +170,7 @@ struct OnboardingView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Theme.muted))
                     .textSelection(.enabled)
                 if agentConnected {
-                    Label("Seu agent conectou.", systemImage: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x009A41))
+                    Label("Seu agent conectou.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
                         .accessibilityIdentifier(A11y.Onboarding.agentConnected)
                 } else {
                     HStack(spacing: 8) { ProgressView(); Text("Esperando o seu agent…").foregroundStyle(Theme.mutedForeground) }
@@ -188,7 +188,7 @@ struct OnboardingView: View {
                 Spacer()
                 Button("Pular") { next() }.accessibilityIdentifier(A11y.Onboarding.skip)
                 Button(step == 3 ? "Criar sala" : "Continuar") { Task { await advance() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary)
+                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
                     .accessibilityIdentifier(A11y.Onboarding.next)
             }
         }

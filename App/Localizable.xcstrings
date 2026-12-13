@@ -5120,12 +5120,32 @@
         }
       }
     },
+    "Você iniciou uma call.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You started a call."
+          }
+        }
+      }
+    },
     "Você pediu mudanças depois desse deploy; a próxima versão ainda não subiu.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "You asked for changes after this deploy; the next version isn't out yet."
+          }
+        }
+      }
+    },
+    "Você perdeu uma call de %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You missed a call from %@."
           }
         }
       }

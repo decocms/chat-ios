@@ -112,7 +112,7 @@ struct ProfileView: View {
                         Text(verbatim: "\(Int(limit.p))%").font(.caption.weight(.medium)).monospacedDigit()
                     }
                     ProgressView(value: min(max(limit.p / 100, 0), 1))
-                        .tint(limit.p >= 80 ? Color(hex: 0xC56E00) : Theme.foreground)
+                        .tint(limit.p >= 80 ? Theme.warning : Theme.foreground)
                     Text("Renova \(Date(timeIntervalSince1970: limit.r), format: .dateTime.weekday().hour().minute())")
                         .font(.caption2).foregroundStyle(Theme.mutedForeground)
                 }

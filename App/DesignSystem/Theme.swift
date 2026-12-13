@@ -3,37 +3,52 @@ import UIKit
 
 /// The web's tokens (decocms/chat `web/styles/tailwind.css`), light and dark.
 enum Theme {
-    static let background = dynamic(0xFEFDFB, 0x121212)
-    static let card = dynamic(0xFFFFFD, 0x191919)
-    static let muted = dynamic(0xF5F4F2, 0x1E1E1E)
-    static let mutedForeground = dynamic(0x676664, 0x878787)
-    static let border = dynamic(0xEDECEA, 0x252525)
+    static let background = dynamic(0xFEFDFB, 0x101010)
+    static let card = dynamic(0xFFFFFD, 0x181818)
+    static let muted = dynamic(0xF5F4F2, 0x1D1D1D)
+    static let mutedForeground = dynamic(0x676664, 0x868686)
+    static let border = dynamic(0xEDECEA, 0x242424)
     /// Web --vb-input and secondary-hover: a file card and its icon tile.
-    static let input = dynamic(0xE4E3E1, 0x2E2E2E)
-    static let secondaryHover = dynamic(0xEDECEA, 0x232323)
+    static let input = dynamic(0xE4E3E1, 0x292929)
+    static let secondaryHover = dynamic(0xEDECEA, 0x2E2E2E)
     static let foreground = dynamic(0x0A0A09, 0xF2F2F2)
     static let primary = dynamic(0x0A0A09, 0xC4C4C4)
     static let primaryForeground = dynamic(0xFFFFFF, 0x090909)
-    static let destructive = Color(hex: 0xDF2225)
+    static let destructive = dynamic(0xDF2225, 0xEE3533)
+    /// The web's dark success (#006a1e) is a fill; as text or an icon on this background it's 2.8:1, so the light one stays.
+    static let success = Color(hex: 0x009A41)
+    static let warning = dynamic(0xC56E00, 0xC87B00)
+    static let notice = dynamic(0x216BF2, 0x66ABE5)
+    static let link = dynamic(0x216BF2, 0x739EFF)
+    /// Your own name in a message, a poll's bars.
+    static let special = dynamic(0x6F5FE0, 0x816BD8)
     static let brandLime = Color(hex: 0xD0EC1A)
     static let brandGreen = Color(hex: 0x07401A)
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
-    static let highlight = dynamic(0xE6EDFC, 0x1B2A4A)
+    static let highlight = dynamic(0xE6EDFC, 0x263866)
     /// An agent's tile and name colours by its model (web --vb-agent-*).
     static func agentTile(_ via: String?) -> Color {
         switch AgentKind(via) {
         case .gemini: Color(hex: 0x4F7CF0)
-        case .codex: Color(hex: 0x111111)
-        case .cursor: Color(hex: 0x2B2B2B)
+        case .codex: dynamic(0x111111, 0xECECEC)
+        case .cursor: dynamic(0x2B2B2B, 0xD9D9D9)
         case .copilot: Color(hex: 0x6E40C9)
-        case .claude: Color(hex: 0xD97757)
+        case .claude: dynamic(0xD97757, 0xE07F55)
+        }
+    }
+
+    /// The glyph on that tile.
+    static func agentGlyph(_ via: String?) -> Color {
+        switch AgentKind(via) {
+        case .codex, .cursor: dynamic(0xFFFFFF, 0x111111)
+        default: .white
         }
     }
 
     static func agentName(_ via: String?) -> Color {
         switch AgentKind(via) {
-        case .gemini: Color(hex: 0x2F5FD6)
+        case .gemini: dynamic(0x2F5FD6, 0x7C9EF5)
         case .claude: dynamic(0xA84A25, 0xE07F55)
         default: foreground
         }
@@ -67,45 +82,31 @@ extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
 
-/// A person's face: their photo when the room knows a version of it, else their
-/// initial on a colour picked from the email (the same person, the same colour).
+/// A person's face: their photo when the room knows a version of it, else the face their email draws (ds.avatar).
 struct Avatar: View {
     let email: String
     let name: String
-    var isAgent = false
     var photoVersion: Double?
     var size: CGFloat = 32
     @State private var photo: UIImage?
 
     var body: some View {
         ZStack {
-            if let photo, !isAgent {
+            if let photo {
                 Image(uiImage: photo).resizable().scaledToFill()
             } else {
-                Circle().fill(isAgent ? Theme.brandGreen : Self.color(for: email))
-                if isAgent {
-                    Text("✻").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(Theme.brandLime)
-                } else {
-                    Text(String(name.first ?? "?").uppercased())
-                        .font(.system(size: size * 0.45, weight: .semibold)).foregroundStyle(.white)
-                }
+                let face = Generated.Face(email)
+                Canvas { context, size in face.draw(&context, size: size) }
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
         .task(id: photoVersion) {
-            guard let photoVersion, !isAgent else { return }
+            guard let photoVersion else { return }
             let path = RemoteImages.avatarPath(email, version: photoVersion)
             photo = RemoteImages.shared.cached(path)
             if photo == nil { photo = await RemoteImages.shared.load(path) }
         }
-    }
-
-    private static let palette: [UInt32] = [0x216BF2, 0x6F5FE0, 0x009A41, 0xC56E00, 0xDF2225, 0x0B8A8A, 0xB0398C]
-
-    static func color(for email: String) -> Color {
-        let hash = email.unicodeScalars.reduce(UInt32(5381)) { ($0 &* 33) &+ $1.value }
-        return Color(hex: palette[Int(hash % UInt32(palette.count))])
     }
 }

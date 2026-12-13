@@ -127,7 +127,7 @@ struct RoomGate: View {
             case .asked:
                 title
                 Label("Pedido enviado", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color(hex: 0x009A41))
+                    .foregroundStyle(Theme.success)
                     .accessibilityIdentifier(A11y.Gate.asked)
                 Text("Você entra quando alguém da sala liberar.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
             case .invited:

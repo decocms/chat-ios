@@ -155,7 +155,7 @@ struct ThreadsSheet: View {
                      progress: Double? = nil, waits: Int = 0, id: String? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .foregroundStyle(icon == "checkmark.circle.fill" ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                .foregroundStyle(icon == "checkmark.circle.fill" ? Theme.success : Theme.mutedForeground)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(unread ? .semibold : .regular)).lineLimit(2)
@@ -163,7 +163,7 @@ struct ThreadsSheet: View {
                 if let subtitle {
                     HStack(spacing: 6) {
                         if let progress {
-                            ProgressView(value: progress).tint(Color(hex: 0x009A41)).frame(width: 44)
+                            ProgressView(value: progress).tint(Theme.success).frame(width: 44)
                         }
                         subtitle.font(.caption).foregroundStyle(Theme.mutedForeground)
                     }
@@ -203,7 +203,7 @@ struct SuggestionPreview: View {
                     .accessibilityIdentifier(A11y.Room.suggestionDismiss)
                 Spacer()
                 Button("Pedir pro meu agent") { Task { await model.answer(suggestion, accept: true); close() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary)
+                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
                     .accessibilityIdentifier(A11y.Room.suggestionAccept)
             }
         }

@@ -175,7 +175,7 @@ enum MarkdownBlock: Equatable {
             guard let url = run.link, ProfileLink(url) != nil else { continue }
             out[run.range].font = .body.weight(.bold)
             let name = String(out[run.range].characters).drop { $0 == "@" }.lowercased()
-            if context.me.contains(name) { out[run.range].foregroundColor = Color(hex: 0x6F5FE0) }
+            if context.me.contains(name) { out[run.range].foregroundColor = Theme.special }
         }
         let plain = String(out.characters)
         guard let regex = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#) else { return }
@@ -186,7 +186,7 @@ enum MarkdownBlock: Equatable {
                   out[lower ..< upper].link == nil else { continue }
             let name = plain[range].dropFirst().lowercased()
             out[lower ..< upper].font = .body.weight(.bold)
-            if context.me.contains(name) { out[lower ..< upper].foregroundColor = Color(hex: 0x6F5FE0) }
+            if context.me.contains(name) { out[lower ..< upper].foregroundColor = Theme.special }
         }
     }
 
@@ -274,7 +274,7 @@ struct MarkdownText: View {
         .font(doc ? .system(size: 15) : .body)
         .lineSpacing(doc ? 6 : 3)  // web: chat 17/24; doc 15 on 24
         .foregroundStyle(Theme.foreground)
-        .tint(Color(hex: 0x216BF2))
+        .tint(Theme.link)
     }
 }
 

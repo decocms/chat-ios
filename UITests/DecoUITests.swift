@@ -750,6 +750,38 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["inbox.more"].exists, "still loading at the end")
     }
 
+    /// chat.call-lines, room-shell.skeleton, ds.*: what the look is made of, in light and dark (the captures are for the eye).
+    func testLookInLightAndDark() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+            captureScreen("look-home-\(theme)")
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f", pinTheme: false)
+            XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 10))
+            captureScreen("look-room-\(theme)")
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3", pinTheme: false)
+            let ended = app.staticTexts["interactive.call.-1"]
+            XCTAssertTrue(ended.waitForExistence(timeout: 10), "no call line")
+            XCTAssertTrue(ended.label.hasPrefix("Rafael iniciou uma call. · Call de 12 min "), ended.label)
+            XCTAssertEqual(ended.frame.minX, 72, accuracy: 1, "the call line isn't beside its phone")
+            captureScreen("look-call-ended-\(theme)")
+            app.scrollTo(app.staticTexts["interactive.call.-7"])
+            XCTAssertTrue(app.staticTexts["interactive.call.-7"].label.hasPrefix("Você perdeu uma call de Rafael. "), "missed call")
+            XCTAssertTrue(app.staticTexts["interactive.call.-6"].label.hasPrefix("Você iniciou uma call. "), "your call")
+            app.swipeDown()
+            captureScreen("look-call-\(theme)")
+            app.launchEnvironment["DECO_SAMPLE_SLOW"] = "1"
+            app.launchEnvironment["DECO_OPEN_URL"] = nil
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            app.buttons["home.row.5eb8262ac56f"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.skeleton"].waitForExistence(timeout: 5), "no skeleton")
+            captureScreen("look-skeleton-\(theme)")
+            app.terminate()
+        }
+    }
+
     /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
     /// in the main conversation neither shows.
     func testThreadMenuCopiesLink() {
@@ -1152,7 +1184,7 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["room.action.reply"].waitForExistence(timeout: 3), "no menu")
             sleep(1)
             captureScreen("message-menu-\(theme)")
-            let page: ClosedRange<UInt8> = theme == "light" ? 0xFA ... 0xFF : 0x11 ... 0x13  // Theme.background
+            let page: ClosedRange<UInt8> = theme == "light" ? 0xFA ... 0xFF : 0x0F ... 0x11  // Theme.background
             XCTAssertGreaterThan(try share(of: page), 0.08, "the lifted message is see-through (\(theme))")
             app.terminate()
         }

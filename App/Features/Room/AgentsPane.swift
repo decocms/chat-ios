@@ -85,7 +85,7 @@ struct AgentsPane: View {
                                     Text(agent.listening ? String(localized: "ouvindo")
                                          : agent.delivery == false ? String(localized: "entrega desligada")
                                          : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
-                                        .font(.caption).foregroundStyle(agent.listening ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                                        .font(.caption).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
@@ -200,7 +200,7 @@ struct AgentLimits: View {
         HStack(spacing: 8) {
             Text(label).font(.caption2).frame(width: 80, alignment: .leading)
             ProgressView(value: min(percent, 100), total: 100)
-                .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Color(hex: 0xC56E00) : Color(hex: 0x009A41))
+                .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
             Text(reset.map { "\(Int(percent))% · " + String(localized: "reseta \(Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)))") }
                  ?? "\(Int(percent))%")
                 .font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
@@ -247,7 +247,7 @@ struct AddAgentSheet: View {
                 Text(card.machine.name).font(.subheadline.weight(.semibold))
                 Spacer()
                 if card.machine.online {
-                    Text("online").font(.caption).foregroundStyle(Color(hex: 0x009A41))
+                    Text("online").font(.caption).foregroundStyle(Theme.success)
                 } else if let seen = card.machine.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
                         .font(.caption).foregroundStyle(Theme.mutedForeground)
@@ -373,7 +373,7 @@ struct SandboxesPane: View {
                 Section(sandbox.title ?? sandbox.name ?? sandbox.id) {
                     HStack {
                         Text(sandbox.preparing ? String(localized: "Preparando a máquina…") : stateLabel(sandbox.state))
-                            .foregroundStyle(sandbox.state == "running" ? Color(hex: 0x009A41) : Theme.mutedForeground)
+                            .foregroundStyle(sandbox.state == "running" ? Theme.success : Theme.mutedForeground)
                             .accessibilityIdentifier(A11y.Sandboxes.state(sandbox.id))
                         Spacer()
                         if sandbox.provider != "studio" {

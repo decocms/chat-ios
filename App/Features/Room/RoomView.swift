@@ -297,10 +297,15 @@ struct RoomView: View {
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.mutedForeground)
                     }
-                    Text(model.connected ? (model.book.isDM ? dmStatus : model.book.isGroup && model.thread == RoomModel.main ? model.groupSubtitle : model.presence) : String(localized: "reconectando…"))
-                        .font(.system(size: 12)).lineLimit(1)
-                        .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
-                        .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
+                    if !model.loaded, model.connected {
+                        // Who's here isn't known yet (it read "0 pessoas").
+                        Skeleton(width: 72, height: 10).frame(height: 15)
+                    } else {
+                        Text(model.connected ? (model.book.isDM ? dmStatus : model.book.isGroup && model.thread == RoomModel.main ? model.groupSubtitle : model.presence) : String(localized: "reconectando…"))
+                            .font(.system(size: 12)).lineLimit(1)
+                            .foregroundStyle(model.connected ? Theme.mutedForeground : Theme.destructive)
+                            .accessibilityIdentifier(model.connected ? A11y.Room.presence : A11y.Room.offline)
+                    }
                 }
             }
             .foregroundStyle(Theme.foreground)
@@ -468,7 +473,7 @@ struct RoomView: View {
             }
             if let editing = model.editing {
                 HStack(spacing: 8) {
-                    Rectangle().fill(Color(hex: 0x216BF2)).frame(width: 3)
+                    Rectangle().fill(Theme.link).frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Editando mensagem").font(.caption.weight(.semibold))
                         Text(String.strippingMarkdownForPreview(editing.text)).font(.caption).lineLimit(1)
@@ -500,7 +505,7 @@ struct RoomView: View {
             if model.unconfirmed != nil {
                 // system.unconfirmed: it may or may not have landed; the person checks.
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(Color(hex: 0xC56E00))
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.warning)
                     Text("Ainda sem confirmação da sala.").font(.caption.weight(.medium))
                     Spacer()
                     Button("Conferi a sala") { model.dismissUnconfirmed() }
@@ -685,7 +690,7 @@ struct RoomView: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x009A41)))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.success))
             .padding(.horizontal, 12).padding(.vertical, 6)
         }
         .accessibilityIdentifier(A11y.Call.join)
@@ -836,9 +841,9 @@ struct StatusPill: View {
 
     static func color(_ status: String) -> Color {
         switch status {
-        case "doing": Color(hex: 0x216BF2)
-        case "review": Color(hex: 0xC56E00)
-        case "done": Color(hex: 0x009A41)
+        case "doing": Theme.notice
+        case "review": Theme.warning
+        case "done": Theme.success
         default: Theme.mutedForeground
         }
     }
@@ -860,21 +865,31 @@ private struct OwnLinks: ViewModifier {
 }
 
 /// room-shell.skeleton: the room's shape while it loads.
+/// The lines as MessageRow draws them, so nothing moves when they land: on a phone
+/// a 28 face on the name's line and the text under it; from a tablet up, the 40 face column.
 struct RoomSkeleton: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ForEach(0 ..< 6, id: \.self) { i in
-                HStack(alignment: .top, spacing: 10) {
-                    Circle().fill(Theme.muted).frame(width: 32, height: 32)
-                    VStack(alignment: .leading, spacing: 6) {
-                        RoundedRectangle(cornerRadius: 4).fill(Theme.muted).frame(width: 90, height: 11)
-                        RoundedRectangle(cornerRadius: 4).fill(Theme.muted).frame(width: [220, 160, 260, 120, 200, 240][i], height: 13)
-                        if i % 2 == 0 { RoundedRectangle(cornerRadius: 4).fill(Theme.muted).frame(width: 140, height: 13) }
+        let stacked = sizeClass != .regular
+        VStack(alignment: .leading, spacing: 24) {
+            ForEach([(96, 0.6, 0.4), (128, 0.8, 0), (80, 0.5, 0), (112, 0.7, 0.3)], id: \.0) { name, text, more in
+                HStack(alignment: .top, spacing: 16) {
+                    if !stacked { Skeleton(width: 40, height: 40) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            if stacked { Skeleton(width: 28, height: 28) }
+                            Skeleton(width: CGFloat(name), height: 12)
+                            Skeleton(width: 40, height: 10)
+                        }
+                        ForEach([text, more].filter { $0 > 0 }, id: \.self) { share in
+                            Skeleton(height: 14).containerRelativeFrame(.horizontal) { width, _ in max(0, width - (stacked ? 56 : 112)) * share }
+                        }
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 28).padding(.vertical, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement()
         .accessibilityLabel("Carregando a sala")
@@ -937,7 +952,7 @@ struct ProductionBanner: View {
         let changedSince = !epic.isDone && model.messages.contains { $0.author == model.me && $0.ts > (prod.at ?? .infinity) }
         VStack(alignment: .leading, spacing: 4) {
             if prod.stage == "verified" {
-                Text("✓✓ Verificado em prod").font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: 0x009A41))
+                Text("✓✓ Verificado em prod").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
             } else if changedSince {
                 Text("🚀↻ Uma versão está no ar · correções em andamento").font(.subheadline.weight(.semibold))
                 Text("Você pediu mudanças depois desse deploy; a próxima versão ainda não subiu.").font(.caption)
