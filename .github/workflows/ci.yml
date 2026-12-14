@@ -1,0 +1,36 @@
+# Build and test on every PR, as AGENTS.md defines green for this repo: `make build` clean and `make test`
+# (unit + XCUITest on sample data, DECO_SAMPLE_DATA=1) on an iPhone simulator. The screenshots the UI tests
+# leave behind (`make uishots`) go up as the `screenshots` artifact. Signs nothing, releases nothing.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode on the runner
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          echo "$xcode"
+      - name: Tools (XcodeGen, xcbeautify)
+        run: brew install xcodegen xcbeautify
+      - name: Build
+        run: make build
+      - name: Test (unit + UI) and collect the UI tests' screenshots
+        run: make uishots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: artifacts/*.png
+          if-no-files-found: ignore
