@@ -15,9 +15,11 @@ struct HomeView: View {
 
     enum Sheet: Identifiable {
         case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
+        case agents(String)
         var id: String {
             switch self {
             case .settings: "settings"
+            case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
@@ -45,9 +47,12 @@ struct HomeView: View {
                         header
                         content
                     }
-                    .safeAreaInset(edge: .bottom) {
-                        if model.state == .ready, model.filter != .waiting {
-                            AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        VStack(spacing: 0) {
+                            if model.state == .ready, model.tab == .rooms {
+                                AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
+                            }
+                            phoneTabs(.home)
                         }
                     }
                 }
@@ -55,14 +60,18 @@ struct HomeView: View {
             .background(Theme.background)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
+                let inbox = SmartInbox.isID(link.roomID)
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? [],
+                         known: inbox ? model.inboxBook(link.roomID) : (model.me?.books.first { $0.id == link.roomID }),
+                         waits: model.me?.waits ?? [],
                          unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
                     .environment(\.roomSwitching, RoomSwitching(model: model,
                                                                  open: { path = NavigationPath([RoomLink(roomID: $0)]) },
                                                                  home: { path = NavigationPath() }))
+                    // The Inbox keeps the bar at its foot, as on the web: Threads and Salas go back to the home.
+                    .safeAreaInset(edge: .bottom, spacing: 0) { if inbox { phoneTabs(.inbox) } }
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
@@ -77,6 +86,8 @@ struct HomeView: View {
         .onOpenURL { url in if let link = RoomLink(url) { path = NavigationPath([link]) } }
         .sheet(item: $sheet) { sheet in
             switch sheet {
+            case let .agents(room):
+                InboxAgentsSheet(api: model.api, roomID: room)
             case .settings:
                 if let me = model.me {
                     SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
@@ -116,10 +127,36 @@ struct HomeView: View {
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
-        .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
+        .onChange(of: model.tab) { _, now in if now == .threads { Task { await model.loadInbox() } } }
     }
 
     private func open(_ link: RoomLink) { path.append(link) }
+
+    private enum Place { case home, inbox }
+
+    /// The bar at the foot (web PhoneTabs): on the home it shows Threads or Salas; in your Inbox, Inbox.
+    private func phoneTabs(_ place: Place) -> some View {
+        PhoneTabs(current: place == .inbox ? .inbox : model.tab, threadsCount: model.waitingCount) { tab in
+            if tab == .inbox {
+                openInbox()
+            } else {
+                model.tab = tab
+                if place == .inbox { path = NavigationPath() }
+            }
+        }
+    }
+
+    /// Opens your Inbox room (POST /api/smart-inbox, which also asks your agents for the day's review).
+    private func openInbox(then agents: Bool = false) {
+        Task {
+            do {
+                let id = try await model.openInbox()
+                if agents { sheet = .agents(id) } else { path = NavigationPath([RoomLink(roomID: id)]) }
+            } catch {
+                model.error = error.localizedDescription
+            }
+        }
+    }
 
     /// The PWA's phone home bar (web HomePanel): a 28 pt title, + for a new room
     /// or message, your account, a search pill, and the filter chips.
@@ -159,6 +196,8 @@ struct HomeView: View {
                 let me = model.me, unread = me?.unreadForYou ?? 0
                 StillMenu(key: [me?.email, me?.name, me?.avatar, unread]) {
                     if let me { Text(me.email) }
+                    Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
+                        .accessibilityIdentifier(A11y.Home.agents)
                     Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
                         .accessibilityIdentifier(A11y.Account.open)
                     Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
@@ -185,42 +224,44 @@ struct HomeView: View {
             }
             .frame(height: 56)
 
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
-                TextField("Buscar", text: $model.query)
-                    .font(.system(size: 17))
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier(A11y.Home.search)
-                if !model.query.isEmpty {
-                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(Theme.mutedForeground)
-                        .accessibilityLabel("Limpar busca")
-                }
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 44)
-            .background(Capsule().fill(Theme.muted))
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("Todas", count: nil, filter: .all)
-                    chip("Pra você", count: model.waitingCount > 0 ? model.waitingCount : nil, filter: .waiting)
-                    if model.unreadCount > 0 { chip("Não lidas", count: model.unreadCount, filter: .unread) }
-                    // navigation.reorder: newest first, or your own order with folders.
-                    Button { model.order = model.order == .recent ? .mine : .recent } label: {
-                        Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
-                            .font(.system(size: 15, weight: .medium))
-                            .padding(.horizontal, 14).frame(height: 32)
-                            .overlay(Capsule().stroke(Theme.border))
+            // Salas: the search and its tools, Não lidas and your order. The old "Todas · Pra você" chips are the bar at
+            // the foot now.
+            if model.tab == .rooms {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
+                    TextField("Buscar", text: $model.query)
+                        .font(.system(size: 17))
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier(A11y.Home.search)
+                    if !model.query.isEmpty {
+                        Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .foregroundStyle(Theme.mutedForeground)
+                            .accessibilityLabel("Limpar busca")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11y.Home.order)
-                    if model.order == .mine {
-                        Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
-                            .font(.system(size: 15, weight: .semibold))
-                            .padding(.horizontal, 6).frame(height: 32)
-                            .accessibilityIdentifier(A11y.Home.organize)
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .background(Capsule().fill(Theme.muted))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if model.unreadCount > 0 || model.unreadOnly { unreadChip }
+                        // navigation.reorder: newest first, or your own order with folders.
+                        Button { model.order = model.order == .recent ? .mine : .recent } label: {
+                            Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
+                                .font(.system(size: 15, weight: .medium))
+                                .padding(.horizontal, 14).frame(height: 32)
+                                .overlay(Capsule().stroke(Theme.border))
+                                .foregroundStyle(Theme.mutedForeground)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(A11y.Home.order)
+                        if model.order == .mine {
+                            Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
+                                .font(.system(size: 15, weight: .semibold))
+                                .padding(.horizontal, 6).frame(height: 32)
+                                .accessibilityIdentifier(A11y.Home.organize)
+                        }
                     }
                 }
             }
@@ -229,12 +270,13 @@ struct HomeView: View {
         .padding(.bottom, 8)
     }
 
-    private func chip(_ label: LocalizedStringKey, count: Int?, filter: HomeModel.Filter) -> some View {
-        let on = model.filter == filter
-        return Button { model.filter = filter } label: {
+    /// "Não lidas": on, only the rooms with news; again, all of them.
+    private var unreadChip: some View {
+        let on = model.unreadOnly
+        return Button { model.unreadOnly.toggle() } label: {
             HStack(spacing: 5) {
-                Text(label)
-                if let count { Text("\(count)").monospacedDigit() }
+                Text("Não lidas")
+                Text("\(model.unreadCount)").monospacedDigit()
             }
             .font(.system(size: 15, weight: .medium))
             .padding(.horizontal, 14).frame(height: 32)
@@ -243,7 +285,7 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(A11y.Home.chip(filter.rawValue))
+        .accessibilityIdentifier(A11y.Home.chip("unread"))
     }
 
     @ViewBuilder private var content: some View {
@@ -259,7 +301,7 @@ struct HomeView: View {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
             .accessibilityIdentifier(A11y.Home.error)
-        case .ready where model.filter == .waiting:
+        case .ready where model.tab == .threads:
             InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
         case .ready:
             list
@@ -333,7 +375,7 @@ struct HomeView: View {
 
     /// Long press on a room (navigation.room-menu).
     /// Your order with folders shows when nothing narrows the list.
-    private var showsRail: Bool { model.order == .mine && model.filter == .all && model.query.isEmpty }
+    private var showsRail: Bool { model.order == .mine && !model.unreadOnly && model.query.isEmpty }
 
     private func roomLink(_ book: Book, inFolder: Bool = false) -> some View {
         NavigationLink(value: RoomLink(roomID: book.id)) {

@@ -211,6 +211,8 @@ final class RoomModel {
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
+            // Your Inbox: a room of one, where your agent's review of the day comes.
+            if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)

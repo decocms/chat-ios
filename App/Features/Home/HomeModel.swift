@@ -10,8 +10,9 @@ final class HomeModel {
         case failed(String)
     }
 
-    /// The home's chips: the list itself, rooms with news, and the threads that are for you (the Inbox).
-    enum Filter: String { case all, unread, waiting }
+    /// The bar at the foot (web PhoneTabs): your Inbox room, the threads that are for you, and every room. The home shows
+    /// Threads or Salas; Inbox opens your room.
+    enum Tab: String { case inbox, threads, rooms }
     /// "Recentes" (newest first) or "Minha ordem" (your rail, with folders).
     enum Order: String { case recent, mine }
 
@@ -40,7 +41,14 @@ final class HomeModel {
     private(set) var searchResult: SearchResult?
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
-    var filter: Filter = .all
+    /// Threads or Salas, the last one picked kept on this device (the web keeps it per browser). Threads first, as the web.
+    var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "").flatMap { $0 == .inbox ? nil : $0 } ?? .threads {
+        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "home.tab") }
+    }
+    /// Salas' "Não lidas": only rooms with news.
+    var unreadOnly = false
+    /// Your Inbox room, once opened (POST /api/smart-inbox).
+    private(set) var inboxID: String?
     var order = Order(rawValue: UserDefaults.standard.string(forKey: "home.order") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(order.rawValue, forKey: "home.order") }
     }
@@ -75,7 +83,7 @@ final class HomeModel {
     var shown: [Book] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return rooms.filter { book in
-            (filter != .unread || book.unread != .none)
+            (!unreadOnly || book.unread != .none)
                 && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
         }
     }
@@ -127,9 +135,21 @@ final class HomeModel {
             // Keep showing the last good list; say so only when there is none.
             if me == nil { state = .failed(error.localizedDescription) }
         }
-        if filter == .waiting { await loadInbox() }
+        if tab == .threads { await loadInbox() }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
     }
+
+    /// Opens your Inbox (decocms/chat src/smartInbox.ts): its room, made on the first open. Every open also asks your
+    /// agents for the day's review, at most once a day and only when one of yours is on there (the server decides).
+    func openInbox() async throws -> String {
+        let id: String
+        if Self.usesSampleData { id = SmartInbox.sampleID } else { id = try await api.smartInbox() }
+        inboxID = id
+        return id
+    }
+
+    /// The Inbox is in no list of rooms: its row is made here, so the room opens without asking for access.
+    func inboxBook(_ id: String) -> Book { Book(id: id, title: String(localized: "Inbox"), updatedAt: 0) }
 
     /// Your agent asking you something (user-center.agent-ask): waits a / b<msg>.
     var agentAsks: [Me.Wait] { (me?.waits ?? []).filter { $0.ref.hasPrefix("a") || $0.ref.hasPrefix("b") } }

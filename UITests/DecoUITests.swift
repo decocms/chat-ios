@@ -48,7 +48,9 @@ final class DecoUITests: XCTestCase {
         app.buttons["home.chip.unread"].tap()
         XCTAssertFalse(app.buttons["home.row.f94aedb83899"].exists, "a read room under Não lidas")
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].exists)
-        app.buttons["home.chip.all"].tap()
+        // Não lidas again: every room.
+        app.buttons["home.chip.unread"].tap()
+        XCTAssertTrue(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 3), "Não lidas didn't turn off")
         let search = app.textFields["home.search"]
         search.tap()
         search.typeText("desktop")
@@ -579,7 +581,7 @@ final class DecoUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-home.tab", "rooms"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Chats"].waitForExistence(timeout: 10), "home title not in English")
         XCTAssertTrue(app.buttons["home.chip.unread"].label.hasPrefix("Unread"), "chip not in English")
@@ -705,17 +707,20 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
     }
 
-    /// inbox.threads: Pra você lists the threads that are for you in every room, newest first, with no action on the
-    /// row; the red number is the thread's, in /api/me's counts; a tap opens the thread and back returns to the list.
+    /// inbox.threads: Threads (the bar at the foot) lists the threads that are for you in every room, newest first, with
+    /// no action on the row; the red number is the thread's, in /api/me's counts; a tap opens the thread and back returns
+    /// to the list. The old "Todas · Pra você" chips are gone.
     func testInboxListsThreadsForYou() {
         for theme in ["dark", "light"] {
             let app = XCUIApplication()
             app.launchArguments += ["-prefs.theme", theme]
             _ = launch(app, accessToken: "test-token", pinTheme: false)
-            let chip = app.buttons["home.chip.waiting"]
-            XCTAssertTrue(chip.waitForExistence(timeout: 10))
-            XCTAssertEqual(chip.label, "Pra você, 1", "the chip doesn't count the threads unread for you")
-            chip.tap()
+            let tab = app.buttons["tabs.threads"]
+            XCTAssertTrue(tab.waitForExistence(timeout: 10))
+            XCTAssertTrue(tab.label.contains("Threads"), tab.label)
+            XCTAssertFalse(app.buttons["home.chip.waiting"].exists, "the old Pra você chip is still there")
+            XCTAssertFalse(app.buttons["home.chip.all"].exists, "the old Todas chip is still there")
+            tab.tap()
             let rows = ["5eb8262ac56f/a5671a52", "5eb8262ac56f/c2c2c2c2", "f94aedb83899/d4d4d4d4", "e557920a4fe6/e5e5e5e5"]
                 .map { app.buttons["inbox.item.\($0)"] }
             XCTAssertTrue(rows[0].waitForExistence(timeout: 5), "no thread")
@@ -741,13 +746,64 @@ final class DecoUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_HEAVY"] = "1"
         _ = launch(app, accessToken: "test-token")
-        XCTAssertTrue(app.buttons["home.chip.waiting"].waitForExistence(timeout: 10))
-        app.buttons["home.chip.waiting"].tap()
+        XCTAssertTrue(app.buttons["tabs.threads"].waitForExistence(timeout: 10))
+        app.buttons["tabs.threads"].tap()
         XCTAssertTrue(app.buttons["inbox.item.5eb8262ac56f/a5671a52"].waitForExistence(timeout: 5))
         let last = app.buttons["inbox.item.f94aedb83899/fill25"]
         for _ in 0 ..< 10 where !last.exists { app.swipeUp() }
         XCTAssertTrue(last.exists, "the next pages never loaded")
         XCTAssertFalse(app.descendants(matching: .any)["inbox.more"].exists, "still loading at the end")
+    }
+
+    /// The Inbox (decocms/chat #1254, #1267, #1270, #1274): the bar at the foot is Inbox · Threads · Salas and the app
+    /// starts on Threads; Inbox opens your own room with the bar still under it, its doc ("Hoje") at hand and no Pessoas;
+    /// "Seus agents" has each agent's logo and switch, "Ligar como @nome", and Uso e ritmo with a quiet pace that is red
+    /// only when the week runs out first. Salas goes back to the rooms.
+    func testInboxRoomAndSeusAgents() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme, "-home.tab", "threads"]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let inbox = app.buttons["tabs.inbox"]
+            XCTAssertTrue(inbox.waitForExistence(timeout: 10), "no bar at the foot")
+            XCTAssertTrue(app.buttons["tabs.threads"].isSelected, "the app doesn't start on Threads")
+            XCTAssertTrue(app.buttons["inbox.item.5eb8262ac56f/a5671a52"].waitForExistence(timeout: 5), "Threads isn't the threads for you")
+            captureScreen("smart-threads-\(theme)")
+            app.buttons["tabs.rooms"].tap()
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "Salas isn't the rooms")
+            XCTAssertTrue(app.buttons["home.row.dm0123456789abcdef0123"].exists, "the DMs aren't in Salas")
+            captureScreen("smart-salas-\(theme)")
+
+            inbox.tap()
+            let doc = app.buttons["pane.open.doc"]
+            XCTAssertTrue(doc.waitForExistence(timeout: 10), "the Inbox room didn't open, or has no doc")
+            XCTAssertFalse(app.buttons["pane.open.people"].exists, "Pessoas (Equipe) in a room of one")
+            XCTAssertTrue(app.buttons["tabs.inbox"].waitForExistence(timeout: 5), "no bar under the Inbox")
+            XCTAssertTrue(app.buttons["tabs.inbox"].isSelected, "the bar doesn't say Inbox")
+            captureScreen("smart-inbox-\(theme)")
+
+            app.buttons["inboxAgents.open"].tap()
+            let claude = app.switches["inboxAgents.toggle.a_claude"]
+            XCTAssertTrue(claude.waitForExistence(timeout: 5), "no switch for your agent")
+            XCTAssertEqual(claude.value as? String, "1", "Claude is on in the sample")
+            XCTAssertEqual(app.switches["inboxAgents.toggle.a_codex"].value as? String, "0", "Codex is off in the sample")
+            XCTAssertTrue(app.staticTexts["Desligado nesta sala não gasta plano."].exists, "no hint on the plan")
+            let ligar = app.buttons["inboxAgents.ligar.claude-2"]
+            XCTAssertTrue(ligar.exists, "no Ligar como for the Mac mini's Claude")
+            XCTAssertTrue(ligar.label.contains("Ligar como @claude-2"), ligar.label)
+            captureScreen("smart-agents-\(theme)")
+            app.buttons["Uso e ritmo"].tap()
+            let ok = app.staticTexts["inboxAgents.pace.m1:claude"], out = app.staticTexts["inboxAgents.pace.m1:codex"]
+            XCTAssertTrue(ok.waitForExistence(timeout: 5), "no usage line")
+            XCTAssertTrue(ok.label.hasPrefix("no ritmo atual, sobra"), ok.label)
+            XCTAssertTrue(out.label.hasPrefix("no ritmo atual, acaba"), out.label)
+            captureScreen("smart-usage-\(theme)")
+            app.buttons["inboxAgents.close"].tap()
+
+            app.buttons["tabs.rooms"].tap()
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "Salas didn't go back to the rooms")
+            app.terminate()
+        }
     }
 
     /// chat.call-lines, room-shell.skeleton, ds.*: what the look is made of, in light and dark (the captures are for the eye).
@@ -1706,6 +1762,8 @@ final class DecoUITests: XCTestCase {
         if pinTheme { app.launchArguments += ["-prefs.theme", "auto"] }
         // Newest first, folders open: whatever an earlier run left saved.
         app.launchArguments += ["-home.order", "recent", "-home.closedFolders", "()"]
+        // Salas, the list of rooms, unless the test picks a tab (the app starts on Threads, as the web).
+        if !app.launchArguments.contains("-home.tab") { app.launchArguments += ["-home.tab", "rooms"] }
         // The welcome (testWelcome) shows once; every other test has seen it.
         if !app.launchArguments.contains("-welcomed.gui@deco.cx") { app.launchArguments += ["-welcomed.gui@deco.cx", "YES"] }
         if let url { app.launchEnvironment["DECO_OPEN_URL"] = url }

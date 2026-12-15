@@ -38,13 +38,14 @@ resolve() {
 import json, re, sys
 
 def rank(runtime, name):
-    # Newest runtime first, then the highest-numbered iPhone, then Pro over base.
-    # Models without a number (iPhone SE) sort last: they have the smallest screen
-    # and make the least representative screenshots.
+    # The iPhone Air first (Gui's phone, AGENTS.md), so CI and a fresh Mac test
+    # the same screen. Then the newest runtime, the highest-numbered iPhone, and
+    # Pro over base. Models without a number (iPhone SE) sort last: they have the
+    # smallest screen and make the least representative screenshots.
     version = [int(p) for p in re.findall(r"\d+", runtime)]
     model = re.search(r"iPhone (\d+)", name)
     tier = 2 if "Pro Max" in name else 1 if "Pro" in name else 0
-    return (version, int(model.group(1)) if model else -1, tier)
+    return (name == "iPhone Air", version, int(model.group(1)) if model else -1, tier)
 
 best = None
 for runtime, devices in json.load(sys.stdin)["devices"].items():
