@@ -63,6 +63,20 @@ enum Theme {
         }
     }
 
+    /// A room's backdrop behind the bubbles (WhatsApp's wallpaper, without its doodles): a warm paper, near black at night.
+    static let wallpaper = dynamic(0xF4F1EA, 0x0B0B0B)
+    /// Others' bubbles, and yours in the accent's tint.
+    static let bubble = dynamic(0xFFFFFF, 0x1F1F1F)
+    static let bubbleMine = dynamic(0xE7E2FB, 0x2D2752)
+
+    /// A person's name colour in a room's bubbles, the same for them everywhere (WhatsApp's group names).
+    static func person(_ email: String) -> Color {
+        let all = [dynamic(0x1F7A4D, 0x5FCB8E), dynamic(0x2563B5, 0x6FA8F0), dynamic(0xB4432F, 0xF08A6F),
+                   dynamic(0x8A3FB8, 0xC28AF0), dynamic(0xA16207, 0xE6B34D), dynamic(0x0E7490, 0x4FC7DE),
+                   dynamic(0xBE185D, 0xF07AAE)]
+        return all[email.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % all.count]
+    }
+
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
 
