@@ -128,7 +128,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 1), "closed folder still shows its rooms")
         folder.tap()
 
-        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
+        // chat-ux sits low, under the ask bar and the tab bar: lift the list a little (not so far the folder leaves).
+        let ux = app.buttons["home.row.f94aedb83899"], list = app.descendants(matching: .any)["home.list"]
+        if ux.frame.maxY > app.tabBars.firstMatch.frame.minY - 90 {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        }
+        ux.press(forDuration: 1.0)
         app.buttons["Mover…"].tap()
         app.buttons["Para Clientes deco.chat"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '3 salas'")).firstMatch.waitForExistence(timeout: 3),
