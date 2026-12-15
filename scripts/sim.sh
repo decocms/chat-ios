@@ -38,7 +38,7 @@ resolve() {
 import json, re, sys
 
 def rank(runtime, name):
-    # The iPhone Air first (Gui's phone, AGENTS.md), so CI and a fresh Mac test
+    # The iPhone Air first (the phone of Gui, AGENTS.md), so CI and a fresh Mac test
     # the same screen. Then the newest runtime, the highest-numbered iPhone, and
     # Pro over base. Models without a number (iPhone SE) sort last: they have the
     # smallest screen and make the least representative screenshots.
