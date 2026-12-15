@@ -138,6 +138,8 @@ final class DecoUITests: XCTestCase {
         app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
         app.buttons["Mover…"].tap()
         app.buttons["Tirar da pasta"].tap()
+        // The taller WhatsApp-like header leaves Organizar past the chips' edge.
+        if !app.buttons["home.organize"].isHittable { app.buttons["home.order"].swipeLeft() }
         app.buttons["home.organize"].tap()
         let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reordenar chat-ux'")).firstMatch
         XCTAssertTrue(handle.waitForExistence(timeout: 3), "no drag handle while organizing")
@@ -668,13 +670,17 @@ final class DecoUITests: XCTestCase {
     func testGroupIsListedWithTheDMs() {
         let app = launch(accessToken: "test-token")
         let face = app.descendants(matching: .any)["home.groupFace.grp0123456789"]
-        XCTAssertTrue(face.waitForExistence(timeout: 10), "no group face in Conversas")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+        app.scrollTo(face)
+        XCTAssertTrue(face.exists, "no group face in Conversas")
         XCTAssertEqual(app.staticTexts["home.preview.grp0123456789"].label, "Valls: fechado, sexta então")
         XCTAssertFalse(app.descendants(matching: .any)["home.offline.grp0123456789"].exists, "a group has a presence dot")
         XCTAssertFalse(app.descendants(matching: .any)["home.online.grp0123456789"].exists, "a group has a presence dot")
         captureScreen("group-conversas")
         app.buttons["home.order"].tap()  // Minha ordem: the rail, then the DMs and groups
-        XCTAssertTrue(face.waitForExistence(timeout: 5), "group gone from Minha ordem")
+        XCTAssertTrue(app.buttons["home.folder.fclients0001"].waitForExistence(timeout: 5))
+        app.scrollTo(face)
+        XCTAssertTrue(face.exists, "group gone from Minha ordem")
     }
 
     /// home.new-room: one sentence makes the room and opens it.
@@ -902,6 +908,33 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
         restore.tap()
         XCTAssertFalse(restore.waitForExistence(timeout: 2))
+    }
+
+    /// WhatsApp-like home: ✓✓ only on a line you wrote, a folder as a chip narrows the list, "Arquivadas" over it.
+    func testWhatsAppHomeSentMarkFolderChipAndArchived() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+        let any = app.descendants(matching: .any)
+        app.scrollTo(app.buttons["home.row.dmbia0000000000000000"])
+        XCTAssertTrue(any["home.sentMark.dmbia0000000000000000"].exists, "no ✓✓ on your own last line")
+        XCTAssertFalse(any["home.sentMark.dm0123456789abcdef0123"].exists, "✓✓ on Rafael's line")
+        XCTAssertEqual(app.staticTexts["home.preview.dmbia0000000000000000"].label, "te mando amanhã")
+        captureScreen("home-whatsapp")
+
+        let folderChip = app.buttons["home.chip.folder.fclients0001"]
+        if !folderChip.isHittable { app.buttons["home.order"].swipeLeft() }
+        folderChip.tap()
+        XCTAssertTrue(app.buttons["home.chip.folder.fclients0001"].isSelected, "folder chip not marked")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["home.row.f94aedb83899"].exists, "a room outside the folder under its chip")
+        XCTAssertFalse(app.buttons["home.row.dm0123456789abcdef0123"].exists, "a DM under a folder's chip")
+
+        app.buttons["home.chip.all"].tap()
+        XCTAssertTrue(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 3))
+        let archived = app.buttons["home.archivedEntry"]
+        for _ in 0 ..< 3 where !(archived.exists && archived.isHittable) { app.swipeDown(velocity: .fast) }
+        archived.tap()
+        XCTAssertTrue(app.buttons["home.restore.old0000001"].waitForExistence(timeout: 5), "Arquivadas didn't open the archive")
     }
 
     /// dms.group: archived DMs and groups sit under "Conversas", after the rooms, not mixed with them.
