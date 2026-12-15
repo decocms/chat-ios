@@ -398,6 +398,8 @@ struct RoomView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
             }
+            // Last, so the scroll view's own modifiers (older pages at the top) stay on the scroll view.
+            .background(Theme.wallpaper)
         }
     }
 
@@ -546,21 +548,22 @@ struct RoomView: View {
                     }
                 }
             }
-            // room-shell.phone-layout: one rounded field (24) holding "+", the text,
-            // emoji and mic; send takes the mic's place once there's something to send.
-            HStack(alignment: .bottom, spacing: 2) {
+            // WhatsApp's composer: "+" on the left, a round field holding the text and the emoji, the mic on the right;
+            // send takes the mic's place once there's something to send.
+            HStack(alignment: .bottom, spacing: 6) {
                 StillMenu(key: []) {
                     Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
                     Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
                     Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
                         .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 17, weight: .medium))
-                        .frame(width: 32, height: 32).contentShape(Circle())
+                    Image(systemName: "plus").font(.system(size: 22, weight: .regular))
+                        .frame(width: 36, height: 36).contentShape(Circle())
                 }
-                .foregroundStyle(Theme.mutedForeground)
+                .foregroundStyle(Theme.foreground)
                 .accessibilityLabel("Anexar")
                 .accessibilityIdentifier(A11y.Room.attach)
+                HStack(alignment: .bottom, spacing: 0) {
                 TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
                     .font(.system(size: 17))
                     .lineLimit(1 ... 6)
@@ -574,12 +577,18 @@ struct RoomView: View {
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Emoji")
                 .accessibilityIdentifier(A11y.Room.emoji)
+                }
+                .padding(.leading, 8).padding(.trailing, 2).padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Theme.muted))
+                .overlay {
+                    if composerFocused { RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.input, lineWidth: 1) }
+                }
                 if dictation.listening || (!canSend && model.editing == nil) {
                     Button { Task { await dictation.toggle(into: $model.draft) } } label: {
-                        Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.system(size: 16, weight: .medium))
-                            .frame(width: 32, height: 32)
+                        Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.system(size: 19, weight: .regular))
+                            .frame(width: 36, height: 36)
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
-                            .foregroundStyle(dictation.listening ? .white : Theme.mutedForeground)
+                            .foregroundStyle(dictation.listening ? .white : Theme.foreground)
                     }
                     .accessibilityLabel(dictation.listening ? Text("Parar ditado") : Text("Ditar"))
                     .accessibilityIdentifier(A11y.Room.dictate)
@@ -597,10 +606,10 @@ struct RoomView: View {
                         }
                     } label: {
                         Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(canSend ? Theme.primary : Theme.muted))
-                            .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
+                            .font(.system(size: 16, weight: .bold))
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(canSend ? Theme.unread : Theme.muted))
+                            .foregroundStyle(canSend ? Theme.background : Theme.mutedForeground)
                     }
                     .disabled(!canSend)
                     .accessibilityLabel(model.editing == nil ? "Enviar" : "Salvar edição")
@@ -609,13 +618,8 @@ struct RoomView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: canSend)
-            .padding(.horizontal, 6).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.muted))
-            .overlay {
-                if composerFocused { RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.input, lineWidth: 1) }
-            }
         }
-        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
+        .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
         .background(Theme.background)
     }
 
@@ -751,15 +755,14 @@ private struct DaySeparator: View {
     let date: Date
 
     var body: some View {
-        // Web Chat.svelte: a hairline each side, the day in the middle.
-        HStack(spacing: 12) {
-            Rectangle().fill(Theme.border).frame(height: 1)
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground).fixedSize()
-            Rectangle().fill(Theme.border).frame(height: 1)
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 21)
-        .padding(.bottom, 3)
+        // WhatsApp's day pill, in the middle of the timeline.
+        Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14).padding(.bottom, 6)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(A11y.Room.dayPill)
     }
 
     private var label: String {

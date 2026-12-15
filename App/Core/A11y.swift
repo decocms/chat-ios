@@ -338,6 +338,12 @@ enum A11y {
 
     /// Inside one room.
     enum Room {
+        /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
+        static func bubble(_ id: Int) -> String { "room.bubble.\(id)" }
+        static func stamp(_ id: Int) -> String { "room.stamp.\(id)" }
+        static func checksSent(_ id: Int) -> String { "room.checks.sent.\(id)" }
+        static func checksRead(_ id: Int) -> String { "room.checks.read.\(id)" }
+        static let dayPill = "room.dayPill"
         static let timeline = "room.timeline"
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
