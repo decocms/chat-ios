@@ -38,25 +38,23 @@ struct HomeView: View {
     var body: some View {
         // One stack over the tabs: a room covers the tab bar, as a chat does in WhatsApp.
         NavigationStack(path: $path) {
+            // Tab items take no identifier (one on a tab's content would hide every id inside it): tests go by label.
             TabView(selection: tabSelection) {
                 chats
                     .tabItem { Label("Conversas", systemImage: "bubble.left.and.bubble.right") }
                     .tag(HomeTab.chats)
                     .badge(model.unreadCount)
-                    .accessibilityIdentifier(A11y.Home.tabChats)
                 forYou
                     .tabItem { Label("Pra você", systemImage: "tray") }
                     .tag(HomeTab.forYou)
                     .badge(model.waitingCount)
-                    .accessibilityIdentifier(A11y.Home.tabForYou)
                 you
                     .tabItem { Label("Você", systemImage: "person.crop.circle") }
                     .tag(HomeTab.you)
-                    .accessibilityIdentifier(A11y.Home.tabYou)
             }
             // The tab bar in the accent; what's inside keeps the app's tint.
             .tint(Theme.unread)
-            .toolbar(tab == .you ? .visible : .hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
                          known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? [],
@@ -172,14 +170,20 @@ struct HomeView: View {
     }
 
     /// Você: your settings, as a place of its own.
-    @ViewBuilder private var you: some View {
-        Group {
+    private var you: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Você")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
             if let me = model.me {
                 SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true) { await model.load() }
             } else {
-                ProgressView()
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .tint(Theme.foreground)
     }
 

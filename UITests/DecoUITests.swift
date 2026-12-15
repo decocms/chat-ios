@@ -731,7 +731,7 @@ final class DecoUITests: XCTestCase {
             // Pra você is a tab now, with the threads unread for you as its badge.
             let tab = app.tabBars.buttons["Pra você"]
             XCTAssertTrue(tab.waitForExistence(timeout: 10))
-            XCTAssertEqual(tab.value as? String, "1", "the tab doesn't count the threads unread for you")
+            XCTAssertTrue((tab.value as? String ?? "").hasPrefix("1 "), "the tab doesn't count the threads unread for you")
             tab.tap()
             let rows = ["5eb8262ac56f/a5671a52", "5eb8262ac56f/c2c2c2c2", "f94aedb83899/d4d4d4d4", "e557920a4fe6/e5e5e5e5"]
                 .map { app.buttons["inbox.item.\($0)"] }
@@ -953,7 +953,7 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token")
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "no tab bar")
-        XCTAssertEqual(bar.buttons["Conversas"].value as? String, "2", "Conversas doesn't count the rooms with news")
+        XCTAssertTrue((bar.buttons["Conversas"].value as? String ?? "").hasPrefix("2 "), "Conversas doesn't count the rooms with news")
         bar.buttons["Você"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["account.version"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists,
                       "Você doesn't show your settings")

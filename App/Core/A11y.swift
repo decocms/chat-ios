@@ -96,10 +96,6 @@ enum A11y {
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
         /// A folder as a filter chip (WhatsApp's lists).
         static func folderChip(_ id: String) -> String { "home.chip.folder.\(id)" }
-        /// The tab bar: Conversas, Pra você, Você.
-        static let tabChats = "home.tab.chats"
-        static let tabForYou = "home.tab.forYou"
-        static let tabYou = "home.tab.you"
         /// "Arquivadas" over the list, as WhatsApp's.
         static let archivedEntry = "home.archivedEntry"
         /// ✓✓ before a line you wrote.
