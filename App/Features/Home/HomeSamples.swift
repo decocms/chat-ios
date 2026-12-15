@@ -26,11 +26,15 @@ extension Me {
         group.isGroup = true
         group.members = "gui@deco.cx,rafael@deco.cx,valls@deco.cx"
         group.lastBy = "valls@deco.cx"; group.lastByName = "Valls"; group.lastText = "fechado, sexta então"
+        // You wrote last here: ✓✓ and "Você:" before the line.
+        var bia = Book(id: "dmbia0000000000000000", title: "Bia", updatedAt: now - 2 * 86_400_000,
+                       lastHumanID: 7, lastAgentID: 0, readID: 7, isDM: true)
+        bia.peerName = "Bia Souza"; bia.members = "gui@deco.cx,bia@deco.cx"; bia.lastBy = "gui@deco.cx"; bia.lastText = "te mando amanhã"
         // Your rail: the two deco.chat clients in a folder, then chat-ux.
         ios.position = 1; ios.railFolder = "fclients0001"
         desktop.position = 2; desktop.railFolder = "fclients0001"
         ux.position = 3
-        var me = Me(email: "gui@deco.cx", name: "Gui", books: [ios, desktop, ux, dm, group])
+        var me = Me(email: "gui@deco.cx", name: "Gui", books: [ios, desktop, ux, dm, group, bia])
         me.folders = [Folder(id: "fclients0001", name: "Clientes deco.chat", tint: "purple", position: 0)]
         me.waits = [Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "m90", thread: "a5671a52", topic: nil,
                          author: "rafael@deco.cx", author_name: "Rafael", text: "pode revisar o ícone?", ts: now - 120_000),

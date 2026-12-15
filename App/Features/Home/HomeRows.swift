@@ -9,22 +9,27 @@ struct RoomRow: View {
     private var hasNews: Bool { book.unread != .none }
     private var busy: Bool { (book.busyUntil ?? 0) > Date().timeIntervalSince1970 * 1000 }
 
+    /// You wrote the line the row shows (not your agent, and nothing else replaces it).
+    private var yours: Bool {
+        book.lastBy == model.me?.email && !book.lastAgent && !busy && book.inCall == nil && book.lastText?.isEmpty == false
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             face
                 .overlay(alignment: .topTrailing) { waitBadge }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        .font(.body.weight(hasNews ? .semibold : .regular))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
-                    // With news the time takes the badge's colour (web ChatRowEnd).
+                    // With news the time takes the badge's colour (web ChatRowEnd, WhatsApp).
                     Text(Self.when(book.updatedDate)).font(.footnote.weight(hasNews ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(hasNews ? Theme.unread : Theme.mutedForeground)
                 }
-                HStack(spacing: 5) {
+                HStack(alignment: .top, spacing: 5) {
                     if busy {
                         // navigation.room-badges: an agent is working here.
                         Text("✻").font(.subheadline).foregroundStyle(Theme.brandGreenText)
@@ -37,14 +42,27 @@ struct RoomRow: View {
                             .accessibilityLabel("Call agora: \(call.joined(separator: ", "))")
                             .accessibilityIdentifier(A11y.Home.call(book.id))
                     }
+                    if yours {
+                        // WhatsApp's ✓✓ before your own line. The list doesn't know who read it: grey, never blue.
+                        HStack(spacing: -7) {
+                            Image(systemName: "checkmark")
+                            Image(systemName: "checkmark")
+                        }
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                        .padding(.top, 3)
+                        .accessibilityLabel("Enviada")
+                        .accessibilityIdentifier(A11y.Home.sentMark(book.id))
+                    }
                     Text(book.inCall.map { String(localized: "Na call: \($0.prefix(4).joined(separator: ", "))") }
                          ?? (busy ? String(localized: "Claude está trabalhando…") : book.preview(me: model.me?.email ?? "") ?? ""))
-                        .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                         .accessibilityIdentifier(A11y.Home.preview(book.id))
                     Spacer(minLength: 6)
                     marks
                 }
             }
+            // The list's separator starts under the text, as WhatsApp's.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 2)
     }
@@ -52,20 +70,20 @@ struct RoomRow: View {
     @ViewBuilder private var face: some View {
         if book.isDM, let me = model.me?.email {
             let peer = book.peer(me: me) ?? me
-            Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 48)
+            Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 56)
                 .overlay(alignment: .bottomTrailing) {
                     // dms.list: online / offline.
                     Circle().fill(model.online.contains(peer) ? Theme.success : Theme.border)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 14, height: 14)
                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                         .accessibilityIdentifier(model.online.contains(peer) ? A11y.Home.online(book.id) : A11y.Home.offline(book.id))
                 }
         } else if book.isGroup {
             // dms.group: two of its people's faces, and no presence dot (a DM's).
-            GroupAvatar(people: model.groupFaces(book), size: 48)
+            GroupAvatar(people: model.groupFaces(book), size: 56)
                 .accessibilityIdentifier(A11y.Home.groupFace(book.id))
         } else {
-            RoomIcon(book: book, size: 48)
+            RoomIcon(book: book, size: 56, round: true)
         }
     }
 
@@ -121,6 +139,9 @@ struct RoomRow: View {
 struct RoomIcon: View {
     let book: Book
     var size: CGFloat = 40
+    /// A circle, as a face in the WhatsApp-like list; else the web's rounded tile.
+    var round = false
+    private var radius: CGFloat { round ? size / 2 : size * 0.3 }
     @State private var image: UIImage?
 
     var body: some View {
@@ -133,9 +154,9 @@ struct RoomIcon: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+        .clipShape(RoundedRectangle(cornerRadius: radius))
         // The colour picked for the room (the web paints it behind the rail's tile).
-        .overlay { if let tint = Tint.color(book.tint) { RoundedRectangle(cornerRadius: size * 0.3).strokeBorder(tint, lineWidth: 2) } }
+        .overlay { if let tint = Tint.color(book.tint) { RoundedRectangle(cornerRadius: radius).strokeBorder(tint, lineWidth: 2) } }
         .task(id: book.icon) {
             guard let path = book.iconPath else { image = nil; return }
             image = RemoteImages.shared.cached(path)

@@ -891,6 +891,16 @@
         }
       }
     },
+    "Arquivadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived"
+          }
+        }
+      }
+    },
     "Arquivar": {
       "localizations": {
         "en": {
@@ -2057,6 +2067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in to the connection to use this app."
+          }
+        }
+      }
+    },
+    "Enviada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
           }
         }
       }

@@ -94,6 +94,12 @@ enum A11y {
         static func searchMessage(_ id: Int) -> String { "home.searchMessage.\(id)" }
         static func invite(_ id: String) -> String { "home.invite.\(id)" }
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
+        /// A folder as a filter chip (WhatsApp's lists).
+        static func folderChip(_ id: String) -> String { "home.chip.folder.\(id)" }
+        /// "Arquivadas" over the list, as WhatsApp's.
+        static let archivedEntry = "home.archivedEntry"
+        /// ✓✓ before a line you wrote.
+        static func sentMark(_ id: String) -> String { "home.sentMark.\(id)" }
     }
 
     /// Pra você.

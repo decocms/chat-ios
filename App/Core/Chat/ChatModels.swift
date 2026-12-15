@@ -203,7 +203,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         let who: String
         if lastBy == "ai" { who = "@vibe" }
         else if lastAgent { who = "Claude" }
-        else if lastBy == me { who = String(localized: "você") }
+        else if lastBy == me { who = String(localized: "Você") }
         else { who = (lastByName ?? lastBy ?? "").split(separator: " ").first.map(String.init) ?? "" }
         return who.isEmpty ? text : "\(who): \(text)"
     }

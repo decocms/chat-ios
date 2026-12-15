@@ -41,6 +41,8 @@ final class HomeModel {
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
     var filter: Filter = .all
+    /// A folder's chip: only that folder's rooms.
+    var folder: String?
     var order = Order(rawValue: UserDefaults.standard.string(forKey: "home.order") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(order.rawValue, forKey: "home.order") }
     }
@@ -76,6 +78,7 @@ final class HomeModel {
         let q = query.trimmingCharacters(in: .whitespaces)
         return rooms.filter { book in
             (filter != .unread || book.unread != .none)
+                && (folder == nil || book.railFolder == folder)
                 && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
         }
     }
