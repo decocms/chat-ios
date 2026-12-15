@@ -177,6 +177,8 @@ struct MessageRow: View {
                 if mine { checks }
             }
             .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+            // Contain: else this id would hide the ✓✓'s own.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.stamp(message.id))
         }
         .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 5)
@@ -679,13 +681,16 @@ struct Bubble: Shape {
     let tail: Side?
 
     func path(in rect: CGRect) -> Path {
-        var path = Path(roundedRect: rect, cornerRadius: 12, style: .continuous)
+        let lead: CGFloat = tail == .leading ? 0 : 12, trail: CGFloat = tail == .trailing ? 0 : 12
+        var path = UnevenRoundedRectangle(topLeadingRadius: lead, bottomLeadingRadius: 12, bottomTrailingRadius: 12,
+                                          topTrailingRadius: trail, style: .continuous).path(in: rect)
         guard let tail else { return path }
-        let x = tail == .leading ? rect.minX : rect.maxX, out: CGFloat = tail == .leading ? -7 : 7
+        // The ear: a small triangle out of the square corner, its outer edge slightly curved.
+        let x = tail == .leading ? rect.minX : rect.maxX, out: CGFloat = tail == .leading ? -8 : 8
         var ear = Path()
-        ear.move(to: CGPoint(x: x - out * 1.6, y: rect.minY))
+        ear.move(to: CGPoint(x: x, y: rect.minY))
         ear.addLine(to: CGPoint(x: x + out, y: rect.minY))
-        ear.addQuadCurve(to: CGPoint(x: x, y: rect.minY + 10), control: CGPoint(x: x + out * 0.2, y: rect.minY + 2))
+        ear.addQuadCurve(to: CGPoint(x: x, y: rect.minY + 12), control: CGPoint(x: x + out * 0.15, y: rect.minY + 3))
         ear.closeSubpath()
         path.addPath(ear)
         return path

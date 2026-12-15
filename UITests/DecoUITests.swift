@@ -270,9 +270,10 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         sleep(2)
         XCTAssertFalse(app.descendants(matching: .any)["room.message.-1001"].exists, "older lines loaded on the way in")
-        let timeline = app.scrollViews["room.timeline"]
-        for _ in 0 ..< 4 { timeline.swipeDown(velocity: .fast) }
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.-1001"].waitForExistence(timeout: 5), "no older page at the top")
+        let timeline = app.scrollViews["room.timeline"], older = app.descendants(matching: .any)["room.message.-1001"]
+        // Slow swipes: bubbles in a run are short, and a fast flick rides past one page into the next ones.
+        for _ in 0 ..< 8 where !older.exists { timeline.swipeDown(velocity: .slow) }
+        XCTAssertTrue(older.waitForExistence(timeout: 5), "no older page at the top")
         XCTAssertFalse(app.descendants(matching: .any)["room.message.-1040"].exists, "loaded far more than one page")
     }
 
@@ -1399,6 +1400,8 @@ final class DecoUITests: XCTestCase {
 
         let vote = app.buttons["interactive.vote.poll1.1"]
         app.scrollTo(vote)
+        // Out from under the top bar, where a tap lands on the bar.
+        for _ in 0 ..< 3 where vote.frame.minY < 200 { app.swipeDown(velocity: .slow) }
         vote.tap()
         XCTAssertTrue(app.staticTexts["Gui"].waitForExistence(timeout: 3), "vote doesn't show who voted")
 

@@ -381,7 +381,6 @@ struct RoomView: View {
                 .padding(.bottom, 5)
             }
             .defaultScrollAnchor(.bottom)
-            .background(Theme.wallpaper)
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .accessibilityIdentifier(A11y.Room.timeline)
@@ -399,6 +398,8 @@ struct RoomView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
             }
+            // Last, so the scroll view's own modifiers (older pages at the top) stay on the scroll view.
+            .background(Theme.wallpaper)
         }
     }
 
