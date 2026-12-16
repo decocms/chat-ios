@@ -134,6 +134,21 @@ final class HomeModel {
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
     }
 
+    /// Your Inbox room, once opened (POST /api/smart-inbox).
+    private(set) var inboxID: String?
+
+    /// Opens your Inbox (decocms/chat src/smartInbox.ts): its room, made on the first open. Every open also asks your
+    /// agents for the day's review, at most once a day and only when one of yours is on there (the server decides).
+    func openInbox() async throws -> String {
+        let id: String
+        if Self.usesSampleData { id = SmartInbox.sampleID } else { id = try await api.smartInbox() }
+        inboxID = id
+        return id
+    }
+
+    /// The Inbox is in no list of rooms: its row is made here, so the room opens without asking for access.
+    func inboxBook(_ id: String) -> Book { Book(id: id, title: String(localized: "Inbox"), updatedAt: 0) }
+
     /// Your agent asking you something (user-center.agent-ask): waits a / b<msg>.
     var agentAsks: [Me.Wait] { (me?.waits ?? []).filter { $0.ref.hasPrefix("a") || $0.ref.hasPrefix("b") } }
 

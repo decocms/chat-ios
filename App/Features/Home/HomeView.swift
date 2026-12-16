@@ -15,9 +15,11 @@ struct HomeView: View {
 
     enum Sheet: Identifiable {
         case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
+        case agents(String)
         var id: String {
             switch self {
             case .settings: "settings"
+            case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
@@ -40,6 +42,10 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             // Tab items take no identifier (one on a tab's content would hide every id inside it): tests go by label.
             TabView(selection: tabSelection) {
+                // Your Inbox (web PhoneTabs): a room of your own, so the tab opens it over the bar, as any room.
+                Color.clear
+                    .tabItem { Label("Inbox", systemImage: "cube") }
+                    .tag(HomeTab.inbox)
                 chats
                     .tabItem { Label("Conversas", systemImage: "bubble.left.and.bubble.right") }
                     .tag(HomeTab.chats)
@@ -57,7 +63,10 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: model.me?.books.first { $0.id == link.roomID }, waits: model.me?.waits ?? [],
+                         // The Inbox is in no list of rooms: its row is made here, so it opens without asking for access.
+                         known: SmartInbox.isID(link.roomID) ? model.inboxBook(link.roomID)
+                             : model.me?.books.first(where: { $0.id == link.roomID }),
+                         waits: model.me?.waits ?? [],
                          unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
@@ -78,6 +87,8 @@ struct HomeView: View {
         .onOpenURL { url in if let link = RoomLink(url) { path = NavigationPath([link]) } }
         .sheet(item: $sheet) { sheet in
             switch sheet {
+            case let .agents(room):
+                InboxAgentsSheet(api: model.api, roomID: room)
             case .settings:
                 if let me = model.me {
                     SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
@@ -107,6 +118,8 @@ struct HomeView: View {
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
         }
         .task {
+            // A device that left the app on Pra você comes back to it, with its list.
+            syncFilter()
             await model.load()
             model.goLive(auth: auth)
             await AppBadge.askPermission()
@@ -122,16 +135,38 @@ struct HomeView: View {
 
     private func open(_ link: RoomLink) { path.append(link) }
 
-    /// The tab bar's three places (WhatsApp's, without Ligações: the app has calls in a room but no call log).
-    enum HomeTab: Hashable { case chats, forYou, you }
-    @State private var tab = HomeTab.chats
+    /// The tab bar's places (WhatsApp's, without Ligações: the app has calls in a room but no call log), after your
+    /// Inbox. The raw values are the web's names (Threads, Salas), kept on this device as `home.tab`.
+    enum HomeTab: String, Hashable { case inbox, chats = "rooms", forYou = "threads", you }
+    @State private var tab = HomeTab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "")
+        .flatMap { $0 == .inbox ? nil : $0 } ?? .chats
 
-    /// Pra você is the home's inbox: the tab and `model.filter` move together, so the model keeps loading it.
+    /// Pra você is the home's thread list: the tab and `model.filter` move together, so the model keeps loading it.
+    /// Inbox is not a place on the bar: it opens your room and the bar stays where it was.
     private var tabSelection: Binding<HomeTab> {
         Binding(get: { tab }, set: { now in
+            if now == .inbox { openInbox(); return }
             tab = now
-            model.filter = now == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+            UserDefaults.standard.set(now.rawValue, forKey: "home.tab")
+            syncFilter()
         })
+    }
+
+    private func syncFilter() {
+        model.filter = tab == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+    }
+
+    /// Opens your Inbox room (POST /api/smart-inbox, which also asks your agents for the day's review), or its
+    /// "Seus agents".
+    private func openInbox(then agents: Bool = false) {
+        Task {
+            do {
+                let id = try await model.openInbox()
+                if agents { sheet = .agents(id) } else { path = NavigationPath([RoomLink(roomID: id)]) }
+            } catch {
+                model.error = error.localizedDescription
+            }
+        }
     }
 
     /// Conversas: the list under its header, and the ask bar.
@@ -195,6 +230,8 @@ struct HomeView: View {
                 let me = model.me, unread = me?.unreadForYou ?? 0
                 StillMenu(key: [me?.email, me?.name, unread]) {
                     if let me { Text(me.email) }
+                    Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
+                        .accessibilityIdentifier(A11y.Home.agents)
                     Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
                         .accessibilityIdentifier(A11y.Account.open)
                     Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }

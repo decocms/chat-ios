@@ -39,6 +39,7 @@ enum A11y {
         static let empty = "home.empty"
         static let error = "home.error"
         static let account = "home.account"
+        static let agents = "home.agents"
         static let signOut = "home.signOut"
         static let search = "home.search"
         static let plus = "home.plus"
@@ -103,6 +104,18 @@ enum A11y {
     }
 
     /// Pra você.
+    /// "Seus agents" of the Inbox: Agents and Uso e ritmo.
+    enum InboxAgents {
+        static let open = "inboxAgents.open"
+        static let tabs = "inboxAgents.tabs"
+        static let close = "inboxAgents.close"
+        static func agent(_ id: String) -> String { "inboxAgents.agent.\(id)" }
+        static func toggle(_ id: String) -> String { "inboxAgents.toggle.\(id)" }
+        static func ligar(_ name: String) -> String { "inboxAgents.ligar.\(name)" }
+        static func usage(_ key: String) -> String { "inboxAgents.usage.\(key)" }
+        static func pace(_ key: String) -> String { "inboxAgents.pace.\(key)" }
+    }
+
     enum Inbox {
         static let list = "inbox.list"
         static let empty = "inbox.empty"

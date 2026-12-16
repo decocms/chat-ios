@@ -1,6 +1,236 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
+    "Seus agents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agents"
+          }
+        }
+      }
+    },
+    "Uso e ritmo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage and pace"
+          }
+        }
+      }
+    },
+    "%@ nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in this room"
+          }
+        }
+      }
+    },
+    "Nenhum agent seu nesta sala ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agent of yours in this room yet."
+          }
+        }
+      }
+    },
+    "Desligado nesta sala não gasta plano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off in this room, it uses none of your plan."
+          }
+        }
+      }
+    },
+    "Ligar como @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on as @%@"
+          }
+        }
+      }
+    },
+    "Nenhum computador seu com o app do deco.chat aberto. Abra o app no computador para ligar um agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer of yours has the deco.chat app open. Open the app on a computer to turn on an agent."
+          }
+        }
+      }
+    },
+    "Ele entra com o nome que já tem nesta máquina.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It joins with the name it has on that machine."
+          }
+        }
+      }
+    },
+    "desligado nesta sala · não gasta plano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "off in this room · uses no plan"
+          }
+        }
+      }
+    },
+    "ocupado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "busy"
+          }
+        }
+      }
+    },
+    "livre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "free"
+          }
+        }
+      }
+    },
+    "Nenhum agent seu com leitura de plano ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agent of yours has a plan reading yet."
+          }
+        }
+      }
+    },
+    "Uso da semana": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This week's usage"
+          }
+        }
+      }
+    },
+    "Não ligou. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It didn't turn on. Try again."
+          }
+        }
+      }
+    },
+    "%lld%% da semana": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%% of the week"
+          }
+        }
+      }
+    },
+    "sem dado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no data"
+          }
+        }
+      }
+    },
+    "Esperado hoje: %lld%%.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected today: %lld%%."
+          }
+        }
+      }
+    },
+    "Renova %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renews %@."
+          }
+        }
+      }
+    },
+    "cedo pra saber o ritmo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "too early to tell the pace"
+          }
+        }
+      }
+    },
+    "no ritmo atual, acaba %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at this pace, it runs out %@"
+          }
+        }
+      }
+    },
+    "no ritmo atual, sobra %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at this pace, %lld%% left"
+          }
+        }
+      }
+    },
+    "Janela de 5h: %lld%% usado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-hour window: %lld%% used"
+          }
+        }
+      }
+    },
     "# %@": {
       "shouldTranslate": false
     },

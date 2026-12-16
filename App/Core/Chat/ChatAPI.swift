@@ -324,6 +324,22 @@ struct ChatAPI {
 
     func agentsRoom(_ bookID: String) async throws -> AgentsRoom { try await get("/api/books/\(bookID)/agents") }
 
+    /// The Inbox (decocms/chat src/smartInbox.ts): your own room, made the first time it opens. Each open also asks your
+    /// agents for the day's review (at most once a day, only when an agent of yours is on there), as the web's does.
+    func smartInbox() async throws -> String {
+        struct Result: Decodable { let id: String }
+        return try await (send("POST", "/api/smart-inbox", json: [:]) as Result).id
+    }
+
+    /// "Seus agents" of the Inbox: your agents in that room (`mine`), with their switch and plan usage, and your computers.
+    func inboxAgents(_ bookID: String) async throws -> InboxAgents { try await get("/api/books/\(bookID)/agents") }
+
+    /// "Ligar como @nome": one of your computers' agents joins this room by the name it has (web addAgent).
+    func addRoomAgent(_ bookID: String, machine: String, kind: String, name: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/room-agents",
+                                        json: ["machine": machine, "kind": kind, "name": name])
+    }
+
     func setClaude(_ bookID: String, on: Bool) async throws -> Bool {
         struct Result: Decodable { let claude_on: Bool }
         return try await (send("POST", "/api/books/\(bookID)/claude", json: ["on": on]) as Result).claude_on

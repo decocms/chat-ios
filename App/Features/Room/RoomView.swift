@@ -38,6 +38,8 @@ struct RoomView: View {
     @State private var forwarding: [Message]?
     @State private var dictation = Dictation()
     @State private var showPoll = false
+    /// "Seus agents" of your Inbox.
+    @State private var inboxAgents = false
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -79,6 +81,7 @@ struct RoomView: View {
                 }
             }
             .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
+            .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id) }
             // A link to this room moves inside it, as on the web; any other is the home's.
             .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
             .onChange(of: tapped) { _, link in
@@ -141,9 +144,16 @@ struct RoomView: View {
                         }
                         .accessibilityLabel(model.epic.map { $0.tasks.isEmpty ? "Doc" : "Doc \($0.tasksDone)/\($0.tasks.count)" } ?? "Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
-                        Button { pane = .people } label: { Image(systemName: "person.2") }
-                            .accessibilityLabel("Pessoas")
-                            .accessibilityIdentifier(A11y.Pane.people)
+                        if SmartInbox.isID(model.book.id) {
+                            // Your Inbox is a room of one: no Pessoas (Equipe); "Seus agents" in its place.
+                            Button { inboxAgents = true } label: { Image(systemName: "sparkles") }
+                                .accessibilityLabel("Seus agents")
+                                .accessibilityIdentifier(A11y.InboxAgents.open)
+                        } else {
+                            Button { pane = .people } label: { Image(systemName: "person.2") }
+                                .accessibilityLabel("Pessoas")
+                                .accessibilityIdentifier(A11y.Pane.people)
+                        }
                     }
                     let epic = model.epic, call = model.callsOn ? callLabel : nil
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
