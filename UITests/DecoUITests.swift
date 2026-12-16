@@ -903,18 +903,19 @@ final class DecoUITests: XCTestCase {
             let more = app.buttons["pane.more"]
             XCTAssertTrue(more.waitForExistence(timeout: 10))
             more.tap()
-            let rename = app.buttons["room.renameThread"], kill = app.buttons["room.killThreadMenu"]
+            // .firstMatch: iOS 26 may draw a menu twice while it opens; one is enough to read.
+            let rename = app.buttons["room.renameThread"].firstMatch, kill = app.buttons["room.killThreadMenu"].firstMatch
             XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
             XCTAssertTrue(kill.exists, "no Deletar thread in your thread's ⋮")
             XCTAssertEqual(kill.label, "Deletar thread")
             XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't first")
-            XCTAssertLessThan(kill.frame.minY, app.buttons["room.copyThreadLink"].frame.minY, "Deletar isn't before the rest")
+            XCTAssertLessThan(kill.frame.minY, app.buttons["room.copyThreadLink"].firstMatch.frame.minY, "Deletar isn't before the rest")
             captureScreen("thread-menu-\(theme)")
 
             rename.tap()
-            let alert = app.alerts["Renomear thread"]
+            let alert = app.alerts["Renomear thread"].firstMatch
             XCTAssertTrue(alert.waitForExistence(timeout: 3), "no rename dialog")
-            let field = alert.textFields.firstMatch, save = alert.buttons["Salvar"]
+            let field = alert.textFields.firstMatch, save = alert.buttons["Salvar"].firstMatch
             XCTAssertEqual(field.value as? String, "Testes do login", "the field isn't filled with the title")
             XCTAssertFalse(save.isEnabled, "Salvar enabled with nothing to save")
             captureScreen("rename-dialog-\(theme)")
@@ -930,7 +931,7 @@ final class DecoUITests: XCTestCase {
             more.tap()
             XCTAssertTrue(kill.waitForExistence(timeout: 3))
             kill.tap()
-            let notice = app.staticTexts["room.notice"], undo = app.buttons["room.noticeUndo"]
+            let notice = app.staticTexts["room.notice"].firstMatch, undo = app.buttons["room.noticeUndo"].firstMatch
             XCTAssertTrue(undo.waitForExistence(timeout: 3), "no Desfazer after Deletar thread")
             XCTAssertEqual(notice.label, "Thread deletada")
             XCTAssertFalse(app.buttons["room.backToMain"].exists, "the deleted thread stayed open")
@@ -942,25 +943,25 @@ final class DecoUITests: XCTestCase {
 
             more.tap()
             app.buttons["room.threads"].tap()
-            let row = app.buttons["room.thread.c2c2c2c2"]
+            let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5), "Desfazer didn't bring the thread back")
             XCTAssertTrue(row.label.contains("Login no iPhone"), "the list doesn't show the new title: \(row.label)")
             row.press(forDuration: 1.2)
-            let killRow = app.buttons["room.killThread.c2c2c2c2"]
+            let killRow = app.buttons["room.killThread.c2c2c2c2"].firstMatch
             XCTAssertTrue(killRow.waitForExistence(timeout: 3), "no Deletar thread in your thread's long press")
-            XCTAssertGreaterThan(killRow.frame.minY, app.buttons["Copiar link da thread"].frame.minY, "Deletar thread isn't last")
+            XCTAssertGreaterThan(killRow.frame.minY, app.buttons["Copiar link da thread"].firstMatch.frame.minY, "Deletar thread isn't last")
             captureScreen("row-menu-\(theme)")
             killRow.tap()
             XCTAssertTrue(row.waitForNonExistence(timeout: 2), "the row stayed")
-            let sheetUndo = app.buttons["room.threadsNoticeUndo"]
+            let sheetUndo = app.buttons["room.threadsNoticeUndo"].firstMatch
             XCTAssertTrue(sheetUndo.waitForExistence(timeout: 3), "the thread sheet doesn't show Thread deletada · Desfazer")
-            XCTAssertEqual(app.staticTexts["room.threadsNotice"].label, "Thread deletada")
+            XCTAssertEqual(app.staticTexts["room.threadsNotice"].firstMatch.label, "Thread deletada")
             captureScreen("row-deleted-\(theme)")
             XCTAssertTrue(sheetUndo.waitForNonExistence(timeout: 7), "Desfazer outlived its 5 s")
             XCTAssertFalse(row.exists, "the thread came back by itself")
 
             // Rafael's thread: no Deletar thread.
-            let rafaels = app.buttons["room.thread.b1b1b1b1"]
+            let rafaels = app.buttons["room.thread.b1b1b1b1"].firstMatch
             XCTAssertTrue(rafaels.waitForExistence(timeout: 3))
             rafaels.press(forDuration: 1.2)
             XCTAssertTrue(app.buttons["Copiar link da thread"].waitForExistence(timeout: 3), "no menu on Rafael's thread")
