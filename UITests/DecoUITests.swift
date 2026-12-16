@@ -1095,6 +1095,64 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.4"].waitForExistence(timeout: 5))
     }
 
+    /// room-shell.room-search: an empty search repeats its words, or names the room when only a person was picked (or a
+    /// person and one letter); typing doesn't change the line before the next answer; a long term stops at two lines.
+    /// Light and dark.
+    func testRoomSearchEmptySaysWhatItSearched() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            // chat-ux has no messages in the samples, so every search there comes back empty.
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/f94aedb83899", pinTheme: false)
+            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+            app.buttons["pane.more"].tap()
+            app.buttons["pane.open.search"].tap()
+            let field = app.textFields["pane.searchField"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText("boleto\n")
+            let empty = app.staticTexts["pane.searchEmpty"]
+            XCTAssertTrue(empty.waitForExistence(timeout: 5), "no empty line")
+            XCTAssertEqual(empty.label, "Nada encontrado para \u{201C}boleto\u{201D}")
+            captureScreen("room-search-empty-words-\(theme)")
+
+            app.buttons["pane.searchPerson.rafael@deco.cx"].tap()
+            XCTAssertTrue(wait(empty, label: "Nada encontrado para \u{201C}boleto\u{201D}"), "words and a person: \(empty.label)")
+            captureScreen("room-search-empty-words-person-\(theme)")
+
+            field.tap()
+            field.clearAndType("pix")
+            XCTAssertEqual(empty.label, "Nada encontrado para \u{201C}boleto\u{201D}", "the line followed the field before the answer")
+            field.clearAndType("\n")
+            XCTAssertTrue(wait(empty, label: "Nada encontrado nesta sala"), "only a person: \(empty.label)")
+            captureScreen("room-search-empty-person-\(theme)")
+            let one = empty.frame
+
+            // The server leaves out one-letter words: a person and "a" is the person alone.
+            field.tap()  // the search dismissed the keyboard
+            field.typeText("a\n")
+            XCTAssertFalse(wait(empty, label: "Nada encontrado para \u{201C}a\u{201D}", timeout: 2), "a one-letter word named")
+            XCTAssertEqual(empty.label, "Nada encontrado nesta sala", "a person and one letter")
+
+            let long = String(repeating: "<b>%s{q}</b> ", count: 10) + "fim"
+            field.tap()
+            field.clearAndType(long + "\n")
+            XCTAssertTrue(wait(empty, label: "Nada encontrado para \u{201C}\(long)\u{201D}"), "the term isn't literal: \(empty.label)")
+            captureScreen("room-search-empty-long-\(theme)")
+            // The row is 44 pt with one line and about 20 pt more per line: two lines, not one or three.
+            let line = empty.frame
+            XCTAssertGreaterThan(line.height - one.height, 10, "a long term on one line")
+            XCTAssertLessThan(line.height - one.height, 30, "more than two lines")
+            XCTAssertLessThanOrEqual(line.maxX, app.windows.firstMatch.frame.maxX, "the line runs off the screen")
+        }
+    }
+
+    /// Waits for `element`'s label to become `label`.
+    private func wait(_ element: XCUIElement, label: String, timeout: TimeInterval = 5) -> Bool {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    }
+
     /// room-sidebar.thread-cards + status: the card under the origin message opens
     /// the thread; its status pill changes it.
     func testThreadCardAndStatus() {
