@@ -2211,16 +2211,6 @@
         }
       }
     },
-    "Encontrar destino": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find where it goes"
-          }
-        }
-      }
-    },
     "Entrando…": {
       "localizations": {
         "en": {
@@ -2903,16 +2893,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "More options"
-          }
-        }
-      }
-    },
-    "Mandar pra": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send to"
           }
         }
       }
@@ -3647,16 +3627,6 @@
         }
       }
     },
-    "O que vamos resolver?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What are we solving?"
-          }
-        }
-      }
-    },
     "O que é e com quem?": {
       "localizations": {
         "en": {
@@ -3693,16 +3663,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offline — %lld"
-          }
-        }
-      }
-    },
-    "Onde mandar?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where to send it?"
           }
         }
       }
@@ -4580,16 +4540,6 @@
         }
       }
     },
-    "Sala nova: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New room: %@"
-          }
-        }
-      }
-    },
     "Sala não encontrada": {
       "localizations": {
         "en": {
@@ -4896,16 +4846,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "New message sound"
-          }
-        }
-      }
-    },
-    "Sua mensagem": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your message"
           }
         }
       }

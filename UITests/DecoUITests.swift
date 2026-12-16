@@ -128,11 +128,11 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 1), "closed folder still shows its rooms")
         folder.tap()
 
-        // chat-ux sits low, under the ask bar and the tab bar: lift the list a little (not so far the folder leaves).
+        // chat-ux sits low, under the tab bar: lift the list a little (not so far the folder slides under the header).
         let ux = app.buttons["home.row.f94aedb83899"], list = app.descendants(matching: .any)["home.list"]
         if ux.frame.maxY > app.tabBars.firstMatch.frame.minY - 90 {
             list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+                .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         }
         ux.press(forDuration: 1.0)
         app.buttons["Mover…"].tap()
@@ -712,19 +712,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "room didn't open")
     }
 
-    /// home.ask-router: the text gets a suggested room/thread, confirmed, and it opens there.
-    func testAskRouterSuggestsAndSends() {
+    /// home.ask-router is gone (as on the web): the home has no "O que vamos resolver?" composer.
+    func testHomeHasNoAskRouter() {
         let app = launch(accessToken: "test-token")
-        let ask = app.textFields["home.ask"]
-        XCTAssertTrue(ask.waitForExistence(timeout: 10))
-        ask.tap()
-        ask.typeText("revisar o ícone do app")
-        app.buttons["home.askSend"].tap()
-        let pick = app.buttons["home.routePick.5eb8262ac56f"]
-        XCTAssertTrue(pick.waitForExistence(timeout: 5), "no suggestion")
-        XCTAssertTrue(app.buttons["home.routeNew"].exists, "no new-room option")
-        pick.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
+        XCTAssertTrue(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 10), "home didn't load")
+        XCTAssertFalse(app.descendants(matching: .any)["home.ask"].exists, "the ask field is still on the home")
+        XCTAssertFalse(app.descendants(matching: .any)["home.askSend"].exists, "the ask button is still on the home")
     }
 
     /// inbox.threads: Pra você lists the threads that are for you in every room, newest first, with no action on the

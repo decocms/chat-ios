@@ -14,7 +14,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), route(String, RouteSuggestion), folder(Me.Folder), profile(ProfileLink)
+        case settings, newRoom, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
@@ -23,7 +23,6 @@ struct HomeView: View {
             case .newRoom: "newRoom"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
-            case let .route(text, _): "route-\(text)"
             case let .folder(folder): "folder-\(folder.id)"
             case let .profile(link): "profile-\(link)"
             }
@@ -103,11 +102,6 @@ struct HomeView: View {
                 FolderSettingsSheet(folder: folder, model: model)
             case let .profile(link):
                 MentionProfile(api: model.api, link: link)
-            case let .route(text, suggestion):
-                RouteSheet(text: text, suggestion: suggestion, api: model.api) { id, thread in
-                    self.sheet = nil
-                    open(RoomLink(roomID: id, thread: thread))
-                }
             }
         }
         .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
@@ -169,7 +163,7 @@ struct HomeView: View {
         }
     }
 
-    /// Conversas: the list under its header, and the ask bar.
+    /// Conversas: the list under its header.
     private var chats: some View {
         Group {
             if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
@@ -178,11 +172,6 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     header
                     content
-                }
-                .safeAreaInset(edge: .bottom) {
-                    if model.state == .ready, !organizing {
-                        AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
-                    }
                 }
             }
         }
