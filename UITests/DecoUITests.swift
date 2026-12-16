@@ -737,7 +737,10 @@ final class DecoUITests: XCTestCase {
             // Pra você is a tab now, with the threads unread for you as its badge.
             let tab = app.tabBars.buttons["Pra você"]
             XCTAssertTrue(tab.waitForExistence(timeout: 10))
-            XCTAssertTrue((tab.value as? String ?? "").hasPrefix("1 "), "the tab doesn't count the threads unread for you")
+            // The badge comes with the list: read it once the rooms are there.
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10), "no rooms")
+            XCTAssertTrue((tab.value as? String ?? "").hasPrefix("1 "),
+                          "the tab doesn't count the threads unread for you: \(String(describing: tab.value))")
             tab.tap()
             let rows = ["5eb8262ac56f/a5671a52", "5eb8262ac56f/c2c2c2c2", "f94aedb83899/d4d4d4d4", "e557920a4fe6/e5e5e5e5"]
                 .map { app.buttons["inbox.item.\($0)"] }
@@ -1024,7 +1027,11 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token")
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10), "no tab bar")
-        XCTAssertTrue((bar.buttons["Conversas"].value as? String ?? "").hasPrefix("2 "), "Conversas doesn't count the rooms with news")
+        // The badge comes with the list: read it once the rooms are there.
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10), "no rooms")
+        let chats = bar.buttons["Conversas"]
+        XCTAssertTrue((chats.value as? String ?? "").hasPrefix("2 "),
+                      "Conversas doesn't count the rooms with news: \(String(describing: chats.value))")
         bar.buttons["Você"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["account.version"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists,
                       "Você doesn't show your settings")
