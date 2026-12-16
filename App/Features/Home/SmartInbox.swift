@@ -138,55 +138,6 @@ struct UsagePace: Equatable {
     var tone: Tone { left == nil ? .early : outAt != nil ? .tight : .ok }
 }
 
-// MARK: The bar at the foot
-
-/// The phone's one bar at the foot of the home and of the Inbox (web PhoneTabs.svelte): Inbox (your own room), Threads
-/// (the threads for you in every room) and Salas (every room, group and DM). Every number is red.
-struct PhoneTabs: View {
-    let current: HomeModel.Tab
-    var threadsCount = 0
-    let pick: (HomeModel.Tab) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            tab(.inbox, "Inbox", icon: "cube", count: 0)
-            tab(.threads, "Threads", icon: "bubble.left.and.bubble.right", count: threadsCount)
-            tab(.rooms, "Salas", icon: "number", count: 0)
-        }
-        .frame(height: 52)
-        .background(Theme.background)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Tabs.bar)
-    }
-
-    private func tab(_ tab: HomeModel.Tab, _ label: LocalizedStringKey, icon: String, count: Int) -> some View {
-        let on = current == tab
-        return Button { if !on { pick(tab) } } label: {
-            VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 20, weight: on ? .semibold : .regular))
-                    .frame(height: 26)
-                    .overlay(alignment: .topTrailing) {
-                        if count > 0 {
-                            Text(verbatim: count > 99 ? "99+" : "\(count)")
-                                .font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                                .offset(x: 10, y: -4)
-                        }
-                    }
-                Text(label).font(.system(size: 11, weight: .medium))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .foregroundStyle(on ? Theme.foreground : Theme.mutedForeground)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(A11y.Tabs.tab(tab.rawValue))
-    }
-}
-
 // MARK: Seus agents: the sheet
 
 /// "Seus agents" of the Inbox (web SmartAgents.svelte): Agents, your agents in this room with each one's logo and its

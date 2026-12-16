@@ -81,6 +81,8 @@ struct PollView: View {
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }
+                    // The whole option takes the tap, the gap before the count too (a plain button only hits its ink).
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(poll.closed)

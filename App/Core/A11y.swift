@@ -95,15 +95,15 @@ enum A11y {
         static func searchMessage(_ id: Int) -> String { "home.searchMessage.\(id)" }
         static func invite(_ id: String) -> String { "home.invite.\(id)" }
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
+        /// A folder as a filter chip (WhatsApp's lists).
+        static func folderChip(_ id: String) -> String { "home.chip.folder.\(id)" }
+        /// "Arquivadas" over the list, as WhatsApp's.
+        static let archivedEntry = "home.archivedEntry"
+        /// ✓✓ before a line you wrote.
+        static func sentMark(_ id: String) -> String { "home.sentMark.\(id)" }
     }
 
     /// Pra você.
-    /// The phone's bar at the foot: Inbox · Threads · Salas.
-    enum Tabs {
-        static let bar = "tabs.bar"
-        static func tab(_ id: String) -> String { "tabs.\(id)" }
-    }
-
     /// "Seus agents" of the Inbox: Agents and Uso e ritmo.
     enum InboxAgents {
         static let open = "inboxAgents.open"
@@ -351,6 +351,12 @@ enum A11y {
 
     /// Inside one room.
     enum Room {
+        /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
+        static func bubble(_ id: Int) -> String { "room.bubble.\(id)" }
+        static func stamp(_ id: Int) -> String { "room.stamp.\(id)" }
+        static func checksSent(_ id: Int) -> String { "room.checks.sent.\(id)" }
+        static func checksRead(_ id: Int) -> String { "room.checks.read.\(id)" }
+        static let dayPill = "room.dayPill"
         static let timeline = "room.timeline"
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"

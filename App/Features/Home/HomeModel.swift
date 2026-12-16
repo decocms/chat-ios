@@ -10,9 +10,8 @@ final class HomeModel {
         case failed(String)
     }
 
-    /// The bar at the foot (web PhoneTabs): your Inbox room, the threads that are for you, and every room. The home shows
-    /// Threads or Salas; Inbox opens your room.
-    enum Tab: String { case inbox, threads, rooms }
+    /// The home's chips: the list itself, rooms with news, and the threads that are for you (the Inbox).
+    enum Filter: String { case all, unread, waiting }
     /// "Recentes" (newest first) or "Minha ordem" (your rail, with folders).
     enum Order: String { case recent, mine }
 
@@ -41,14 +40,9 @@ final class HomeModel {
     private(set) var searchResult: SearchResult?
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
-    /// Threads or Salas, the last one picked kept on this device (the web keeps it per browser). Threads first, as the web.
-    var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "").flatMap { $0 == .inbox ? nil : $0 } ?? .threads {
-        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "home.tab") }
-    }
-    /// Salas' "Não lidas": only rooms with news.
-    var unreadOnly = false
-    /// Your Inbox room, once opened (POST /api/smart-inbox).
-    private(set) var inboxID: String?
+    var filter: Filter = .all
+    /// A folder's chip: only that folder's rooms.
+    var folder: String?
     var order = Order(rawValue: UserDefaults.standard.string(forKey: "home.order") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(order.rawValue, forKey: "home.order") }
     }
@@ -83,7 +77,8 @@ final class HomeModel {
     var shown: [Book] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return rooms.filter { book in
-            (!unreadOnly || book.unread != .none)
+            (filter != .unread || book.unread != .none)
+                && (folder == nil || book.railFolder == folder)
                 && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
         }
     }
@@ -135,9 +130,12 @@ final class HomeModel {
             // Keep showing the last good list; say so only when there is none.
             if me == nil { state = .failed(error.localizedDescription) }
         }
-        if tab == .threads { await loadInbox() }
+        if filter == .waiting { await loadInbox() }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
     }
+
+    /// Your Inbox room, once opened (POST /api/smart-inbox).
+    private(set) var inboxID: String?
 
     /// Opens your Inbox (decocms/chat src/smartInbox.ts): its room, made on the first open. Every open also asks your
     /// agents for the day's review, at most once a day and only when one of yours is on there (the server decides).

@@ -19,7 +19,6 @@ struct MessageRow: View {
     @State private var confirmDelete = false
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
 
@@ -38,54 +37,20 @@ struct MessageRow: View {
         }
     }
 
-    /// room-shell.phone-layout: below 600 (an iPhone's compact width) the message is stacked: a 28 face on the name
-    /// line and the text under it, 28 from the edge, the whole width. From a tablet up, the 40 face column and text at 84.
-    private var stacked: Bool { sizeClass != .regular }
+    /// Yours: on the right, in the accent's bubble, without a face or a name (WhatsApp).
+    private var mine: Bool { model.isMine(message) }
+    /// A DM has two people: no faces and no names, as WhatsApp's.
+    private var dm: Bool { model.book.isDM }
 
     private var row: some View {
-        HStack(alignment: .top, spacing: 16) {
-            if !stacked {
-                if grouped {
-                    Color.clear.frame(width: 40, height: 1)
-                } else {
-                    faceButton(size: 40)
-                }
+        HStack(alignment: .top, spacing: 6) {
+            if mine {
+                Spacer(minLength: 56)
+            } else if !dm {
+                if grouped { Color.clear.frame(width: 28, height: 1) } else { faceButton(size: 28) }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                if let quoted = message.replyTo {
-                    quote(quoted)
-                }
-                if !grouped {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: stacked ? .center : .firstTextBaseline, spacing: 8) {
-                            if stacked { faceButton(size: 28) }
-                            Text(model.name(of: message)).font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.foreground)
-                            if message.isBot {
-                                // web BotTag: a small solid "BOT" pill in the mention purple.
-                                Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Theme.background)
-                                    .padding(.horizontal, 6).padding(.vertical, 1)
-                                    .background(Capsule().fill(Color(hex: 0x7C3AED)))
-                                    .accessibilityLabel("Bot")
-                                    .accessibilityIdentifier(A11y.Room.botTag(message.id))
-                            }
-                            Text(message.date, format: .dateTime.hour().minute())
-                                .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
-                        }
-                        // "via Decochat for iOS": the app it was sent from, when its author shows it. On a phone it is its
-                        // own line under the name, without the dot, as the web's at 390 px: next to the time, an agent's
-                        // app and model don't fit.
-                        if let via = message.viaLine {
-                            Text(verbatim: via).font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
-                                .lineLimit(1).truncationMode(.tail)
-                                .padding(.leading, stacked ? 36 : 0)
-                                .accessibilityIdentifier(A11y.Room.sentVia(message.id))
-                        }
-                    }
-                    .padding(.bottom, -2)
-                }
-                content
+            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                bubble
                 if !message.reactions.isEmpty {
                     reactions
                 }
@@ -110,16 +75,15 @@ struct MessageRow: View {
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 4)
                     .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
                 }
             }
-            Spacer(minLength: 0)
+            if !mine { Spacer(minLength: 40) }
         }
-        .padding(.horizontal, 28)
-        // 24 between people, 6 within a group: 3 of it below, so the lifted message isn't cut at its last line.
-        .padding(.top, grouped ? 3 : 21)
-        .padding(.bottom, 3)
+        .padding(.horizontal, 10)
+        // 10 between people, 3 within a group (WhatsApp's tight runs).
+        .padding(.top, grouped ? 1 : 8)
+        .padding(.bottom, 2)
         .offset(x: -dragX)
         .overlay(alignment: .trailing) {
             Image(systemName: "arrowshape.turn.up.left.fill")
@@ -142,7 +106,7 @@ struct MessageRow: View {
             // chat.scroll-anchor: the message a link pointed to, lit for a moment.
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
         }
-        .liftedPreview(top: grouped ? 0 : 10)
+        .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
         // selecionar/encaminhar, editar e apagar (as suas).
         .contextMenu {
@@ -175,6 +139,66 @@ struct MessageRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.message(message.id))
+    }
+
+    /// WhatsApp's bubble: the quote, the name (others, in a room), the message, and the time with ✓✓ in its corner.
+    /// The first of a run has the tail, on the top corner by the sender's side.
+    private var bubble: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let quoted = message.replyTo {
+                    quote(quoted)
+                }
+                if !grouped, !mine, !dm {
+                    HStack(spacing: 6) {
+                        Text(model.name(of: message)).font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.person(message.author))
+                        if message.isBot {
+                            // web BotTag: a small solid "BOT" pill in the mention purple.
+                            Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Theme.background)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(Color(hex: 0x7C3AED)))
+                                .accessibilityLabel("Bot")
+                                .accessibilityIdentifier(A11y.Room.botTag(message.id))
+                        }
+                    }
+                }
+                // "via Decochat for iOS": the app it was sent from, when its author shows it.
+                if !grouped, let via = message.viaLine {
+                    Text(verbatim: via).font(.system(size: 12)).foregroundStyle(Theme.mutedForeground)
+                        .lineLimit(1).truncationMode(.tail)
+                        .accessibilityIdentifier(A11y.Room.sentVia(message.id))
+                }
+                content
+            }
+            HStack(spacing: 3) {
+                Text(message.date, format: .dateTime.hour().minute())
+                if mine { checks }
+            }
+            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+            // Contain: else this id would hide the ✓✓'s own.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(A11y.Room.stamp(message.id))
+        }
+        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 5)
+        .background(Bubble(tail: grouped ? nil : mine ? .trailing : .leading).fill(mine ? Theme.bubbleMine : Theme.bubble)
+            .shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.bubble(message.id))
+    }
+
+    /// ✓✓ on yours: the accent once someone read it (chat.receipts), grey before.
+    private var checks: some View {
+        let read = !model.readers(of: message).isEmpty
+        return HStack(spacing: -6) {
+            Image(systemName: "checkmark")
+            Image(systemName: "checkmark")
+        }
+        .font(.system(size: 9, weight: .bold))
+        .foregroundStyle(read ? Theme.unread : Theme.mutedForeground)
+        .accessibilityLabel(read ? Text("Lida") : Text("Enviada"))
+        .accessibilityIdentifier(read ? A11y.Room.checksRead(message.id) : A11y.Room.checksSent(message.id))
     }
 
     private func act(_ action: MessageMenu.Action) {
@@ -273,40 +297,29 @@ struct MessageRow: View {
         }
     }
 
-    /// The message it answers, on a line of 22 above the name (web Message.svelte): its author's face 16, @name and
-    /// the start of its text; a line with a rounded corner ties it to this message's face. A tap scrolls there (chat.reply).
+    /// The message it answers, as WhatsApp's: a tinted block in the bubble with a bar in its author's colour, the name and
+    /// the start of its text. A tap scrolls there (chat.reply).
     private func quote(_ id: Int) -> some View {
         let original = model.message(id)
-        // Where this message's face is centred, from the content's leading edge, and how far the name starts.
-        let faceMid: CGFloat = stacked ? 14 : -36, nameX: CGFloat = stacked ? 36 : 0
+        let color = original.map { $0.isAgent && !$0.isBot ? Theme.agentName($0.via) : Theme.person($0.author) } ?? Theme.mutedForeground
         return Button { onQuote(id) } label: {
-            HStack(spacing: 6) {
-                if let original {
-                    Avatar(email: original.author, name: model.displayName(original.author),
-                           photoVersion: model.avatars[original.author], size: 16)
+            HStack(spacing: 0) {
+                Rectangle().fill(color).frame(width: 4)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(color).lineLimit(1)
+                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
+                        .font(.system(size: 13)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
-                Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground).lineLimit(1)
-                    .layoutPriority(1)
-                Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
-                    .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                Spacer(minLength: 0)
             }
-            .frame(height: 22)
-            .padding(.leading, nameX)
+            .background(Theme.foreground.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .topLeading) {
-            // The tie: from the middle of the quote line, left and down to the face below.
-            Path { path in
-                path.move(to: CGPoint(x: nameX - 4, y: 11))
-                path.addLine(to: CGPoint(x: faceMid + 8, y: 11))
-                path.addQuadCurve(to: CGPoint(x: faceMid, y: 19), control: CGPoint(x: faceMid, y: 11))
-                path.addLine(to: CGPoint(x: faceMid, y: 26))
-            }
-            .stroke(Theme.border, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            .allowsHitTesting(false)
-        }
         .accessibilityIdentifier(A11y.Room.quote(message.id))
     }
 
@@ -553,8 +566,8 @@ struct AudioChip: View {
 extension View {
     /// What a long press lifts: without a background of its own a view is lifted see-through, its text over its
     /// neighbours'. Opaque, with rounded corners. Goes right before `.contextMenu`.
-    func liftedPreview(top: CGFloat = 0) -> some View {
-        background(Theme.background)
+    func liftedPreview(top: CGFloat = 0, fill: Color = Theme.background) -> some View {
+        background(fill)
             .contentShape(.contextMenuPreview, LiftedShape(top: top))
     }
 
@@ -659,5 +672,27 @@ extension HookFace where Placeholder == AnyView {
                 Image(systemName: "bolt.horizontal.fill").foregroundStyle(Theme.mutedForeground)
             })
         }
+    }
+}
+
+/// A message bubble: rounded, and the first of a run with a small tail out of its top corner on the sender's side.
+struct Bubble: Shape {
+    enum Side { case leading, trailing }
+    let tail: Side?
+
+    func path(in rect: CGRect) -> Path {
+        let lead: CGFloat = tail == .leading ? 0 : 12, trail: CGFloat = tail == .trailing ? 0 : 12
+        var path = UnevenRoundedRectangle(topLeadingRadius: lead, bottomLeadingRadius: 12, bottomTrailingRadius: 12,
+                                          topTrailingRadius: trail, style: .continuous).path(in: rect)
+        guard let tail else { return path }
+        // The ear: a small triangle out of the square corner, its outer edge slightly curved.
+        let x = tail == .leading ? rect.minX : rect.maxX, out: CGFloat = tail == .leading ? -8 : 8
+        var ear = Path()
+        ear.move(to: CGPoint(x: x, y: rect.minY))
+        ear.addLine(to: CGPoint(x: x + out, y: rect.minY))
+        ear.addQuadCurve(to: CGPoint(x: x, y: rect.minY + 12), control: CGPoint(x: x + out * 0.15, y: rect.minY + 3))
+        ear.closeSubpath()
+        path.addPath(ear)
+        return path
     }
 }

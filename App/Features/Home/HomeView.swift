@@ -38,31 +38,34 @@ struct HomeView: View {
     }
 
     var body: some View {
+        // One stack over the tabs: a room covers the tab bar, as a chat does in WhatsApp.
         NavigationStack(path: $path) {
-            Group {
-                if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
-                    OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
-                } else {
-                    VStack(spacing: 0) {
-                        header
-                        content
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        VStack(spacing: 0) {
-                            if model.state == .ready, model.tab == .rooms {
-                                AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
-                            }
-                            phoneTabs(.home)
-                        }
-                    }
-                }
+            // Tab items take no identifier (one on a tab's content would hide every id inside it): tests go by label.
+            TabView(selection: tabSelection) {
+                // Your Inbox (web PhoneTabs): a room of your own, so the tab opens it over the bar, as any room.
+                Color.clear
+                    .tabItem { Label("Inbox", systemImage: "cube") }
+                    .tag(HomeTab.inbox)
+                chats
+                    .tabItem { Label("Conversas", systemImage: "bubble.left.and.bubble.right") }
+                    .tag(HomeTab.chats)
+                    .badge(model.unreadCount)
+                forYou
+                    .tabItem { Label("Pra você", systemImage: "tray") }
+                    .tag(HomeTab.forYou)
+                    .badge(model.waitingCount)
+                you
+                    .tabItem { Label("Você", systemImage: "person.crop.circle") }
+                    .tag(HomeTab.you)
             }
-            .background(Theme.background)
+            // The tab bar in the accent; what's inside keeps the app's tint.
+            .tint(Theme.unread)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
-                let inbox = SmartInbox.isID(link.roomID)
                 RoomGate(link: link, api: model.api, auth: auth,
-                         known: inbox ? model.inboxBook(link.roomID) : (model.me?.books.first { $0.id == link.roomID }),
+                         // The Inbox is in no list of rooms: its row is made here, so it opens without asking for access.
+                         known: SmartInbox.isID(link.roomID) ? model.inboxBook(link.roomID)
+                             : model.me?.books.first(where: { $0.id == link.roomID }),
                          waits: model.me?.waits ?? [],
                          unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
@@ -70,8 +73,6 @@ struct HomeView: View {
                     .environment(\.roomSwitching, RoomSwitching(model: model,
                                                                  open: { path = NavigationPath([RoomLink(roomID: $0)]) },
                                                                  home: { path = NavigationPath() }))
-                    // The Inbox keeps the bar at its foot, as on the web: Threads and Salas go back to the home.
-                    .safeAreaInset(edge: .bottom, spacing: 0) { if inbox { phoneTabs(.inbox) } }
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
@@ -117,6 +118,8 @@ struct HomeView: View {
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
         }
         .task {
+            // A device that left the app on Pra você comes back to it, with its list.
+            syncFilter()
             await model.load()
             model.goLive(auth: auth)
             await AppBadge.askPermission()
@@ -127,26 +130,34 @@ struct HomeView: View {
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
-        .onChange(of: model.tab) { _, now in if now == .threads { Task { await model.loadInbox() } } }
+        .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
     }
 
     private func open(_ link: RoomLink) { path.append(link) }
 
-    private enum Place { case home, inbox }
+    /// The tab bar's places (WhatsApp's, without Ligações: the app has calls in a room but no call log), after your
+    /// Inbox. The raw values are the web's names (Threads, Salas), kept on this device as `home.tab`.
+    enum HomeTab: String, Hashable { case inbox, chats = "rooms", forYou = "threads", you }
+    @State private var tab = HomeTab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "")
+        .flatMap { $0 == .inbox ? nil : $0 } ?? .chats
 
-    /// The bar at the foot (web PhoneTabs): on the home it shows Threads or Salas; in your Inbox, Inbox.
-    private func phoneTabs(_ place: Place) -> some View {
-        PhoneTabs(current: place == .inbox ? .inbox : model.tab, threadsCount: model.waitingCount) { tab in
-            if tab == .inbox {
-                openInbox()
-            } else {
-                model.tab = tab
-                if place == .inbox { path = NavigationPath() }
-            }
-        }
+    /// Pra você is the home's thread list: the tab and `model.filter` move together, so the model keeps loading it.
+    /// Inbox is not a place on the bar: it opens your room and the bar stays where it was.
+    private var tabSelection: Binding<HomeTab> {
+        Binding(get: { tab }, set: { now in
+            if now == .inbox { openInbox(); return }
+            tab = now
+            UserDefaults.standard.set(now.rawValue, forKey: "home.tab")
+            syncFilter()
+        })
     }
 
-    /// Opens your Inbox room (POST /api/smart-inbox, which also asks your agents for the day's review).
+    private func syncFilter() {
+        model.filter = tab == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+    }
+
+    /// Opens your Inbox room (POST /api/smart-inbox, which also asks your agents for the day's review), or its
+    /// "Seus agents".
     private func openInbox(then agents: Bool = false) {
         Task {
             do {
@@ -158,43 +169,66 @@ struct HomeView: View {
         }
     }
 
-    /// The PWA's phone home bar (web HomePanel): a 28 pt title, + for a new room
-    /// or message, your account, a search pill, and the filter chips.
+    /// Conversas: the list under its header, and the ask bar.
+    private var chats: some View {
+        Group {
+            if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
+                OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    content
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if model.state == .ready, !organizing {
+                        AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
+                    }
+                }
+            }
+        }
+        .background(Theme.background)
+        .tint(Theme.foreground)
+    }
+
+    /// Pra você (inbox.threads): the threads for you, under what waits on you outside a thread.
+    private var forYou: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Pra você")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
+        }
+        .background(Theme.background)
+        .tint(Theme.foreground)
+    }
+
+    /// Você: your settings, as a place of its own.
+    private var you: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Você")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            if let me = model.me {
+                SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true) { await model.load() }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .tint(Theme.foreground)
+    }
+
+    /// WhatsApp's home bar: ⋯ (your account and the rest) on the left, guide and + on the right, then the large
+    /// "Conversas", a full-width search field and the filter chips.
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text("Conversas")
-                    .font(.system(size: 28, weight: .bold)).tracking(-0.4)
-                    .foregroundStyle(Theme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                // navigation.guide: the guide is a room of your own the server keeps up to date.
-                Button {
-                    Task {
-                        if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
-                        do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
-                    }
-                } label: {
-                    Image(systemName: "book").font(.system(size: 17, weight: .medium))
-                        .frame(width: 40, height: 40).background(Circle().fill(Theme.muted))
-                }
-                .foregroundStyle(Theme.foreground)
-                .accessibilityLabel("Guia do deco.chat")
-                .accessibilityIdentifier(A11y.Home.guide)
-                StillMenu(key: []) {
-                    Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
-                        .accessibilityIdentifier(A11y.Home.newRoom)
-                    Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
-                        .accessibilityIdentifier(A11y.Home.newMessage)
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 20, weight: .medium))
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(Theme.muted))
-                }
-                .accessibilityLabel("Novo")
-                .accessibilityIdentifier(A11y.Home.plus)
                 let me = model.me, unread = me?.unreadForYou ?? 0
-                StillMenu(key: [me?.email, me?.name, me?.avatar, unread]) {
+                StillMenu(key: [me?.email, me?.name, unread]) {
                     if let me { Text(me.email) }
                     Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
                         .accessibilityIdentifier(A11y.Home.agents)
@@ -207,61 +241,106 @@ struct HomeView: View {
                     Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
                         .accessibilityIdentifier(A11y.Home.signOut)
                 } label: {
-                    Avatar(email: me?.email ?? "", name: me?.name ?? me?.email ?? "?", photoVersion: me?.avatar, size: 34)
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
                         .overlay(alignment: .topTrailing) {
                             // user-center.count: unread conversations addressed to you.
                             if unread > 0 {
                                 Text("\(unread)").font(.system(size: 10, weight: .bold)).monospacedDigit()
                                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                                    .offset(x: 5, y: -4)
+                                    .offset(x: 4, y: -3)
                                     .accessibilityIdentifier(A11y.Home.centerCount)
                             }
                         }
                 }
+                .foregroundStyle(Theme.foreground)
                 .accessibilityLabel("Conta")
                 .accessibilityIdentifier(A11y.Home.account)
-            }
-            .frame(height: 56)
-
-            // Salas: the search and its tools, Não lidas and your order. The old "Todas · Pra você" chips are the bar at
-            // the foot now.
-            if model.tab == .rooms {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
-                    TextField("Buscar", text: $model.query)
-                        .font(.system(size: 17))
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier(A11y.Home.search)
-                    if !model.query.isEmpty {
-                        Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .foregroundStyle(Theme.mutedForeground)
-                            .accessibilityLabel("Limpar busca")
+                Spacer()
+                // navigation.guide: the guide is a room of your own the server keeps up to date.
+                Button {
+                    Task {
+                        if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
+                        do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
                     }
+                } label: {
+                    Image(systemName: "book").font(.system(size: 17, weight: .medium))
+                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .background(Capsule().fill(Theme.muted))
+                .foregroundStyle(Theme.foreground)
+                .accessibilityLabel("Guia do deco.chat")
+                .accessibilityIdentifier(A11y.Home.guide)
+                StillMenu(key: []) {
+                    Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
+                        .accessibilityIdentifier(A11y.Home.newRoom)
+                    Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
+                        .accessibilityIdentifier(A11y.Home.newMessage)
+                } label: {
+                    // WhatsApp's round + in the accent: deco's purple, not WhatsApp's green.
+                    Image(systemName: "plus").font(.system(size: 18, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Theme.unread))
+                        .foregroundStyle(Theme.background)
+                }
+                .accessibilityLabel("Novo")
+                .accessibilityIdentifier(A11y.Home.plus)
+            }
+            .frame(height: 44)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        if model.unreadCount > 0 || model.unreadOnly { unreadChip }
-                        // navigation.reorder: newest first, or your own order with folders.
-                        Button { model.order = model.order == .recent ? .mine : .recent } label: {
-                            Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
-                                .font(.system(size: 15, weight: .medium))
-                                .padding(.horizontal, 14).frame(height: 32)
-                                .overlay(Capsule().stroke(Theme.border))
-                                .foregroundStyle(Theme.mutedForeground)
+            Text("Conversas")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
+                TextField("Buscar", text: $model.query)
+                    .font(.system(size: 17))
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier(A11y.Home.search)
+                if !model.query.isEmpty {
+                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .foregroundStyle(Theme.mutedForeground)
+                        .accessibilityLabel("Limpar busca")
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip(Text("Todas"), count: nil, on: model.filter == .all && model.folder == nil) { model.filter = .all; model.folder = nil }
+                        .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.all.rawValue))
+                    chip(Text("Não lidas"), count: model.unreadCount > 0 ? model.unreadCount : nil, on: model.filter == .unread) {
+                        model.filter = .unread; model.folder = nil
+                    }
+                    .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.unread.rawValue))
+                    // navigation.reorder: newest first, or your own order with folders.
+                    Button { model.order = model.order == .recent ? .mine : .recent } label: {
+                        Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
+                            .font(.system(size: 15, weight: .medium))
+                            .padding(.horizontal, 14).frame(height: 32)
+                            .overlay(Capsule().stroke(Theme.border))
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(A11y.Home.order)
+                    if model.order == .mine {
+                        Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
+                            .font(.system(size: 15, weight: .semibold))
+                            .padding(.horizontal, 6).frame(height: 32)
+                            .accessibilityIdentifier(A11y.Home.organize)
+                    }
+                    // Your folders as WhatsApp's lists, each with its rooms' news; after the order, which is the whole list's.
+                    ForEach(model.me?.folders ?? []) { folder in
+                        let count = model.rooms.filter { $0.railFolder == folder.id && $0.unread != .none }.count
+                        chip(Text(verbatim: folder.name?.isEmpty == false ? folder.name! : String(localized: "Pasta")),
+                             count: count > 0 ? count : nil, on: model.folder == folder.id) {
+                            model.filter = .all; model.folder = folder.id
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier(A11y.Home.order)
-                        if model.order == .mine {
-                            Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
-                                .font(.system(size: 15, weight: .semibold))
-                                .padding(.horizontal, 6).frame(height: 32)
-                                .accessibilityIdentifier(A11y.Home.organize)
-                        }
+                        .accessibilityIdentifier(A11y.Home.folderChip(folder.id))
                     }
                 }
             }
@@ -270,22 +349,20 @@ struct HomeView: View {
         .padding(.bottom, 8)
     }
 
-    /// "Não lidas": on, only the rooms with news; again, all of them.
-    private var unreadChip: some View {
-        let on = model.unreadOnly
-        return Button { model.unreadOnly.toggle() } label: {
+    /// A filter chip: on, the accent's tint behind the accent; off, muted.
+    private func chip(_ label: Text, count: Int?, on: Bool, select: @escaping () -> Void) -> some View {
+        Button(action: select) {
             HStack(spacing: 5) {
-                Text("Não lidas")
-                Text("\(model.unreadCount)").monospacedDigit()
+                label
+                if let count { Text("\(count)").monospacedDigit() }
             }
-            .font(.system(size: 15, weight: .medium))
+            .font(.system(size: 15, weight: on ? .semibold : .medium))
             .padding(.horizontal, 14).frame(height: 32)
-            .background(Capsule().fill(on ? Theme.primary : Theme.muted))
-            .foregroundStyle(on ? Theme.primaryForeground : Theme.mutedForeground)
+            .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
+            .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(A11y.Home.chip("unread"))
     }
 
     @ViewBuilder private var content: some View {
@@ -301,8 +378,6 @@ struct HomeView: View {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
             .accessibilityIdentifier(A11y.Home.error)
-        case .ready where model.tab == .threads:
-            InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
         case .ready:
             list
         }
@@ -339,6 +414,21 @@ struct HomeView: View {
     private var list: some View {
         List {
             waiting
+            if model.filter == .all, model.folder == nil, model.query.isEmpty, !organizing {
+                // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
+                NavigationLink(value: HomeScreen.archived) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "archivebox").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground)
+                            .frame(width: 56)
+                        Text("Arquivadas").font(.body.weight(.semibold)).foregroundStyle(Theme.foreground)
+                    }
+                }
+                .hidesLinkIndicator()
+                .accessibilityIdentifier(A11y.Home.archivedEntry)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowBackground(Theme.background)
+                .listRowSeparator(.hidden)
+            }
             if showsRail {
                 rail
             } else {
@@ -375,7 +465,7 @@ struct HomeView: View {
 
     /// Long press on a room (navigation.room-menu).
     /// Your order with folders shows when nothing narrows the list.
-    private var showsRail: Bool { model.order == .mine && !model.unreadOnly && model.query.isEmpty }
+    private var showsRail: Bool { model.order == .mine && model.filter == .all && model.folder == nil && model.query.isEmpty }
 
     private func roomLink(_ book: Book, inFolder: Bool = false) -> some View {
         NavigationLink(value: RoomLink(roomID: book.id)) {
@@ -383,9 +473,11 @@ struct HomeView: View {
         }
         .hidesLinkIndicator()
         .accessibilityIdentifier(A11y.Home.row(book.id))
-        .listRowInsets(EdgeInsets(top: 7, leading: inFolder ? 36 : 16, bottom: 7, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 8, leading: inFolder ? 36 : 16, bottom: 8, trailing: 16))
         .listRowBackground(Theme.background)
-        .listRowSeparator(.hidden)
+        // WhatsApp's thin line, from the text on (RoomRow's alignment guide), not under the face.
+        .listRowSeparator(.visible)
+        .listRowSeparatorTint(Theme.border)
         .swipeActions(edge: .leading) {
             if book.unread != .none {
                 Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
