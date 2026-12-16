@@ -94,41 +94,8 @@ struct RoomView: View {
                 tapped = nil
                 Task { await follow(link) }
             }
-            .overlay(alignment: .top) {
-                // Under the thread sheet, "Deletar thread"'s notice shows in the sheet instead (ThreadsSheet).
-                if let notice = model.notice, !(showThreads && model.noticeOfKill) {
-                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
-                               id: A11y.Room.notice, undoID: A11y.Room.noticeUndo)
-                        .padding(.top, 6)
-                }
-            }
-            .task(id: model.notice) {
-                // A notice goes after 3 s; one with "Desfazer" stays the model's undoWindow (5 s) instead.
-                guard model.notice != nil, model.noticeUndo == nil else { return }
-                do {
-                    try await Task.sleep(nanoseconds: 3_000_000_000)
-                    model.notice = nil
-                } catch {}
-            }
-            // room-shell.rename-thread: the ⋮'s dialog, as the web's on a phone (RoomHeader.svelte).
-            .alert("Renomear thread", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Nome da thread", text: Binding(get: { renameDraft }, set: { renameDraft = RoomModel.clamped($0) }))
-                    .submitLabel(.done)
-                    .onSubmit(saveRename)
-                    .accessibilityIdentifier(A11y.Room.renameField)
-                Button("Cancelar", role: .cancel) { renaming = nil }
-                Button("Salvar", action: saveRename)
-                    .disabled(RoomModel.renamedTitle(renameDraft, shown: model.threadTitle) == nil)
-                    .accessibilityIdentifier(A11y.Room.renameSave)
-            }
-            // The field opens with its title selected, so typing replaces it.
-            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
-                guard renaming != nil, let field = note.object as? UITextField else { return }
-                DispatchQueue.main.async { field.selectAll(nil) }
-            }
-            // Another thread on screen, or no longer yours to rename: the dialog closes without saving.
-            .onChange(of: model.thread) { _, _ in renaming = nil }
-            .onChange(of: model.canRenameThread) { _, can in if !can { renaming = nil } }
+            .modifier(RoomNotice(model: model, underSheet: showThreads))
+            .modifier(RenameThreadDialog(model: model, renaming: $renaming, draft: $renameDraft))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(model.thread != RoomModel.main)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -189,19 +156,7 @@ struct RoomView: View {
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
                     StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable]) {
-                        // room-shell.rename-thread, room-sidebar.kill-thread: on top, then a divider, as the web's ⋮ on a
-                        // phone (RoomHeader.svelte); "Deletar thread" only where you can also rename.
-                        if renamable, let epic {
-                            Button { startRenaming(epic.id) } label: { Label("Renomear thread", systemImage: "pencil") }
-                                .accessibilityIdentifier(A11y.Room.renameThread)
-                            if killable {
-                                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "header") } } label: {
-                                    Label("Deletar thread", systemImage: "trash")
-                                }
-                                .accessibilityIdentifier(A11y.Room.killThreadMenu)
-                            }
-                            Divider()
-                        }
+                        if renamable, let epic { renameAndDelete(epic.id, killable: killable) }
                         if let call {
                             // call.start-join
                             Button(action: startCall) { Label(call, systemImage: "phone") }
@@ -842,18 +797,24 @@ private struct DaySeparator: View {
 }
 
 extension RoomView {
+    /// room-shell.rename-thread, room-sidebar.kill-thread: the top of the open thread's ⋮, then a divider, as the web's
+    /// ⋮ on a phone (RoomHeader.svelte); "Deletar thread" only where you can also rename.
+    @ViewBuilder private func renameAndDelete(_ id: String, killable: Bool) -> some View {
+        Button { startRenaming(id) } label: { Label("Renomear thread", systemImage: "pencil") }
+            .accessibilityIdentifier(A11y.Room.renameThread)
+        if killable {
+            Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
+                Label("Deletar thread", systemImage: "trash")
+            }
+            .accessibilityIdentifier(A11y.Room.killThreadMenu)
+        }
+        Divider()
+    }
+
     /// Opens "Renomear thread" with the title as it is now (not as the menu last drew it).
     private func startRenaming(_ id: String) {
         renameDraft = model.epics.first { $0.id == id }?.title ?? ""
         renaming = id
-    }
-
-    /// Salvar, or the keyboard's return: sends the new title (if there is one to save) and closes.
-    private func saveRename() {
-        guard let id = renaming else { return }
-        renaming = nil
-        let draft = renameDraft
-        Task { await model.renameThread(id, to: draft) }
     }
 
     private func copyThreadLink(_ epic: Epic) {
@@ -1135,6 +1096,67 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
         if pan.state == .ended, pan.translation(in: pan.view).x >= 60 {
             back()
         }
+    }
+}
+
+/// The room's notice, on top: gone after 3 s; after "Deletar thread" it carries "Desfazer" and stays the model's
+/// undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead (ThreadsSheet).
+private struct RoomNotice: ViewModifier {
+    let model: RoomModel
+    let underSheet: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let notice = model.notice, !(underSheet && model.noticeOfKill) {
+                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
+                               id: A11y.Room.notice, undoID: A11y.Room.noticeUndo)
+                        .padding(.top, 6)
+                }
+            }
+            .task(id: model.notice) {
+                guard model.notice != nil, model.noticeUndo == nil else { return }
+                do {
+                    try await Task.sleep(nanoseconds: 3_000_000_000)
+                    model.notice = nil
+                } catch {}
+            }
+    }
+}
+
+/// room-shell.rename-thread: the ⋮'s "Renomear thread" dialog, as the web's on a phone (RoomHeader.svelte). The field
+/// opens with the title selected; Salvar (or return) sends a new title; it closes without saving when another thread
+/// comes on screen or you can no longer rename this one.
+private struct RenameThreadDialog: ViewModifier {
+    let model: RoomModel
+    @Binding var renaming: String?
+    @Binding var draft: String
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Renomear thread", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nome da thread", text: Binding(get: { draft }, set: { draft = RoomModel.clamped($0) }))
+                    .submitLabel(.done)
+                    .onSubmit(save)
+                    .accessibilityIdentifier(A11y.Room.renameField)
+                Button("Cancelar", role: .cancel) { renaming = nil }
+                Button("Salvar", action: save)
+                    .disabled(RoomModel.renamedTitle(draft, shown: model.threadTitle) == nil)
+                    .accessibilityIdentifier(A11y.Room.renameSave)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                guard renaming != nil, let field = note.object as? UITextField else { return }
+                DispatchQueue.main.async { field.selectAll(nil) }
+            }
+            .onChange(of: model.thread) { _, _ in renaming = nil }
+            .onChange(of: model.canRenameThread) { _, can in if !can { renaming = nil } }
+    }
+
+    private func save() {
+        guard let id = renaming else { return }
+        renaming = nil
+        let text = draft
+        Task { await model.renameThread(id, to: text) }
     }
 }
 
