@@ -286,6 +286,12 @@ struct RoomView: View {
             .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
+    // ponytail: measured, not derived from the bar's layout; re-measure if a new iOS folds the buttons again.
+    private static var glassSlack: CGFloat {
+        if #available(iOS 27, *) { return 0 }
+        return 20
+    }
+
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
         // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
@@ -323,7 +329,10 @@ struct RoomView: View {
             // without a cap the bar pushes those into its overflow menu.
             // "Doc 1/2" is wider than the bare icon. A group's bar has two buttons (Pessoas, ⋮), not three:
             // its title takes that room ("Rafael, Valls" whole on the iPhone Air, not "Rafa…").
-            .frame(maxWidth: max(80, width - (model.book.isGroup ? 215 : model.epic?.tasks.isEmpty == false ? 310 : 270)),
+            // iOS 26 spaces the glass buttons wider than iOS 27: on the iPhone Air (iOS 26.5) the bar folded Doc and
+            // Pessoas into its overflow until the title gave up between 4 and 10pt more; 20 leaves room for both.
+            .frame(maxWidth: max(80, width - (model.book.isGroup ? 215 : model.epic?.tasks.isEmpty == false ? 310 : 270)
+                                 - Self.glassSlack),
                    alignment: .leading)
         }
         .accessibilityIdentifier(A11y.Room.title)

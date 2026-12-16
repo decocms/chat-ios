@@ -13,7 +13,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test:
-    runs-on: macos-26
+    # The Xcode 27 image: macos-26 tops out at Xcode 26.6 and iOS 26.5, where 31 UI tests failed that pass on the
+    # iOS 27 simulator every Mac here runs (iOS 26.5 lays the glass bar out wider and doesn't expose tab badges).
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +26,13 @@ jobs:
           echo "$xcode"
       - name: Tools (XcodeGen, xcbeautify)
         run: brew install xcodegen xcbeautify
+      - name: Pin the iPhone Air on iOS 27.0, the simulator `make test` runs on locally (scripts/sim.sh reads .simulator)
+        run: |
+          xcrun simctl list devices available -j | /usr/bin/python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"].get("com.apple.CoreSimulator.SimRuntime.iOS-27-0", [])
+          print(next(d["udid"] for d in devices if d["name"] == "iPhone Air"))' > .simulator
+          cat .simulator
       - name: Build
         run: make build
       - name: Test (unit + UI) and collect the UI tests' screenshots
@@ -33,4 +42,11 @@ jobs:
         with:
           name: screenshots
           path: artifacts/*.png
+          if-no-files-found: ignore
+      # The failing state (screen recordings, the tree each failed query saw), for `xcrun xcresulttool export attachments`.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcresult
+          path: .build/DerivedData/Logs/Test/*.xcresult
           if-no-files-found: ignore
