@@ -3,7 +3,7 @@ import SwiftUI
 /// The phone's thread drawer (room-sidebar.phone-drawer): the room itself, its
 /// threads under Minhas / Abertas / Feitas (sub-threads under their parent),
 /// @vibe's suggestions, and Fixados. Each row shows its task progress, a dot for
-/// news and what waits on you; a long press marks it done or reopens it.
+/// news and what waits on you; a long press marks it done or reopens it, copies its link and, for who may, deletes it.
 struct ThreadsSheet: View {
     let model: RoomModel
     let open: (String) -> Void
@@ -70,7 +70,8 @@ struct ThreadsSheet: View {
                                 .padding(.leading, CGFloat(item.depth) * 18)
                         }
                         .accessibilityIdentifier(A11y.Room.thread(epic.id))
-                        // room-sidebar.thread-menu: two items, done/reopen and the link.
+                        // room-sidebar.thread-menu: done/reopen and the link; then, for who may, "Deletar thread"
+                        // (room-sidebar.kill-thread), last, after a divider, as on the web.
                         .contextMenu {
                             if epic.isDone {
                                 Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", systemImage: "arrow.uturn.backward") }
@@ -82,6 +83,13 @@ struct ThreadsSheet: View {
                                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
                             } label: { Label("Copiar link da thread", systemImage: "link") }
                             .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
+                            if model.canKill(epic) {
+                                Divider()
+                                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "menu") } } label: {
+                                    Label("Deletar thread", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier(A11y.Room.killThread(epic.id))
+                            }
                         }
                     }
                     .onMove(perform: editing && tab == .open ? move : nil)
@@ -127,6 +135,14 @@ struct ThreadsSheet: View {
                 }
             }
             .listStyle(.plain)
+            // The sheet covers the room: "Deletar thread"'s notice (and its Desfazer) shows here too.
+            .overlay(alignment: .bottom) {
+                if model.noticeOfKill, let notice = model.notice {
+                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
+                               id: A11y.Room.threadsNotice, undoID: A11y.Room.threadsNoticeUndo)
+                        .padding(.bottom, 12)
+                }
+            }
             .environment(\.editMode, .constant(editing ? .active : .inactive))
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)

@@ -42,6 +42,9 @@ struct RoomView: View {
     @State private var showPoll = false
     /// "Seus agents" of your Inbox.
     @State private var inboxAgents = false
+    /// room-shell.rename-thread: the thread whose "Renomear thread" dialog is open, and what is typed in it.
+    @State private var renaming: String?
+    @State private var renameDraft = ""
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -92,15 +95,40 @@ struct RoomView: View {
                 Task { await follow(link) }
             }
             .overlay(alignment: .top) {
-                if let notice = model.notice {
-                    Text(notice).font(.footnote.weight(.medium))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(.bar))
+                // Under the thread sheet, "Deletar thread"'s notice shows in the sheet instead (ThreadsSheet).
+                if let notice = model.notice, !(showThreads && model.noticeOfKill) {
+                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
+                               id: A11y.Room.notice, undoID: A11y.Room.noticeUndo)
                         .padding(.top, 6)
-                        .accessibilityIdentifier(A11y.Room.notice)
-                        .task { try? await Task.sleep(nanoseconds: 3_000_000_000); model.notice = nil }
                 }
             }
+            .task(id: model.notice) {
+                // A notice goes after 3 s; one with "Desfazer" stays the model's undoWindow (5 s) instead.
+                guard model.notice != nil, model.noticeUndo == nil else { return }
+                do {
+                    try await Task.sleep(nanoseconds: 3_000_000_000)
+                    model.notice = nil
+                } catch {}
+            }
+            // room-shell.rename-thread: the ⋮'s dialog, as the web's on a phone (RoomHeader.svelte).
+            .alert("Renomear thread", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nome da thread", text: Binding(get: { renameDraft }, set: { renameDraft = RoomModel.clamped($0) }))
+                    .submitLabel(.done)
+                    .onSubmit(saveRename)
+                    .accessibilityIdentifier(A11y.Room.renameField)
+                Button("Cancelar", role: .cancel) { renaming = nil }
+                Button("Salvar", action: saveRename)
+                    .disabled(RoomModel.renamedTitle(renameDraft, shown: model.threadTitle) == nil)
+                    .accessibilityIdentifier(A11y.Room.renameSave)
+            }
+            // The field opens with its title selected, so typing replaces it.
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                guard renaming != nil, let field = note.object as? UITextField else { return }
+                DispatchQueue.main.async { field.selectAll(nil) }
+            }
+            // Another thread on screen, or no longer yours to rename: the dialog closes without saving.
+            .onChange(of: model.thread) { _, _ in renaming = nil }
+            .onChange(of: model.canRenameThread) { _, can in if !can { renaming = nil } }
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(model.thread != RoomModel.main)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -159,7 +187,21 @@ struct RoomView: View {
                     }
                     let epic = model.epic, call = model.callsOn ? callLabel : nil
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
+                    let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable]) {
+                        // room-shell.rename-thread, room-sidebar.kill-thread: on top, then a divider, as the web's ⋮ on a
+                        // phone (RoomHeader.svelte); "Deletar thread" only where you can also rename.
+                        if renamable, let epic {
+                            Button { startRenaming(epic.id) } label: { Label("Renomear thread", systemImage: "pencil") }
+                                .accessibilityIdentifier(A11y.Room.renameThread)
+                            if killable {
+                                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "header") } } label: {
+                                    Label("Deletar thread", systemImage: "trash")
+                                }
+                                .accessibilityIdentifier(A11y.Room.killThreadMenu)
+                            }
+                            Divider()
+                        }
                         if let call {
                             // call.start-join
                             Button(action: startCall) { Label(call, systemImage: "phone") }
@@ -800,6 +842,20 @@ private struct DaySeparator: View {
 }
 
 extension RoomView {
+    /// Opens "Renomear thread" with the title as it is now (not as the menu last drew it).
+    private func startRenaming(_ id: String) {
+        renameDraft = model.epics.first { $0.id == id }?.title ?? ""
+        renaming = id
+    }
+
+    /// Salvar, or the keyboard's return: sends the new title (if there is one to save) and closes.
+    private func saveRename() {
+        guard let id = renaming else { return }
+        renaming = nil
+        let draft = renameDraft
+        Task { await model.renameThread(id, to: draft) }
+    }
+
     private func copyThreadLink(_ epic: Epic) {
         UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
         model.notice = String(localized: "Link da thread copiado")
@@ -1079,5 +1135,28 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
         if pan.state == .ended, pan.translation(in: pan.view).x >= 60 {
             back()
         }
+    }
+}
+
+/// The room's notice capsule. After "Deletar thread" it carries "Desfazer" (room-sidebar.kill-thread).
+struct NoticePill: View {
+    let text: String
+    let undo: (() -> Void)?
+    let id: String
+    let undoID: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(text).font(.footnote.weight(.medium))
+                .accessibilityIdentifier(id)
+            if let undo {
+                Button("Desfazer", action: undo)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.link)
+                    .accessibilityIdentifier(undoID)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Capsule().fill(.bar))
+        .accessibilityElement(children: .contain)
     }
 }

@@ -16,7 +16,14 @@ final class RoomModel {
     var agentAvatars: [String: Double] = [:]
     private(set) var members: [String] = []
     private(set) var online: [String] = []
+    /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
     private(set) var epics: [Epic] = []
+    /// The room's copy of its threads (state, epics, epicsPatch).
+    private var roomEpics: [Epic] = [] { didSet { settle(); redraw() } }
+    /// Threads killed here, hidden until the room's copy drops them (or "Desfazer" / a refusal brings them back).
+    private var killing: Set<String> = [] { didSet { redraw() } }
+    /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
+    private var renaming: [String: String] = [:] { didSet { redraw() } }
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
     private var serverThreadsForYou: [String: [String]]?
@@ -56,7 +63,11 @@ final class RoomModel {
     /// What waits on you in this room, from /api/me (room-sidebar.thread-row).
     var waits: [Me.Wait] = []
     /// The last command error, for a toast.
-    var notice: String?
+    var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
+    /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.
+    private(set) var noticeUndo: NoticeUndo?
+    /// The notice is about "Deletar thread" (the undo, or what came of it): the thread sheet shows it too.
+    private(set) var noticeOfKill = false
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
@@ -284,7 +295,7 @@ final class RoomModel {
     private func saveCache() {
         guard loaded, !HomeModel.usesSampleData else { return }
         var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
-                                    names: names, epics: epics, members: members, online: [], unread: [], full: [])
+                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [])
         snapshot.avatars = avatars
         snapshot.forYou = serverThreadsForYou
         let name = "room-\(book.id).json"
@@ -307,7 +318,7 @@ final class RoomModel {
             avatars = snapshot.avatars ?? avatars
             members = snapshot.members ?? members
             online = snapshot.online ?? online
-            epics = snapshot.epics ?? epics
+            roomEpics = snapshot.epics ?? roomEpics
             unreadThreads = Set(snapshot.unread ?? [])
             serverThreadsForYou = snapshot.forYou
             complete = Set(snapshot.full ?? [])
@@ -352,7 +363,9 @@ final class RoomModel {
         case let .moved(id, thread):
             byID[id]?.thread = thread
         case let .epics(epics):
-            self.epics = epics
+            roomEpics = epics
+        case let .epicsPatch(changed, order):
+            roomEpics = Self.patched(roomEpics, changed: changed, order: order)
         case let .online(online):
             self.online = online
         case let .members(members, names, avatars, pending, invited, requests):
@@ -673,15 +686,15 @@ final class RoomModel {
     // MARK: Tasks (tasks.*)
 
     private func changeTask(_ id: String, in epic: String, _ change: (inout [Epic.Task]) -> Void) {
-        guard let i = epics.firstIndex(where: { $0.id == epic }) else { return }
-        var tasks = epics[i].tasks
+        guard let i = roomEpics.firstIndex(where: { $0.id == epic }) else { return }
+        var tasks = roomEpics[i].tasks
         change(&tasks)
-        let e = epics[i]
+        let e = roomEpics[i]
         var updated = Epic(id: e.id, title: e.title, tasks: tasks, owner: e.owner, status: e.status, done: e.done,
                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
         updated.last = e.last
         updated.prod = e.prod
-        epics[i] = updated
+        roomEpics[i] = updated
     }
 
     func toggle(_ task: Epic.Task, in epic: String) async {
@@ -751,9 +764,9 @@ final class RoomModel {
 
     /// Thread status (room-sidebar.status, thread-menu): todo, doing, review, done.
     func setStatus(_ epic: String, _ status: String) async {
-        if HomeModel.usesSampleData, let i = epics.firstIndex(where: { $0.id == epic }) {
-            let e = epics[i]
-            epics[i] = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
+        if HomeModel.usesSampleData, let i = roomEpics.firstIndex(where: { $0.id == epic }) {
+            let e = roomEpics[i]
+            roomEpics[i] = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
                             created: e.created, fromMsg: e.fromMsg, parent: e.parent)
             return
         }
@@ -763,7 +776,7 @@ final class RoomModel {
     /// room-sidebar.reorder: the room's thread order.
     func reorder(_ ids: [String]) async {
         if HomeModel.usesSampleData {
-            epics = ids.compactMap { id in epics.first { $0.id == id } } + epics.filter { !ids.contains($0.id) }
+            roomEpics = ids.compactMap { id in roomEpics.first { $0.id == id } } + roomEpics.filter { !ids.contains($0.id) }
             notice = String(localized: "Ordem das threads atualizada")
             return
         }
@@ -896,7 +909,7 @@ final class RoomModel {
         let title = String(String.strippingMarkdownForPreview(message.text).prefix(60))
         let thread = title.isEmpty ? String(localized: "Nova thread") : title
         if HomeModel.usesSampleData {
-            epics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
+            roomEpics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
         } else {
             await command("epic", ["title": thread, "from": message.id, "id": id])
             guard notice == nil else { return }
@@ -913,8 +926,177 @@ final class RoomModel {
         guard let id = madeThread else { return }
         madeThread = nil
         open(RoomModel.main)
-        if HomeModel.usesSampleData { epics.removeAll { $0.id == id }; return }
+        if HomeModel.usesSampleData { roomEpics.removeAll { $0.id == id }; return }
         await command("epic.del", ["id": id])
+    }
+
+    // MARK: Delete and rename a thread (room-sidebar.kill-thread, room-shell.rename-thread)
+
+    /// The room's call chat (shared/call.ts `CALL_THREAD`): it has no title to rename.
+    nonisolated static let callChat = "call"
+    /// The longest thread title: the web's field takes 200 (UTF-16 units); the server cuts at 200 after trimming.
+    nonisolated static let titleLimit = 200
+    /// How long "Thread deletada · Desfazer" stays (web `THREAD_KILL_UNDO_MS`); the tests shorten it.
+    @ObservationIgnored var undoWindow: TimeInterval = 5
+
+    struct NoticeUndo: Equatable {
+        let thread: String
+        let token = UUID()
+    }
+
+    /// Sends one room command and throws its refusal; the tests swap it. With samples, the sample room answers.
+    @ObservationIgnored lazy var request: (_ method: String, _ params: [String: Any]) async throws -> Void = { [weak self] method, params in
+        guard let self else { throw SocketError.offline }
+        if HomeModel.usesSampleData { return try self.sampleAnswer(method, params) }
+        guard let socket = self.socket else { throw SocketError.offline }
+        try await socket.send(method, params)
+    }
+
+    /// Who sees "Deletar thread" on this thread (shared/threadKill.ts `canKillThread`).
+    func canKill(_ epic: Epic) -> Bool { Epic.canKill(epic, me: me) }
+
+    /// Who can rename the open thread (web threadActions.ts `canRenameThread`): a member of the room, in a thread of its
+    /// list; not the main conversation nor the call's chat.
+    var canRenameThread: Bool { Self.canRename(thread: thread, me: me, members: members, epics: epics) }
+
+    nonisolated static func canRename(thread: String, me: String?, members: [String], epics: [Epic]) -> Bool {
+        thread != main && thread != callChat && members.contains(me ?? "") && epics.contains { $0.id == thread }
+    }
+
+    /// The title to send, or nil when there is nothing to save (web threadActions.ts `renamedTitle`): empty, only
+    /// spaces, or the title shown now (also trimmed).
+    nonisolated static func renamedTitle(_ draft: String, shown: String) -> String? {
+        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty || title == shown.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : title
+    }
+
+    /// What the rename field keeps: at most `titleLimit` UTF-16 units (the web's `maxlength`), whole characters.
+    nonisolated static func clamped(_ draft: String) -> String {
+        var text = draft
+        while text.utf16.count > titleLimit { text.removeLast() }
+        return text
+    }
+
+    /// An epicsPatch over the room's copy (as the desktop's live.rs): `changed` replaces those threads, and the list
+    /// is rebuilt in `order`; a thread not in it is gone.
+    nonisolated static func patched(_ epics: [Epic], changed: [Epic], order: [String]) -> [Epic] {
+        var have = Dictionary(epics.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        for epic in changed { have[epic.id] = epic }
+        return order.compactMap { have[$0] }
+    }
+
+    /// "Deletar thread" (web threadActions.ts `killThread`): no confirmation. The row goes at once and `epic.kill`
+    /// goes to the room; the open thread leaves for main; "Thread deletada · Desfazer" for `undoWindow`. A refused one
+    /// comes back and says so. `via`: "menu" (the row's long press) or "header" (the open thread's ⋮).
+    func killThread(_ id: String, via: String) async {
+        guard let epic = epics.first(where: { $0.id == id }), canKill(epic) else { return }
+        killing.insert(id)
+        if thread == id { open(Self.main) }
+        sayKill(String(localized: "Thread deletada"), undo: id)
+        if await !taken("epic.kill", ["id": id, "via": via]) {
+            killing.remove(id)
+            sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+        }
+    }
+
+    /// "Desfazer": the notice goes and `epic.restore` is sent. The thread comes back with the room's next list; it
+    /// isn't opened again.
+    func undoKill() async {
+        guard let undo = noticeUndo else { return }
+        notice = nil
+        killing.remove(undo.thread)
+        if await taken("epic.restore", ["id": undo.thread]) {
+            sayKill(String(localized: "Thread de volta"))
+        } else {
+            sayKill(String(localized: "Não deu pra desfazer. Tente de novo."))
+        }
+    }
+
+    /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
+    /// list; a refused one rolls back and says so. Nothing is sent when there is nothing to save.
+    func renameThread(_ id: String, to draft: String) async {
+        guard let epic = epics.first(where: { $0.id == id }),
+              let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
+        renaming[id] = title
+        if await !taken("epic.rename", ["id": id, "title": title]) {
+            if renaming[id] == title { renaming[id] = nil }
+            notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
+        }
+    }
+
+    /// A command already drawn (optimistic): false only when the room refused it or there's no room. No answer in
+    /// time may have landed, so the change stands (the web's optimistic `attempt`: only "refused" rolls back).
+    private func taken(_ method: String, _ params: [String: Any]) async -> Bool {
+        do {
+            try await request(method, params)
+            return true
+        } catch SocketError.unconfirmed {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func sayKill(_ text: String, undo thread: String? = nil) {
+        notice = text
+        noticeOfKill = true
+        guard let thread else { return }
+        let undo = NoticeUndo(thread: thread)
+        noticeUndo = undo
+        let window = undoWindow
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(window * 1_000_000_000))
+            guard let self, self.noticeUndo == undo else { return }
+            self.notice = nil
+        }
+    }
+
+    /// The room's copy confirms a change once it shows it (web room-sidebar/session.ts `confirmedBy`): the killed
+    /// thread gone, the new title there.
+    private func settle() {
+        let killed = killing.filter { id in roomEpics.contains { $0.id == id } }
+        if killed != killing { killing = killed }
+        let renamed = renaming.filter { id, title in roomEpics.first { $0.id == id }.map { $0.title != title } ?? false }
+        if renamed != renaming { renaming = renamed }
+    }
+
+    private func redraw() {
+        let drawn = roomEpics.compactMap { epic -> Epic? in
+            if killing.contains(epic.id) { return nil }
+            guard let title = renaming[epic.id] else { return epic }
+            var renamed = epic
+            renamed.title = title
+            return renamed
+        }
+        if drawn != epics { epics = drawn }
+    }
+
+    /// Threads the sample room killed, with where they were, so "Desfazer" can bring them back.
+    @ObservationIgnored private var sampleKilled: [String: (epic: Epic, at: Int)] = [:]
+
+    /// The sample room's answer to a thread's kill, restore and rename: the epicsPatch the server would broadcast.
+    private func sampleAnswer(_ method: String, _ params: [String: Any]) throws {
+        guard let id = params["id"] as? String else { return }
+        var order = roomEpics.map(\.id)
+        switch method {
+        case "epic.kill":
+            guard let i = order.firstIndex(of: id) else { throw SocketError.refused("unknown epic") }
+            sampleKilled[id] = (roomEpics[i], i)
+            order.remove(at: i)
+            apply(.epicsPatch(changed: [], order: order))
+        case "epic.restore":
+            guard let killed = sampleKilled.removeValue(forKey: id) else { throw SocketError.refused("unknown epic") }
+            order.insert(id, at: min(killed.at, order.count))
+            apply(.epicsPatch(changed: [killed.epic], order: order))
+        case "epic.rename":
+            guard var epic = roomEpics.first(where: { $0.id == id }), let title = params["title"] as? String else {
+                throw SocketError.refused("unknown epic")
+            }
+            epic.title = title
+            apply(.epicsPatch(changed: [epic], order: order))
+        default:
+            break
+        }
     }
 
     // MARK: Attachments (composer.attachments)

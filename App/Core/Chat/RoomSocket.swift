@@ -9,6 +9,9 @@ enum RoomEvent: Equatable {
     case reactions(id: Int, reactions: [String: [String]])
     case moved(id: Int, thread: String)
     case epics([Epic])
+    /// What changed in the thread list since the last one (Book.broadcastEpics): `changed` replaces those threads,
+    /// `order` is the whole list's order; a thread not in it is gone (deleted, or killed).
+    case epicsPatch(changed: [Epic], order: [String])
     case online([String])
     case members(members: [String], names: [String: String], avatars: [String: Double],
                  pending: [String], invited: [String], requests: [AccessRequest])
@@ -80,6 +83,9 @@ enum RoomEvent: Equatable {
             return .moved(id: id, thread: thread)
         case "epics":
             return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+        case "epicsPatch":
+            guard let order = decode([String].self, params["order"]) else { return nil }
+            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order)
         case "online":
             return decode([String].self, params["online"]).map(RoomEvent.online)
         case "members":
