@@ -36,23 +36,24 @@ struct HomeView: View {
     }
 
     var body: some View {
+        // One stack over the tabs: a room covers the tab bar, as a chat does in WhatsApp.
         NavigationStack(path: $path) {
-            Group {
-                if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
-                    OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
-                } else {
-                    VStack(spacing: 0) {
-                        header
-                        content
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        if model.state == .ready, model.filter != .waiting, !organizing {
-                            AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
-                        }
-                    }
-                }
+            // Tab items take no identifier (one on a tab's content would hide every id inside it): tests go by label.
+            TabView(selection: tabSelection) {
+                chats
+                    .tabItem { Label("Conversas", systemImage: "bubble.left.and.bubble.right") }
+                    .tag(HomeTab.chats)
+                    .badge(model.unreadCount)
+                forYou
+                    .tabItem { Label("Pra você", systemImage: "tray") }
+                    .tag(HomeTab.forYou)
+                    .badge(model.waitingCount)
+                you
+                    .tabItem { Label("Você", systemImage: "person.crop.circle") }
+                    .tag(HomeTab.you)
             }
-            .background(Theme.background)
+            // The tab bar in the accent; what's inside keeps the app's tint.
+            .tint(Theme.unread)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
                 RoomGate(link: link, api: model.api, auth: auth,
@@ -120,6 +121,71 @@ struct HomeView: View {
     }
 
     private func open(_ link: RoomLink) { path.append(link) }
+
+    /// The tab bar's three places (WhatsApp's, without Ligações: the app has calls in a room but no call log).
+    enum HomeTab: Hashable { case chats, forYou, you }
+    @State private var tab = HomeTab.chats
+
+    /// Pra você is the home's inbox: the tab and `model.filter` move together, so the model keeps loading it.
+    private var tabSelection: Binding<HomeTab> {
+        Binding(get: { tab }, set: { now in
+            tab = now
+            model.filter = now == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+        })
+    }
+
+    /// Conversas: the list under its header, and the ask bar.
+    private var chats: some View {
+        Group {
+            if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
+                OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    content
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if model.state == .ready, !organizing {
+                        AskBar(model: model) { text, suggestion in sheet = .route(text, suggestion) }
+                    }
+                }
+            }
+        }
+        .background(Theme.background)
+        .tint(Theme.foreground)
+    }
+
+    /// Pra você (inbox.threads): the threads for you, under what waits on you outside a thread.
+    private var forYou: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Pra você")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
+        }
+        .background(Theme.background)
+        .tint(Theme.foreground)
+    }
+
+    /// Você: your settings, as a place of its own.
+    private var you: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Você")
+                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            if let me = model.me {
+                SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true) { await model.load() }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .tint(Theme.foreground)
+    }
 
     /// WhatsApp's home bar: ⋯ (your account and the rest) on the left, guide and + on the right, then the large
     /// "Conversas", a full-width search field and the filter chips.
@@ -214,10 +280,6 @@ struct HomeView: View {
                         model.filter = .unread; model.folder = nil
                     }
                     .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.unread.rawValue))
-                    chip(Text("Pra você"), count: model.waitingCount > 0 ? model.waitingCount : nil, on: model.filter == .waiting) {
-                        model.filter = .waiting; model.folder = nil
-                    }
-                    .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.waiting.rawValue))
                     // navigation.reorder: newest first, or your own order with folders.
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
@@ -279,8 +341,6 @@ struct HomeView: View {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
             .accessibilityIdentifier(A11y.Home.error)
-        case .ready where model.filter == .waiting:
-            InboxList(model: model) { open(RoomLink(roomID: $0.book_id, thread: $0.thread)) } header: { waiting }
         case .ready:
             list
         }

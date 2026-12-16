@@ -128,7 +128,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 1), "closed folder still shows its rooms")
         folder.tap()
 
-        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
+        // chat-ux sits low, under the ask bar and the tab bar: lift the list a little (not so far the folder leaves).
+        let ux = app.buttons["home.row.f94aedb83899"], list = app.descendants(matching: .any)["home.list"]
+        if ux.frame.maxY > app.tabBars.firstMatch.frame.minY - 90 {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        }
+        ux.press(forDuration: 1.0)
         app.buttons["Mover…"].tap()
         app.buttons["Para Clientes deco.chat"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '3 salas'")).firstMatch.waitForExistence(timeout: 3),
@@ -728,10 +734,11 @@ final class DecoUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments += ["-prefs.theme", theme]
             _ = launch(app, accessToken: "test-token", pinTheme: false)
-            let chip = app.buttons["home.chip.waiting"]
-            XCTAssertTrue(chip.waitForExistence(timeout: 10))
-            XCTAssertEqual(chip.label, "Pra você, 1", "the chip doesn't count the threads unread for you")
-            chip.tap()
+            // Pra você is a tab now, with the threads unread for you as its badge.
+            let tab = app.tabBars.buttons["Pra você"]
+            XCTAssertTrue(tab.waitForExistence(timeout: 10))
+            XCTAssertTrue((tab.value as? String ?? "").hasPrefix("1 "), "the tab doesn't count the threads unread for you")
+            tab.tap()
             let rows = ["5eb8262ac56f/a5671a52", "5eb8262ac56f/c2c2c2c2", "f94aedb83899/d4d4d4d4", "e557920a4fe6/e5e5e5e5"]
                 .map { app.buttons["inbox.item.\($0)"] }
             XCTAssertTrue(rows[0].waitForExistence(timeout: 5), "no thread")
@@ -757,8 +764,8 @@ final class DecoUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_HEAVY"] = "1"
         _ = launch(app, accessToken: "test-token")
-        XCTAssertTrue(app.buttons["home.chip.waiting"].waitForExistence(timeout: 10))
-        app.buttons["home.chip.waiting"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Pra você"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Pra você"].tap()
         XCTAssertTrue(app.buttons["inbox.item.5eb8262ac56f/a5671a52"].waitForExistence(timeout: 5))
         let last = app.buttons["inbox.item.f94aedb83899/fill25"]
         for _ in 0 ..< 10 where !last.exists { app.swipeUp() }
@@ -945,6 +952,25 @@ final class DecoUITests: XCTestCase {
         for _ in 0 ..< 3 where !(archived.exists && archived.isHittable) { app.swipeDown(velocity: .fast) }
         archived.tap()
         XCTAssertTrue(app.buttons["home.restore.old0000001"].waitForExistence(timeout: 5), "Arquivadas didn't open the archive")
+    }
+
+    /// The tab bar (WhatsApp's): Conversas with its unread rooms, Pra você, Você with your settings; a room covers it.
+    func testTabBar() {
+        let app = launch(accessToken: "test-token")
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), "no tab bar")
+        XCTAssertTrue((bar.buttons["Conversas"].value as? String ?? "").hasPrefix("2 "), "Conversas doesn't count the rooms with news")
+        bar.buttons["Você"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.version"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists,
+                      "Você doesn't show your settings")
+        XCTAssertFalse(app.buttons["account.done"].exists, "an OK to close a tab")
+        captureScreen("tab-you")
+        bar.buttons["Conversas"].tap()
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 10))
+        XCTAssertFalse(bar.isHittable, "the tab bar shows over a room")
     }
 
     /// dms.group: archived DMs and groups sit under "Conversas", after the rooms, not mixed with them.

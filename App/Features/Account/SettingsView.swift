@@ -8,6 +8,8 @@ struct SettingsView: View {
     let auth: AuthModel
     let lock: AppLock
     let me: Me
+    /// The Você tab: no stack of its own (the home's is over it) and nothing to close.
+    var inTab = false
     let onChange: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -28,41 +30,47 @@ struct SettingsView: View {
     @State private var showProfile = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                profileSection
-                AgentsSettings(api: api)
-                CloudSettings(api: api, status: $status, error: $error)
-                deviceSection
-                accountSection
-                Section {} footer: {
-                    Text(verbatim: "deco.chat \(Self.version)")
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier(A11y.Account.version)
-                }
-            }
-            .navigationTitle("Configurações")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("OK") { dismiss() }.accessibilityIdentifier(A11y.Account.done)
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if let message = error ?? status {
-                    Text(message)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Capsule().fill(.bar))
-                        .accessibilityIdentifier(A11y.Account.status)
-                }
-            }
-            .sheet(isPresented: $showProfile) { ProfileView(api: api, who: me.email) }
+        Group {
+            if inTab { form } else { NavigationStack { form } }
         }
         .accessibilityIdentifier(A11y.Account.settings)
         .task { await load() }
         .onChange(of: photo) { _, item in Task { await upload(item) } }
+    }
+
+    private var form: some View {
+        Form {
+            profileSection
+            AgentsSettings(api: api)
+            CloudSettings(api: api, status: $status, error: $error)
+            deviceSection
+            accountSection
+            Section {} footer: {
+                Text(verbatim: "deco.chat \(Self.version)")
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier(A11y.Account.version)
+            }
+        }
+        .navigationTitle("Configurações")
+        .navigationBarTitleDisplayMode(inTab ? .large : .inline)
+        .toolbar {
+            if !inTab {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") { dismiss() }.accessibilityIdentifier(A11y.Account.done)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let message = error ?? status {
+                Text(message)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(.bar))
+                    .accessibilityIdentifier(A11y.Account.status)
+            }
+        }
+        .sheet(isPresented: $showProfile) { ProfileView(api: api, who: me.email) }
     }
 
     private var profileSection: some View {
