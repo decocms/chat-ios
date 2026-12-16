@@ -118,15 +118,9 @@ struct ChatAPI {
         try await send("POST", "/api/books/start", json: ["text": text])
     }
 
-    /// "O que vamos resolver?": where this text should go.
-    func route(_ text: String) async throws -> RouteSuggestion {
-        try await send("POST", "/api/route", json: ["text": text])
-    }
-
-    /// A post over HTTP (the ask router's, inbox replies), as the web's.
-    func post(_ bookID: String, text: String, thread: String, routed: Bool = false, files: [String] = []) async throws {
+    /// A post over HTTP (forwards), as the web's.
+    func post(_ bookID: String, text: String, thread: String, files: [String] = []) async throws {
         var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString, "sent_via": Message.thisClient]
-        if routed { body["routed"] = true }
         if !files.isEmpty { body["files"] = files }
         struct Result: Decodable { let ok: Bool; let error: String? }
         let result: Result = try await send("POST", "/api/books/\(bookID)/post", json: body)
@@ -649,20 +643,6 @@ struct StartedRoom: Decodable, Equatable {
     let id: String
     let invited: [String]?
     let unknown: [String]?
-}
-
-struct RouteSuggestion: Decodable, Equatable {
-    struct Pick: Decodable, Equatable, Hashable {
-        let book_id: String
-        let book_title: String
-        let epic_id: String?
-        let epic_title: String?
-    }
-
-    let pick: Pick?
-    let reason: String?
-    let alternatives: [Pick]
-    let new_room_title: String
 }
 
 struct SearchResult: Decodable, Equatable {

@@ -712,19 +712,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "room didn't open")
     }
 
-    /// home.ask-router: the text gets a suggested room/thread, confirmed, and it opens there.
-    func testAskRouterSuggestsAndSends() {
+    /// home.ask-router is gone (as on the web): the home has no "O que vamos resolver?" composer.
+    func testHomeHasNoAskRouter() {
         let app = launch(accessToken: "test-token")
-        let ask = app.textFields["home.ask"]
-        XCTAssertTrue(ask.waitForExistence(timeout: 10))
-        ask.tap()
-        ask.typeText("revisar o ícone do app")
-        app.buttons["home.askSend"].tap()
-        let pick = app.buttons["home.routePick.5eb8262ac56f"]
-        XCTAssertTrue(pick.waitForExistence(timeout: 5), "no suggestion")
-        XCTAssertTrue(app.buttons["home.routeNew"].exists, "no new-room option")
-        pick.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the suggested thread")
+        XCTAssertTrue(app.buttons["home.row.f94aedb83899"].waitForExistence(timeout: 10), "home didn't load")
+        XCTAssertFalse(app.descendants(matching: .any)["home.ask"].exists, "the ask field is still on the home")
+        XCTAssertFalse(app.descendants(matching: .any)["home.askSend"].exists, "the ask button is still on the home")
     }
 
     /// inbox.threads: Pra você lists the threads that are for you in every room, newest first, with no action on the
