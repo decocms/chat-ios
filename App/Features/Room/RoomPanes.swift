@@ -959,6 +959,24 @@ struct RoomSearchPane: View {
     @State private var hits: [RoomSearchResult.Hit] = []
     @State private var more = false
     @State private var searched = false
+    /// The search that came back, not the field: typing doesn't change the empty line before the answer.
+    @State private var searchedTerm = ""
+    @State private var searchedPerson = false
+
+    /// Whether `text` has words the server searches: like its Book.search (and the web's searchActive), the text
+    /// split on spaces, one-letter words left out.
+    static func hasWords(_ text: String) -> Bool {
+        text.folding(options: .diacriticInsensitive, locale: nil).split(whereSeparator: \.isWhitespace).contains { $0.utf16.count > 1 }
+    }
+
+    /// The line under an empty search: the words searched (trimmed), between typographic quotes; the room when only a
+    /// person counts (no words, or one-letter ones); none when neither does, as the web. The words go in as a format
+    /// argument, so `%s`, `{q}` or `<b>` show as typed.
+    static func emptyLine(term: String, person: Bool, bundle: Bundle = .main) -> String? {
+        let term = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        if hasWords(term) { return String(localized: "Nada encontrado para “\(term)”", bundle: bundle) }
+        return person ? String(localized: "Nada encontrado nesta sala", bundle: bundle) : nil
+    }
 
     var body: some View {
         List {
@@ -980,7 +998,12 @@ struct RoomSearchPane: View {
                     }
                 }
             }
-            if searched, hits.isEmpty { Text("Nada encontrado.").foregroundStyle(Theme.mutedForeground) }
+            if searched, hits.isEmpty, let line = Self.emptyLine(term: searchedTerm, person: searchedPerson) {
+                Text(line)
+                    .foregroundStyle(Theme.mutedForeground)
+                    .lineLimit(2).truncationMode(.tail)
+                    .accessibilityIdentifier(A11y.Pane.searchEmpty)
+            }
             ForEach(hits) { hit in
                 Button { openThread(hit.thread, hit.id) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1006,6 +1029,8 @@ struct RoomSearchPane: View {
             hits = all.map { RoomSearchResult.Hit(id: $0.id, thread: $0.thread, topic: nil, author: $0.author, snippet: $0.text, ts: $0.ts) }
             more = false
             searched = true
+            searchedTerm = q
+            searchedPerson = from != nil
             return
         }
         let before = reset ? nil : hits.last?.id
@@ -1013,5 +1038,7 @@ struct RoomSearchPane: View {
         hits = reset ? result.messages : hits + result.messages
         more = result.more
         searched = true
+        searchedTerm = q
+        searchedPerson = from != nil
     }
 }

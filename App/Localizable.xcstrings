@@ -2897,12 +2897,22 @@
         }
       }
     },
-    "Nada encontrado.": {
+    "Nada encontrado nesta sala": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing found."
+            "value": "Nothing found in this room"
+          }
+        }
+      }
+    },
+    "Nada encontrado para “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found for “%@”"
           }
         }
       }

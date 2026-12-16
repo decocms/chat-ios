@@ -290,6 +290,7 @@ enum A11y {
         static let confirmRemove = "pane.confirmRemove"
         static let searchField = "pane.searchField"
         static let searchMore = "pane.searchMore"
+        static let searchEmpty = "pane.searchEmpty"
         static let deleteDecision = "pane.deleteDecision"
         static let confirmDeleteDecision = "pane.confirmDeleteDecision"
         static let newReminder = "pane.newReminder"
