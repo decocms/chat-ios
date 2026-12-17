@@ -251,7 +251,7 @@ struct SmartBriefView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     (Text("Enviar na thread:") + Text(verbatim: " ")
-                        + Text(verbatim: BriefRules.remindText(who)).foregroundColor(Theme.foreground))
+                        + Text(verbatim: BriefRules.remindText(who)).foregroundStyle(Theme.foreground))
                         .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
@@ -311,7 +311,7 @@ struct SmartBriefView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "checkmark").font(.caption).foregroundStyle(Theme.success)
                     (Text(session.queue.isEmpty ? String(localized: "Tudo em dia") : String(localized: "Fim da triagem"))
-                        .fontWeight(.medium).foregroundColor(Theme.foreground)
+                        .fontWeight(.medium).foregroundStyle(Theme.foreground)
                         + Text(verbatim: " · \(session.endLine)"))
                         .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                         .fixedSize(horizontal: false, vertical: true)
