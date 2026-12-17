@@ -20,9 +20,11 @@ jobs:
     timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
-      - name: Newest Xcode on the runner
+      - name: Newest released Xcode on the runner
+        # Not a beta nor a release candidate: on 27.3 RC (the 2026-12-16 image) 2 of 4 runs stalled until the test
+        # step timed out. realpath, because the image also links Xcode_27.3.app to the candidate.
         run: |
-          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          xcode=$(for x in /Applications/Xcode_*.app; do realpath "$x"; done | grep -viE 'beta|release_candidate' | sort -uV | tail -1)
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           echo "$xcode"
       - name: Tools (XcodeGen, xcbeautify)
