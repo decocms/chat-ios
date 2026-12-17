@@ -1765,6 +1765,75 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
     }
 
+    /// decisions.list as the web's DecisionsPanel (chat-desktop #245): by day ("Hoje"), kind, whose, via agent and the
+    /// time; a tap goes to the message it was decided in. Light and dark.
+    func testDecisionsByDay() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            openPane(app, "decisions")
+            let today = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pane.decisionDay.'")).firstMatch
+            XCTAssertTrue(today.waitForExistence(timeout: 5), "no day headers")
+            XCTAssertTrue(app.staticTexts["Hoje"].exists, "today's decision isn't under Hoje")
+            let approval = app.buttons["pane.decision.2"]
+            XCTAssertTrue(approval.exists)
+            XCTAssertTrue(approval.label.contains("aprovado · Gui · via agent"), "line isn't kind · who · via agent: \(approval.label)")
+            XCTAssertTrue(app.buttons["pane.decision.1"].label.contains("decidido · Gui"), app.buttons["pane.decision.1"].label)
+            captureScreen("decisions-\(theme)")
+            approval.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 5), "tap didn't go to the message")
+            app.terminate()
+        }
+    }
+
+    /// reminders.edit as the web's RemindersPanel (chat-desktop #245): Editar keeps the name (it is the file) and
+    /// changes the text in place; a reminder with an error shows it and can't be switched on; Apagar lembrete asks first.
+    /// Light and dark.
+    func testRemindersEditErrorAndDelete() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            openPane(app, "reminders")
+            let broken = app.switches["pane.reminderOn.r2"]
+            XCTAssertTrue(broken.waitForExistence(timeout: 5))
+            XCTAssertFalse(broken.isEnabled, "a reminder with an error can be switched on")
+            XCTAssertTrue(app.descendants(matching: .any)["pane.reminderError.r2"].exists, "error not shown")
+            XCTAssertTrue(app.switches["pane.reminderOn.r1"].isEnabled)
+            captureScreen("reminders-\(theme)")
+
+            app.descendants(matching: .any)["pane.reminder.r1"].firstMatch.press(forDuration: 1.2)
+            app.buttons["pane.reminderEdit.r1"].tap()
+            let name = app.textFields["pane.reminderName"]
+            XCTAssertTrue(name.waitForExistence(timeout: 3))
+            XCTAssertEqual(name.value as? String, "daily")
+            XCTAssertFalse(name.isEnabled, "the name (the file) can be changed while editing")
+            XCTAssertTrue(app.navigationBars["Editar lembrete"].exists, "not the edit form")
+            captureScreen("reminder-edit-\(theme)")
+            let text = app.textViews["pane.reminderText"].exists ? app.textViews["pane.reminderText"] : app.textFields["pane.reminderText"]
+            text.tap(); text.typeText(" e os bugs")
+            app.buttons["pane.saveReminder"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["pane.reminder.r1"].waitForExistence(timeout: 3), "the edit made a new reminder")
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'daily'")).count, 1, "the edit duplicated the reminder")
+
+            app.descendants(matching: .any)["pane.reminder.r1"].firstMatch.press(forDuration: 1.2)
+            app.buttons["pane.reminderDelete.r1"].tap()
+            let confirm = app.buttons["pane.confirmDeleteReminder"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Apagar lembrete didn't ask first")
+            XCTAssertTrue(app.descendants(matching: .any)["pane.reminder.r1"].exists, "deleted before the confirmation")
+            confirm.tap()
+            XCTAssertFalse(app.descendants(matching: .any)["pane.reminder.r1"].waitForExistence(timeout: 2), "reminder not deleted")
+            app.terminate()
+        }
+    }
+
     // MARK: Epic 6 — files, pins, apps
 
     private func openPane(_ app: XCUIApplication, _ pane: String) {
