@@ -1280,7 +1280,8 @@ final class DecoUITests: XCTestCase {
         let row = app.buttons["home.row.5eb8262ac56f"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.skeleton"].waitForExistence(timeout: 2), "no skeleton")
+        // No check for the skeleton itself: it lasts DECO_SAMPLE_SLOW's 2s, and the CI runner can spend those on the tap
+        // (testSkeletonThenStartChecklist covers it).
         let last = app.descendants(matching: .any)["room.message.4"]
         XCTAssertTrue(last.waitForExistence(timeout: 5), "messages never appeared")
         let composer = app.textFields["room.composer"]
