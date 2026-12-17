@@ -88,6 +88,29 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/waits/resolve", json: ["book_id": bookID, "ref": ref])
     }
 
+    /// Many waits at once (the Inbox summary's "Concluir"), at most 200 (shared/schemas.ts ResolveWaitsBody).
+    func resolveWaits(_ items: [(book: String, ref: String, thread: String)]) async throws {
+        let body = items.prefix(200).map { item -> [String: Any] in
+            var out: [String: Any] = ["book_id": item.book, "ref": item.ref]
+            if item.thread != "main" { out["thread"] = item.thread }
+            return out
+        }
+        let _: Ignored = try await send("POST", "/api/waits/resolve-many", json: ["items": body])
+    }
+
+    /// "Marcar como feita" on an open thread from the Inbox (decocms/chat src/api.ts, POST /api/books/:id/threads/:epic/done).
+    func threadDone(_ bookID: String, epic: String) async throws {
+        let epic = epic.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? epic
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
+    }
+
+    /// "Adiar" in the Inbox summary: the row comes back after `until` (POST /api/smart-inbox/snooze, decocms/chat#1355).
+    func smartSnooze(_ bookID: String, thread: String, until: Date) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze",
+                                        json: ["book_id": bookID, "thread": thread,
+                                               "until": Int((until.timeIntervalSince1970 * 1000).rounded())])
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }

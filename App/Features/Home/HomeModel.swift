@@ -149,21 +149,11 @@ final class HomeModel {
     /// The Inbox is in no list of rooms: its row is made here, so the room opens without asking for access.
     func inboxBook(_ id: String) -> Book { Book(id: id, title: String(localized: "Inbox"), updatedAt: 0) }
 
-    /// Your agent asking you something (user-center.agent-ask): waits a / b<msg>.
-    var agentAsks: [Me.Wait] { (me?.waits ?? []).filter { $0.ref.hasPrefix("a") || $0.ref.hasPrefix("b") } }
+    /// Your agents waiting on you (web user-center/asks.ts agentAsks): the a<msg> waits of every room. The home counts
+    /// them in one line that opens the Inbox (InboxShortcut).
+    var inboxAsks: Int { Self.inboxAsks(me?.waits ?? []) }
 
-    /// "Aprovar" to a permission ask: a reply to that message, in its thread.
-    func approve(_ ask: Me.Wait, auth: AuthModel) async {
-        let replyTo = Int(ask.ref.dropFirst())
-        await run {
-            var params: [String: Any] = ["thread": ask.thread ?? RoomModel.main, "text": String(localized: "Aprovar"),
-                                         "client_id": UUID().uuidString]
-            if let replyTo { params["reply_to"] = replyTo }
-            try await RoomSocket.once(origin: auth.origin, roomID: ask.book_id, token: auth.accessToken, "msg", params)
-            try await self.api.resolveWait(ask.book_id, ref: ask.ref)
-        }
-        if Self.usesSampleData { me?.waits?.removeAll { $0.id == ask.id } }
-    }
+    nonisolated static func inboxAsks(_ waits: [Me.Wait]) -> Int { waits.filter { $0.ref.wholeMatch(of: /a\d+/) != nil }.count }
 
     /// The web's page (INBOX_PAGE) and the server's most.
     private static let pageSize = 10, pageMax = 50

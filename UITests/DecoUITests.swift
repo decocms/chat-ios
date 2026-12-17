@@ -743,7 +743,10 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(rows[1].label.contains("claude-2: Todas as tarefas feitas"), rows[1].label)
             XCTAssertFalse(rows[1].label.contains("não lida"), "a number on a thread you read")
             XCTAssertTrue(rows[2].label.contains("Você: manda o link"), rows[2].label)
-            XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].exists, "your agent's ask isn't over the list")
+            // Your agent's question is one line that opens the Inbox (decocms/chat#1355), not a card with answers.
+            XCTAssertTrue(app.buttons["brief.inboxShortcut"].exists, "your agent's ask isn't over the list")
+            // No Alta / Média pills on Pra você (decocms/chat#1355): the order stays, the priority is the summary's.
+            XCTAssertFalse(rows[0].label.contains("Alta") || rows[0].label.contains("Média"), rows[0].label)
             captureScreen("inbox-\(theme)")
         }
         let app = XCUIApplication()
@@ -815,6 +818,80 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(bar.buttons["Pra você"].isSelected, "Inbox took the tab you were on")
             bar.buttons["Conversas"].tap()
             XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "Conversas isn't the rooms")
+            app.terminate()
+        }
+    }
+
+    /// chat's summary of the day in the Inbox (decocms/chat#1355): Precisa de você (a tap opens the thread), Parecem
+    /// concluídas (proofs, Concluir N with Desfazer), Lembrar (asks first), Triar agora (one at a time, "1 de 5",
+    /// receipts, one quiet line at the end).
+    func testInboxBriefAndTriage() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let inbox = app.tabBars.firstMatch.buttons["Inbox"]
+            XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+            inbox.tap()
+            let any = app.descendants(matching: .any)
+            XCTAssertTrue(any["brief.1"].waitForExistence(timeout: 10), "chat's message isn't drawn as the summary")
+            let headline = any["brief.headline"]
+            XCTAssertTrue(headline.label.contains("4 precisam de você"), headline.label)
+            XCTAssertTrue(headline.label.contains("1 está parada"), headline.label)
+            XCTAssertFalse(any["interactive.card.1"].exists, "the plain card is drawn too")
+            let need = app.buttons["brief.need.5eb8262ac56f/a5671a52"]
+            XCTAssertTrue(need.exists, "no Precisa de você row")
+            XCTAssertTrue(need.label.contains("decidir"), need.label)
+            captureScreen("inbox-brief-\(theme)")
+            guard theme == "light" else { app.terminate(); continue }
+
+            // Proofs, then Concluir 2 with Desfazer.
+            app.buttons["brief.proofs"].tap()
+            XCTAssertTrue(app.buttons["brief.proof.e557920a4fe6/b7b7b7b7"].waitForExistence(timeout: 3), "no proof rows")
+            captureScreen("inbox-brief-proofs-light")
+            app.buttons["brief.conclude"].tap()
+            XCTAssertTrue(app.buttons["brief.undoButton"].waitForExistence(timeout: 3), "no Desfazer")
+            XCTAssertFalse(app.buttons["brief.conclude"].exists, "the rows didn't leave")
+            captureScreen("inbox-brief-undo-light")
+            app.buttons["brief.undoButton"].tap()
+            XCTAssertTrue(app.buttons["brief.conclude"].waitForExistence(timeout: 3), "Desfazer didn't bring them back")
+
+            // Lembrar asks first, with the line it sends.
+            app.buttons["brief.remind.f94aedb83899/f6f6f6f6"].tap()
+            let confirm = any["brief.remindConfirm"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Lembrar sent without asking")
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "@bia consegue dar uma olhada aqui?"))
+                .firstMatch.exists, "no preview of the line")
+            captureScreen("inbox-brief-remind-light")
+            app.buttons["brief.remindCancel"].tap()
+            XCTAssertFalse(confirm.waitForExistence(timeout: 1))
+
+            // The triage: one at a time.
+            app.buttons["brief.triage"].tap()
+            let progress = app.staticTexts["brief.progress"]
+            XCTAssertTrue(progress.waitForExistence(timeout: 3), "the triage didn't start")
+            XCTAssertEqual(progress.label, "1 de 5")
+            captureScreen("inbox-brief-triage-light")
+            app.buttons["brief.triage.conclude"].tap()
+            XCTAssertTrue(progress.waitForExistence(timeout: 3))
+            XCTAssertEqual(progress.label, "2 de 5")
+            XCTAssertTrue(any["brief.receipt.5eb8262ac56f/a5671a52"].exists, "no receipt for the concluded row")
+            app.buttons["brief.triage.snooze"].tap()
+            XCTAssertEqual(progress.label, "3 de 5")
+            captureScreen("inbox-brief-triage-receipts-light")
+            for _ in 0 ..< 3 { app.buttons["brief.triage.next"].tap() }
+            let end = any["brief.end"]
+            XCTAssertTrue(end.waitForExistence(timeout: 3), "no end line")
+            XCTAssertTrue(end.label.contains("Fim da triagem"), end.label)
+            XCTAssertTrue(end.label.contains("1 concluída, 1 adiada"), end.label)
+            XCTAssertTrue(end.label.contains("próximo resumo amanhã"), end.label)
+            captureScreen("inbox-brief-end-light")
+            app.buttons["brief.back"].tap()
+            XCTAssertTrue(app.buttons["brief.triage"].waitForExistence(timeout: 3), "voltar ao resumo")
+
+            // A row opens its thread at its message.
+            app.buttons["brief.need.5eb8262ac56f/a5671a52"].tap()
+            XCTAssertTrue(any["room.message.5"].waitForExistence(timeout: 10), "the row didn't open its thread")
             app.terminate()
         }
     }
@@ -1303,15 +1380,25 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Você foi removido desta sala."].waitForExistence(timeout: 5))
     }
 
-    /// user-center.box + agent-ask: your agent, and its question with Aprovar.
-    func testUserCenterApprovesAnAgentAsk() {
-        let app = launch(accessToken: "test-token")
-        XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].waitForExistence(timeout: 10))
-        let approve = app.buttons["home.askApprove.5eb8262ac56f:b95"]
-        XCTAssertTrue(approve.exists, "agent ask missing")
-        XCTAssertTrue(app.buttons["home.askReply.5eb8262ac56f:b95"].exists)
-        approve.tap()
-        XCTAssertFalse(approve.waitForExistence(timeout: 3), "approved ask still there")
+    /// Outside the Inbox (decocms/chat#1355 InboxShortcut): your agents' questions are one quiet line, "N precisam de
+    /// você · Abrir Inbox", that opens the Inbox; no card with Aprovar/Responder repeats the summary.
+    func testInboxShortcutOpensTheInbox() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let line = app.buttons["brief.inboxShortcut"]
+            XCTAssertTrue(line.waitForExistence(timeout: 10), "no Inbox line over the rooms")
+            XCTAssertTrue(line.label.contains("1 precisa de você"), "counts only your agent's a<msg> asks: \(line.label)")
+            XCTAssertTrue(line.label.contains("Abrir Inbox"), line.label)
+            XCTAssertFalse(app.buttons["Aprovar"].exists, "an inline answer repeats the Inbox")
+            captureScreen("inbox-shortcut-\(theme)")
+            if theme == "light" {
+                line.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["brief.1"].waitForExistence(timeout: 10), "didn't open the Inbox")
+            }
+            app.terminate()
+        }
     }
 
     // MARK: Epic 4 — chat and composer

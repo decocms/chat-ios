@@ -265,47 +265,50 @@ struct SearchSections: View {
     }
 }
 
-/// The phone's user center (user-center.box, user-center.agent-ask): your
-/// agent's state, and what it is asking you, with Aprovar or Responder.
+/// The phone's user center (user-center.box): your agent's state, while it isn't connected. Its questions are not here:
+/// they are one line, InboxShortcut, that opens the Inbox (decocms/chat#1355, "Tira os repetidos").
 struct UserCenterBox: View {
     let model: HomeModel
-    let auth: AuthModel
-    let open: (Me.Wait) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("✻").foregroundStyle(Theme.brandGreenText)
-                Text("Seu agent").font(.subheadline.weight(.semibold))
-                Spacer()
-                switch model.agentConnected {
-                case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
-                case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
-                case nil: EmptyView()
-                }
-            }
-            ForEach(model.agentAsks) { ask in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ask.room ?? "").font(.caption.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
-                    Text(String.strippingMarkdownForPreview(ask.text ?? "")).font(.subheadline).lineLimit(3)
-                    HStack {
-                        Button("Aprovar") { Task { await model.approve(ask, auth: auth) } }
-                            .buttonStyle(.borderedProminent).tint(Theme.success)
-                            .accessibilityIdentifier(A11y.Home.askApprove(ask.id))
-                        Button("Responder") { open(ask) }.buttonStyle(.bordered)
-                            .accessibilityIdentifier(A11y.Home.askReply(ask.id))
-                    }
-                    .controlSize(.small)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier(A11y.Home.agentAsk(ask.id))
+        HStack(spacing: 8) {
+            Text("✻").foregroundStyle(Theme.brandGreenText)
+            Text("Seu agent").font(.subheadline.weight(.semibold))
+            Spacer()
+            switch model.agentConnected {
+            case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
+            case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
+            case nil: EmptyView()
             }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.muted))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Home.userCenter)
+    }
+}
+
+/// Outside the Inbox: your agents' questions as one quiet line, "2 precisam de você · Abrir Inbox" (web InboxShortcut).
+/// It answers nothing itself; a tap opens the Inbox.
+struct InboxShortcut: View {
+    let count: Int
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                Circle().fill(Theme.destructive).frame(width: 6, height: 6)
+                Text(count == 1 ? String(localized: "1 precisa de você") : String(localized: "\(count) precisam de você"))
+                    .foregroundStyle(Theme.mutedForeground).fixedSize()
+                Text(verbatim: "·").foregroundStyle(Theme.mutedForeground)
+                Text("Abrir Inbox").fontWeight(.medium).foregroundStyle(Theme.foreground).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.footnote)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(A11y.Brief.shortcut)
     }
 }

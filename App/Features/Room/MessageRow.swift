@@ -231,10 +231,15 @@ struct MessageRow: View {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
                 }
-                if message.card != nil {
+                // chat's summary of the day in your Inbox: drawn as the summary, with its own greeting (its card and
+                // text are for the clients that don't know it). Any other card stays a card.
+                let brief = InboxBrief.of(message, room: model.book.id)
+                if let brief {
+                    SmartBriefView(message: message, room: model.book.id, brief: brief, api: api)
+                } else if message.card != nil {
                     CardView(message: message, model: model, api: api)
                 }
-                if !message.text.isEmpty {
+                if brief == nil, !message.text.isEmpty {
                     MarkdownText(text: message.text)
                 }
                 if let choices = message.options {

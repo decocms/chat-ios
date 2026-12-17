@@ -374,8 +374,14 @@ struct HomeView: View {
 
     /// What waits on you outside a thread: your agent's asks, message requests and invites. Over both lists.
     @ViewBuilder private var waiting: some View {
-        if !model.agentAsks.isEmpty || model.agentConnected == false {
-            UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
+        // Your agents' questions are one quiet line that opens the Inbox, whose summary is the one place to act on them
+        // (decocms/chat#1355 InboxShortcut); the question also stays in its own room.
+        if model.inboxAsks > 0 {
+            InboxShortcut(count: model.inboxAsks) { openInbox() }
+                .listRowBackground(Theme.background).listRowSeparator(.hidden)
+        }
+        if model.agentConnected == false {
+            UserCenterBox(model: model)
                 .listRowBackground(Theme.background).listRowSeparator(.hidden)
         }
         // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).

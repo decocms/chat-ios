@@ -150,7 +150,8 @@ final class RoomModel {
     var hasOlder: Bool { !complete.contains(thread) }
 
     func displayName(_ email: String) -> String {
-        names[email] ?? email.split(separator: "@").first.map(String.init) ?? email
+        // "ai" is chat itself (its notices, the Inbox's summary of the day): the web calls it chat.
+        names[email] ?? (email == "ai" ? "chat" : email.split(separator: "@").first.map(String.init) ?? email)
     }
 
     /// "claude-2 de Gui" for an agent, the person's name otherwise.
@@ -211,8 +212,8 @@ final class RoomModel {
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
-            // Your Inbox: a room of one, where your agent's review of the day comes.
-            if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
+            // Your Inbox: a room of one, where chat's summary of the day comes (decocms/chat#1355).
+            if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [InboxBrief.sampleMessage()] }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)

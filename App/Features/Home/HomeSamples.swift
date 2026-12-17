@@ -39,7 +39,10 @@ extension Me {
         me.waits = [Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "m90", thread: "a5671a52", topic: nil,
                          author: "rafael@deco.cx", author_name: "Rafael", text: "pode revisar o ícone?", ts: now - 120_000),
                     Wait(book_id: "5eb8262ac56f", room: "deco.chat iOS (Swift)", ref: "b95", thread: "main", topic: nil,
-                         author: "gui@deco.cx", author_name: "claude-2", text: "Posso dar push em main?", ts: now - 60_000)]
+                         author: "gui@deco.cx", author_name: "claude-2", text: "Posso dar push em main?", ts: now - 60_000),
+                    // Your agent's question (a<msg>): "1 precisa de você · Abrir Inbox" over the lists.
+                    Wait(book_id: "e557920a4fe6", room: "deco.chat desktop (Rust)", ref: "a96", thread: "main", topic: nil,
+                         author: "gui@deco.cx", author_name: "claude", text: "❓ Uso o ícone novo na bandeja?", ts: now - 30_000)]
         me.counts = [ios.id: ["a5671a52": 1]]
         me.requests = [FriendRequest(email: "ana@cliente.com", name: "Ana", avatar: nil, msg: "oi Gui, posso te mandar o briefing?")]
         me.sent = [SentRequest(email: "joao@parceiro.com", msg: "oi!", declined: false)]

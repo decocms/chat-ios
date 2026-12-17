@@ -72,9 +72,6 @@ enum A11y {
         static let confirmLeave = "home.confirmLeave"
         static let centerCount = "home.centerCount"
         static let userCenter = "home.userCenter"
-        static func agentAsk(_ id: String) -> String { "home.agentAsk.\(id)" }
-        static func askApprove(_ id: String) -> String { "home.askApprove.\(id)" }
-        static func askReply(_ id: String) -> String { "home.askReply.\(id)" }
         static func preview(_ id: String) -> String { "home.preview.\(id)" }
         static func waits(_ id: String) -> String { "home.waits.\(id)" }
         static func busy(_ id: String) -> String { "home.busy.\(id)" }
@@ -118,6 +115,39 @@ enum A11y {
         static let more = "inbox.more"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
+    }
+
+    /// chat's summary of the day in your Inbox (decocms/chat#1355 SmartBrief).
+    enum Brief {
+        static func root(_ message: Int) -> String { "brief.\(message)" }
+        static let headline = "brief.headline"
+        static func need(_ key: String) -> String { "brief.need.\(key)" }
+        static let moreNeeds = "brief.moreNeeds"
+        static let proofs = "brief.proofs"
+        static func proof(_ key: String) -> String { "brief.proof.\(key)" }
+        static let conclude = "brief.conclude"
+        static func stuck(_ key: String) -> String { "brief.stuck.\(key)" }
+        static func remind(_ key: String) -> String { "brief.remind.\(key)" }
+        static let remindConfirm = "brief.remindConfirm"
+        static let remindCancel = "brief.remindCancel"
+        static let remindSend = "brief.remindSend"
+        static let triage = "brief.triage"
+        static let card = "brief.card"
+        static let progress = "brief.progress"
+        static let triageConclude = "brief.triage.conclude"
+        static let triageSnooze = "brief.triage.snooze"
+        static let triageReply = "brief.triage.reply"
+        static let triageNext = "brief.triage.next"
+        static let triageStop = "brief.triage.stop"
+        static let receipts = "brief.receipts"
+        static func receipt(_ key: String) -> String { "brief.receipt.\(key)" }
+        static let end = "brief.end"
+        static let back = "brief.back"
+        static let undo = "brief.undo"
+        static let undoButton = "brief.undoButton"
+        static let error = "brief.error"
+        /// Outside the Inbox: "N precisam de você · Abrir Inbox".
+        static let shortcut = "brief.inboxShortcut"
     }
 
     enum Onboarding {
