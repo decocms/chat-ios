@@ -511,15 +511,16 @@ struct MentionSuggestions: View {
     var body: some View {
         if let token = Self.token(model.draft) {
             let q = token.dropFirst().lowercased()
-            let people = token.hasPrefix("@") ? model.members.filter { email in
-                q.isEmpty || model.displayName(email).lowercased().contains(q) || (model.handles[email] ?? email).lowercased().contains(q)
-            } : []
+            // Ranked as the web's @ list (MentionRank): a piece of a handle finds the person, the handle's start first.
+            let people = token.hasPrefix("@")
+                ? MentionRank.people(String(q), members: model.members, handle: handle(of:), name: model.displayName)
+                : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             if !people.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(people.prefix(8), id: \.self) { email in
-                            Button { insert("@\(model.handles[email] ?? String(email.split(separator: "@").first ?? "")) ") } label: {
+                            Button { insert("@\(handle(of: email)) ") } label: {
                                 HStack(spacing: 6) {
                                     Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 22)
                                     Text(model.displayName(email)).font(.caption.weight(.medium))
@@ -550,6 +551,11 @@ struct MentionSuggestions: View {
         guard let last = draft.split(separator: " ", omittingEmptySubsequences: false).last,
               last.hasPrefix("@") || last.hasPrefix("#") else { return nil }
         return String(last)
+    }
+
+    /// What a pick inserts: the person's @handle, else the email before the @.
+    private func handle(of email: String) -> String {
+        model.handles[email] ?? String(email.split(separator: "@").first ?? "")
     }
 
     private func insert(_ text: String) {
