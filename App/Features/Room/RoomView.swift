@@ -21,6 +21,8 @@ struct RoomView: View {
     /// The link that opened this room, followed once its state is here (navigation.deep-links).
     private let link: RoomLink
     @State private var arrived = false
+    /// Bumped once the first lines are in and the link followed: the timeline then shows the end.
+    @State private var settled = 0
     /// The app a link points to, for the Apps pane.
     @State private var linkedApp: RoomLink.Target?
     /// A link to this room tapped inside it.
@@ -205,6 +207,9 @@ struct RoomView: View {
                 guard model.loaded, !arrived else { return }
                 arrived = true
                 await follow(link)
+                // Lines that come after the skeleton was drawn (no cache, a slow socket): the bottom anchor left the
+                // room ~200pt short of its last message, under the composer. A link to a message scrolls to it instead.
+                if link.message == nil { settled += 1 }
                 guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -403,14 +408,13 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .accessibilityIdentifier(A11y.Room.timeline)
-            .onChange(of: model.messages.last?.id) { first, last in
-                guard let last else { return }
-                // The first lines, when they come after the skeleton was drawn (no cache, a slow socket): the bottom
-                // anchor left the room ~200pt short of its last message, under the composer. Once they're laid out.
-                if first == nil { DispatchQueue.main.async { proxy.scrollTo(last, anchor: .bottom) }; return }
+            .onChange(of: model.messages.last?.id) { _, last in
                 // Reading further up a busy room: stay there; your own line always comes into view.
-                guard atBottom || model.messages.last?.author == model.me else { return }
+                guard let last, atBottom || model.messages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
+            }
+            .onChange(of: settled) { _, _ in
+                if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
