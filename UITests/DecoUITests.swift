@@ -2779,7 +2779,8 @@ final class DecoUITests: XCTestCase {
             text.tap(); text.typeText(" e os bugs")
             app.buttons["pane.saveReminder"].tap()
             XCTAssertTrue(app.descendants(matching: .any)["pane.reminder.r1"].waitForExistence(timeout: 3), "the edit made a new reminder")
-            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'daily'")).count, 1, "the edit duplicated the reminder")
+            XCTAssertEqual(app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'pane.reminderOn.'")).count, 2,
+                           "the edit duplicated the reminder")
 
             app.descendants(matching: .any)["pane.reminder.r1"].firstMatch.press(forDuration: 1.2)
             app.buttons["pane.reminderDelete.r1"].tap()
