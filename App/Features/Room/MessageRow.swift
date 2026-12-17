@@ -308,7 +308,7 @@ struct MessageRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(color).lineLimit(1)
-                    Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
+                    Text(original.map { String.quotePreview($0.text) } ?? String(localized: "mensagem anterior"))
                         .font(.system(size: 13)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }

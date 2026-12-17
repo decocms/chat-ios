@@ -250,6 +250,18 @@ final class MarkdownTests: XCTestCase {
         ])
     }
 
+    /// A reply to an agent's ```card post quotes the card's title, not "card {json" (Valls, 2026-12-17).
+    func testQuotePreviewReadsACardFenceAsItsTitle() {
+        let flat = "```card\n{\"type\":\"Card\",\"title\":\"🚀 b82c8a2 · Inbox sem banner\",\"children\":[]}\n```"
+        XCTAssertEqual(String.quotePreview(flat), "🚀 b82c8a2 · Inbox sem banner")
+        let spec = "```card\n{\"root\":\"c\",\"elements\":{\"c\":{\"type\":\"Card\",\"props\":{\"title\":\"Status\"}}}}\n```\nfeito"
+        XCTAssertEqual(String.quotePreview(spec), "Status feito", "the root's title, then the text after the fence")
+        XCTAssertEqual(String.quotePreview("```card\n{\"title\":\"Sem fim\""), "card", "JSON that does not parse keeps the old line")
+        XCTAssertEqual(String.quotePreview("```card\n{\"title\":\"Aberto\"}"), "Aberto", "an unclosed fence still has its title")
+        XCTAssertEqual(String.quotePreview("**oi** tudo bem"), "oi tudo bem", "plain text as before")
+        XCTAssertEqual(String.quotePreview("```cards\n{\"title\":\"x\"}\n```"), "cards", "only a card fence")
+    }
+
     func testUnclosedFenceKeepsItsCode() {
         XCTAssertEqual(MarkdownBlock.parse("```\nx"), [.code("x")])
     }
