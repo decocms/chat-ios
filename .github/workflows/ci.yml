@@ -20,11 +20,9 @@ jobs:
     timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
-      - name: Newest released Xcode on the runner
-        # Not a beta nor a release candidate: on 27.3 RC (the 2026-12-16 image) 2 of 4 runs stalled until the test
-        # step timed out. realpath, because the image also links Xcode_27.3.app to the candidate.
+      - name: Newest Xcode on the runner
         run: |
-          xcode=$(for x in /Applications/Xcode_*.app; do realpath "$x"; done | grep -viE 'beta|release_candidate' | sort -uV | tail -1)
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           echo "$xcode"
       - name: Tools (XcodeGen, xcbeautify)
@@ -36,23 +34,29 @@ jobs:
           devices = json.load(sys.stdin)["devices"].get("com.apple.CoreSimulator.SimRuntime.iOS-27-0", [])
           print(next(d["udid"] for d in devices if d["name"] == "iPhone Air"))' > .simulator
           cat .simulator
+      - name: Test the second pass's rule (which failures are the simulator's)
+        run: /usr/bin/python3 scripts/test_ci.py
       - name: Build
         run: make build
       - name: Test (unit + UI) and collect the UI tests' screenshots
-        # Under the job's limit, so a run that's too slow still uploads its xcresult below (a job timeout uploads
-        # nothing, and leaves no log).
-        timeout-minutes: 110
-        run: make uishots
+        id: tests
+        # scripts/ci_test.py stops by itself at 115 minutes, under this limit and the job's: a step that GitHub kills
+        # leaves an xcresult that can't be opened, and a job timeout uploads nothing.
+        timeout-minutes: 120
+        run: make uishots TESTS=ci-test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: artifacts/*.png
           if-no-files-found: ignore
-      # The failing state (screen recordings, the tree each failed query saw), for `xcrun xcresulttool export attachments`.
+      # Both passes, also when the second one made the run green. The failing state (screen recordings, the tree each
+      # failed query saw), for `xcrun xcresulttool export attachments`.
       - uses: actions/upload-artifact@v4
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.tests.outputs.second_pass == 'true'
         with:
           name: xcresult
-          path: .build/DerivedData/Logs/Test/*.xcresult
+          path: |
+            .build/ci/*.xcresult
+            .build/ci/*.log
           if-no-files-found: ignore
