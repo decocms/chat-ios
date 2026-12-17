@@ -52,7 +52,7 @@ struct RoomPaneView: View {
     var body: some View {
         Group {
             switch pane {
-            case .doc: DocPane(model: model, api: api)
+            case .doc: DocPane(model: model, api: api, openThread: openThread)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .agents: AgentsPane(model: model, api: api)
@@ -78,10 +78,10 @@ struct RoomPaneView: View {
 struct DocPane: View {
     let model: RoomModel
     let api: ChatAPI
+    var openThread: (String, Int?) -> Void = { _, _ in }
     @State private var editing = false
     @State private var text = ""
     @State private var full = false
-    @State private var showVersions = false
 
     var body: some View {
         Group {
@@ -92,6 +92,12 @@ struct DocPane: View {
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
                 ScrollView {
+                    if let old = model.oldDoc {
+                        // documents.versions: the old one, read-only, above the live doc (as the web and Android).
+                        OldDocView(old: old, model: model, openThread: openThread).padding([.horizontal, .top], 16)
+                        Text("Atual (ao vivo)").font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
+                    }
                     if let doc = model.docs[model.docKey] {
                         if doc.isEmpty {
                             Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
@@ -116,11 +122,11 @@ struct DocPane: View {
                     }
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
+                    // "Ao vivo" / "vN", only when the doc has versions (web DocumentVersions picker).
+                    if !model.docVersions.isEmpty { DocVersionPill(model: model) }
                     Menu {
                         Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", systemImage: "pencil") }
                             .accessibilityIdentifier(A11y.Doc.edit)
-                        Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
-                            .accessibilityIdentifier(A11y.Doc.versions)
                         Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
                             .accessibilityIdentifier(A11y.Doc.expand)
                     } label: { Image(systemName: "ellipsis.circle") }
@@ -128,7 +134,6 @@ struct DocPane: View {
                 }
             }
         }
-        .sheet(isPresented: $showVersions) { DocVersionsSheet(model: model) }
         .fullScreenCover(isPresented: $full) {
             NavigationStack {
                 ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(16).environment(\.markdownStyle, .doc) }
@@ -137,8 +142,10 @@ struct DocPane: View {
                     }
             }
         }
-        .task {
+        .task(id: model.docKey) {
+            model.closeOldDoc()
             await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
+            await model.fetchDocVersions()
             await model.fetchFiles()
         }
     }
@@ -266,37 +273,6 @@ struct DocApp: View {
             made.height = size
             host = made
         }
-    }
-}
-
-/// documents.versions: the doc's saved versions; one opens read-only beside it.
-struct DocVersionsSheet: View {
-    let model: RoomModel
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let old = model.oldDoc {
-                    ScrollView { MarkdownText(text: old.text).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-                        .accessibilityIdentifier(A11y.Doc.oldVersion)
-                        .toolbar { Button("Voltar") { model.closeOldDoc() } }
-                } else {
-                    List(model.docVersions) { version in
-                        Button { Task { await model.openDocVersion(version) } } label: {
-                            VStack(alignment: .leading) {
-                                Text(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())
-                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.caption)
-                                    .foregroundStyle(Theme.mutedForeground)
-                            }
-                        }
-                        .accessibilityIdentifier(A11y.Doc.version(version.id))
-                    }
-                    .overlay { if model.docVersions.isEmpty { Text("Nenhuma versão salva.").foregroundStyle(Theme.mutedForeground) } }
-                }
-            }
-            .navigationTitle("Versões do doc").navigationBarTitleDisplayMode(.inline)
-        }
-        .task { await model.fetchDocVersions() }
     }
 }
 
@@ -628,6 +604,17 @@ struct FilesPane: View {
         return "other"
     }
 
+    /// "Gui · 88 KB · há 5 min": who sent it, its size and when (web Files.svelte's line under the name).
+    static func byline(_ file: Attachment, name: (String) -> String, now: Date = Date()) -> String {
+        var parts: [String] = []
+        if !file.author.isEmpty { parts.append(name(file.author)) }
+        if file.size > 0 { parts.append(Int64(file.size).formatted(.byteCount(style: .file))) }
+        if file.ts > 0 {
+            parts.append(Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named, unitsStyle: .wide)))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     static func folderOf(_ name: String) -> String? {
         guard let slash = name.lastIndex(of: "/") else { return nil }
         return String(name[..<slash])
@@ -691,16 +678,21 @@ struct FilesPane: View {
             if shown.isEmpty, folders.isEmpty { Text("Nenhum arquivo ainda.").foregroundStyle(Theme.mutedForeground) }
             ForEach(Self.grouped(shown), id: \.file.id) { item in
                 let file = item.file
+                let pinned = model.pin(ofFile: file.id) != nil
                 Button { open(file) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
-                            .frame(width: 24)
+                        FileThumb(file: file, room: model.book.id)
                         VStack(alignment: .leading, spacing: 2) {
                             Text((file.name as NSString).lastPathComponent).lineLimit(1).foregroundStyle(Theme.foreground)
-                            Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            Text(Self.byline(file, name: model.displayName))
+                                .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                         Spacer()
+                        if pinned {
+                            Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .accessibilityLabel("Fixado")
+                                .accessibilityIdentifier(A11y.Files.pinned(file.id))
+                        }
                         if item.versions.count > 1 {
                             Menu("\(item.versions.count) versões") {
                                 ForEach(item.versions) { version in
@@ -715,6 +707,19 @@ struct FilesPane: View {
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.file(file.id))
+                // pins.add-remove from Arquivos (web Files.svelte: the pin on each tile).
+                .contextMenu {
+                    Button { Task { await model.togglePin(file: file) } } label: {
+                        Label(pinned ? "Desafixar" : "Fixar na lateral", systemImage: pinned ? "pin.slash" : "pin")
+                    }
+                    .accessibilityIdentifier(A11y.Files.pin(file.id))
+                }
+                .swipeActions(edge: .leading) {
+                    Button { Task { await model.togglePin(file: file) } } label: {
+                        Label(pinned ? "Desafixar" : "Fixar na lateral", systemImage: pinned ? "pin.slash" : "pin")
+                    }
+                    .tint(Theme.link)
+                }
             }
         }
         .toolbar {
@@ -1040,5 +1045,34 @@ struct RoomSearchPane: View {
         searched = true
         searchedTerm = q
         searchedPerson = from != nil
+    }
+}
+
+
+/// A file's 40 pt tile in Arquivos: the image itself for an image (as the web's preview), else its kind's symbol.
+struct FileThumb: View {
+    let file: Attachment
+    let room: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(Theme.muted)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+        .task(id: file.id) {
+            guard file.type.hasPrefix("image/"), !HomeModel.usesSampleData else { return }
+            let path = "/api/books/\(room)/files/\(file.id)"
+            image = RemoteImages.shared.cached(path)
+            if image == nil { image = await RemoteImages.shared.load(path) }
+        }
     }
 }

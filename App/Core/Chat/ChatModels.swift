@@ -593,6 +593,19 @@ struct DocVersion: Codable, Equatable, Identifiable {
     let by: [String]
     let ts: Double
     let size: Int?
+    /// The doc thread's message at that moment ("Ver na conversa").
+    var msg_id: Int? = nil
+}
+
+/// One old version of a doc, opened read-only above the live one (`docVersion`).
+struct OldDoc: Equatable {
+    let id: Int
+    /// The doc's thread ("" = the room's doc).
+    let epic: String
+    let text: String
+    let by: [String]
+    let msgID: Int?
+    let ts: Double
 }
 
 /// A thread @vibe suggests (room-sidebar.suggestions).
