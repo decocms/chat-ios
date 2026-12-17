@@ -97,6 +97,18 @@ extension Color {
 }
 
 /// A person's face: their photo when the room knows a version of it, else the face their email draws (ds.avatar).
+/// The deco.chat mark used by the official channel and author.
+struct OfficialChatFace: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image("Mark").resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24))
+            .accessibilityHidden(true)
+    }
+}
+
 struct Avatar: View {
     let email: String
     let name: String

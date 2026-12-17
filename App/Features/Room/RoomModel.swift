@@ -167,12 +167,14 @@ final class RoomModel {
     var hasOlder: Bool { !complete.contains(thread) }
 
     func displayName(_ email: String) -> String {
-        names[email] ?? email.split(separator: "@").first.map(String.init) ?? email
+        if email == OfficialChat.author { return OfficialChat.name }
+        return names[email] ?? email.split(separator: "@").first.map(String.init) ?? email
     }
 
     /// "claude-2 de Gui" for an agent, the person's name otherwise.
     func name(of message: Message) -> String {
         let person = displayName(message.author)
+        if message.author == OfficialChat.author { return person }
         if message.isWebhook { return message.agentName ?? String(localized: "Webhook") }
         if message.isChannelBot { return message.agentName ?? "Bot" }
         guard message.isAgent else { return person }
@@ -232,6 +234,14 @@ final class RoomModel {
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
             // Your Inbox: a room of one, where your agent's review of the day comes.
             if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
+            if book.isChatChannel {
+                let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
+                snapshot.messages = [Message(id: 1, author: OfficialChat.author, ts: book.updatedAt,
+                                             text: "Seu app chegou.", files: [file])]
+                snapshot.epics = []
+                snapshot.members = [snapshot.me ?? ""]
+                snapshot.files = snapshot.files?.filter { $0.id == file.id }
+            }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)
@@ -571,6 +581,7 @@ final class RoomModel {
     /// Sends the draft over the socket. The message comes back as a `msg` event
     /// like everyone else's, so nothing is appended here (no duplicates, no lies).
     func send() async {
+        guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
@@ -815,7 +826,7 @@ final class RoomModel {
         if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
     }
 
-    /// Accept (your agent is asked to make it) or dismiss a @vibe suggestion.
+    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
     func answer(_ suggestion: Suggestion, accept: Bool) async {
         guard let index = suggestions.firstIndex(of: suggestion) else { return }
         if HomeModel.usesSampleData { suggestions.remove(at: index); return }
@@ -1300,7 +1311,7 @@ final class RoomModel {
         return count
     }
 
-    /// @vibe's routine lines stay out of the chat (as on the web).
+    /// Routine lines from chat stay out of the timeline (as on the web).
     func isHidden(_ message: Message) -> Bool {
         if message.author == "ai", message.tag == "notice" || message.tag == "done" || message.text.hasPrefix("↩ Reabri") { return true }
         if message.tag == "fire", message.author != me { return true }

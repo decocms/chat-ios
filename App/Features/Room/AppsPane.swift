@@ -83,8 +83,10 @@ struct AppsPane: View {
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
         .toolbar {
-            Button { connecting = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
+            if !model.book.isChatChannel {
+                Button { connecting = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
+            }
         }
         .sheet(isPresented: $connecting) {
             ConnectSheet(model: model, api: api) { connection, needsSignIn in
@@ -127,6 +129,7 @@ struct AppsPane: View {
     }
 
     private func load() async {
+        guard !model.book.isChatChannel else { return }
         if HomeModel.usesSampleData {
             if connections.isEmpty {
                 connections = [Connection(id: "abc123abc123", title: "deco Studio", host: "studio.decocms.com", scope: "room", mine: true,

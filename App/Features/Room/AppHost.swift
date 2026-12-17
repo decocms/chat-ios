@@ -161,13 +161,16 @@ final class AppHost {
                     "user": ["email": model.me ?? "", "name": model.displayName(model.me ?? "")],
                     "room": ["id": model.book.id, "title": model.title],
                     "toolInfo": ["tool": source.title],
-                    "deco-chat/compose": true,
+                    "deco-chat/compose": !model.book.isChatChannel,
                 ] as [String: Any],
             ]
         case "ping":
             return [String: Any]()
         case "tools/list":
-            if case .room = source { return ["tools": Self.roomTools.map { ["name": $0, "inputSchema": ["type": "object"]] }] }
+            if case .room = source {
+                let tools = model.book.isChatChannel ? ["deco_chat_read"] : Self.roomTools
+                return ["tools": tools.map { ["name": $0, "inputSchema": ["type": "object"]] }]
+            }
             return ["tools": [Any]()]
         case "tools/call":
             let name = params["name"] as? String ?? ""
@@ -179,6 +182,7 @@ final class AppHost {
                 return try await runRoomTool(name, arguments)
             }
         case "ui/message":
+            guard !model.book.isChatChannel else { throw Self.receiveOnly }
             let blocks = (params["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
             let text = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
             if let draft = Self.appDraft(blocks) {
@@ -229,7 +233,10 @@ final class AppHost {
     static let roomTools = ["deco_chat_read", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
                             "deco_chat_connections", "deco_chat_call_connection"]
 
+    private static let receiveOnly = APIError(status: 403, message: "this conversation is receive-only")
+
     private func runRoomTool(_ name: String, _ args: [String: Any]) async throws -> Any {
+        if model.book.isChatChannel, name != "deco_chat_read" { throw Self.receiveOnly }
         switch name {
         case "deco_chat_read":
             return Self.textResult(roomRead(thread: args["thread"] as? String, limit: args["limit"] as? Int ?? 50))
@@ -269,7 +276,7 @@ final class AppHost {
     }
 
     private func roomRead(thread: String? = nil, limit: Int = 50) -> [String: Any] {
-        let messages = model.messages(in: thread ?? model.thread).suffix(min(limit, 100)).map {
+        let messages = model.messages(in: thread ?? model.thread).suffix(max(0, min(limit, 100))).map {
             ["id": $0.id, "from": model.displayName($0.author), "agent": $0.isAgent, "text": $0.text, "at": $0.ts] as [String: Any]
         }
         return [

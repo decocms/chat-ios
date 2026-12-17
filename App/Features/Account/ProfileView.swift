@@ -28,19 +28,30 @@ struct ProfileView: View {
         .presentationDetents([.height(250), .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier(A11y.Account.profile)
-        .task { await load() }
+        .task { if who != OfficialChat.author { await load() } }
     }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Avatar(email: who, name: profile?.name ?? name ?? who, photoVersion: photoVersion, size: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profile?.name ?? name ?? who).font(.title3.weight(.bold))
-                    if let handle = profile?.handle { Text("@\(handle)").font(.subheadline).opacity(0.7) }
+            if who == OfficialChat.author {
+                HStack(spacing: 12) {
+                    OfficialChatFace(size: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(OfficialChat.name).font(.title3.weight(.bold))
+                        Text("Perfil oficial do deco.chat").font(.subheadline).opacity(0.7)
+                    }
+                    Spacer()
                 }
-                Spacer()
-                Text("✻").font(.title).foregroundStyle(Theme.brandLime)
+            } else {
+                HStack(spacing: 12) {
+                    Avatar(email: who, name: profile?.name ?? name ?? who, photoVersion: photoVersion, size: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(profile?.name ?? name ?? who).font(.title3.weight(.bold))
+                        if let handle = profile?.handle { Text("@\(handle)").font(.subheadline).opacity(0.7) }
+                    }
+                    Spacer()
+                    Text("✻").font(.title).foregroundStyle(Theme.brandLime)
+                }
             }
             if let profile {
                 HStack {
@@ -51,7 +62,7 @@ struct ProfileView: View {
                 }
                 Text("No deco.chat desde \(Date(timeIntervalSince1970: profile.since / 1000), format: .dateTime.month(.wide).year())")
                     .font(.caption).opacity(0.7)
-            } else if error == nil {
+            } else if error == nil, who != OfficialChat.author {
                 ProgressView().tint(.white).frame(maxWidth: .infinity)
             }
         }

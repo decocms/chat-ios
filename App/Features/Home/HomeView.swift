@@ -575,7 +575,7 @@ struct HomeView: View {
         }
         Button { Task { await model.archive(book) } } label: { Label("Arquivar", systemImage: "archivebox") }
             .accessibilityIdentifier(A11y.Home.archive)
-        if !book.isDM {
+        if !book.isDM, !book.isChatChannel {
             Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
                 .accessibilityIdentifier(A11y.Home.leave)
         }

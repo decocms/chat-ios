@@ -4,6 +4,7 @@ import Foundation
 extension Me {
     /// The sample group conversation (dms.group); "Criar grupo" opens it on samples.
     static let sampleGroupID = "grp0123456789"
+    static let sampleChatChannelID = "ch0123456789abcdef0123"
 
     static var sample: Me {
         let now = Date().timeIntervalSince1970 * 1000
@@ -45,6 +46,12 @@ extension Me {
         me.sent = [SentRequest(email: "joao@parceiro.com", msg: "oi!", declined: false)]
         me.people = [Person(email: "rafael@deco.cx", name: "Rafael Valls", avatar: nil),
                      Person(email: "valls@deco.cx", name: "Valls", avatar: nil)]
+        if ProcessInfo.processInfo.environment["DECO_SAMPLE_CHAT_CHANNEL"] != nil {
+            var channel = Book(id: sampleChatChannelID, title: OfficialChat.name, updatedAt: now, lastHumanID: 1)
+            channel.lastBy = OfficialChat.author
+            channel.lastText = "Seu app chegou."
+            me.books.append(channel)
+        }
         return me
     }
 }

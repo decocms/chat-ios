@@ -31,7 +31,7 @@ struct ForwardSheet: View {
                         }
                     }
                 } else {
-                    List(rooms.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { book in
+                    List(rooms.filter { !$0.isChatChannel && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }) { book in
                         Button { target = book; text = quote() } label: {
                             HStack(spacing: 10) { RoomIcon(book: book, size: 30); Text(book.title).foregroundStyle(Theme.foreground) }
                         }
