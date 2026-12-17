@@ -943,7 +943,8 @@ final class DecoUITests: XCTestCase {
         _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
         XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 10))
         app.buttons["room.title"].tap()
-        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["Copiar link da thread"], what: "the thread")
+        // By id: the room's 🔗 chip has the same label, and on the CI runner the label found the chip, not the menu's item.
+        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["room.threadCopyLink.b1b1b1b1"], what: "the thread")
     }
 
     /// The room's own menus (⋮, the composer's +, a thread's status) work while the room changes under them, as the
