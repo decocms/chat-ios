@@ -21,6 +21,8 @@ struct RoomView: View {
     /// The link that opened this room, followed once its state is here (navigation.deep-links).
     private let link: RoomLink
     @State private var arrived = false
+    /// Bumped once the first lines are in and the link followed: the timeline then shows the end.
+    @State private var settled = 0
     /// The app a link points to, for the Apps pane.
     @State private var linkedApp: RoomLink.Target?
     /// A link to this room tapped inside it.
@@ -205,6 +207,9 @@ struct RoomView: View {
                 guard model.loaded, !arrived else { return }
                 arrived = true
                 await follow(link)
+                // Lines that come after the skeleton was drawn (no cache, a slow socket): the bottom anchor left the
+                // room ~200pt short of its last message, under the composer. A link to a message scrolls to it instead.
+                if link.message == nil { settled += 1 }
                 guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -286,6 +291,12 @@ struct RoomView: View {
             .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
+    // ponytail: measured, not derived from the bar's layout; re-measure if a new iOS folds the buttons again.
+    private static var glassSlack: CGFloat {
+        if #available(iOS 27, *) { return 0 }
+        return 20
+    }
+
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
         // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
@@ -323,7 +334,10 @@ struct RoomView: View {
             // without a cap the bar pushes those into its overflow menu.
             // "Doc 1/2" is wider than the bare icon. A group's bar has two buttons (Pessoas, ⋮), not three:
             // its title takes that room ("Rafael, Valls" whole on the iPhone Air, not "Rafa…").
-            .frame(maxWidth: max(80, width - (model.book.isGroup ? 215 : model.epic?.tasks.isEmpty == false ? 310 : 270)),
+            // iOS 26 spaces the glass buttons wider than iOS 27: on the iPhone Air (iOS 26.5) the bar folded Doc and
+            // Pessoas into its overflow until the title gave up between 4 and 10pt more; 20 leaves room for both.
+            .frame(maxWidth: max(80, width - (model.book.isGroup ? 215 : model.epic?.tasks.isEmpty == false ? 310 : 270)
+                                 - Self.glassSlack),
                    alignment: .leading)
         }
         .accessibilityIdentifier(A11y.Room.title)
@@ -398,6 +412,9 @@ struct RoomView: View {
                 // Reading further up a busy room: stay there; your own line always comes into view.
                 guard let last, atBottom || model.messages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
+            }
+            .onChange(of: settled) { _, _ in
+                if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }

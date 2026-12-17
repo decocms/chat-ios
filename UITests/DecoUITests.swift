@@ -1271,6 +1271,25 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["room.skeleton"].exists)
     }
 
+    /// chat.scroll-anchor: a room whose lines come after the skeleton (no cache, a slow socket) opens at its last
+    /// message, not ~200pt short of it under the composer (the CI runner opened every room that way).
+    func testRoomOpensAtTheEndAfterTheSkeleton() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_SLOW"] = "1"
+        _ = launch(app, accessToken: "test-token")
+        let row = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        // No check for the skeleton itself: it lasts DECO_SAMPLE_SLOW's 2s, and the CI runner can spend those on the tap
+        // (testSkeletonThenStartChecklist covers it).
+        let last = app.descendants(matching: .any)["room.message.4"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "messages never appeared")
+        let composer = app.textFields["room.composer"]
+        let atEnd = NSPredicate { _, _ in last.frame.maxY <= composer.frame.minY }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atEnd, object: nil)], timeout: 3), .completed,
+                       "the last message runs under the composer: \(last.frame) / \(composer.frame)")
+    }
+
     /// room-shell.access-lost
     func testRemovedFromRoom() {
         let app = XCUIApplication()
