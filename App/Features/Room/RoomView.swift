@@ -403,9 +403,13 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .accessibilityIdentifier(A11y.Room.timeline)
-            .onChange(of: model.messages.last?.id) { _, last in
+            .onChange(of: model.messages.last?.id) { first, last in
+                guard let last else { return }
+                // The first lines, when they come after the skeleton was drawn (no cache, a slow socket): the bottom
+                // anchor left the room ~200pt short of its last message, under the composer. Once they're laid out.
+                if first == nil { DispatchQueue.main.async { proxy.scrollTo(last, anchor: .bottom) }; return }
                 // Reading further up a busy room: stay there; your own line always comes into view.
-                guard let last, atBottom || model.messages.last?.author == model.me else { return }
+                guard atBottom || model.messages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
