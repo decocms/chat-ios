@@ -11,10 +11,13 @@ struct HomeView: View {
     @State private var organizing = false
     @State private var sheet: Sheet?
     @State private var leaving: Book?
+    /// The folder whose name field is open for "Renomear pasta" (a new folder's is `model.naming`).
+    @State private var renaming: String?
+    @State private var newFolderName = ""
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
+        case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, edit(Book), move(Book), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
@@ -23,7 +26,7 @@ struct HomeView: View {
             case let .newBroadcast(room): "newBroadcast-\(room?.id ?? "")"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
-            case let .folder(folder): "folder-\(folder.id)"
+            case let .move(book): "move-\(book.id)"
             case let .profile(link): "profile-\(link)"
             }
         }
@@ -116,11 +119,21 @@ struct HomeView: View {
                 NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
             case let .edit(book):
                 EditRoomSheet(book: book, model: model, auth: auth)
-            case let .folder(folder):
-                FolderSettingsSheet(folder: folder, model: model)
+            case let .move(book):
+                MoveToFolderSheet(book: book, model: model)
             case let .profile(link):
                 MentionProfile(api: model.api, link: link)
             }
+        }
+        // A new folder made where its row is not on screen (Recentes, a chip, a search): its name in an alert.
+        .alert("Nome da pasta", isPresented: Binding(get: { model.naming != nil && !showsRail }, set: { if !$0 { model.cancelNewFolder() } })) {
+            TextField(model.naming?.roomName ?? "", text: $newFolderName)
+                .accessibilityIdentifier(A11y.Home.folderName)
+            Button("Salvar") { model.finishNewFolder(newFolderName); newFolderName = "" }
+                .accessibilityIdentifier(A11y.Home.folderSave)
+            Button("Cancelar", role: .cancel) { model.cancelNewFolder(); newFolderName = "" }
+        } message: {
+            Text("Vazio, fica o nome da sala.")
         }
         .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible, presenting: leaving) { book in
@@ -194,7 +207,13 @@ struct HomeView: View {
                     header
                     content
                 }
-                .overlay(alignment: .bottomTrailing) { fab }
+                // "<Nome> excluída · Desfazer" sits at the foot, and the floating + rises above it while it shows.
+                .overlay(alignment: .bottomTrailing) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        fab
+                        if let gone = model.deletedFolder { FolderDeletedToast(deleted: gone, model: model) }
+                    }
+                }
             }
         }
         .background(Theme.background)
@@ -478,7 +497,7 @@ struct HomeView: View {
     }
 
     /// navigation.reorder + navigation.folders: rooms and folders in your
-    /// order (drag a row, or Mover…). DMs and groups are the DMs tab.
+    /// order (drag a row while organizing, or "Mover para pasta" / "Reordenar"). DMs and groups are the DMs tab.
     @ViewBuilder private var rail: some View {
         ForEach(Rail.entries(model.me)) { entry in
             switch entry {
@@ -486,18 +505,45 @@ struct HomeView: View {
                 roomLink(book)
             case let .folder(folder, rooms):
                 let open = !model.closedFolders.contains(folder.id)
-                Button {
-                    withAnimation(.snappy) {
-                        if open { model.closedFolders.insert(folder.id) } else { model.closedFolders.remove(folder.id) }
+                let new = model.naming?.id == folder.id ? model.naming : nil
+                if new != nil || renaming == folder.id {
+                    // Renomear pasta / Nova pasta…: the name opens in the row, with the keyboard.
+                    FolderNameRow(folder: folder, initial: new == nil ? folder.name ?? "" : "",
+                                  hint: new?.roomName ?? String(localized: "Nome da pasta")) { typed in
+                        if new != nil { model.finishNewFolder(typed) } else { model.renameFolder(folder.id, to: typed) }
+                        renaming = nil
+                    } cancel: {
+                        if new != nil { model.cancelNewFolder() } else { renaming = nil }
                     }
-                } label: { FolderRow(folder: folder, rooms: rooms, open: open, model: model) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(A11y.Home.folder(folder.id))
-                .accessibilityValue(open ? "aberta" : "fechada")
-                .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
-                .listRowBackground(Theme.background)
-                .listRowSeparator(.hidden)
-                .contextMenu { folderMenu(folder, rooms) }
+                    .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+                    .listRowBackground(Theme.background)
+                    .listRowSeparator(.hidden)
+                } else {
+                    HStack(spacing: 4) {
+                        Button {
+                            withAnimation(.snappy) {
+                                if open { model.closedFolders.insert(folder.id) } else { model.closedFolders.remove(folder.id) }
+                            }
+                        } label: { FolderRow(folder: folder, rooms: rooms, open: open, model: model) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(A11y.Home.folder(folder.id))
+                        .accessibilityValue(open ? "aberta" : "fechada")
+                        if !organizing {
+                            Menu { folderMenu(folder, rooms) } label: {
+                                Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                                    .font(.body.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
+                                    .frame(width: 36, height: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Opções da pasta")
+                            .accessibilityIdentifier(A11y.Home.folderMore(folder.id))
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 8))
+                    .listRowBackground(Theme.background)
+                    .listRowSeparator(.hidden)
+                    .contextMenu { folderMenu(folder, rooms) }
+                }
                 if open {
                     ForEach(rooms) { book in roomLink(book, inFolder: true) }
                 }
@@ -511,14 +557,39 @@ struct HomeView: View {
         } : nil)
     }
 
+    /// The folder's menu (⋮ or a long press; mock pastas-mobile 1): Renomear first, Cor, Marcar como lida, Reordenar
+    /// and, apart and in red, Excluir pasta.
     @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {
-        if rooms.contains(where: { $0.unread != .none }) {
-            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar pasta como lida", systemImage: "checkmark.circle") }
-                .accessibilityIdentifier(A11y.Home.folderRead)
+        Button { model.finishNewFolder(""); renaming = folder.id } label: { Label("Renomear pasta", systemImage: "pencil") }
+            .accessibilityIdentifier(A11y.Home.folderRename)
+        // "Cor da pasta ›" (web FolderMenu): no colour and the six, the current one checked; a tap applies it.
+        Picker(selection: Binding(get: { folder.tint }, set: { model.setFolderTint(folder.id, $0) })) {
+            Label { Text("Sem cor") } icon: { Image(uiImage: FolderTile.dot(nil)) }
+                .tag(String?.none)
+            ForEach(Tint.allCases) { tint in
+                Label { Text(tint.label) } icon: { Image(uiImage: FolderTile.dot(tint)) }
+                    .tag(String?.some(tint.rawValue))
+            }
+        } label: { Label("Cor da pasta", systemImage: "paintpalette") }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier(A11y.Home.folderSettings)
+        Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+            .accessibilityIdentifier(A11y.Home.folderRead)
+        reorder(folder.id)
+        Divider()
+        Button(role: .destructive) { withAnimation(.snappy) { model.deleteFolder(folder.id) } } label: {
+            Label("Excluir pasta", systemImage: "trash")
         }
-        Button { sheet = .folder(folder) } label: { Label("Configurações da pasta…", systemImage: "folder.badge.gearshape") }
-            .accessibilityIdentifier(A11y.Home.folderSettings)
-        moveSteps(folder.id)
+        .accessibilityIdentifier(A11y.Home.folderDelete)
+    }
+
+    /// "Reordenar": one step up or down among its neighbours (only when it can move).
+    @ViewBuilder private func reorder(_ id: String) -> some View {
+        let shape = model.railShape
+        if Rail.canStep(shape, id: id, by: -1) || Rail.canStep(shape, id: id, by: 1) {
+            Menu { moveSteps(id) } label: { Label("Reordenar", systemImage: "arrow.up.arrow.down") }
+                .accessibilityIdentifier(A11y.Home.reorder)
+        }
     }
 
     @ViewBuilder private func moveSteps(_ id: String) -> some View {
@@ -533,33 +604,18 @@ struct HomeView: View {
         }
     }
 
-    /// "Mover…": up and down among its siblings, into a new or another folder, or out.
-    @ViewBuilder private func moveMenu(_ book: Book) -> some View {
-        let shape = model.railShape
-        let current = Rail.folder(of: book.id, in: shape)
-        Menu {
-            moveSteps(book.id)
-            Button { Task { await model.saveRail(Rail.newFolder(shape, room: book.id, id: Rail.newFolderID())) } } label: {
-                Label("Nova pasta", systemImage: "folder.badge.plus")
-            }
-            .accessibilityIdentifier(A11y.Home.moveNewFolder)
-            ForEach(model.me?.folders?.filter { $0.id != current } ?? []) { folder in
-                Button { Task { await model.saveRail(Rail.moveToFolder(shape, room: book.id, folder: folder.id)) } } label: {
-                    Label("Para \(folder.name?.isEmpty == false ? folder.name! : String(localized: "Pasta"))", systemImage: "folder")
-                }
-                .accessibilityIdentifier(A11y.Home.moveTo(folder.id))
-            }
-            if current != nil {
-                Button { Task { await model.saveRail(Rail.takeOut(shape, room: book.id)) } } label: {
-                    Label("Tirar da pasta", systemImage: "folder.badge.minus")
-                }
-                .accessibilityIdentifier(A11y.Home.moveOut)
-            }
-        } label: { Label("Mover…", systemImage: "arrow.up.arrow.down") }
-    }
-
     @ViewBuilder private func roomMenu(_ book: Book) -> some View {
-        if showsRail, !book.isConversation { moveMenu(book) }
+        // "Mover para pasta" on every room (not DMs nor group conversations), in any list, folders or not yet.
+        if !book.isConversation {
+            Button { sheet = .move(book) } label: {
+                Label {
+                    Text("Mover para pasta")
+                    if model.me?.folders?.isEmpty ?? true { Text("Você ainda não tem pastas") }
+                } icon: { Image(systemName: "folder") }
+            }
+            .accessibilityIdentifier(A11y.Home.move)
+        }
+        if showsRail, !book.isConversation { reorder(book.id) }
         if book.unread != .none {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)

@@ -24,6 +24,18 @@ enum A11y {
         static let folderSave = "home.folder.save"
         static let folderSettings = "home.folder.settings"
         static let folderRead = "home.folder.read"
+        static let folderRename = "home.folder.rename"
+        static let folderDelete = "home.folder.delete"
+        static let folderNameCancel = "home.folder.nameCancel"
+        static func folderMore(_ id: String) -> String { "home.folder.more.\(id)" }
+        /// "<Nome> excluída · Desfazer" and its button.
+        static let folderDeleted = "home.folder.deleted"
+        static let folderUndo = "home.folder.undo"
+        static let reorder = "home.reorder"
+        /// The room menu's "Mover para pasta" and its sheet's Cancelar.
+        static let move = "home.move"
+        static let moveCancel = "home.move.cancel"
+        static let noFolders = "home.move.noFolders"
         static let moveUp = "home.move.up"
         static let moveDown = "home.move.down"
         static let moveNewFolder = "home.move.newFolder"

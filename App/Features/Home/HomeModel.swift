@@ -444,15 +444,136 @@ final class HomeModel {
     func saveRail(_ shape: [Rail.Item]) async {
         guard let current = me, shape != railShape else { return }
         me = Rail.applied(current, shape)
-        await run { try await self.api.saveRail(Rail.body(shape)) }
+        await railWrite { try await self.api.saveRail(Rail.body(shape)) }
     }
 
     func setFolder(_ id: String, name: String?, tint: String?) async {
+        let clean = Rail.folderName(name)
         if var current = me {
-            current.folders = current.folders?.map { $0.id == id ? Me.Folder(id: id, name: name, tint: tint, position: $0.position) : $0 }
+            current.folders = current.folders?.map { $0.id == id ? Me.Folder(id: id, name: clean, tint: tint, position: $0.position) : $0 }
             me = current
         }
-        await run { try await self.api.setFolder(id, name: name, tint: tint) }
+        await railWrite { try await self.api.setFolder(id, name: clean, tint: tint) }
+    }
+
+    /// Rail writes go one at a time, in the order they were asked, each with its reload: a new folder's create and
+    /// its cancel, or a delete and its undo, never cross on the way to the server.
+    @ObservationIgnored private var railQueue: Task<Void, Never>?
+
+    private func railWrite(_ action: @escaping () async throws -> Void) async {
+        let before = railQueue
+        let task = Task { @MainActor in
+            await before?.value
+            await self.run(action)
+        }
+        railQueue = task
+        await task.value
+    }
+
+    private func knownFolder(_ id: String) -> Me.Folder? { me?.folders?.first { $0.id == id } }
+
+    private func withFolder(_ me: Me, _ folder: Me.Folder) -> Me {
+        var next = me
+        next.folders = me.folders?.map { $0.id == folder.id ? Me.Folder(id: folder.id, name: folder.name, tint: folder.tint, position: $0.position) : $0 }
+        return next
+    }
+
+    /// A folder just made by "Nova pasta…": its name field is open, and "cancel" puts the rail back as `before`.
+    struct NewFolder: Equatable {
+        let id: String
+        let room: String
+        let roomName: String
+        let before: [Rail.Item]
+    }
+
+    /// The new folder whose name is being typed (its row shows the field, empty, the room's name as the hint).
+    private(set) var naming: NewFolder?
+
+    /// "Mover para pasta › Nova pasta…": a folder with this room, open, in the next colour, named after the room
+    /// from the start (never an unnamed "Pasta", even if the app goes before the name is typed); its name field
+    /// opens (`naming`). Returns the folder's id.
+    @discardableResult
+    func newFolder(room: String) -> String {
+        if naming != nil { finishNewFolder("") }
+        let before = railShape
+        let id = Rail.newFolderID()
+        let roomName = Rail.folderName(me?.books.first { $0.id == room }?.title) ?? Rail.folderName(room) ?? room
+        let tint = Rail.nextTint(me?.folders ?? [])
+        let shape = Rail.newFolder(before, room: room, id: id)
+        closedFolders.remove(id)
+        if let current = me { me = withFolder(Rail.applied(current, shape), Me.Folder(id: id, name: roomName, tint: tint)) }
+        naming = NewFolder(id: id, room: room, roomName: roomName, before: before)
+        Task {
+            await railWrite {
+                try await self.api.saveRail(Rail.body(shape))
+                try await self.api.setFolder(id, name: roomName, tint: tint)
+            }
+        }
+        return id
+    }
+
+    /// The new folder's name typed: blank keeps the room's name.
+    func finishNewFolder(_ typed: String) {
+        guard let made = naming else { return }
+        naming = nil
+        guard let name = Rail.folderName(typed), name != made.roomName else { return }
+        renameFolder(made.id, to: name)
+    }
+
+    /// The new folder's name cancelled: the folder goes, its room back where it was.
+    func cancelNewFolder() {
+        guard let made = naming else { return }
+        naming = nil
+        if let current = me { me = Rail.applied(current, made.before) }
+        Task { await railWrite { try await self.api.saveRail(Rail.body(made.before)) } }
+    }
+
+    /// "Renomear pasta": a blank name changes nothing (the field just closes). Its colour stays.
+    func renameFolder(_ id: String, to raw: String) {
+        guard let name = Rail.folderName(raw), let folder = knownFolder(id), name != folder.name else { return }
+        Task { await setFolder(id, name: name, tint: folder.tint) }
+    }
+
+    /// "Cor da pasta": its name stays.
+    func setFolderTint(_ id: String, _ tint: String?) {
+        guard let folder = knownFolder(id), tint != folder.tint else { return }
+        Task { await setFolder(id, name: folder.name, tint: tint) }
+    }
+
+    /// A folder deleted by "Excluir pasta", while its "Desfazer" shows: what it was, and its rooms in order.
+    struct DeletedFolder: Equatable, Identifiable {
+        let folder: Me.Folder
+        let rooms: [String]
+        var id: String { folder.id }
+    }
+
+    /// "<Nome> excluída · Desfazer": the last folder deleted, while the toast shows.
+    var deletedFolder: DeletedFolder?
+
+    /// "Excluir pasta": its rooms go back on the list where it was, in the same order, and the folder goes (the
+    /// server deletes a folder left out of `POST /api/rail`). No room is touched otherwise. No confirm: the toast's
+    /// Desfazer (`undoDeleteFolder`).
+    func deleteFolder(_ id: String) {
+        guard let folder = knownFolder(id), let rooms = railShape.first(where: { $0.folder == id })?.rooms else { return }
+        let shape = Rail.dissolve(railShape, folder: id)
+        if let current = me { me = Rail.applied(current, shape) }
+        deletedFolder = DeletedFolder(folder: folder, rooms: rooms)
+        Task { await railWrite { try await self.api.saveRail(Rail.body(shape)) } }
+    }
+
+    /// "Desfazer": the folder comes back with its id, name, colour and rooms, where its first room stands now.
+    func undoDeleteFolder(_ deleted: DeletedFolder) {
+        if deletedFolder == deleted { deletedFolder = nil }
+        let id = deleted.folder.id
+        let shape = Rail.regroup(railShape, folder: id, rooms: deleted.rooms)
+        guard shape.contains(where: { $0.folder == id }), let current = me else { return }
+        me = withFolder(Rail.applied(current, shape), deleted.folder)
+        Task {
+            await railWrite {
+                try await self.api.saveRail(Rail.body(shape))
+                try await self.api.setFolder(id, name: deleted.folder.name, tint: deleted.folder.tint)
+            }
+        }
     }
 
     func markRead(_ books: [Book]) async {
