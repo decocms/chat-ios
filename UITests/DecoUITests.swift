@@ -949,7 +949,10 @@ final class DecoUITests: XCTestCase {
             row.press(forDuration: 1.2)
             let killRow = app.buttons["room.killThread.c2c2c2c2"].firstMatch
             XCTAssertTrue(killRow.waitForExistence(timeout: 3), "no Deletar thread in your thread's long press")
-            XCTAssertGreaterThan(killRow.frame.minY, app.buttons["Copiar link da thread"].firstMatch.frame.minY, "Deletar thread isn't last")
+            // By id: the room's 🔗 chip has the same label as the menu's item.
+            let copyRow = app.buttons["room.threadCopyLink.c2c2c2c2"].firstMatch
+            XCTAssertTrue(copyRow.exists, "no Copiar link da thread in the long press")
+            XCTAssertGreaterThan(killRow.frame.minY, copyRow.frame.minY, "Deletar thread isn't last")
             captureScreen("row-menu-\(theme)")
             killRow.tap()
             XCTAssertTrue(row.waitForNonExistence(timeout: 2), "the row stayed")
@@ -964,7 +967,7 @@ final class DecoUITests: XCTestCase {
             let rafaels = app.buttons["room.thread.b1b1b1b1"].firstMatch
             XCTAssertTrue(rafaels.waitForExistence(timeout: 3))
             rafaels.press(forDuration: 1.2)
-            XCTAssertTrue(app.buttons["Copiar link da thread"].waitForExistence(timeout: 3), "no menu on Rafael's thread")
+            XCTAssertTrue(app.buttons["room.threadCopyLink.b1b1b1b1"].firstMatch.waitForExistence(timeout: 3), "no menu on Rafael's thread")
             XCTAssertFalse(app.buttons["room.killThread.b1b1b1b1"].exists, "Deletar thread on a thread you can't delete")
             app.terminate()
         }
