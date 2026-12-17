@@ -60,8 +60,8 @@ struct RoomPaneView: View {
             case .files: FilesPane(model: model, api: api)
             case .apps: AppsPane(model: model, api: api, auth: auth, linked: app)
             case .pins: PinsPane(model: model)
-            case .decisions: DecisionsPane(model: model)
-            case .reminders: RemindersPane(model: model, api: api)
+            case .decisions: DecisionsPane(model: model, openThread: openThread)
+            case .reminders: RemindersPane(model: model, api: api, openThread: openThread)
             case .search: RoomSearchPane(model: model, api: api, openThread: openThread)
             }
         }
@@ -1021,35 +1021,6 @@ struct LiveFrame: UIViewRepresentable {
     }
 }
 
-/// Decisões (decisions.*): what was decided, when, and by which agent;
-/// Apagar registro after a confirmation.
-struct DecisionsPane: View {
-    let model: RoomModel
-    @State private var deleting: Decision?
-
-    var body: some View {
-        List {
-            if model.decisions.isEmpty { Text("Nenhuma decisão registrada.").foregroundStyle(Theme.mutedForeground) }
-            ForEach(model.decisions) { decision in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(decision.text)
-                    Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month().year())\(decision.via.map { " · via \($0)" } ?? "")")
-                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                }
-                .swipeActions { Button("Apagar registro", role: .destructive) { deleting = decision } }
-                .contextMenu { Button("Apagar registro", role: .destructive) { deleting = decision }
-                    .accessibilityIdentifier(A11y.Pane.deleteDecision) }
-                .accessibilityIdentifier(A11y.Pane.decision(decision.id))
-            }
-        }
-        .confirmationDialog("Apagar registro?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { decision in
-            Button("Apagar", role: .destructive) { Task { await model.deleteDecision(decision) } }
-                .accessibilityIdentifier(A11y.Pane.confirmDeleteDecision)
-        }
-    }
-}
-
 /// Lembretes (reminders.*): name, whose, next run and errors; on/off, Editar, Apagar lembrete (confirmed), and Novo
 /// lembrete (a `reminders/<name>.md` file). The form is web RemindersPanel.svelte's: "Nome" and "Texto do lembrete"
 /// labelled above their fields; Editar opens it with the name fixed (web `open({ fixed: true })`), and saving writes
@@ -1057,6 +1028,7 @@ struct DecisionsPane: View {
 struct RemindersPane: View {
     let model: RoomModel
     let api: ChatAPI
+    var openThread: (String, Int?) -> Void = { _, _ in }
     @State private var creating = false
     /// Editing a reminder: its name is fixed (web ReminderDraft.fixed).
     @State private var fixed = false
@@ -1068,18 +1040,34 @@ struct RemindersPane: View {
 
     var body: some View {
         List {
-            if model.reminders.isEmpty { Text("Nenhum lembrete.").foregroundStyle(Theme.mutedForeground) }
+            if model.reminders.isEmpty {
+                PaneEmptyAsk(icon: "clock", title: "Nenhum lembrete ainda",
+                             description: "Algo que roda num horário. Na hora, o chat posta o texto na sala e seu Claude faz.",
+                             ask: String(localized: "Todo dia útil às 8h, posta um resumo do que mudou nesta sala."),
+                             model: model, openThread: openThread)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(model.reminders) { reminder in
-                Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in Task { await model.setReminder(reminder, on: on) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reminder.name ?? reminder.text).lineLimit(2)
-                        Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
-                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                        if let next = reminder.next_at {
-                            Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in Task { await model.setReminder(reminder, on: on) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(reminder.name ?? reminder.text).lineLimit(2)
+                            Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
                                 .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                            // web: "próximo" only for a reminder that is on and reads fine.
+                            if let next = reminder.next_at, reminder.enabled, reminder.error == nil {
+                                Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                            }
                         }
-                        if let error = reminder.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
+                    }
+                    // A reminder the server couldn't read can't be switched (web: disabled={!!reminder.error}).
+                    .disabled(reminder.error != nil)
+                    .accessibilityIdentifier(A11y.Pane.reminderOn(reminder.id))
+                    if let error = reminder.error {
+                        Label { Text(error) } icon: { DecoIcon("alert-triangle", size: 16) }
+                            .font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                            .accessibilityIdentifier(A11y.Pane.reminderError(reminder.id))
                     }
                 }
                 .swipeActions {
@@ -1092,6 +1080,7 @@ struct RemindersPane: View {
                             .accessibilityIdentifier(A11y.Pane.editReminder)
                     }
                     Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", image: "Icon-trash-01") }
+                        .accessibilityIdentifier(A11y.Pane.reminderDelete(reminder.id))
                 }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
             }

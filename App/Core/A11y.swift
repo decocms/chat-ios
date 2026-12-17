@@ -490,6 +490,12 @@ enum A11y {
         static func pin(_ id: String) -> String { "pane.pin.\(id)" }
         static func decision(_ id: Int) -> String { "pane.decision.\(id)" }
         static func reminder(_ id: String) -> String { "pane.reminder.\(id)" }
+        /// "Peça pro seu Claude" on an empty pane: the ask goes to the composer, not sent.
+        static let askClaude = "pane.askClaude"
+        static func decisionDay(_ key: String) -> String { "pane.decisionDay.\(key)" }
+        static func reminderOn(_ id: String) -> String { "pane.reminderOn.\(id)" }
+        static func reminderDelete(_ id: String) -> String { "pane.reminderDelete.\(id)" }
+        static func reminderError(_ id: String) -> String { "pane.reminderError.\(id)" }
         static func searchPerson(_ email: String) -> String { "pane.searchPerson.\(email)" }
         static func searchHit(_ id: Int) -> String { "pane.searchHit.\(id)" }
     }
