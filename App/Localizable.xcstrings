@@ -2601,6 +2601,36 @@
         }
       }
     },
+    "Encerrar a votação?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the poll?"
+          }
+        }
+      }
+    },
+    "Abrir thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open thread"
+          }
+        }
+      }
+    },
+    "Confirmar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        }
+      }
+    },
     "Entrando…": {
       "localizations": {
         "en": {

@@ -1493,8 +1493,15 @@ final class RoomModel {
     /// Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
     /// or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
     func canDelete(_ message: Message) -> Bool {
-        !book.isChatChannel && me != nil && message.author == me && !message.deleted && !epics.contains { $0.fromMsg == message.id }
+        !book.isChatChannel && me != nil && message.author == me && !message.deleted && threadStarted(by: message) == nil
     }
+
+    /// The thread a message started, if any: "Abrir thread" in its menu (web model.ts threadFrom).
+    func threadStarted(by message: Message) -> Epic? { epics.first { $0.fromMsg == message.id } }
+
+    /// Histórico: only the room's owner, on an edited or deleted message (web Message.svelte `history`); the server
+    /// refuses anyone else ("only the room owner sees a message's history").
+    func canSeeHistory(_ message: Message) -> Bool { me != nil && book.owner == me && (message.edited || message.deleted) }
 
     func startEditing(_ message: Message) {
         editing = message
