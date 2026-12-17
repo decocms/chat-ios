@@ -236,12 +236,6 @@ enum A11y {
         static let expand = "apps.expand"
         static let closeFull = "apps.closeFull"
         static let closeDocument = "apps.closeDocument"
-        static let shareClose = "apps.share.close"
-        static let shareCopy = "apps.share.copy"
-        static let sharePublish = "apps.share.publish"
-        static let shareRetry = "apps.share.retry"
-        static let shareRevoke = "apps.share.revoke"
-        static func share(_ file: String, placement: String) -> String { "apps.share.\(placement).\(file)" }
         static let connect = "apps.connect"
         static let connectSave = "apps.connectSave"
         static let url = "apps.url"
@@ -250,6 +244,13 @@ enum A11y {
         static func app(_ cid: String, _ tool: String) -> String { "apps.app.\(cid).\(tool)" }
         static func signin(_ cid: String) -> String { "apps.signin.\(cid)" }
         static func remove(_ cid: String) -> String { "apps.remove.\(cid)" }
+
+        static let shareClose = "apps.share.close"
+        static let shareCopy = "apps.share.copy"
+        static let sharePublish = "apps.share.publish"
+        static let shareRetry = "apps.share.retry"
+        static let shareRevoke = "apps.share.revoke"
+        static func share(_ file: String, placement: String) -> String { "apps.share.\(placement).\(file)" }
     }
 
     enum Files {
