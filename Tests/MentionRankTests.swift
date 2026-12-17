@@ -42,18 +42,60 @@ final class MentionRankTests: XCTestCase {
         XCTAssertEqual(r("todos"), 2)
     }
 
+    /// The table of decocms/chat scripts/composer.test.ts "mentionRank: the cases each client's port copies".
+    func testThePortCases() {
+        let jdoe = ("janedoe", "Jane", "jane@example.com")
+        let carlos = ("carlos", "Carlos", "c@example.com")
+        let joao = ("jsilva", "João Silva", "js@example.com")
+        let soren = ("soren", "Søren Ørsted", "so@example.com")
+        let cases: [(String, (String, String, String), Int?)] = [
+            ("a-", carlos, nil), // `.`, `_` and `-` do not count toward the two characters
+            ("j.", jdoe, 1),
+            ("o.", jdoe, nil),
+            ("oe", jdoe, 4),
+            ("", jdoe, 0), // nothing typed: every row
+            ("李", jdoe, nil), // typed text that folds to nothing: no row
+            ("ø", soren, nil),
+            ("joa\u{0303}o", joao, 2), // NFD typed, NFC name
+            ("orsted", soren, nil), // `ø` is dropped, not folded to `o`
+            ("rsted", soren, 2), // and it starts a word
+            ("ørsted", soren, 2),
+            ("ren", soren, 2),
+        ]
+        for (typed, row, want) in cases {
+            XCTAssertEqual(MentionRank.rank(typed, handle: row.0, names: [row.1], email: row.2), want, typed)
+        }
+    }
+
     func testPeopleFindsAPieceOfAHandleAndPutsItsStartFirst() {
-        let members = ["vik@example.com", "jane@example.com", "kim@example.com"]
-        let handles = ["vik@example.com": "vikroe", "jane@example.com": "janedoe", "kim@example.com": "kimvik"]
-        let names = ["vik@example.com": "Vik", "jane@example.com": "Jane", "kim@example.com": "Kim"]
+        // kim first: `vik` must sort vik (a handle start) above kim (a piece inside the handle).
+        let members = [
+            "me@example.com", "kim@example.com", "vik@example.com", "jane@example.com", "ann@example.com",
+            "mary@example.com",
+        ]
+        let handles = [
+            "me@example.com": "me", "vik@example.com": "vikroe", "jane@example.com": "janedoe",
+            "kim@example.com": "kimvik", "ann@example.com": "ann-smith", "mary@example.com": "mary",
+        ]
+        let names = [
+            "me@example.com": "Me", "vik@example.com": "Vik", "jane@example.com": "Jane",
+            "kim@example.com": "Kim", "ann@example.com": "Ann", "mary@example.com": "Mary Smith",
+        ]
         let people = { (q: String) in
-            MentionRank.people(q, members: members, handle: { handles[$0] ?? "" }, name: { names[$0] ?? "" })
+            MentionRank.people(
+                q, members: members, me: "me@example.com", handle: { handles[$0] ?? "" }, name: { names[$0] ?? "" }
+            )
         }
         XCTAssertEqual(people("ed"), ["jane@example.com"])
         XCTAssertEqual(people("doe"), ["jane@example.com"])
         XCTAssertEqual(people("vik"), ["vik@example.com", "kim@example.com"])
-        XCTAssertEqual(people("k"), ["kim@example.com"])
         XCTAssertEqual(people("VÍK"), ["vik@example.com", "kim@example.com"])
-        XCTAssertEqual(people(""), members)
+        XCTAssertEqual(people("ik"), ["kim@example.com", "vik@example.com"], "a tie keeps the members' order")
+        XCTAssertEqual(people("k"), ["kim@example.com"])
+        XCTAssertEqual(people("k-"), ["kim@example.com"], "`-` does not count as a character")
+        XCTAssertEqual(people("李"), [], "text that folds to nothing lists no one")
+        // A word of the name (2, "Mary Smith") before a word of the handle (3, "ann-smith"), whatever the order.
+        XCTAssertEqual(people("smi"), ["mary@example.com", "ann@example.com"])
+        XCTAssertEqual(people(""), Array(members.dropFirst()), "you are not in your own list")
     }
 }

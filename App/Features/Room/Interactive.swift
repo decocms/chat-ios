@@ -513,7 +513,7 @@ struct MentionSuggestions: View {
             let q = token.dropFirst().lowercased()
             // Ranked as the web's @ list (MentionRank): a piece of a handle finds the person, the handle's start first.
             let people = token.hasPrefix("@")
-                ? MentionRank.people(String(q), members: model.members, handle: handle(of:), name: model.displayName)
+                ? MentionRank.people(String(q), members: model.members, me: model.me, handle: handle(of:), name: model.displayName)
                 : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             if !people.isEmpty || !threads.isEmpty {
