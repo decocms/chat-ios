@@ -1541,16 +1541,6 @@
         }
       }
     },
-    "Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With read receipts off, nobody sees when you read a DM, and you don't see theirs either."
-          }
-        }
-      }
-    },
     "Com a trava, abrir o app ou voltar depois de 5 minutos pede Face ID.": {
       "localizations": {
         "en": {
@@ -1707,16 +1697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder settings…"
-          }
-        }
-      }
-    },
-    "Confirmação de leitura": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read receipts"
           }
         }
       }
@@ -3153,16 +3133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minimize"
-          }
-        }
-      }
-    },
-    "Mostrar de onde envio minhas mensagens": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show where I send messages from"
           }
         }
       }

@@ -33,17 +33,6 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/avatar", body: jpeg, contentType: "image/jpeg") as Result).avatar
     }
 
-    func setReadReceipts(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/read-receipts", json: ["on": on]) as Result).on
-    }
-
-    /// "Mostrar de onde envio minhas mensagens": from now on your messages keep the app they were sent from.
-    func setMessageVia(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/message-via", json: ["on": on]) as Result).on
-    }
-
     func setHandle(_ handle: String) async throws -> String {
         struct Result: Decodable { let handle: String }
         return try await (send("POST", "/api/me/handle", json: ["handle": handle]) as Result).handle
