@@ -2420,18 +2420,91 @@ final class DecoUITests: XCTestCase {
             .waitForExistence(timeout: 3), "edit not kept")
 
         app.buttons["doc.menu"].tap()
-        app.buttons["doc.versions"].tap()
-        let version = app.buttons["doc.version.1"]
-        XCTAssertTrue(version.waitForExistence(timeout: 3), "no versions")
-        version.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["doc.oldVersion"].waitForExistence(timeout: 3), "old version didn't open")
-        app.swipeDown(velocity: .fast)
-
-        app.buttons["doc.menu"].tap()
         app.buttons["doc.expand"].tap()
         let exit = app.buttons["doc.exitFull"]
         XCTAssertTrue(exit.waitForExistence(timeout: 3), "no full screen")
         exit.tap()
+    }
+
+    /// documents.versions (web DocumentVersions.svelte, chat-desktop #245): the pill says "Ao vivo", then "v1" once an
+    /// old version is open above the live doc; Restaurar asks first and writes it back; "Ver na conversa" goes to the
+    /// message of that moment. Light and dark.
+    func testDocVersions() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            app.buttons["pane.open.doc"].tap()
+            let pill = app.buttons["doc.versions"]
+            XCTAssertTrue(pill.waitForExistence(timeout: 5), "no version pill")
+            XCTAssertEqual(pill.label, "Versões do doc")
+            XCTAssertEqual(pill.value as? String, "Ao vivo", "pill doesn't say Ao vivo")
+            pill.tap()
+            let oldest = app.buttons["doc.version.1"]
+            XCTAssertTrue(oldest.waitForExistence(timeout: 3), "no versions in the list")
+            XCTAssertTrue(oldest.label.hasPrefix("v1 · "), "row isn't vN · data · quem: \(oldest.label)")
+            XCTAssertTrue(app.buttons["doc.version.7"].label.hasPrefix("v2 · "), "the newest isn't the highest")
+            captureScreen("doc-versions-list-\(theme)")
+            oldest.tap()
+            let old = app.descendants(matching: .any)["doc.oldVersion"]
+            XCTAssertTrue(old.waitForExistence(timeout: 3), "old version didn't open")
+            XCTAssertEqual(app.buttons["doc.versions"].value as? String, "v1", "the pill doesn't say v1")
+            XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].exists, "the live doc isn't below the old one")
+            XCTAssertTrue(app.buttons["doc.oldVersionChat"].exists, "no Ver na conversa")
+            captureScreen("doc-version-open-\(theme)")
+            app.buttons["doc.restore"].tap()
+            let confirm = app.alerts.buttons["Restaurar"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Restaurar didn't ask first")
+            XCTAssertTrue(app.alerts.staticTexts["O doc atual vira uma versão também, nada se perde."].exists)
+            captureScreen("doc-version-restore-\(theme)")
+            confirm.tap()
+            XCTAssertFalse(old.waitForExistence(timeout: 2), "the old version stayed open after Restaurar")
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'O texto de antes'")).firstMatch
+                .waitForExistence(timeout: 3), "the old text isn't the live doc")
+
+            app.buttons["doc.versions"].tap()
+            app.buttons["doc.version.7"].tap()
+            XCTAssertTrue(old.waitForExistence(timeout: 3))
+            app.buttons["doc.backToLive"].tap()
+            XCTAssertFalse(old.waitForExistence(timeout: 2), "Voltar ao atual didn't close it")
+            app.buttons["doc.versions"].tap()
+            app.buttons["doc.version.7"].tap()
+            app.buttons["doc.oldVersionChat"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 5), "Ver na conversa didn't go to the chat")
+            app.terminate()
+        }
+    }
+
+    /// pins.add-remove from Arquivos (web Files.svelte, chat-desktop #242): a file's row pins and unpins it; images show
+    /// themselves. Light and dark.
+    func testFilesPinFromTheList() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            openPane(app, "files")
+            let file = app.buttons["pane.file.f1"]
+            XCTAssertTrue(file.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.descendants(matching: .any)["files.pinned.f1"].exists, "pinned before pinning")
+            file.press(forDuration: 1.2)
+            let pin = app.buttons["files.pin.f1"]
+            XCTAssertTrue(pin.waitForExistence(timeout: 3), "no pin in the file's menu")
+            XCTAssertEqual(pin.label, "Fixar na lateral")
+            pin.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["files.pinned.f1"].waitForExistence(timeout: 3), "file not pinned")
+            captureScreen("files-pinned-\(theme)")
+            file.press(forDuration: 1.2)
+            XCTAssertEqual(app.buttons["files.pin.f1"].label, "Desafixar")
+            app.buttons["files.pin.f1"].tap()
+            XCTAssertFalse(app.descendants(matching: .any)["files.pinned.f1"].waitForExistence(timeout: 2), "file not unpinned")
+            app.terminate()
+        }
     }
 
     /// documents.task-progress + tasks.list/toggle/edit.
