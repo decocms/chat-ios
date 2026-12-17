@@ -1961,6 +1961,36 @@ final class DecoUITests: XCTestCase {
         captureScreen("apps")
     }
 
+    func testRoomAppVisibilityIsSharedBetweenCardAndViewer() {
+        let app = openSampleRoom()
+        openPane(app, "apps")
+        let card = app.buttons["apps.share.apps.f2"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        let publish = app.buttons["apps.share.publish"]
+        XCTAssertTrue(publish.waitForEnabled(timeout: 5))
+        captureScreen("apps-sharing-private")
+        publish.tap()
+        XCTAssertTrue(app.buttons["apps.share.copy"].waitForExistence(timeout: 5))
+        captureScreen("apps-sharing-public")
+        app.buttons["apps.share.close"].tap()
+        XCTAssertEqual(card.value as? String, "Público")
+
+        app.buttons["apps.room.placar"].tap()
+        let viewer = app.buttons["apps.share.viewer.f2"]
+        XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewer.value as? String, "Público")
+        viewer.tap()
+        let setPrivate = app.buttons["apps.share.revoke"]
+        XCTAssertTrue(setPrivate.waitForEnabled(timeout: 5))
+        setPrivate.tap()
+        XCTAssertTrue(publish.waitForEnabled(timeout: 5))
+        XCTAssertFalse(app.buttons["apps.share.copy"].exists)
+        app.buttons["apps.share.close"].tap()
+        XCTAssertEqual(card.value as? String, "Privado")
+        XCTAssertEqual(viewer.value as? String, "Privado")
+    }
+
     /// apps.signin + apps.remove
     func testConnectionSigninAndRemove() {
         let app = openSampleRoom()

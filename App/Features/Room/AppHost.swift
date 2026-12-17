@@ -373,13 +373,23 @@ struct AppWebView: UIViewRepresentable {
 /// One app on screen: Expandir / Recarregar, and the consent sheet.
 struct AppFrame: View {
     @State var host: AppHost
+    var allowsSharing = false
     @State private var reloads = 0
+
+    private var shareFile: String? {
+        guard allowsSharing, case let .room(_, fileID) = host.source, let file = host.model.file(fileID),
+              AppShareLink.appName(file.name, type: file.type) != nil else { return nil }
+        return fileID
+    }
 
     var body: some View {
         VStack(spacing: 6) {
             HStack {
                 Text(host.source.title).font(.subheadline.weight(.semibold))
                 Spacer()
+                if let shareFile {
+                    AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "viewer")
+                }
                 Button { reloads += 1; Task { await host.load() } } label: { Image(systemName: "arrow.clockwise") }
                     .accessibilityLabel("Recarregar").accessibilityIdentifier(A11y.Apps.reload)
                 Button { host.fullscreen = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
@@ -396,7 +406,12 @@ struct AppFrame: View {
         .fullScreenCover(isPresented: $host.fullscreen) {
             NavigationStack {
                 AppWebView(host: host).id(reloads).ignoresSafeArea(edges: .bottom)
-                    .toolbar { Button("Fechar") { host.fullscreen = false }.accessibilityIdentifier(A11y.Apps.closeFull) }
+                    .toolbar {
+                        if let shareFile {
+                            AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "fullscreen")
+                        }
+                        Button("Fechar") { host.fullscreen = false }.accessibilityIdentifier(A11y.Apps.closeFull)
+                    }
             }
         }
         .alert(item: $host.consent) { consent in
