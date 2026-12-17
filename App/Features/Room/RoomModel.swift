@@ -219,6 +219,8 @@ final class RoomModel {
             var snapshot = RoomSnapshot.sample
             snapshot.call = []  // calls on, nobody in one
             if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
+            // Seconds "Thread deletada · Desfazer" stays, for the UI test: a slow CI runner takes longer than 5 to read it.
+            if let seconds = env["DECO_SAMPLE_UNDO"].flatMap(Double.init) { undoWindow = seconds }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }

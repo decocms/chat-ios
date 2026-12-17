@@ -894,10 +894,12 @@ final class DecoUITests: XCTestCase {
     /// room-shell.rename-thread + room-sidebar.kill-thread, in light and dark: the open thread's ⋮ starts with
     /// "Renomear thread" and "Deletar thread"; the dialog opens with the title selected and saves only a new one;
     /// "Deletar thread" leaves for main with "Thread deletada · Desfazer", and Desfazer brings it back; a row's long press
-    /// offers it only on a thread you may delete, and the thread sheet shows the notice, its button gone after 5 s.
+    /// offers it only on a thread you may delete, and the thread sheet shows the notice, its button gone after its
+    /// window (20 s here, not 5: the CI runner took 4.5 s from the tap to Desfazer; the unit tests hold the 5 s).
     func testDeleteAndRenameThread() {
         for theme in ["light", "dark"] {
             let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_UNDO"] = "20"
             app.launchArguments += ["-prefs.theme", theme]
             _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2", pinTheme: false)
             let more = app.buttons["pane.more"]
@@ -960,7 +962,7 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(sheetUndo.waitForExistence(timeout: 3), "the thread sheet doesn't show Thread deletada · Desfazer")
             XCTAssertEqual(app.staticTexts["room.threadsNotice"].firstMatch.label, "Thread deletada")
             captureScreen("row-deleted-\(theme)")
-            XCTAssertTrue(sheetUndo.waitForNonExistence(timeout: 7), "Desfazer outlived its 5 s")
+            XCTAssertTrue(sheetUndo.waitForNonExistence(timeout: 25), "Desfazer outlived its window")
             XCTAssertFalse(row.exists, "the thread came back by itself")
 
             // Rafael's thread: no Deletar thread.

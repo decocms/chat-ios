@@ -193,6 +193,7 @@ final class ThreadKillRenameTests: XCTestCase {
 
     func testDesfazerLastsTheUndoWindow() async throws {
         let (model, box) = room()
+        XCTAssertEqual(model.undoWindow, 5, "the web's THREAD_KILL_UNDO_MS")
         model.undoWindow = 0.3
         await model.killThread("c", via: "menu")
         XCTAssertNotNil(model.noticeUndo)
