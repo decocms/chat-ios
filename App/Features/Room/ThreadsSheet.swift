@@ -81,6 +81,7 @@ struct ThreadsSheet: View {
                             Button {
                                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
                             } label: { Label("Copiar link da thread", systemImage: "link") }
+                            .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
                         }
                     }
                     .onMove(perform: editing && tab == .open ? move : nil)

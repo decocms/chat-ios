@@ -943,7 +943,8 @@ final class DecoUITests: XCTestCase {
         _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
         XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 10))
         app.buttons["room.title"].tap()
-        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["Copiar link da thread"], what: "the thread")
+        // By id: the room's 🔗 chip has the same label, and on the CI runner the label found the chip, not the menu's item.
+        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["room.threadCopyLink.b1b1b1b1"], what: "the thread")
     }
 
     /// The room's own menus (⋮, the composer's +, a thread's status) work while the room changes under them, as the
@@ -1509,7 +1510,11 @@ final class DecoUITests: XCTestCase {
     func testMessageLinkFindsItsThread() {
         var app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m5")
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10), "didn't open the message's thread")
-        app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m999999")
+        // Opened once the app is up, not at launch: the notice lasts 3s, and on the CI runner launching (and waiting for
+        // the app to go idle) took 12s, so a launch link's notice came and went before the first look.
+        app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.staticTexts["Conversas"].waitForExistence(timeout: 10))
+        app.open(URL(string: "cx.deco.ios://b/5eb8262ac56f#m999999")!)
         XCTAssertTrue(app.staticTexts["Mensagem não encontrada"].waitForExistence(timeout: 10), "a missing message says nothing")
         XCTAssertFalse(app.descendants(matching: .any)["room.artifact"].exists, "an artifact for a message that isn't there")
     }

@@ -410,6 +410,8 @@ enum A11y {
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
         static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }
         static func threadDone(_ epic: String) -> String { "room.threadDone.\(epic)" }
+        /// The thread list's long-press "Copiar link da thread" (the room's 🔗 chip, `threadLink`, has the same label).
+        static func threadCopyLink(_ epic: String) -> String { "room.threadCopyLink.\(epic)" }
         static func suggestion(_ i: Int) -> String { "room.suggestion.\(i)" }
         static let suggestionAccept = "room.suggestionAccept"
         static let suggestionDismiss = "room.suggestionDismiss"
