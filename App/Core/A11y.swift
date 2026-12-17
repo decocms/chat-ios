@@ -177,6 +177,7 @@ enum A11y {
         static func other(_ id: Int) -> String { "interactive.other.\(id)" }
         static func vote(_ poll: String, _ i: Int) -> String { "interactive.vote.\(poll).\(i)" }
         static func closePoll(_ poll: String) -> String { "interactive.closePoll.\(poll)" }
+        static let confirmClosePoll = "interactive.confirmClosePoll"
         static func card(_ id: Int) -> String { "interactive.card.\(id)" }
         static func chart(_ id: Int) -> String { "interactive.chart.\(id)" }
         static func button(_ id: Int, _ label: String) -> String { "interactive.button.\(id).\(label)" }
@@ -385,6 +386,7 @@ enum A11y {
         static let actionCopyText = "room.action.copyText"
         static let actionCopyLink = "room.action.copyLink"
         static let actionThread = "room.action.thread"
+        static let actionOpenThread = "room.action.openThread"
         static let actionSelect = "room.action.select"
         static let actionForward = "room.action.forward"
         static let actionEdit = "room.action.edit"

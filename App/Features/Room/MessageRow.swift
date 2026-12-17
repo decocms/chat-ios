@@ -107,13 +107,15 @@ struct MessageRow: View {
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
-        // chat.message-actions: reagir, responder, copiar, criar thread,
-        // selecionar/encaminhar, editar e apagar (as suas).
+        // chat.message-actions (web MessageActions.svelte): reagir, responder, copiar, criar ou abrir a thread,
+        // selecionar/encaminhar, editar (as suas), histórico (dono da sala) e apagar (as suas, ou qualquer uma na sua sala).
         .contextMenu {
             MessageMenu(
-                canThread: model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
-                hasHistory: message.edited || message.deleted,
+                canThread: model.thread == RoomModel.main && model.threadStarted(by: message) == nil,
+                threadOpen: model.threadStarted(by: message) != nil,
+                hasHistory: model.canSeeHistory(message),
                 canEdit: model.isMine(message) && !message.deleted,
+                canDelete: model.canDelete(message),
                 act: act
             )
             .equatable()
@@ -211,6 +213,7 @@ struct MessageRow: View {
         case .copyText: UIPasteboard.general.string = message.text
         case .copyLink: UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)#m\(message.id)"
         case .thread: Task { await model.createThread(from: message) }
+        case .openThread: if let epic = model.threadStarted(by: message) { model.open(epic.id) }
         case .select: model.selecting = true; model.selected = [message.id]
         case .forward: onForward()
         case .history: Task { await model.askHistory(message) }
@@ -352,15 +355,19 @@ struct MessageRow: View {
 /// the row redraws on every event (typing, receipts, a new message), and each time SwiftUI replaced the menu's items,
 /// which faded them out and in and dropped the touch that was on them.
 private struct MessageMenu: View, Equatable {
-    enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
+    enum Action { case react(String), emoji, reply, copyText, copyLink, thread, openThread, select, forward, history, edit, delete }
 
     let canThread: Bool
+    /// The message already started a thread: "Abrir thread" instead of "Criar thread" (web Message.svelte, threadOpen).
+    let threadOpen: Bool
     let hasHistory: Bool
     let canEdit: Bool
+    let canDelete: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+        a.canThread == b.canThread && a.threadOpen == b.threadOpen && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+            && a.canDelete == b.canDelete
     }
 
     var body: some View {
@@ -381,6 +388,9 @@ private struct MessageMenu: View, Equatable {
         if canThread {
             Button { act(.thread) } label: { Label("Criar thread", systemImage: "bubble.left.and.text.bubble.right") }
                 .accessibilityIdentifier(A11y.Room.actionThread)
+        } else if threadOpen {
+            Button { act(.openThread) } label: { Label("Abrir thread", systemImage: "bubble.left.and.text.bubble.right") }
+                .accessibilityIdentifier(A11y.Room.actionOpenThread)
         }
         Button { act(.select) } label: { Label("Selecionar", systemImage: "checkmark.circle") }
             .accessibilityIdentifier(A11y.Room.actionSelect)
@@ -393,6 +403,8 @@ private struct MessageMenu: View, Equatable {
         if canEdit {
             Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Room.actionEdit)
+        }
+        if canDelete {
             Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
                 .accessibilityIdentifier(A11y.Room.actionDelete)
         }

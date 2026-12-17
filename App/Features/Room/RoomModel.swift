@@ -859,6 +859,20 @@ final class RoomModel {
 
     func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
 
+    /// You made this room (`book.owner`): you may delete anyone's message and see a message's history.
+    var ownsRoom: Bool { me != nil && book.owner == me }
+
+    /// The thread a message started, if any ("Abrir thread").
+    func threadStarted(by message: Message) -> Epic? { epics.first { $0.fromMsg == message.id } }
+
+    /// Apagar (web Message.svelte canDelete): yours, or any when you own the room; never a message that started a thread.
+    func canDelete(_ message: Message) -> Bool {
+        !message.deleted && threadStarted(by: message) == nil && (isMine(message) || ownsRoom)
+    }
+
+    /// Histórico (chat.history): only the room owner, on an edited or deleted message; the server refuses anyone else.
+    func canSeeHistory(_ message: Message) -> Bool { ownsRoom && (message.edited || message.deleted) }
+
     func startEditing(_ message: Message) {
         editing = message
         replyingTo = nil
