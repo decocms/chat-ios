@@ -158,8 +158,7 @@ struct RoomView: View {
                         }
                     }
                     let epic = model.epic, call = model.callsOn ? callLabel : nil
-                    let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread]) {
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone]) {
                         if let call {
                             // call.start-join
                             Button(action: startCall) { Label(call, systemImage: "phone") }
@@ -189,11 +188,6 @@ struct RoomView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
-                            .overlay(alignment: .topTrailing) {
-                                if unread {
-                                    Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: 4, y: -3)
-                                }
-                            }
                     }
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)

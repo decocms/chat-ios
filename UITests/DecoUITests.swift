@@ -27,18 +27,73 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["auth.signIn"].exists, "login shown despite a token")
     }
 
-    /// Home: rooms with unread marks as the web's (a count when a person wrote,
-    /// a dot when only agents did, nothing when read).
+    /// Home: rooms with unread marks as the web's (a count when a person wrote; no mark when only agents did, the
+    /// title is bold, or when read).
     func testHomeListsRoomsWithUnread() {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10), "room row missing")
         // A person wrote: the count (max(62, 60) − 58), not just a dot.
         XCTAssertEqual(app.staticTexts["home.unread.5eb8262ac56f"].label, "4", "no unread count on a room with news")
-        // Only agents wrote: a dot, which carries no number.
-        XCTAssertTrue(app.descendants(matching: .any)["home.unread.e557920a4fe6"].exists, "no agent dot")
-        XCTAssertFalse(app.staticTexts["home.unread.e557920a4fe6"].exists, "agent-only news shown as a count")
+        // Only agents wrote: no count and no dot.
+        XCTAssertFalse(app.descendants(matching: .any)["home.unread.e557920a4fe6"].exists, "agent-only news has a mark")
         XCTAssertFalse(app.descendants(matching: .any)["home.unread.f94aedb83899"].exists, "unread on a read room")
         captureScreen("home")
+    }
+
+    /// Unread without a number (only agents wrote, or it isn't for you) has no dot anywhere, light and dark: a room's
+    /// row, a closed folder, the room's ⋯ with news in another thread, a thread's row (web waits/badge.ts).
+    func testUnreadWithoutANumberHasNoDot() throws {
+        continueAfterFailure = true  // every place is checked and captured, whichever fails first
+        let purple: [String: [Int]] = ["light": [0x6A, 0x58, 0xD6], "dark": [0xA5, 0x95, 0xFF]]  // Theme.unread
+        let red: [String: [Int]] = ["light": [0xDF, 0x22, 0x25], "dark": [0xEE, 0x35, 0x33]]  // Theme.destructive
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            XCTAssertTrue(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 10))
+            captureScreen("unread-home-\(theme)")
+            XCTAssertFalse(app.descendants(matching: .any)["home.unread.e557920a4fe6"].exists, "a dot on a room only agents wrote in (\(theme))")
+
+            // The folder keeps only the agents' news, closed.
+            app.buttons["home.row.5eb8262ac56f"].press(forDuration: 1.0)
+            app.buttons["home.markRead"].tap()
+            app.buttons["home.order"].tap()
+            let folder = app.buttons["home.folder.fclients0001"]
+            XCTAssertTrue(folder.waitForExistence(timeout: 3), "no folder in Minha ordem")
+            folder.tap()
+            XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForNonExistence(timeout: 3), "the folder didn't close")
+            captureScreen("unread-folder-\(theme)")
+            let end = folder.frame.divided(atDistance: 90, from: .maxXEdge).slice
+            XCTAssertEqual(try pixels(of: purple[theme]!, in: end), 0, "a dot on a folder with agents' news (\(theme))")
+
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f", pinTheme: false)
+            XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 10))
+            captureScreen("unread-room-\(theme)")
+            let more = app.buttons["pane.more"]
+            XCTAssertEqual(try pixels(of: red[theme]!, in: more.frame.insetBy(dx: -8, dy: -8)), 0, "a dot on ⋯ (\(theme))")
+            more.tap()
+            app.buttons["room.threads"].tap()
+            let thread = app.buttons["room.thread.b1b1b1b1"]
+            XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
+            sleep(1)  // the sheet's slide: the row's frame is measured where it lands
+            captureScreen("unread-threads-\(theme)")
+            XCTAssertEqual(try pixels(of: red[theme]!, in: thread.frame), 0, "a dot on an unread thread (\(theme))")
+            app.terminate()
+        }
+    }
+
+    /// How many pixels of `rect` (in points) are `color`, give or take the display's rounding.
+    private func pixels(of color: [Int], in rect: CGRect) throws -> Int {
+        let shot = XCUIScreen.main.screenshot().image
+        let scale = shot.scale
+        let area = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale).integral
+        let image = try XCTUnwrap(shot.cgImage?.cropping(to: area))
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8,
+                                              bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return stride(from: 0, to: bytes.count, by: 4).filter { i in (0 ..< 3).allSatisfy { abs(Int(bytes[i + $0]) - color[$0]) <= 12 } }.count
     }
 
     /// Home: "Não lidas" keeps only rooms with news; the search narrows by title.

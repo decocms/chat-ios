@@ -228,7 +228,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case none
         /// A person wrote: a count pill.
         case human(Int)
-        /// Only agents wrote: a dot.
+        /// Only agents wrote: a bold title, no mark.
         case agent
     }
 

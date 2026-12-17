@@ -7,6 +7,7 @@ struct RoomRow: View {
     let model: HomeModel
 
     private var hasNews: Bool { book.unread != .none }
+    private var waits: Int { model.me?.unreadForYou(in: book.id) ?? 0 }
     private var busy: Bool { (book.busyUntil ?? 0) > Date().timeIntervalSince1970 * 1000 }
 
     /// You wrote the line the row shows (not your agent, and nothing else replaces it).
@@ -21,7 +22,8 @@ struct RoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        .font(.body.weight(.semibold))
+                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts).
+                        .font(.body.weight(hasNews || waits > 0 ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -89,7 +91,6 @@ struct RoomRow: View {
 
     /// inbox.wait-badges: the red number of conversations unread for you, on the face (web WaitBadge).
     @ViewBuilder private var waitBadge: some View {
-        let waits = model.me?.unreadForYou(in: book.id) ?? 0
         if waits > 0 {
             CountBadge(count: waits)
                 .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
@@ -99,7 +100,7 @@ struct RoomRow: View {
     }
 
     /// The end of the row (web ChatRowEnd): "@" when someone asks you here,
-    /// then the unread count, a dot when only agents wrote.
+    /// then the unread count; nothing when only agents wrote (the title is bold).
     @ViewBuilder private var marks: some View {
         if (model.me?.waits ?? []).contains(where: { $0.book_id == book.id && $0.ref.hasPrefix("m") }) {
             Text("@").font(.footnote.weight(.bold))
@@ -108,17 +109,12 @@ struct RoomRow: View {
                 .background(Circle().fill(Theme.unread))
                 .accessibilityLabel("Menciona você")
         }
-        switch book.unread {
-        case .none: EmptyView()
-        case let .human(count):
+        if case let .human(count) = book.unread {
             Text(verbatim: count > 99 ? "99+" : "\(count)")
                 .font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Theme.background)
                 .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                 .background(Capsule().fill(Theme.unread))
-                .accessibilityIdentifier(A11y.Home.unread(book.id))
-        case .agent:
-            Circle().fill(Theme.unread).frame(width: 10, height: 10).padding(5)
                 .accessibilityIdentifier(A11y.Home.unread(book.id))
         }
     }

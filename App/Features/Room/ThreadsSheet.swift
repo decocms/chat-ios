@@ -159,6 +159,7 @@ struct ThreadsSheet: View {
                 .foregroundStyle(icon == "checkmark.circle.fill" ? Theme.success : Theme.mutedForeground)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
+                // Unread but not for you: the bold title, no dot (web waits/badge.ts).
                 Text(title).font(.body.weight(unread ? .semibold : .regular)).lineLimit(2)
                     .foregroundStyle(Theme.foreground)
                 if let subtitle {
@@ -177,7 +178,6 @@ struct ThreadsSheet: View {
                     .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
                     .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
             }
-            if unread && waits == 0 { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
         }
         .padding(.vertical, 2)
         .listRowBackground(selected ? Theme.muted : Theme.background)
