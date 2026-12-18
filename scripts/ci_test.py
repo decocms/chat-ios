@@ -6,7 +6,8 @@ main, every process in it and the host's CoreSimulator log went silent together 
 to eat the run. Here it costs minutes:
 
 - each test has ALLOWANCE seconds; xcodebuild then fails it, restarts the runner and goes on with the rest;
-- if no test starts within FIRST_TEST seconds, the simulator is rebooted and the suite started over, once;
+- if the build stalls (BUILD seconds without finishing, no error) or no test starts within FIRST_TEST seconds, the
+  simulator is rebooted and that step started over: once per run. A build that ends in errors is red at once;
 - the failures that scripts/infra_failures.py blames on the simulator run again, once. Any other failure is final.
 
 Green = every test passed, in the first pass or, for those few, in the second. Both result bundles stay in .build/ci.
@@ -29,6 +30,7 @@ OUT = ROOT / ".build" / "ci"
 ALLOWANCE = int(os.environ.get("CI_TEST_ALLOWANCE", 480))
 # A slow run that finished needed up to 8 minutes to reach its first test. A stalled one (50088400890) sat for 86.
 FIRST_TEST = 15 * 60
+# The tests' build took 7.5 minutes on the runner (50151598151); a stalled one sat in SwiftTerm's first compile step.
 # Healthy passes take 53-75 minutes. TOTAL covers the build and both passes, and stays under the step's 120 (ci.yml).
 PASS_1, PASS_2, BUILD, TOTAL = 85 * 60, 20 * 60, 15 * 60, 115 * 60
 STARTED = re.compile(r"^Test Case '.*' started")
@@ -146,12 +148,18 @@ def main(only):
     end = time.monotonic() + TOTAL
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    udid = boot()
-    if watch(xcodebuild("build-for-testing", udid), OUT / "build.log", BUILD) != 0:
-        return "The tests don't build."
+    udid, rebooted = boot(), False
+    code = watch(xcodebuild("build-for-testing", udid), OUT / "build.log", BUILD)
+    if code == "cut":
+        tell(["The build stalled for %d min with no error: the simulator was rebooted and the build started over."
+              % (BUILD // 60)])
+        udid, rebooted = boot(restart=True), True
+        code = watch(xcodebuild("build-for-testing", udid), OUT / "build-after-reboot.log", BUILD)
+    if code != 0:
+        return "The tests don't build." if isinstance(code, int) else "The build stalled again (%s)." % code
 
-    code, bundle = run_tests(udid, "pass-1", PASS_1, only)
-    if code == "no test started":
+    code, bundle = run_tests(udid, "pass-1", min(PASS_1, end - time.monotonic()), only)
+    if code == "no test started" and not rebooted:
         tell(["No test started in %d min: the simulator was rebooted and the suite started over." % (FIRST_TEST // 60)])
         udid = boot(restart=True)
         code, bundle = run_tests(udid, "pass-1-after-reboot", min(PASS_1, end - time.monotonic()), only)

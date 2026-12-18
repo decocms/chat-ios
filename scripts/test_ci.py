@@ -87,22 +87,30 @@ class Rule(unittest.TestCase):
 class Passes(unittest.TestCase):
     """ci_test.main with the simulator and xcodebuild replaced."""
 
-    def run_main(self, first, second=None, listed=("testA", "testB"), codes=None):
+    def run_main(self, first, second=None, listed=("testA", "testB"), codes=None, builds=(0,)):
         bundles = {"pass-1": first, "pass-1-after-reboot": first, "pass-2": second}
-        codes, ran = codes or {"pass-1": 65, "pass-2": 0}, []
+        codes, ran, builds = codes or {"pass-1": 65, "pass-2": 0}, [], list(builds)
+
+        def boot(restart=False):
+            ran.append(("reboot", [])) if restart else None
+            return "SIM"
+
+        def watch(command, log, limit, first_test=None):
+            ran.append((Path(log).stem, []))
+            return builds.pop(0)
 
         def run_tests(udid, name, limit, only=()):
             ran.append((name, list(only)))
             return codes[name], name
 
         with tempfile.TemporaryDirectory() as out, mock.patch.multiple(
-                ci_test, OUT=Path(out) / "ci", boot=lambda restart=False: "SIM", watch=lambda *a, **k: 0,
+                ci_test, OUT=Path(out) / "ci", boot=boot, watch=watch,
                 run_tests=run_tests, say=lambda text: None,
                 expected=lambda udid, only=(): {"DecoUITests/DecoUITests/" + name for name in listed}), \
                 mock.patch.object(infra_failures, "read", lambda bundle: (bundles[bundle], never)), \
                 mock.patch.dict("os.environ", clear=False) as env:
             env.pop("GITHUB_STEP_SUMMARY", None), env.pop("GITHUB_OUTPUT", None)
-            return ci_test.main(()), ran
+            return ci_test.main(()), [step for step in ran if step[0] != "build"]
 
     def test_a_green_first_pass_is_the_end(self):
         self.assertEqual(self.run_main(None, codes={"pass-1": 0}), (None, [("pass-1", [])]))
@@ -138,10 +146,24 @@ class Passes(unittest.TestCase):
 
     def test_no_test_started_gets_one_reboot(self):
         error, ran = self.run_main(None, codes={"pass-1": "no test started", "pass-1-after-reboot": 0})
-        self.assertEqual((error, [name for name, _ in ran]), (None, ["pass-1", "pass-1-after-reboot"]))
+        self.assertEqual((error, [name for name, _ in ran]), (None, ["pass-1", "reboot", "pass-1-after-reboot"]))
         error, ran = self.run_main(None, codes={"pass-1": "no test started",
                                                 "pass-1-after-reboot": "no test started"})
-        self.assertEqual((error, len(ran)), ("The first pass didn't finish (no test started).", 2))
+        self.assertEqual((error, len(ran)), ("The first pass didn't finish (no test started).", 3))
+
+    def test_a_build_with_errors_is_red_at_once(self):
+        self.assertEqual(self.run_main(None, builds=(65,)), ("The tests don't build.", []))
+
+    def test_a_stalled_build_gets_the_one_reboot(self):
+        error, ran = self.run_main(None, codes={"pass-1": 0}, builds=("cut", 0))
+        self.assertEqual((error, [name for name, _ in ran]), (None, ["reboot", "build-after-reboot", "pass-1"]))
+        self.assertEqual(self.run_main(None, builds=("cut", 65))[0], "The tests don't build.")
+        self.assertEqual(self.run_main(None, builds=("cut", "cut"))[0], "The build stalled again (cut).")
+
+    def test_one_reboot_per_run(self):
+        error, ran = self.run_main(None, codes={"pass-1": "no test started"}, builds=("cut", 0))
+        self.assertEqual(error, "The first pass didn't finish (no test started).")
+        self.assertEqual([name for name, _ in ran], ["reboot", "build-after-reboot", "pass-1"])
 
 
 class Watch(unittest.TestCase):
