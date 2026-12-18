@@ -1158,8 +1158,9 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The room's notice, on top: gone after 3 s; after "Deletar thread" it carries "Desfazer" and stays the model's
-/// undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead (ThreadsSheet).
+/// The room's notice, on top: gone after the model's noticeLife (3 s); after "Deletar thread" it carries "Desfazer"
+/// and stays the model's undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead
+/// (ThreadsSheet).
 private struct RoomNotice: ViewModifier {
     let model: RoomModel
     let underSheet: Bool
@@ -1176,7 +1177,7 @@ private struct RoomNotice: ViewModifier {
             .task(id: model.notice) {
                 guard model.notice != nil, model.noticeUndo == nil else { return }
                 do {
-                    try await Task.sleep(nanoseconds: 3_000_000_000)
+                    try await Task.sleep(nanoseconds: UInt64(model.noticeLife * 1_000_000_000))
                     model.notice = nil
                 } catch {}
             }
