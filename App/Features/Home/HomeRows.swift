@@ -68,7 +68,9 @@ struct RoomRow: View {
     }
 
     @ViewBuilder private var face: some View {
-        if book.isDM, let me = model.me?.email {
+        if book.isChatChannel {
+            OfficialChatFace(size: 56)
+        } else if book.isDM, let me = model.me?.email {
             let peer = book.peer(me: me) ?? me
             Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 56)
                 .overlay(alignment: .bottomTrailing) {

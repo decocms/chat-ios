@@ -304,6 +304,51 @@ final class DecoUITests: XCTestCase {
     }
 
     /// dms.conversation: a DM shows the person's face and status on top, no Doc or Pessoas, and search.
+    func testOfficialChatChannelIsReceiveOnlyAndOpensAnApp() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_CHAT_CHANNEL"] = "1"
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let channel = app.buttons["home.row.ch0123456789abcdef0123"]
+            XCTAssertTrue(channel.waitForExistence(timeout: 10))
+            channel.tap()
+            XCTAssertTrue(app.staticTexts["room.receiveOnly"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.descendants(matching: .any)["room.composer"].exists)
+            XCTAssertFalse(app.buttons["pane.open.people"].exists)
+            XCTAssertFalse(app.buttons["pane.open.doc"].exists)
+            captureScreen("chat-channel-\(theme)")
+
+            let attachment = app.buttons["room.file.f2"]
+            XCTAssertTrue(attachment.waitForExistence(timeout: 5))
+            attachment.tap()
+            XCTAssertTrue(app.webViews.staticTexts["sala: chat"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["apps.closeDocument"].exists)
+            captureScreen("chat-channel-app-\(theme)")
+            app.buttons["apps.closeDocument"].tap()
+
+            let avatar = app.buttons["room.avatar.1"]
+            XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+            avatar.tap()
+            let profile = app.descendants(matching: .any)["account.profile"]
+            XCTAssertTrue(profile.waitForExistence(timeout: 5))
+            XCTAssertTrue(profile.staticTexts["Perfil oficial do deco.chat"].exists)
+            captureScreen("chat-official-profile-\(theme)")
+            app.terminate()
+        }
+    }
+
+    func testOfficialChatMentionSuggestionInsertsHandle() {
+        let app = openSampleRoom()
+        let composer = app.descendants(matching: .any)["room.composer"]
+        composer.tap()
+        composer.typeText("@ch")
+        let suggestion = app.buttons["interactive.mention.ai"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.tap()
+        XCTAssertEqual((composer.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), "@chat")
+    }
+
     func testDMIsASimplerRoom() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/dm0123456789abcdef0123")
         let search = app.buttons["pane.open.search"]

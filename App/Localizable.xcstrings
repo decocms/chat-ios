@@ -2431,6 +2431,16 @@
         }
       }
     },
+    "Esta conversa é só para receber.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation is receive-only."
+          }
+        }
+      }
+    },
     "Este app quer %@, como você:": {
       "localizations": {
         "en": {
@@ -3103,6 +3113,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the call: %@"
+          }
+        }
+      }
+    },
+    "Nada aqui ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing here yet."
           }
         }
       }
@@ -4026,6 +4046,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profile unavailable"
+          }
+        }
+      }
+    },
+    "Perfil oficial do deco.chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official deco.chat profile"
           }
         }
       }

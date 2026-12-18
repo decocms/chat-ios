@@ -26,7 +26,7 @@ struct MessageRow: View {
         if message.tag == "call" {
             callLine
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
-            // Reminders, @vibe notes: one discreet line (chat.notices).
+            // Reminders and notices from chat: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
                           : String.strippingMarkdownForPreview(message.text))
                 .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
@@ -102,7 +102,7 @@ struct MessageRow: View {
         // Swipe left to reply (chat.swipe-reply). Horizontal only, so the
         // timeline still scrolls: a SwiftUI drag on every row took the scroll
         // on iOS 18+, so there it's a pan that begins only when the move is sideways.
-        .swipeToReply(dragX: $dragX) {
+        .swipeToReply(enabled: !model.book.isChatChannel, dragX: $dragX) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onReply()
         } settle: {
@@ -117,9 +117,10 @@ struct MessageRow: View {
         // selecionar/encaminhar, editar e apagar (as suas).
         .contextMenu {
             MessageMenu(
-                canThread: model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
-                hasHistory: message.edited || message.deleted,
-                canEdit: model.isMine(message) && !message.deleted,
+                canReply: !model.book.isChatChannel,
+                canThread: !model.book.isChatChannel && model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
+                hasHistory: !model.book.isChatChannel && (message.edited || message.deleted),
+                canEdit: !model.book.isChatChannel && model.isMine(message) && !message.deleted,
                 act: act
             )
             .equatable()
@@ -285,7 +286,9 @@ struct MessageRow: View {
     /// corner (web Message.svelte). At 28 (stacked) the tile scales: corner 10, ✻ 14, the person's face 14, 4 out.
     @ViewBuilder private func face(size: CGFloat) -> some View {
         let small = size < 40
-        if message.isBot {
+        if message.author == OfficialChat.author {
+            OfficialChatFace(size: size)
+        } else if message.isBot {
             HookFace(path: message.botPicturePath(room: model.book.id), size: size)
         } else if message.isAgent {
             // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
@@ -361,13 +364,14 @@ struct MessageRow: View {
 private struct MessageMenu: View, Equatable {
     enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
 
+    let canReply: Bool
     let canThread: Bool
     let hasHistory: Bool
     let canEdit: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+        a.canReply == b.canReply && a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
     }
 
     var body: some View {
@@ -379,8 +383,10 @@ private struct MessageMenu: View, Equatable {
         }
         // Four in one row; the default style fits three and wraps. (iOS drops identifiers in here: tests go by label.)
         .controlGroupStyle(.compactMenu)
-        Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
-            .accessibilityIdentifier(A11y.Room.actionReply)
+        if canReply {
+            Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+                .accessibilityIdentifier(A11y.Room.actionReply)
+        }
         Button { act(.copyText) } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
             .accessibilityIdentifier(A11y.Room.actionCopyText)
         Button { act(.copyLink) } label: { Label("Copiar link", systemImage: "link") }
@@ -578,8 +584,10 @@ extension View {
             .contentShape(.contextMenuPreview, LiftedShape(top: top))
     }
 
-    @ViewBuilder func swipeToReply(dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
-        if #available(iOS 18, *) {
+    @ViewBuilder func swipeToReply(enabled: Bool, dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
+        if !enabled {
+            self
+        } else if #available(iOS 18, *) {
             gesture(SideSwipe(dragX: dragX, reply: reply, settle: settle))
         } else {
             simultaneousGesture(

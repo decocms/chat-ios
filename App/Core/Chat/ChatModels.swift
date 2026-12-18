@@ -108,6 +108,16 @@ struct Me: Decodable, Equatable {
     }
 }
 
+/// The official voice is stored as "ai". This is a room classification, not a membership check.
+enum OfficialChat {
+    static let author = "ai"
+    static let name = "chat"
+
+    static func isChannel(_ id: String) -> Bool {
+        id.wholeMatch(of: /ch[0-9a-f]{20}/) != nil
+    }
+}
+
 /// A room ("book" on the wire).
 struct Book: Decodable, Equatable, Identifiable, Hashable {
     let id: String
@@ -204,13 +214,13 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         }
     }
 
-    /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
-    /// "você: …" or the first name; a DM leaves the name out.
+    /// The list's second line, as the web's lastLine(): "Claude: …", "chat: …",
+    /// "você: …" or the first name. DMs and the official channel omit the other person's name.
     func preview(me: String) -> String? {
         guard let text = lastText.map(String.strippingMarkdownForPreview), !text.isEmpty else { return summary }
-        if isDM, !lastAgent { return text }
+        if isChatChannel || (isDM && !lastAgent) { return text }
         let who: String
-        if lastBy == "ai" { who = "@vibe" }
+        if lastBy == OfficialChat.author { who = OfficialChat.name }
         else if lastAgent { who = "Claude" }
         else if lastBy == me { who = String(localized: "Você") }
         else { who = (lastByName ?? lastBy ?? "").split(separator: " ").first.map(String.init) ?? "" }
@@ -227,9 +237,10 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         (members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != me }
     }
 
-    /// A DM or a group conversation: listed in "Conversas" with the DMs, never on the rail,
-    /// and opened with a DM's bar (no Doc, no room checklist).
-    var isConversation: Bool { isDM || isGroup }
+    var isChatChannel: Bool { OfficialChat.isChannel(id) }
+
+    /// Private conversations are listed together and stay off the room rail.
+    var isConversation: Bool { isDM || isGroup || isChatChannel }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 
@@ -258,6 +269,8 @@ struct Message: Codable, Equatable, Identifiable {
         let name: String
         let type: String
         var embed: Bool? = nil
+
+        var isHTML: Bool { type == "text/html" || name.lowercased().hasSuffix(".html") }
     }
 
     let id: Int
@@ -275,7 +288,7 @@ struct Message: Codable, Equatable, Identifiable {
     var files: [File]
     var edited: Bool
     var deleted: Bool
-    /// Reminders, @vibe notes: a discreet line, not a message.
+    /// Reminders and notices from chat use a discreet line.
     let quiet: Bool
     /// The sender's id for this send: settles a send that never got its answer.
     var clientID: String? = nil
@@ -629,7 +642,7 @@ struct DocVersion: Codable, Equatable, Identifiable {
     let size: Int?
 }
 
-/// A thread @vibe suggests (room-sidebar.suggestions).
+/// A thread chat suggests (room-sidebar.suggestions).
 struct Suggestion: Codable, Equatable {
     let title: String
     let tasks: [String]

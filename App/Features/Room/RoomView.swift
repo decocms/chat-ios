@@ -37,6 +37,7 @@ struct RoomView: View {
     @State private var showFiles = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var viewing: URL?
+    @State private var channelDocument: AppSource?
     @State private var forwarding: [Message]?
     @State private var dictation = Dictation()
     @State private var showPoll = false
@@ -126,7 +127,7 @@ struct RoomView: View {
                         Button { pane = .people } label: { Image(systemName: "person.2") }
                             .accessibilityLabel("Pessoas")
                             .accessibilityIdentifier(A11y.Pane.people)
-                    } else if model.book.isDM {
+                    } else if model.book.isDM || model.book.isChatChannel {
                         // dms.conversation: a DM has no Doc or Pessoas; its search is "in the conversation".
                         Button { pane = .search } label: { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel("Buscar na conversa")
@@ -154,7 +155,8 @@ struct RoomView: View {
                                 .accessibilityIdentifier(A11y.Pane.people)
                         }
                     }
-                    let epic = model.epic, call = model.callsOn ? callLabel : nil
+                    let epic = model.book.isChatChannel ? nil : model.epic
+                    let call = model.callsOn && !model.book.isChatChannel ? callLabel : nil
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
                     StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable]) {
@@ -180,9 +182,13 @@ struct RoomView: View {
                             .accessibilityIdentifier(A11y.Room.threadDoneMenu)
                             Divider()
                         }
-                        Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
-                            .accessibilityIdentifier(A11y.Room.threads)
-                        ForEach([RoomPane.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]) { item in
+                        if !model.book.isChatChannel {
+                            Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
+                                .accessibilityIdentifier(A11y.Room.threads)
+                        }
+                        let panes: [RoomPane] = model.book.isChatChannel ? [.apps] :
+                            [.agents, .sandboxes, .tasks, .files, .apps, .pins, .decisions, .reminders, .search]
+                        ForEach(panes) { item in
                             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
                         }
@@ -250,6 +256,17 @@ struct RoomView: View {
             .sheet(item: Binding(get: { viewing.map(ViewedFile.init) }, set: { viewing = $0?.url })) { file in
                 FileViewer(url: file.url).ignoresSafeArea()
             }
+            .sheet(item: $channelDocument) { source in
+                NavigationStack {
+                    ScrollView {
+                        AppFrame(host: AppHost(source: source, model: model, api: api)).padding()
+                    }
+                    .toolbar {
+                        Button("Fechar") { channelDocument = nil }
+                            .accessibilityIdentifier(A11y.Apps.closeDocument)
+                    }
+                }
+            }
             .sheet(item: Binding(get: { forwarding.map(Forwarded.init) }, set: { forwarding = $0?.messages })) { item in
                 ForwardSheet(messages: item.messages, from: model, api: api) {
                     forwarding = nil
@@ -299,9 +316,13 @@ struct RoomView: View {
     /// The PWA's one-line header: title ▾ and who is here (room-shell.phone-header).
     private var header: some View {
         // Web RoomHeader on a phone: the room's face (36), title 15 over a 12 subtitle.
-        Button { showThreads = true } label: {
+        Button {
+            if model.book.isChatChannel { person = OfficialChat.author } else { showThreads = true }
+        } label: {
             HStack(spacing: 8) {
-                if model.book.isDM, let peer = dmPeer {
+                if model.book.isChatChannel {
+                    OfficialChatFace(size: 36)
+                } else if model.book.isDM, let peer = dmPeer {
                     Avatar(email: peer, name: model.displayName(peer), photoVersion: model.avatars[peer] ?? model.book.peerAvatar, size: 36)
                 } else if model.book.isGroup {
                     GroupAvatar(people: model.groupPeople.map {
@@ -314,10 +335,15 @@ struct RoomView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
                         Text(model.threadTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Theme.mutedForeground)
+                        if !model.book.isChatChannel {
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Theme.mutedForeground)
+                        }
                     }
-                    if !model.loaded, model.connected {
+                    if model.book.isChatChannel, model.connected {
+                        Text("Perfil oficial do deco.chat").font(.system(size: 12)).lineLimit(1)
+                            .foregroundStyle(Theme.mutedForeground)
+                    } else if !model.loaded, model.connected {
                         // Who's here isn't known yet (it read "0 pessoas").
                         Skeleton(width: 72, height: 10).frame(height: 15)
                     } else {
@@ -381,7 +407,7 @@ struct RoomView: View {
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
                             onThread: { model.open($0) },
-                            onFile: { file in Task { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) } },
+                            onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
                             onJoinCall: startCall
@@ -405,7 +431,7 @@ struct RoomView: View {
                             .accessibilityIdentifier(A11y.Room.broadcastEnd)
                     }
                     if model.loaded, model.messages.isEmpty {
-                        Text("Nada aqui ainda. Escreva a primeira mensagem.")
+                        Text(model.book.isChatChannel ? "Nada aqui ainda." : "Nada aqui ainda. Escreva a primeira mensagem.")
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
@@ -446,6 +472,12 @@ struct RoomView: View {
     @ViewBuilder private var composer: some View {
         if model.selecting {
             selectionBar
+        } else if model.book.isChatChannel {
+            Text("Esta conversa é só para receber.")
+                .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                .padding(.vertical, 12).frame(maxWidth: .infinity)
+                .background(.bar)
+                .accessibilityIdentifier(A11y.Room.receiveOnly)
         } else {
             composerBody
         }
@@ -693,13 +725,26 @@ struct RoomView: View {
             if model.message(message) == nil { model.notice = String(localized: "Mensagem não encontrada") } else { model.focus = message }
         }
         switch link.target {
-        case .doc: pane = .doc
+        case .doc:
+            if !model.book.isChatChannel { pane = .doc }
         case .app: linkedApp = link.target; pane = .apps
         case let .file(id):
             if model.file(id) == nil { await model.fetchFiles() }
-            if let file = model.file(id) { viewing = try? await FileDownload.local(file, room: model.book.id, api: api) }
-            if viewing == nil { model.notice = String(localized: "Não deu pra abrir o arquivo") }
+            if let file = model.file(id) {
+                await openFile(file)
+            } else {
+                model.notice = String(localized: "Não deu pra abrir o arquivo")
+            }
         case nil: break
+        }
+    }
+
+    private func openFile(_ file: Message.File) async {
+        if model.book.isChatChannel, file.isHTML {
+            channelDocument = .room(name: file.name, fileID: file.id)
+        } else {
+            do { viewing = try await FileDownload.local(file, room: model.book.id, api: api) }
+            catch { model.notice = String(localized: "Não deu pra abrir o arquivo") }
         }
     }
 

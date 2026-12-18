@@ -516,9 +516,22 @@ struct MentionSuggestions: View {
                 ? MentionRank.people(String(q), members: model.members, me: model.me, handle: handle(of:), name: model.displayName)
                 : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
-            if !people.isEmpty || !threads.isEmpty {
+            let suggestsChat = token.hasPrefix("@") && !q.isEmpty && OfficialChat.name.hasPrefix(String(q))
+            if suggestsChat || !people.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        if suggestsChat {
+                            Button { insert("@chat ") } label: {
+                                HStack(spacing: 6) {
+                                    OfficialChatFace(size: 22)
+                                    Text("@chat").font(.caption.weight(.medium)).foregroundStyle(Theme.special)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention(OfficialChat.author))
+                        }
                         ForEach(people.prefix(8), id: \.self) { email in
                             Button { insert("@\(handle(of: email)) ") } label: {
                                 HStack(spacing: 6) {
