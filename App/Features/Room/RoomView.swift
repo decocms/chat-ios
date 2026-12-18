@@ -84,10 +84,10 @@ struct RoomView: View {
                         }
                     }
                     .safeAreaInset(edge: .bottom) {
-                        // A room's thread: the composer sits on the thread's bar; the keyboard hides the bar.
+                        // A room's thread or main: the composer sits on the foot bar; the keyboard hides the bar.
                         VStack(spacing: 0) {
                             composer
-                            if threadBar && !composerFocused { threadBarView(open: nil) }
+                            if footBar && !composerFocused { threadBarView(open: nil) }
                         }
                     }
             }
@@ -98,10 +98,9 @@ struct RoomView: View {
                 RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp) { thread, message in
                     Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                 }
-                // In a room's thread the thread's bar stays under the panes Busca, the bar and ⋮ open, with Doc or
-                // Apps open when it is theirs.
+                // The foot bar stays under the panes Busca, the bar and ⋮ open, with Doc open when it is its pane.
                 .safeAreaInset(edge: .bottom) {
-                    if threadBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                    if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
                 }
             }
             .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
@@ -128,10 +127,11 @@ struct RoomView: View {
                 } else {
                     ToolbarItem(placement: .principal) { header }
                 }
-                // Doc and Equipe, search, then ⋮. One item, so the bar can't fold a button into its overflow. A room's
-                // thread keeps only Busca and ⋮ (deco.chat msg 3279): Doc and the rest are in its foot bar (threadBar).
+                // Doc and Equipe, search, then ⋮. One item, so the bar can't fold a button into its overflow. Where
+                // the foot bar shows (a room's threads and main), only Busca and ⋮ (deco.chat msgs 3279, 3328): Doc is
+                // the foot bar's, Equipe is in ⋮.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 0) {
-                    if !model.book.isConversation && !threadBar {
+                    if !model.book.isConversation && !footBar {
                         Button { pane = .doc } label: { Image(systemName: "doc.text") }
                             .accessibilityLabel("Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
@@ -151,10 +151,10 @@ struct RoomView: View {
                         .accessibilityLabel(searchLabel)
                         .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
                     let epic = model.book.isChatChannel ? nil : model.epic
-                    // In a thread the call is the foot bar's Chamada, not a ⋮ item (msg 3272).
-                    let call = model.callsOn && !model.book.isChatChannel && !threadBar ? callLabel : nil
+                    // Where the foot bar shows, the call is its Chamada, not a ⋮ item (msgs 3272, 3328).
+                    let call = model.callsOn && !model.book.isChatChannel && !footBar ? callLabel : nil
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, threadBar]) {
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable)
                     } label: {
                         Image(systemName: "ellipsis").rotationEffect(.degrees(90))
@@ -208,6 +208,7 @@ struct RoomView: View {
             .sheet(isPresented: $showThreads) {
                 ThreadsSheet(model: model) { thread in
                     model.open(thread)
+                    pane = nil
                     showThreads = false
                 }
                 .presentationDetents([.medium, .large])
@@ -311,39 +312,41 @@ struct RoomView: View {
         if model.thread != RoomModel.main { model.open(RoomModel.main) } else { dismiss() }
     }
 
-    /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. First Threads, the room's thread list
-    /// with the open one marked (a room's main and threads; not the Inbox, a DM, a group or the chat channel; msg 3283).
-    /// In a room's thread (msgs 3272, 3283): rename and kill, then the panes but Doc and Apps (Equipe, Arquivos,
-    /// Lembretes), the link and the call being the foot bar's Link and Chamada. Elsewhere: the open thread's link,
-    /// rename and kill; the call; Arquivos, Apps and Lembretes. Then the iOS-only items.
+    /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
+    /// threads and main, the Inbox's threads; deco.chat msgs 3325, 3328): the panes first, Apps, Arquivos, Equipe (not
+    /// in the Inbox), Lembretes, then the thread's Renomear and Matar thread; Threads, the link and the call are the
+    /// foot bar's. Elsewhere: the open thread's link, rename and kill; the call; Arquivos, Apps and Lembretes. Then the
+    /// iOS-only items.
     @ViewBuilder
     private func moreItems(epic: Epic?, call: String?, renamable: Bool, killable: Bool) -> some View {
-        if roomThreads {
-            Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
-                .accessibilityIdentifier(A11y.Room.threads)
-            Divider()
-        }
-        if let epic {
-            if !threadBar {
+        if footBar {
+            ForEach(barApps) { item in
+                Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
+                    .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+            }
+            if let epic, renamable {
+                Divider()
+                renameAndKill(epic.id, killable: killable)
+            }
+        } else {
+            if let epic {
                 Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
+                if renamable { renameAndKill(epic.id, killable: killable) }
+                Divider()
             }
-            if renamable { renameAndKill(epic.id, killable: killable) }
-            if !threadBar || renamable { Divider() }
-        }
-        if let call {
-            // call.start-join
-            Button(action: startCall) { Label(call, systemImage: "phone") }
-                .accessibilityIdentifier(A11y.Call.start)
-            Divider()
-        }
-        // phoneMenuPanes: Arquivos, Apps and Lembretes (the chat channel has no apps and no reminders). In a thread,
-        // the panes Apps' menu listed but Apps itself: Equipe (not in the Inbox), Arquivos, Lembretes.
-        let panes: [RoomPane] = threadBar ? barApps.filter { $0 != .apps }
-            : model.book.isChatChannel ? [.files] : [.files, .apps, .reminders]
-        ForEach(panes) { item in
-            Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
-                .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+            if let call {
+                // call.start-join
+                Button(action: startCall) { Label(call, systemImage: "phone") }
+                    .accessibilityIdentifier(A11y.Call.start)
+                Divider()
+            }
+            // phoneMenuPanes: Arquivos, Apps and Lembretes (the chat channel has no apps and no reminders).
+            let panes: [RoomPane] = model.book.isChatChannel ? [.files] : [.files, .apps, .reminders]
+            ForEach(panes) { item in
+                Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
+                    .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+            }
         }
         // iOS only, until each has its place as on the web (the doc's bar, Equipe, the drawer).
         Divider()
@@ -366,37 +369,46 @@ struct RoomView: View {
         }
     }
 
-    /// ⋮ › Threads (web `roomThreads`): a room's, in its main and its threads; not the smart Inbox, a DM, a group or
-    /// the chat channel.
+    /// The room's thread list (web `roomThreads`, ThreadsSheet): a room's; not the smart Inbox, whose thread list is
+    /// the Inbox itself, a DM, a group or the chat channel.
     private var roomThreads: Bool { !model.book.isConversation && !model.book.isChatChannel && !SmartInbox.isID(model.book.id) }
 
-    /// A room's thread, from a room or the Inbox (web RoomHeader `threadBar`, decocms/chat #1452): the foot bar is the
-    /// thread's bar, and the top bar keeps ←, the title, Busca and ⋮ (deco.chat msg 3279).
+    /// A room's thread, from a room or the Inbox (web RoomHeader `threadBar`, decocms/chat #1452): the title is the
+    /// room over the thread.
     private var threadBar: Bool { roomCrumb && !model.book.isChatChannel }
 
-    /// Apps' list (web `sidePanelItems` without Doc, the desktop card's): Equipe (not in the Inbox), Arquivos, Apps,
-    /// Lembretes.
+    /// The foot bar (web RoomHeader `footBar`): a room's or the Inbox's threads, and a room's main chat (deco.chat
+    /// msg 3328); not the Inbox's main, a DM, a group or the chat channel. The top bar there is ← title · Busca · ⋮.
+    private var footBar: Bool { threadBar || roomThreads }
+
+    /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Apps, Arquivos, Equipe (not in the
+    /// Inbox), Lembretes.
     private var barApps: [RoomPane] {
-        (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.files, .apps, .reminders]
+        [.apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
     }
 
-    /// The thread's bar (web RoomHeader, PhoneBar): Doc · Apps · Chat · Link · Chamada, five direct actions, no menu,
-    /// one order in every thread, Chat in the middle and the main item (deco.chat msgs 3268, 3272, 3279). `open` is the
-    /// pane on screen (nil: the conversation, so Chat is open). Doc and Apps open their pane and become the open item;
-    /// Chat goes back to the conversation; Link copies the thread's link and is never open; Chamada starts the call,
-    /// dimmed (not gone) where the room has no calls. Busca and ⋮ are in the top bar.
+    /// The foot bar (web RoomHeader, PhoneBar): Doc · Threads · Chat · Link · Chamada, five direct actions, no menu,
+    /// one order in a room's threads and main, Chat in the middle and the main item (deco.chat msgs 3268, 3272, 3279,
+    /// 3325, 3328). `open` is the pane on screen (nil: the conversation). Doc opens its pane and becomes the open item;
+    /// Threads opens the room's thread list and is open while it shows (in the Inbox, whose thread list is the Inbox
+    /// itself, it goes back to the Inbox's list, the home); Chat goes back to the conversation; Link copies the
+    /// thread's link (the main's: the room's) and is never open; Chamada starts the call, dimmed (not gone) where the
+    /// room has no calls. Busca and ⋮ are in the top bar.
     private func threadBarView(open: RoomPane?) -> some View {
         let epic = model.epic
+        let inMain = model.thread == RoomModel.main
         return PhoneBar {
-            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc) { pane = .doc }
+            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) { pane = .doc }
                 .accessibilityIdentifier(A11y.Pane.doc)
-            PhoneBarItem(title: "Apps", image: "ThreadApps", active: open == .apps) { pane = .apps }
-                .accessibilityIdentifier(A11y.ThreadBar.apps)
-            PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil) { pane = nil }
+            PhoneBarItem(title: "Threads", image: "TabThreads", active: showThreads) {
+                if roomThreads { showThreads = true } else { dismiss() }
+            }
+            .accessibilityIdentifier(A11y.ThreadBar.threads)
+            PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil && !showThreads) { pane = nil }
                 .accessibilityIdentifier(A11y.ThreadBar.chat)
-            PhoneBarItem(title: "Link", image: "ThreadLink", disabled: epic == nil,
-                         spokenLabel: "Copiar link da thread") {
-                if let epic { copyThreadLink(epic) }
+            PhoneBarItem(title: "Link", image: "ThreadLink", disabled: !inMain && epic == nil,
+                         spokenLabel: inMain ? "Copiar link da sala" : "Copiar link da thread") {
+                if inMain { copyRoomLink() } else if let epic { copyThreadLink(epic) }
             }
             .accessibilityIdentifier(A11y.ThreadBar.link)
             PhoneBarItem(title: "Chamada", image: "ThreadCall", disabled: !model.callsOn, action: startCall)
@@ -529,8 +541,8 @@ struct RoomView: View {
             // What's left beside ← and the bar's 40pt buttons (Doc, Equipe, search, ⋮; a DM's and a group's: search,
             // ⋮); without a cap the bar pushes those into its overflow menu. 138 is ←, the bar's margins and the glass
             // around the buttons, measured on the iPhone Air (iOS 26.5).
-            // A room's thread has Busca and ⋮ only (msg 3279; the rest is in its foot bar), as a DM's.
-            .frame(maxWidth: max(80, width - 138 - (threadBar || model.book.isConversation ? 2 : 4) * 40
+            // Where the foot bar shows, Busca and ⋮ only (msgs 3279, 3328), as a DM's.
+            .frame(maxWidth: max(80, width - 138 - (footBar || model.book.isConversation ? 2 : 4) * 40
                                     - Self.glassSlack),
                    alignment: .leading)
     }
@@ -1053,6 +1065,12 @@ extension RoomView {
     private func startRenaming(_ id: String) {
         renameDraft = model.epics.first { $0.id == id }?.title ?? ""
         renaming = id
+    }
+
+    /// The foot bar's Link in a room's main (deco.chat msg 3328): the room's link.
+    private func copyRoomLink() {
+        UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)"
+        model.notice = String(localized: "Link da sala copiado")
     }
 
     private func copyThreadLink(_ epic: Epic) {

@@ -1911,6 +1911,16 @@
         }
       }
     },
+    "Copiar link da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy room link"
+          }
+        }
+      }
+    },
     "Copiar texto": {
       "localizations": {
         "en": {
@@ -2980,6 +2990,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thread link copied"
+          }
+        }
+      }
+    },
+    "Link da sala copiado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room link copied"
           }
         }
       }

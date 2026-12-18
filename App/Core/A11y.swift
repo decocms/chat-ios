@@ -299,7 +299,7 @@ enum A11y {
     /// keep the top bar's ids (Pane.doc, Pane.open("search"), Pane.more), as the web keeps its data attributes.
     enum ThreadBar {
         static let bar = "threadBar"
-        static let apps = "threadBar.apps"
+        static let threads = "threadBar.threads"
         static let chat = "threadBar.chat"
         static let link = "threadBar.link"
         static let call = "threadBar.call"
