@@ -258,6 +258,44 @@ struct ChatAPI {
         return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
     }
 
+    static let audioLimit = 25 * 1024 * 1024
+    static func validAppFileID(_ id: String) -> Bool {
+        id.utf8.count == 16 && id.utf8.allSatisfy { (48 ... 57).contains($0) || (97 ... 102).contains($0) }
+    }
+
+    static func appAudioType(_ response: HTTPURLResponse) throws -> String {
+        guard (200 ..< 300).contains(response.statusCode),
+              let type = response.mimeType?.lowercased(),
+              ["audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"].contains(type) else {
+            throw APIError(status: response.statusCode, message: "audio unavailable")
+        }
+        guard response.expectedContentLength <= Int64(audioLimit) else { throw APIError(status: 413, message: "file over 25 MB") }
+        return type
+    }
+
+    private final class NoAudioRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    func roomAudio(_ room: String, id: String) async throws -> (String, Data) {
+        guard Self.validAppFileID(id) else { throw APIError(status: 400, message: "invalid file_id") }
+        var request = URLRequest(url: origin.appending(path: "/api/books/\(room)/files/\(id)"), timeoutInterval: 60)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (bytes, response) = try await session.bytes(for: request, delegate: NoAudioRedirect())
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let type = try Self.appAudioType(http)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < Self.audioLimit else { throw APIError(status: 413, message: "file over 25 MB") }
+            data.append(byte)
+        }
+        return (type, data)
+    }
+
     /// A room file's bytes (images, audio, the viewer).
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
@@ -784,6 +822,12 @@ struct AgentsRoom: Decodable, Equatable {
     let machines: [Machine]?
     let personas: [Persona]?
     let callable: [Callable]?
+    struct Reading: Decodable, Equatable {
+        let id: String
+        let process: String?
+        let usage: InboxAgents.Usage?
+    }
+    var mine: [Reading]? = nil
 }
 
 /// An agent row with its context and limits (agents.context).
@@ -811,6 +855,7 @@ struct FullAgent: Decodable, Equatable, Identifiable {
     let machine: String?
     let delivery: Bool?
     let name: String?
+    var agent: String? = nil
     var key: String { id ?? "\(email)/\(name ?? who)" }
 }
 

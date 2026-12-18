@@ -8,11 +8,13 @@ struct RoomView: View {
     let api: ChatAPI
     @State private var model: RoomModel
     @State private var sending = false
+    @State private var sendingThread: String?
     @State private var showThreads = false
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
     @MainActor static var openSpan: OSSignpostIntervalState?
+    private enum TimelineAnchor { case bottom }
     @State private var atBottom = true
     @State private var olderArmed = true
     @State private var enteredAt = Date()
@@ -120,7 +122,7 @@ struct RoomView: View {
                 }
                 // room-shell.top-bar: Doc and Pessoas in sight, the rest under ⋮.
                 // One item, so the bar can't fold Pessoas into its overflow.
-                ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 18) {
+                ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 0) {
                     if model.book.isGroup {
                         // dms.group: a DM's bar with Pessoas (who's in it, invite one more) in sight and no Doc.
                         // Its search stays under ⋮, so the title keeps a DM's width (a third button cut it to "Rafa…").
@@ -136,8 +138,13 @@ struct RoomView: View {
                     Button { pane = .doc } label: {
                             // documents.task-progress: "Doc 2/4" in a thread with tasks.
                             if let epic = model.epic, !epic.tasks.isEmpty {
-                                Label("\(epic.tasksDone)/\(epic.tasks.count)", systemImage: "doc.text").labelStyle(.titleAndIcon)
-                                    .font(.caption.weight(.semibold))
+                                HStack(spacing: 3) {
+                                    Image(systemName: "doc.text")
+                                    Text("\(epic.tasksDone)/\(epic.tasks.count)")
+                                }
+                                .font(.caption.weight(.semibold))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(Text(verbatim: "Doc \(epic.tasksDone)/\(epic.tasks.count)"))
                             } else {
                                 Image(systemName: "doc.text")
                             }
@@ -202,7 +209,10 @@ struct RoomView: View {
                     }
                     .accessibilityLabel("Mais")
                     .accessibilityIdentifier(A11y.Pane.more)
-                } }
+                }
+                // Each action keeps a full hit area without the system button padding plus a second gap.
+                .buttonStyle(RoomToolbarAction())
+                }
             }
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
@@ -355,7 +365,7 @@ struct RoomView: View {
                 }
             }
             .foregroundStyle(Theme.foreground)
-            // What's left beside the back button and Doc/Pessoas/⋮ (~270pt);
+            // What's left beside the back button and Doc/Pessoas/⋮ (~288pt);
             // without a cap the bar pushes those into its overflow menu.
             // "Doc 1/2" is wider than the bare icon. A group's bar has two buttons (Pessoas, ⋮), not three:
             // its title takes that room ("Rafael, Valls" whole on the iPhone Air, not "Rafa…").
@@ -389,6 +399,9 @@ struct RoomView: View {
                     }
                     let all = model.messages.filter { !model.isHidden($0) }
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
+                    let attention = RowAttention.unanswered(messages, reader: model.me, thread: model.thread,
+                                                             room: model.book.id, waits: model.waits,
+                                                             names: richContext.me, sendingThread: sendingThread)
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×".
@@ -403,6 +416,7 @@ struct RoomView: View {
                             grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
+                            attention: attention[message.id],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
@@ -438,6 +452,7 @@ struct RoomView: View {
                     if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
                     // Whether you're at the end: only then does a new line pull the view down.
                     Color.clear.frame(height: 1)
+                        .id(TimelineAnchor.bottom)
                         .onAppear { atBottom = true }
                         .onDisappear { atBottom = false }
                 }
@@ -449,14 +464,14 @@ struct RoomView: View {
             .accessibilityIdentifier(A11y.Room.timeline)
             .onChange(of: model.messages.last?.id) { _, last in
                 // Reading further up a busy room: stay there; your own line always comes into view.
-                guard let last, atBottom || model.messages.last?.author == model.me else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) }
+                guard last != nil, atBottom || model.messages.last?.author == model.me else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             .onChange(of: settled) { _, _ in
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { _, _ in
-                if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+                if !model.messages.isEmpty { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
             .onChange(of: model.focus) { _, focus in
@@ -671,7 +686,9 @@ struct RoomView: View {
                             dictation.stop()
                             sending = true
                             let wasEditing = model.editing != nil
+                            sendingThread = wasEditing ? nil : model.thread
                             await model.send()
+                            sendingThread = nil
                             sending = false
                             // An edit is a one-off: put the keyboard away when it's saved.
                             if wasEditing, model.editing == nil { composerFocused = false }
@@ -706,7 +723,10 @@ struct RoomView: View {
     /// again until the last page has settled — the spinner's onAppear used to
     /// fire after every page and pull the whole history.
     private func loadOlder(_ proxy: ScrollViewProxy) {
-        guard model.hasOlder, olderArmed, Date().timeIntervalSince(enteredAt) > 1.5 else { return }
+        guard model.hasOlder, olderArmed else { return }
+        if #unavailable(iOS 18) {
+            guard Date().timeIntervalSince(enteredAt) > 1.5 else { return }
+        }
         olderArmed = false
         let anchor = model.messages.first?.id
         model.loadOlder()
@@ -1031,6 +1051,7 @@ extension RoomView {
     var richContext: RichContext {
         var me: Set<String> = []
         if let email = model.me {
+            if let handle = model.handles[email] { me.insert(handle.lowercased()) }
             me.insert(String(email.split(separator: "@").first ?? "").lowercased())
             if let first = model.displayName(email).split(separator: " ").first { me.insert(first.lowercased()) }
         }
@@ -1038,6 +1059,15 @@ extension RoomView {
                            files: Dictionary(model.files.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
                            threads: Dictionary(model.epics.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
                            rooms: [model.book.id: model.title])
+    }
+}
+
+private struct RoomToolbarAction: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }
 
@@ -1148,11 +1178,14 @@ private struct WorkingCard: View {
 }
 
 extension View {
-    /// iOS 18+: `action` when the scroll comes within 80 pt of the top.
+    /// Only a user scroll can request history. Initial layout and programmatic
+    /// jumps can also put the viewport near the top on a slow device.
     @ViewBuilder func olderOnReachingTop(_ action: @escaping () -> Void) -> some View {
         if #available(iOS 18, *) {
-            onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 80 } action: { _, nearTop in
-                if nearTop { action() }
+            onScrollPhaseChange { previous, current, context in
+                guard current == .idle, previous == .interacting || previous == .decelerating else { return }
+                let geometry = context.geometry
+                if geometry.contentOffset.y + geometry.contentInsets.top < 80 { action() }
             }
         } else {
             self

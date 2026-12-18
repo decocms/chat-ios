@@ -253,7 +253,9 @@ final class RoomModel {
                 snapshot.names?["valls@deco.cx"] = "Valls"
             }
             Task {
-                if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                if let seconds = env["DECO_SAMPLE_SLOW"].flatMap(Int.init) {
+                    try? await Task.sleep(for: .seconds(seconds))
+                }
                 apply(.state(snapshot))
                 // chat.typing-indicator: Rafael typing in main, for the UI test.
                 if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
