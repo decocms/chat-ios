@@ -280,7 +280,6 @@ struct MessageRow: View {
         }
     }
 
-    /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
     /// The card of the thread this message started (web ThreadCards.svelte). A broadcast's card in its recipient's DM
     /// also carries "Marcar como feito" (or "Ciente") while it is pending (web #1449): the same command as the thread's
     /// card (RoomModel.markBroadcastDone), drawn done at once. A tap elsewhere on the card still opens the thread.
@@ -330,6 +329,7 @@ struct MessageRow: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
     }
 
+    /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
     private func threadLine(_ epic: Epic) -> String {
         var parts: [String] = []
         // A broadcast's state is on its own line (web ThreadCards): no "concluído" nor tasks here.
