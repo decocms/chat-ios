@@ -442,6 +442,13 @@ final class RichTextTests: XCTestCase {
         XCTAssertEqual(String(out[runs[0].range].characters), "@gui")
     }
 
+    /// decocms/chat#1404: @room, @sala and @todos call everyone, so they are purple like your mention; @roomie isn't.
+    func testRoomTagsArePurple() {
+        let out = MarkdownBlock.inline("@room @Sala @todos @roomie", context: RichContext(me: ["gui"]))
+        let purple = out.runs.filter { $0.foregroundColor == Theme.special }.map { String(out[$0.range].characters) }
+        XCTAssertEqual(purple, ["@room", "@Sala", "@todos"])
+    }
+
     func testBareLinksBecomeLinks() {
         let out = MarkdownBlock.inline("veja https://example.com/a")
         XCTAssertTrue(out.runs.contains { $0.link?.absoluteString == "https://example.com/a" })

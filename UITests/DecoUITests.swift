@@ -1323,10 +1323,17 @@ final class DecoUITests: XCTestCase {
         app.buttons["room.threads"].tap()
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
+        // decocms/chat#1402: only Pra você and Todas; no Done chip.
+        XCTAssertEqual(app.segmentedControls["room.threadTabs"].buttons.count, 2, "the drawer's chips aren't Pra você | Todas")
         captureScreen("drawer")
         app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
         app.buttons["room.threadDone.b1b1b1b1"].tap()
-        XCTAssertFalse(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 2), "done thread still under Abertas")
+        // A done thread stays in Todas, muted, and its menu reopens it.
+        XCTAssertFalse(app.buttons["room.threadDone.b1b1b1b1"].waitForExistence(timeout: 1), "the menu stayed open")
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].exists, "a done thread left Todas")
+        app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Reabrir"].waitForExistence(timeout: 3), "a done thread's menu has no Reabrir")
+        app.buttons["Reabrir"].tap()
         app.scrollTo(app.buttons["room.suggestion.0"])
         app.buttons["room.suggestion.0"].tap()
         let dismiss = app.buttons["room.suggestionDismiss"]

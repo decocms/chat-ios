@@ -168,8 +168,11 @@ enum MarkdownBlock: Equatable {
         return "# " + (context.rooms[link.roomID] ?? String(localized: "sala"))
     }
 
-    /// @mentions in bold; yours in strong purple (rich-text.mentions). A mention link (`[@gui](…/u/gui)`) stays a
-    /// link to the profile, drawn the same way.
+    /// The room-wide tags the server treats as a mention of everyone (decocms/chat shared/refs ROOM_TAGS).
+    static let roomTags: Set<String> = ["room", "sala", "todos"]
+
+    /// @mentions in bold; yours and @room/@sala/@todos in strong purple (rich-text.mentions, decocms/chat#1404). A
+    /// mention link (`[@gui](…/u/gui)`) stays a link to the profile, drawn the same way.
     private static func mentions(_ out: inout AttributedString, _ context: RichContext) {
         for run in out.runs {
             guard let url = run.link, ProfileLink(url) != nil else { continue }
@@ -186,7 +189,7 @@ enum MarkdownBlock: Equatable {
                   out[lower ..< upper].link == nil else { continue }
             let name = plain[range].dropFirst().lowercased()
             out[lower ..< upper].font = .body.weight(.bold)
-            if context.me.contains(name) { out[lower ..< upper].foregroundColor = Theme.special }
+            if context.me.contains(name) || roomTags.contains(name) { out[lower ..< upper].foregroundColor = Theme.special }
         }
     }
 
