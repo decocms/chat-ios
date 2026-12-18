@@ -938,8 +938,9 @@ final class DecoUITests: XCTestCase {
     }
 
     /// room-shell.top-bar (web RoomHeader, phone layout B): ← "Voltar pra sala principal" in a thread and "Suas salas"
-    /// in the main one; in a room's thread the title says "<sala> › <thread>"; Doc, Equipe, search and "Mais opções"
-    /// in the bar itself.
+    /// in the main one; in a room's thread the title says the room over the thread, and the top bar has nothing after
+    /// it: Doc, Apps, Chat, Busca and Mais are the thread's foot bar (decocms/chat #1452), Chat open; Doc opens its pane
+    /// with Doc open, Chat comes back. The main thread keeps Doc, Equipe, search and "Mais opções" in the top bar.
     func testPhoneTopBar() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
         let back = app.buttons["room.backToMain"]
@@ -948,11 +949,25 @@ final class DecoUITests: XCTestCase {
         let title = app.buttons["room.title"]
         XCTAssertTrue(title.label.contains("deco.chat iOS"), "no room crumb before the thread's title: \(title.label)")
         for id in ["pane.open.doc", "pane.open.people", "pane.open.search", "pane.more"] {
-            XCTAssertTrue(app.navigationBars.buttons[id].exists, "\(id) not in the bar")
+            XCTAssertFalse(app.navigationBars.buttons[id].exists, "\(id) in a thread's top bar")
         }
-        XCTAssertEqual(app.navigationBars.buttons["pane.more"].label, "Mais opções")
-        XCTAssertFalse(app.buttons["TopOverflowBarButtonItem"].exists, "iOS folded the bar into its overflow")
+        let bar = app.descendants(matching: .any)["threadBar"]
+        XCTAssertTrue(bar.exists, "no thread bar")
+        let order = ["pane.open.doc", "threadBar.apps", "threadBar.chat", "pane.open.search", "pane.more"]
+            .map { bar.buttons[$0].firstMatch }
+        for (a, b) in zip(order, order.dropFirst()) {
+            XCTAssertLessThan(a.frame.midX, b.frame.midX, "not Doc · Apps · Chat · Busca · Mais")
+        }
+        XCTAssertTrue(order[2].isSelected, "Chat isn't open with the conversation")
         captureScreen("topbar-thread")
+        order[0].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 5), "Doc opened nothing")
+        let chat = app.descendants(matching: .any)["threadBar"].buttons["threadBar.chat"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["threadBar"].buttons["pane.open.doc"].firstMatch.isSelected,
+                      "Doc isn't open in its pane")
+        captureScreen("threadbar-doc")
+        chat.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Chat didn't go back to the conversation")
         back.tap()
         let home = app.buttons["room.back"]
         XCTAssertTrue(home.waitForExistence(timeout: 5), "no ← in the main thread")
@@ -1014,7 +1029,9 @@ final class DecoUITests: XCTestCase {
             // The web's phone ⋮: Copiar link da thread, Renomear thread, Matar thread, then the rest.
             XCTAssertLessThan(app.buttons["room.copyThreadLink"].firstMatch.frame.minY, rename.frame.minY, "Copiar link isn't first")
             XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't before Matar")
-            XCTAssertLessThan(kill.frame.minY, app.buttons["pane.open.files"].firstMatch.frame.minY, "Matar isn't before the panes")
+            // A thread's Mais: Arquivos, Apps and Lembretes are under Apps (decocms/chat #1452).
+            XCTAssertFalse(app.buttons["pane.open.files"].exists, "Arquivos in a thread's Mais")
+            XCTAssertLessThan(kill.frame.minY, app.buttons["room.threadDoneMenu"].firstMatch.frame.minY, "Matar isn't before the rest")
             captureScreen("thread-menu-\(theme)")
 
             rename.tap()

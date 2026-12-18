@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Barra da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread bar"
+          }
+        }
+      }
+    },
+    "Busca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        }
+      }
+    },
+    "Chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
     "Compartilhar": {
       "localizations": {
         "en": {
