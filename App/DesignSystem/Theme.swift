@@ -96,7 +96,6 @@ extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
 
-/// A person's face: their photo when the room knows a version of it, else the face their email draws (ds.avatar).
 /// The deco.chat mark used by the official channel and author.
 struct OfficialChatFace: View {
     let size: CGFloat
@@ -109,6 +108,7 @@ struct OfficialChatFace: View {
     }
 }
 
+/// A person's face: their photo when the room knows a version of it, else the face their email draws (ds.avatar).
 struct Avatar: View {
     let email: String
     let name: String
