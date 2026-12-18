@@ -9,7 +9,6 @@ struct RoomView: View {
     @State private var model: RoomModel
     @State private var sending = false
     @State private var sendingThread: String?
-    @State private var showThreads = false
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
@@ -112,7 +111,7 @@ struct RoomView: View {
                 tapped = nil
                 Task { await follow(link) }
             }
-            .modifier(RoomNotice(model: model, underSheet: showThreads))
+            .modifier(RoomNotice(model: model))
             .modifier(RenameThreadDialog(model: model, renaming: $renaming, draft: $renameDraft))
             .navigationBarTitleDisplayMode(.inline)
             // room-shell.top-bar: the web's phone bar (RoomHeader.svelte, layout B). Its own ← in the main thread too,
@@ -210,14 +209,6 @@ struct RoomView: View {
             }
             .sheet(isPresented: $switching) {
                 if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
-            }
-            .sheet(isPresented: $showThreads) {
-                ThreadsSheet(model: model) { thread in
-                    model.open(thread)
-                    showThreads = false
-                }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
             }
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
@@ -351,10 +342,6 @@ struct RoomView: View {
             }
             .accessibilityIdentifier(A11y.Room.threadDoneMenu)
         }
-        if !model.book.isChatChannel {
-            Button { showThreads = true } label: { Label("Threads", systemImage: "list.bullet.indent") }
-                .accessibilityIdentifier(A11y.Room.threads)
-        }
         if roomSwitching != nil {
             Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
                 .accessibilityIdentifier(A11y.Home.switcherOpen)
@@ -464,9 +451,9 @@ struct RoomView: View {
     }
 
     /// The web's phone title (RoomHeader `data-phone-title`): the face, line 1 "<sala> › <thread>" in a room's thread
-    /// (else the title), line 2 the subtitle. Only a label: it no longer drops the threads down (deco.chat msg 3135);
-    /// a room's threads are Back to its main chat, ⋮ Threads and the Home's Threads tab. The chat channel's opens its
-    /// official profile.
+    /// (else the title), line 2 the subtitle. Only a label: it no longer drops the threads down (deco.chat msg 3135),
+    /// and the phone has no list of a room's threads (msg 3179): they are Back to its main chat and the Home's Threads
+    /// tab. The chat channel's opens its official profile.
     @ViewBuilder private var header: some View {
         if model.book.isChatChannel {
             Button { person = OfficialChat.author } label: { headerFace }
@@ -1400,16 +1387,14 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
 }
 
 /// The room's notice, on top: gone after the model's noticeLife (3 s); after "Deletar thread" it carries "Desfazer"
-/// and stays the model's undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead
-/// (ThreadsSheet).
+/// and stays the model's undoWindow (5 s).
 private struct RoomNotice: ViewModifier {
     let model: RoomModel
-    let underSheet: Bool
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
-                if let notice = model.notice, !(underSheet && model.noticeOfKill) {
+                if let notice = model.notice {
                     NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
                                id: A11y.Room.notice, undoID: A11y.Room.noticeUndo)
                         .padding(.top, 6)
