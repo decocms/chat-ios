@@ -72,7 +72,7 @@ make build       # compile; only errors and warnings reach stdout
 make run         # boot simulator, install, relaunch, print PID
 make screenshot  # artifacts/screen.png — then Read that file
 make loop        # run + screenshot in one step
-make test        # unit tests + XCUITest UI tests
+make test        # XCUITest UI tests
 make uishots     # screenshots of screens behind navigation
 make logs        # os_log stream for subsystem cx.deco.ios
 ```
@@ -118,7 +118,6 @@ App/
   Core/                networking, auth, models, streaming, A11y identifiers
   Features/            Auth, Repos, Rooms (Chat, Tasks, Preview to come)
   DesignSystem/        tokens and shared components
-Tests/                 unit tests (XCTest)
 UITests/               XCUITest flows, one per milestone
 scripts/               simulator resolution and boot
 ```
