@@ -227,6 +227,9 @@ final class RoomModel {
             if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
             // Seconds "Thread deletada · Desfazer" stays, for the UI test: a slow CI runner takes longer than 5 to read it.
             if let seconds = env["DECO_SAMPLE_UNDO"].flatMap(Double.init) { undoWindow = seconds }
+            // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
+            // unanswering for longer than 3 s, and the notice is gone before a query sees it.
+            if let seconds = env["DECO_SAMPLE_NOTICE"].flatMap(Double.init) { noticeLife = seconds }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
@@ -969,6 +972,8 @@ final class RoomModel {
     nonisolated static let titleLimit = 200
     /// How long "Thread deletada · Desfazer" stays (web `THREAD_KILL_UNDO_MS`); the tests shorten it.
     @ObservationIgnored var undoWindow: TimeInterval = 5
+    /// How long a notice without "Desfazer" stays (RoomNotice); the sample room's UI test lengthens it.
+    @ObservationIgnored var noticeLife: TimeInterval = 3
 
     struct NoticeUndo: Equatable {
         let thread: String

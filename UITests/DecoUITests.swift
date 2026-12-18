@@ -896,10 +896,13 @@ final class DecoUITests: XCTestCase {
     /// "Deletar thread" leaves for main with "Thread deletada · Desfazer", and Desfazer brings it back; a row's long press
     /// offers it only on a thread you may delete, and the thread sheet shows the notice, its button gone after its
     /// window (20 s here, not 5: the CI runner took 4.5 s from the tap to Desfazer; the unit tests hold the 5 s).
+    /// "Thread de volta" stays 15 s here, not 3: on the runner the app once answered no query for 5.6 s right after
+    /// Desfazer (run 50314896166), and the notice was gone before one could read it.
     func testDeleteAndRenameThread() {
         for theme in ["light", "dark"] {
             let app = XCUIApplication()
             app.launchEnvironment["DECO_SAMPLE_UNDO"] = "20"
+            app.launchEnvironment["DECO_SAMPLE_NOTICE"] = "15"
             app.launchArguments += ["-prefs.theme", theme]
             _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2", pinTheme: false)
             let more = app.buttons["pane.more"]
