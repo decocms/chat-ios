@@ -112,6 +112,18 @@ enum A11y {
         static func pace(_ key: String) -> String { "inboxAgents.pace.\(key)" }
     }
 
+    /// voice-note: the recorder that the Action Button opens (RecorderView).
+    enum Recorder {
+        static let screen = "recorder.screen"
+        static let timer = "recorder.timer"
+        static let stop = "recorder.stop"
+        static let discard = "recorder.discard"
+        static let status = "recorder.status"
+        static let retry = "recorder.retry"
+        static let close = "recorder.close"
+        static let settings = "recorder.settings"
+    }
+
     enum Inbox {
         static let list = "inbox.list"
         static let empty = "inbox.empty"

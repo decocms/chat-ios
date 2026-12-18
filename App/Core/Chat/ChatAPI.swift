@@ -119,8 +119,9 @@ struct ChatAPI {
     }
 
     /// A post over HTTP (forwards), as the web's.
-    func post(_ bookID: String, text: String, thread: String, files: [String] = []) async throws {
-        var body: [String: Any] = ["text": text, "thread": thread, "client_id": UUID().uuidString, "sent_via": Message.thisClient]
+    func post(_ bookID: String, text: String, thread: String, files: [String] = [],
+              clientID: String = UUID().uuidString) async throws {
+        var body: [String: Any] = ["text": text, "thread": thread, "client_id": clientID, "sent_via": Message.thisClient]
         if !files.isEmpty { body["files"] = files }
         struct Result: Decodable { let ok: Bool; let error: String? }
         let result: Result = try await send("POST", "/api/books/\(bookID)/post", json: body)
