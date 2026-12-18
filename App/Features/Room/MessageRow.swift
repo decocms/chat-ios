@@ -91,31 +91,7 @@ struct MessageRow: View {
                 MessageFooter(message: message, model: model)
                 // room-sidebar.thread-cards: the thread this message started.
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
-                    Button { onThread(epic.id) } label: {
-                        HStack(spacing: 12) {
-                            // A broadcast's thread has no owner: its sender's face.
-                            let face = epic.broadcast?.sender ?? epic.owner ?? message.author
-                            Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
-                                    .multilineTextAlignment(.leading)
-                                // A broadcast's thread (in a DM, this card is the way into it): its own line.
-                                if let card = Broadcast.card(epic, me: model.me) {
-                                    Text(Broadcast.threadCardLine(card)).font(.caption).foregroundStyle(Theme.mutedForeground)
-                                        .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
-                                }
-                                Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
-                        }
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
-                            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
+                    threadCard(epic)
                 }
             }
             if !mine { Spacer(minLength: 40) }
@@ -305,6 +281,55 @@ struct MessageRow: View {
     }
 
     /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
+    /// The card of the thread this message started (web ThreadCards.svelte). A broadcast's card in its recipient's DM
+    /// also carries "Marcar como feito" (or "Ciente") while it is pending (web #1449): the same command as the thread's
+    /// card (RoomModel.markBroadcastDone), drawn done at once. A tap elsewhere on the card still opens the thread.
+    @ViewBuilder
+    private func threadCard(_ epic: Epic) -> some View {
+        let broadcast = Broadcast.card(epic, me: model.me)
+        VStack(alignment: .leading, spacing: 0) {
+            Button { onThread(epic.id) } label: {
+                HStack(spacing: 12) {
+                    // A broadcast's thread has no owner: its sender's face.
+                    let face = epic.broadcast?.sender ?? epic.owner ?? message.author
+                    Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                            .multilineTextAlignment(.leading)
+                        // A broadcast's thread (in a DM, this card is the way into it): its own line.
+                        if let broadcast {
+                            Text(Broadcast.threadCardLine(broadcast)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
+                        }
+                        Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
+            // Its recipient's button, under the card's lines (beside the card's button, not in it). The sender has none.
+            if let broadcast, broadcast.mine, !broadcast.done {
+                Button {
+                    Task { await model.markBroadcastDone(epic.id) }
+                } label: {
+                    Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.subheadline.weight(.medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .padding(.leading, 56)
+                .padding(.bottom, 12)
+                .accessibilityIdentifier(A11y.Room.broadcastCardDone(epic.id))
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
+            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+    }
+
     private func threadLine(_ epic: Epic) -> String {
         var parts: [String] = []
         // A broadcast's state is on its own line (web ThreadCards): no "concluído" nor tasks here.

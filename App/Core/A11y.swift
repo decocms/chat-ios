@@ -397,6 +397,8 @@ enum A11y {
         /// A broadcast's thread (Broadcast.swift): its card at the top, its Feito/Ciente button and the done line.
         static let broadcastCard = "room.broadcast.card"
         static let broadcastDone = "room.broadcast.done"
+        /// "Marcar como feito" / "Ciente" on a broadcast's thread card in the DM (web data-thread-card-done).
+        static func broadcastCardDone(_ id: String) -> String { "room.broadcast.card-done.\(id)" }
         static let broadcastEnd = "room.broadcast.end"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
