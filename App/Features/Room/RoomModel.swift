@@ -661,6 +661,8 @@ final class RoomModel {
             guard let socket else { throw SocketError.offline }
             try await socket.send(method, params)
             notice = nil
+        } catch let SocketError.refused(reason, code) {
+            notice = MessageRefusal.text(method, code: code, reason: reason) ?? reason
         } catch {
             notice = error.localizedDescription
         }
@@ -919,6 +921,12 @@ final class RoomModel {
     // MARK: Message actions (epic 4)
 
     func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
+
+    /// Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
+    /// or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
+    func canDelete(_ message: Message) -> Bool {
+        !book.isChatChannel && me != nil && message.author == me && !message.deleted && !epics.contains { $0.fromMsg == message.id }
+    }
 
     func startEditing(_ message: Message) {
         editing = message

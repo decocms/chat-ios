@@ -6576,6 +6576,46 @@
           }
         }
       }
+    },
+    "Você só pode apagar suas mensagens e as dos seus agents.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can only delete your messages and your agents' messages."
+          }
+        }
+      }
+    },
+    "Você só pode editar suas próprias mensagens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can only edit your own messages."
+          }
+        }
+      }
+    },
+    "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other people already wrote in this thread: it can't be deleted."
+          }
+        }
+      }
+    },
+    "Essa mensagem não existe mais.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message no longer exists."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

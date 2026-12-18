@@ -47,8 +47,8 @@ enum RoomEvent: Equatable {
     case alert(book: String)
     /// /ws-me: which DM contacts have the app open; `all` = the full list.
     case presence([String: Bool], all: Bool)
-    /// The answer to a command sent with an id: nil = ok, else the refusal.
-    case reply(id: String, error: String?)
+    /// The answer to a command sent with an id: nil = ok, else the refusal (and its JSON-RPC code, when it had one).
+    case reply(id: String, error: String?, code: Int? = nil)
     /// The room's call changed (call.*): who's in it, its thread, a DM ring.
     case call(peers: [CallPeer], thread: String?, ring: CallRing?)
     /// On /ws-me: someone rings you (`from` set) or the ring stopped (`from` nil).
@@ -59,7 +59,8 @@ enum RoomEvent: Equatable {
         guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let id = frame["id"] as? String, frame["method"] == nil {
             let error = (frame["error"] as? [String: Any])?["message"] as? String
-            return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"))
+            let code = (frame["error"] as? [String: Any])?["code"] as? Int
+            return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"), code: code)
         }
         guard let method = frame["method"] as? String else { return nil }
         let params = frame["params"] as? [String: Any] ?? [:]
@@ -300,7 +301,7 @@ final class RoomSocket {
                     }
                     // Parsed off the main thread: a room's state is a big JSON.
                     guard let event = await Task.detached(priority: .userInitiated, operation: { RoomEvent.parse(data) }).value else { continue }
-                    if case let .reply(id, error) = event { resolve(id, error: error) }
+                    if case let .reply(id, error, code) = event { resolve(id, error: error, code: code) }
                     onEvent(event)
                 }
             } catch {
@@ -324,9 +325,9 @@ final class RoomSocket {
         }
     }
 
-    private func resolve(_ id: String, error: String?) {
+    private func resolve(_ id: String, error: String?, code: Int? = nil) {
         guard let continuation = pending.removeValue(forKey: id) else { return }
-        if let error { continuation.resume(throwing: SocketError.refused(error)) } else { continuation.resume() }
+        if let error { continuation.resume(throwing: SocketError.refused(error, code: code)) } else { continuation.resume() }
     }
 
     private func expire(_ id: String) {
@@ -342,14 +343,33 @@ final class RoomSocket {
 
 enum SocketError: Error, LocalizedError {
     case offline
-    case refused(String)
+    /// The room said no: its reason, and the JSON-RPC code when the answer had one.
+    case refused(String, code: Int? = nil)
     case unconfirmed
 
     var errorDescription: String? {
         switch self {
         case .offline: String(localized: "Sem conexão com a sala.")
         case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
-        case let .refused(reason): reason
+        case let .refused(reason, _): reason
+        }
+    }
+}
+
+/// A message delete or edit, or a thread delete, that the room refused (chat#1446): a person deletes only their own
+/// messages and their own agents' (stored with their email as author), and edits only their own. `/api/rpc` answers
+/// FORBIDDEN (-32001) / NOT_FOUND (-32002); the room socket answers REFUSED with the reason, so both are read.
+enum MessageRefusal {
+    nonisolated static func text(_ method: String, code: Int?, reason: String) -> String? {
+        let forbidden = code == -32001 || ["you can delete only", "only its author", "other people wrote in this thread"]
+            .contains { reason.hasPrefix($0) }
+        let missing = code == -32002 || reason == "no such message in this room" || reason == "this message was deleted"
+        switch method {
+        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens e as dos seus agents.")
+        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas próprias mensagens.")
+        case "epic.del" where forbidden: return String(localized: "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.")
+        case "msg.delete" where missing, "msg.edit" where missing: return String(localized: "Essa mensagem não existe mais.")
+        default: return nil
         }
     }
 }
