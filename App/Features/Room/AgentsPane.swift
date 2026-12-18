@@ -92,7 +92,7 @@ struct AgentsPane: View {
                             AgentLimits(context: agent.context, usage: room?.mine?.first { reading in
                                 if let id = agent.agent { return reading.id == id }
                                 return agent.id != nil && reading.process == agent.id
-                            }?.usage)
+                            }?.usage?.inbox)
                         }
                         // agents.personas: an agent (persona) of yours can be renamed and removed.
                         .contextMenu {

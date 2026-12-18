@@ -857,6 +857,26 @@ struct AgentsRoom: Decodable, Equatable {
         let machine: String?
         let on: Bool
         let listening: Bool
+        /// The connection that runs it now (`FullAgent.id`), when one does.
+        var process: String? = nil
+        /// How full its context is, as its process reports it.
+        var context: FullAgent.Context? = nil
+    }
+
+    /// One of your agents in this room (shared/schemas.ts RoomAgentRow): its switch, how it is and its plan usage.
+    struct Mine: Decodable, Equatable, Identifiable {
+        let id: String
+        var name: String = ""
+        var kind: String = ""
+        var machine: String? = nil
+        var machine_name: String? = nil
+        var online: Bool = false
+        var on: Bool = false
+        var listening: Bool = false
+        var working: Bool? = nil
+        /// The connection that runs it now (`FullAgent.id`), when one does.
+        var process: String? = nil
+        var usage: AgentUsage? = nil
     }
 
     let claude_on: Bool
@@ -864,12 +884,66 @@ struct AgentsRoom: Decodable, Equatable {
     let machines: [Machine]?
     let personas: [Persona]?
     let callable: [Callable]?
-    struct Reading: Decodable, Equatable {
-        let id: String
-        let process: String?
-        let usage: InboxAgents.Usage?
+    /// Your agents here (decocms/chat#717); nil = a server from before it.
+    var mine: [Mine]? = nil
+}
+
+/// The plan usage of the account an agent runs with on its machine (decocms/chat shared/subscriptionUsage.ts
+/// `UsageEntry`): account-level, so every agent of that account on that computer says the same.
+struct AgentUsage: Decodable, Equatable {
+    /// `pct` = % used (0-100), `resets_at` = when it resets (epoch s, 0 = unknown).
+    struct Window: Decodable, Equatable { let pct: Double; let resets_at: Double }
+    /// The account it belongs to: its email, and its plan ("Max 5x") and org when known.
+    struct Account: Decodable, Equatable { let email: String; var plan: String? = nil; var org: String? = nil }
+    var five_hour: Window? = nil
+    var seven_day: Window? = nil
+    /// When it was read (epoch ms).
+    var at: Double = 0
+    /// Codex's plan_type ("plus", "pro"), when it says.
+    var plan: String? = nil
+    var account: Account? = nil
+
+    /// The same reading as the Inbox's "Seus agents" draws it (AgentLimits, forecast).
+    var inbox: InboxAgents.Usage {
+        InboxAgents.Usage(five_hour: five_hour.map { .init(pct: $0.pct, resets_at: $0.resets_at) },
+                          seven_day: seven_day.map { .init(pct: $0.pct, resets_at: $0.resets_at) },
+                          at: at > 0 ? at : nil)
     }
-    var mine: [Reading]? = nil
+}
+
+extension AgentsRoom.Mine {
+    private enum CodingKeys: String, CodingKey {
+        case id, name, kind, machine, machine_name, online, on, listening, working, process, usage
+    }
+
+    /// Every field but `id` may be missing: a row this app can't fully read must not lose the room's agents.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        machine = try c.decodeIfPresent(String.self, forKey: .machine)
+        machine_name = try c.decodeIfPresent(String.self, forKey: .machine_name)
+        online = try c.decodeIfPresent(Bool.self, forKey: .online) ?? false
+        on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? false
+        listening = try c.decodeIfPresent(Bool.self, forKey: .listening) ?? false
+        working = try c.decodeIfPresent(Bool.self, forKey: .working)
+        process = try c.decodeIfPresent(String.self, forKey: .process)
+        usage = try? c.decodeIfPresent(AgentUsage.self, forKey: .usage)
+    }
+}
+
+extension AgentUsage {
+    private enum CodingKeys: String, CodingKey { case five_hour, seven_day, at, plan, account }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        five_hour = try? c.decodeIfPresent(Window.self, forKey: .five_hour)
+        seven_day = try? c.decodeIfPresent(Window.self, forKey: .seven_day)
+        at = (try? c.decodeIfPresent(Double.self, forKey: .at)) ?? 0
+        plan = try? c.decodeIfPresent(String.self, forKey: .plan)
+        account = try? c.decodeIfPresent(Account.self, forKey: .account)
+    }
 }
 
 /// An agent row with its context and limits (agents.context).

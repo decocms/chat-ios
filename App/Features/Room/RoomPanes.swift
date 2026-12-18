@@ -403,13 +403,17 @@ struct TaskEditor: View {
     }
 }
 
-/// Pessoas (people.*): members by Online / Offline / Convidados, their agents,
+/// Pessoas (people.*): members by Online / Offline / Convidados, their agents
+/// as one chip each (design "B", decocms/chat#1374: a tap opens "Agents de <Nome>"),
 /// invite by email, cancel or resend an invite, remove, access requests, the
 /// company switch, and a DM from a member.
 struct PeoplePane: View {
     let model: RoomModel
     let api: ChatAPI
-    @State private var agents: [RoomAgent] = []
+    /// `GET /api/books/:id/agents` whole: everyone's processes, and your agents with their plan usage.
+    @State private var agents: AgentsRoom?
+    /// Whose agents' sheet is open.
+    @State private var team: TeamOf?
     @State private var email = ""
     @State private var org: RoomOrg?
     @State private var removing: String?
@@ -489,16 +493,17 @@ struct PeoplePane: View {
                             titleVisibility: .visible, presenting: canceling) { email in
             Button("Cancelar convite", role: .destructive) { Task { await run { try await api.removeMember(model.book.id, email: email) } } }
         }
+        .sheet(item: $team) { who in
+            TeamAgentsSheet(email: who.email, person: model.displayName(who.email), marks: marks(who.email), mine: who.email == model.me)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .task {
             guard !HomeModel.usesSampleData else {
-                agents = [RoomAgent(email: "gui@deco.cx", who: "Gui", repo: "deco-ios", seen_at: nil, listening: true,
-                                    context: .init(tokens: 64000, window: 200_000,
-                                                   limits: .init(five_hour: .init(p: 42, r: Date().timeIntervalSince1970 + 7200),
-                                                                 seven_day: .init(p: 71, r: Date().timeIntervalSince1970 + 300_000))),
-                                    name: "claude-2")]
+                agents = Self.sampleAgents(me: model.me ?? "gui@deco.cx")
                 return
             }
-            agents = (try? await api.roomAgents(model.book.id)) ?? []
+            agents = try? await api.agentsRoom(model.book.id)
             org = try? await api.org(model.book.id)
         }
     }
@@ -513,6 +518,9 @@ struct PeoplePane: View {
                     }
                 Text(model.displayName(email)).opacity(online ? 1 : 0.6)
                 Spacer()
+                TeamChip(email: email, person: model.displayName(email), marks: marks(email)) { team = TeamOf(email: email) }
+                    .opacity(online ? 1 : 0.6)
+                // Pamela: "Manter o ⋮ no celular": DM and remove stay in ⋮.
                 if email != model.me {
                     Menu {
                         Button("Abrir conversa com \(model.displayName(email))") { Task { await openDM(email) } }
@@ -525,13 +533,43 @@ struct PeoplePane: View {
                         .accessibilityIdentifier(A11y.Pane.personMenu(email))
                 }
             }
-            // Their agents, as the web's member list (room-sidebar.agent-presence).
-            ForEach(agents.filter { $0.email == email }) { agent in
-                AgentLine(agent: agent).padding(.leading, 42)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Pane.person(email))
+    }
+
+    private struct TeamOf: Identifiable { let email: String; var id: String { email } }
+
+    private func marks(_ email: String) -> [Team.Mark] {
+        agents.map { Team.marks($0, acks: model.acks, email: email, me: model.me) } ?? []
+    }
+
+    /// The UI tests' room: you with three agents and their plan usage (one working), Rafael with two.
+    static func sampleAgents(me: String, now: Double = Date().timeIntervalSince1970 * 1000) -> AgentsRoom {
+        func usage(_ five: Double, _ week: Double, fiveLeftH: Double, weekLeftH: Double, account: Bool = false) -> AgentUsage {
+            AgentUsage(five_hour: .init(pct: five, resets_at: (now + fiveLeftH * Team.hourMs) / 1000),
+                       seven_day: .init(pct: week, resets_at: (now + weekLeftH * Team.hourMs) / 1000),
+                       at: now - 60_000, account: account ? .init(email: me, plan: "max") : nil)
+        }
+        let mine: [AgentsRoom.Mine] = [
+            .init(id: "a1", name: "claude-2", kind: "claude", machine: "m1", machine_name: "MacBook do Gui", online: true, on: true, listening: true,
+                  working: true, process: "p1", usage: usage(64, 38, fiveLeftH: 2, weekLeftH: 90, account: true)),
+            .init(id: "a2", name: "codex", kind: "codex", machine: "m1", machine_name: "MacBook do Gui", online: true, on: true, listening: true,
+                  usage: usage(22, 31, fiveLeftH: 3, weekLeftH: 100)),
+            .init(id: "a3", name: "claude-docs", kind: "claude", machine: "m1", machine_name: "MacBook do Gui", online: true, on: false),
+        ]
+        let ctx = FullAgent.Context(tokens: 36_000, window: 200_000)
+        return AgentsRoom(claude_on: true, agents: [
+            FullAgent(email: me, who: "claude-opus-5-5", repo: "deco-ios", seen_at: now, listening: true, context: ctx,
+                      id: "p1", persona: nil, machine: "m1", delivery: true, name: "claude-2"),
+            FullAgent(email: "rafael@deco.cx", who: "claude-opus-5-5", repo: nil, seen_at: now - 30_000, listening: true, context: ctx,
+                      id: nil, persona: nil, machine: nil, delivery: nil, name: "claude"),
+            FullAgent(email: "rafael@deco.cx", who: "codex", repo: nil, seen_at: now - 600_000, listening: false, context: nil,
+                      id: nil, persona: nil, machine: nil, delivery: nil, name: "codex"),
+        ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true)], personas: nil,
+        callable: mine.map { .init(id: $0.id, name: $0.name, email: me, source: "agent", kind: $0.kind, machine: $0.machine,
+                                   on: $0.on, listening: $0.listening, process: $0.process) },
+        mine: mine)
     }
 
     private func invite(_ address: String) async {
@@ -557,46 +595,6 @@ struct PeoplePane: View {
             if !HomeModel.usesSampleData { try await action() }
             error = nil
         } catch { self.error = error.localizedDescription }
-    }
-}
-
-/// One agent: mark, @name · repo, listening or when seen, context bar.
-struct AgentLine: View {
-    let agent: RoomAgent
-    @State private var open = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            line
-            // A tap shows the context and the plan's limits with when they reset.
-            if open { AgentLimits(context: agent.context).padding(.leading, 20) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.snappy) { open.toggle() } }
-    }
-
-    private var line: some View {
-        HStack(spacing: 8) {
-            Text("✻").foregroundStyle(Theme.brandGreenText)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.caption.weight(.medium))
-                if agent.listening {
-                    Text("ouvindo").font(.caption2).foregroundStyle(Theme.success)
-                } else if let seen = agent.seen_at {
-                    Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
-                }
-            }
-            Spacer()
-            if let percent = agent.context?.percent {
-                ProgressView(value: Double(percent), total: 100)
-                    .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
-                    .frame(width: 50)
-                Text("\(percent)%").font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(A11y.Pane.agent(agent.name ?? agent.who))
     }
 }
 
