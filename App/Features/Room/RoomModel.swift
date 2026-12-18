@@ -8,6 +8,7 @@ final class RoomModel {
     nonisolated static let main = "main"
 
     let book: Book
+    let appShares = RoomAppShares()
     private(set) var title: String
     private(set) var me: String?
     private(set) var names: [String: String] = [:]

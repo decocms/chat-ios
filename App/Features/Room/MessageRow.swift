@@ -252,6 +252,11 @@ struct MessageRow: View {
                         EmbedView(file: file, model: model, api: api)
                     } else if file.type.hasPrefix("audio/") {
                         AudioChip(file: file, room: model.book.id, api: api)
+                    } else if AppShareLink.appName(file.name, type: file.type) != nil {
+                        HStack(spacing: 6) {
+                            FileChip(file: file, room: model.book.id) { onFile(file) }
+                            AppShareButton(file: file.id, model: model, api: api, placement: "message")
+                        }
                     } else {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }

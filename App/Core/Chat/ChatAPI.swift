@@ -265,6 +265,25 @@ struct ChatAPI {
 
     // MARK: Apps and MCP connections (apps.*)
 
+    /// This person's current public link for a room app, if any.
+    func appShare(_ room: String, _ file: String) async throws -> AppShareLink? {
+        struct Result: Decodable { let link: AppShareLink? }
+        var query = URLComponents()
+        query.queryItems = [URLQueryItem(name: "book", value: room), URLQueryItem(name: "fid", value: file)]
+        return try await (get("/api/share?\(query.percentEncodedQuery ?? "")") as Result).link
+    }
+
+    func publishAppShare(_ room: String, _ file: String) async throws -> AppShareLink {
+        try await send("POST", "/api/share", json: ["book": room, "fid": file])
+    }
+
+    func revokeAppShare(_ token: String) async throws {
+        guard token.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
+            throw APIError(status: 400, message: String(localized: "Link público inválido"))
+        }
+        let _: Ignored = try await send("DELETE", "/api/share/\(token)", body: nil, contentType: nil)
+    }
+
     func connections(_ bookID: String) async throws -> [Connection] {
         struct Result: Decodable { let connections: [Connection] }
         return try await (get("/api/books/\(bookID)/connections") as Result).connections
@@ -472,6 +491,18 @@ struct ChatAPI {
             throw APIError(status: http.statusCode, message: "HTTP \(http.statusCode)")
         }
         return data
+    }
+}
+
+struct AppShareLink: Decodable, Equatable {
+    let url: String
+    let token: String
+
+    /// The server only shares files named apps/<name>.html with this exact MIME.
+    static func appName(_ filename: String, type: String) -> String? {
+        guard type == "text/html",
+              let match = filename.wholeMatch(of: /apps\/([A-Za-z0-9_.-]{1,60})\.html/) else { return nil }
+        return String(match.1)
     }
 }
 
