@@ -3,8 +3,10 @@ import Foundation
 /// The call endpoints (src/api.ts /api/books/:id/call/*). Only our Worker talks
 /// to Cloudflare's Realtime SFU; the app sends it SDP and track names.
 extension ChatAPI {
-    func callJoin(_ room: String, thread: String) async throws -> String {
-        let json = try await callPost(room, "join?thread=\(thread.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? thread)", [:])
+    /// `record` false: a call without the recorder (web callApi.ts `norec=1`, src/book.ts callJoin's noRecord).
+    func callJoin(_ room: String, thread: String, record: Bool = true) async throws -> String {
+        let query = "thread=\(thread.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? thread)&norec=\(record ? "0" : "1")"
+        let json = try await callPost(room, "join?\(query)", [:])
         guard let session = json["session"] as? String else { throw APIError(status: 502, message: "sem sessão") }
         return session
     }

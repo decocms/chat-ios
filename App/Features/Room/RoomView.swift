@@ -154,8 +154,9 @@ struct RoomView: View {
                     // Where the foot bar shows, the call is its Chamada, not a ⋮ item (msgs 3272, 3328).
                     let call = model.callsOn && !model.book.isChatChannel && !footBar ? callLabel : nil
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar]) {
-                        moreItems(epic: epic, call: call, renamable: renamable, killable: killable)
+                    let plain = callPlain
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain]) {
+                        moreItems(epic: epic, call: call, renamable: renamable, killable: killable, plain: plain)
                     } label: {
                         Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                     }
@@ -318,16 +319,15 @@ struct RoomView: View {
     /// foot bar's. Elsewhere: the open thread's link, rename and kill; the call; Arquivos, Apps and Lembretes. Then the
     /// iOS-only items.
     @ViewBuilder
-    private func moreItems(epic: Epic?, call: String?, renamable: Bool, killable: Bool) -> some View {
+    private func moreItems(epic: Epic?, call: String?, renamable: Bool, killable: Bool, plain: Bool) -> some View {
         if footBar {
             ForEach(barApps) { item in
                 Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
             }
-            if let epic, renamable {
-                Divider()
-                renameAndKill(epic.id, killable: killable)
-            }
+            if (epic != nil && renamable) || plain { Divider() }
+            if let epic, renamable { renameAndKill(epic.id, killable: killable) }
+            if plain { callPlainItem }
         } else {
             if let epic {
                 Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
@@ -339,6 +339,7 @@ struct RoomView: View {
                 // call.start-join
                 Button(action: startCall) { Label(call, systemImage: "phone") }
                     .accessibilityIdentifier(A11y.Call.start)
+                if plain { callPlainItem }
                 Divider()
             }
             // phoneMenuPanes: Arquivos, Apps and Lembretes (the chat channel has no apps and no reminders).
@@ -950,11 +951,26 @@ struct RoomView: View {
         return String(localized: "Iniciar chamada")
     }
 
-    private func startCall() {
+    private func startCall() { joinCall(record: true) }
+
+    private func joinCall(record: Bool) {
         Task {
             await CallHub.shared.join(room: model.book.id, title: model.title, thread: model.book.isDM ? RoomModel.main : model.thread,
-                                      me: model.me, names: model.names, avatars: model.avatars, auth: auth)
+                                      me: model.me, names: model.names, avatars: model.avatars, auth: auth, record: record)
         }
+    }
+
+    /// "Call sem gravar" (web RoomScene `onstartcallplain`): a room whose calls are recorded, with no call on (the
+    /// recorder alone doesn't count) and none of yours here.
+    private var callPlain: Bool {
+        let mine = CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall
+        return model.callsOn && model.callRecorded && !mine && model.callPeers.allSatisfy(\.isRecorder)
+    }
+
+    /// ⋮'s "Call sem gravar": starts this room's call without the recorder (`norec=1`).
+    private var callPlainItem: some View {
+        Button { joinCall(record: false) } label: { Label("Call sem gravar", systemImage: "video.slash") }
+            .accessibilityIdentifier(A11y.Call.startPlain)
     }
 
     /// call.start-join: a call is on here — "Entrar na call: Ana, Bia".
