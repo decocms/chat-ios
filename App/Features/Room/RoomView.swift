@@ -401,7 +401,7 @@ struct RoomView: View {
                             Image(systemName: "chevron.down").font(.system(size: 16, weight: .medium))
                         }
                     }
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                     .frame(minHeight: 20)
                     if model.book.isChatChannel, model.connected {
                         Text("Perfil oficial do deco.chat").font(.system(size: 12)).lineLimit(1)
