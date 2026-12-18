@@ -295,6 +295,14 @@ enum A11y {
     }
 
     /// The room's panes.
+    /// A room's thread's foot bar (web `data-phone-thread-bar`): Doc · Apps · Chat · Busca · Mais. Doc, Busca and Mais
+    /// keep the top bar's ids (Pane.doc, Pane.open("search"), Pane.more), as the web keeps its data attributes.
+    enum ThreadBar {
+        static let bar = "threadBar"
+        static let apps = "threadBar.apps"
+        static let chat = "threadBar.chat"
+    }
+
     enum Pane {
         static let doc = "pane.open.doc"
         static let people = "pane.open.people"
