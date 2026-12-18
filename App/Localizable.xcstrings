@@ -6486,6 +6486,86 @@
           }
         }
       }
+    },
+    "Alta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        }
+      }
+    },
+    "Média": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
+    "Responder ao agent no terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer your agent in the terminal"
+          }
+        }
+      }
+    },
+    "Responder ao agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to your agent"
+          }
+        }
+      }
+    },
+    "Revisar a tarefa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review task"
+          }
+        }
+      }
+    },
+    "No ritmo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On pace"
+          }
+        }
+      }
+    },
+    "No ritmo atual, acaba em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At this pace, runs out at %@"
+          }
+        }
+      }
+    },
+    "No ritmo atual, sobra cerca de %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At this pace, about %lld%% left"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

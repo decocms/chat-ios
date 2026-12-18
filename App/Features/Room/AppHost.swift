@@ -78,6 +78,8 @@ final class AppHost {
     /// Set by the view so the host can answer the page.
     var deliver: (String) -> Void = { _ in }
     private var firstResult: Any = [:]
+    @ObservationIgnored private var audioTail: Task<Void, Never>?
+    private var page = UUID()
 
     init(source: AppSource, model: RoomModel, api: ChatAPI) {
         self.source = source
@@ -86,6 +88,7 @@ final class AppHost {
     }
 
     func load() async {
+        page = UUID()
         error = nil
         do {
             switch source {
@@ -111,10 +114,13 @@ final class AppHost {
               let method = message["method"] as? String else { return }
         let params = message["params"] as? [String: Any] ?? [:]
         let id = message["id"]
+        let currentPage = page
         Task {
+            guard currentPage == page else { return }
             if let id {
                 do {
                     let result = try await handle(method, params)
+                    guard currentPage == page else { return }
                     send(["jsonrpc": "2.0", "id": id, "result": result])
                 } catch {
                     send(["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": error.localizedDescription]])
@@ -169,7 +175,14 @@ final class AppHost {
         case "tools/list":
             if case .room = source {
                 let tools = model.book.isChatChannel ? ["deco_chat_read"] : Self.roomTools
-                return ["tools": tools.map { ["name": $0, "inputSchema": ["type": "object"]] }]
+                return ["tools": tools.map { name -> [String: Any] in
+                    if name == "deco_chat_file" {
+                        return ["name": name, "annotations": ["readOnlyHint": true],
+                                "inputSchema": ["type": "object", "required": ["file_id"],
+                                                "properties": ["file_id": ["type": "string", "pattern": "^[a-f0-9]{16}$"]]]]
+                    }
+                    return ["name": name, "inputSchema": ["type": "object"]]
+                }]
             }
             return ["tools": [Any]()]
         case "tools/call":
@@ -230,7 +243,7 @@ final class AppHost {
 
     // MARK: Room tools (what a room app can do, as the web's tools.ts)
 
-    static let roomTools = ["deco_chat_read", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
+    static let roomTools = ["deco_chat_read", "deco_chat_file", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
                             "deco_chat_connections", "deco_chat_call_connection"]
 
     private static let receiveOnly = APIError(status: 403, message: "this conversation is receive-only")
@@ -238,6 +251,24 @@ final class AppHost {
     private func runRoomTool(_ name: String, _ args: [String: Any]) async throws -> Any {
         if model.book.isChatChannel, name != "deco_chat_read" { throw Self.receiveOnly }
         switch name {
+        case "deco_chat_file":
+            let id = args["file_id"] as? String ?? ""
+            let prior = audioTail, current = page, room = model.book.id
+            let read = Task { () throws -> (String, Data) in
+                await prior?.value
+                guard current == page, room == model.book.id else { throw CancellationError() }
+                return try await api.roomAudio(room, id: id)
+            }
+            audioTail = Task { _ = await read.result }
+            do {
+                let (type, data) = try await read.value
+                guard current == page, room == model.book.id else { throw CancellationError() }
+                var result = Self.textResult(["file_id": id, "type": type, "size": data.count])
+                result["_decoAudioBase64"] = data.base64EncodedString()
+                return result
+            } catch {
+                return ["isError": true, "content": [["type": "text", "text": "audio unavailable"]]]
+            }
         case "deco_chat_read":
             return Self.textResult(roomRead(thread: args["thread"] as? String, limit: args["limit"] as? Int ?? 50))
         case "deco_chat_post":
@@ -324,7 +355,21 @@ struct AppWebView: UIViewRepresentable {
     (function(){
       const native = window.postMessage.bind(window);
       window.postMessage = function(m){ try { window.webkit.messageHandlers.deco.postMessage(JSON.stringify(m)); } catch(e) {} };
-      window.__decoDeliver = function(json){ native(JSON.parse(json), '*'); };
+      function unpack(m){
+        const r=m&&m.result;
+        if(r&&typeof r._decoAudioBase64==='string'&&r.structuredContent){
+          const s=r._decoAudioBase64, parts=[];
+          delete r._decoAudioBase64;
+          for(let i=0;i<s.length;i+=131072){
+            const raw=atob(s.slice(i,i+131072)), bytes=new Uint8Array(raw.length);
+            for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+            parts.push(bytes);
+          }
+          r.structuredContent.blob=new Blob(parts,{type:r.structuredContent.type});
+        }
+        return m;
+      }
+      window.__decoDeliver = function(json){ native(unpack(JSON.parse(json)), '*'); };
     })();
     """
 
@@ -364,7 +409,7 @@ struct AppWebView: UIViewRepresentable {
         init(host: AppHost) { self.host = host }
 
         func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let json = message.body as? String else { return }
+            guard message.frameInfo.isMainFrame, let json = message.body as? String else { return }
             Task { @MainActor in host.receive(json) }
         }
     }

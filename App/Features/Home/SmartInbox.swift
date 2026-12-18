@@ -20,6 +20,34 @@ struct InboxAgents: Decodable, Equatable {
         struct Window: Decodable, Equatable { let pct: Double; let resets_at: Double }
         var five_hour: Window? = nil
         var seven_day: Window? = nil
+        var at: Double? = nil
+
+        func forecast(_ window: Window, weekly: Bool, now: Double) -> (fraction: Double, text: String)? {
+            guard let at else { return nil }
+            let sample = at / 1000
+            let length = weekly ? 604800.0 : 18000.0
+            let elapsed = sample - (window.resets_at - length)
+            let pct = max(0, window.pct)
+            guard abs(now - sample) <= 3600, window.resets_at > now, pct < 100,
+                  elapsed >= (weekly ? 86400 : 3600), elapsed < length,
+                  ![five_hour, seven_day].compactMap({ $0 }).contains(where: { $0.resets_at > 0 && $0.resets_at <= sample })
+            else { return nil }
+            let fraction = elapsed / length
+            let end = pct / fraction
+            if end > 105 {
+                let out = window.resets_at - length + elapsed * 100 / pct
+                guard out > now else { return nil }
+                let step = weekly ? 3600.0 : 600.0
+                let near = (out / step).rounded() * step
+                let date = Date(timeIntervalSince1970: near > now ? near : near + step)
+                let time = weekly ? date.formatted(.dateTime.weekday().hour().minute()) : date.formatted(date: .omitted, time: .shortened)
+                return (fraction, String(localized: "No ritmo atual, acaba em \(time)"))
+            }
+            if end >= 95 { return (fraction, String(localized: "No ritmo")) }
+            let step = fraction < 0.5 ? 5.0 : 1.0
+            let left = Int(((100 - end) / step).rounded() * step)
+            return (fraction, String(localized: "No ritmo atual, sobra cerca de \(left)%"))
+        }
     }
 
     /// One of your agents in this room (RoomAgentRow).

@@ -1,6 +1,39 @@
 import AVFoundation
 import SwiftUI
 
+enum RowAttention: Equatable {
+    case mention, wait
+
+    private static let tag = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#)
+
+    static func unanswered(_ messages: [Message], reader: String?, thread: String, room: String,
+                           waits: [Me.Wait], names: Set<String>, sendingThread: String?) -> [Int: Self] {
+        guard let reader, !reader.isEmpty, sendingThread != thread else { return [:] }
+        let pending = Set(waits.filter { $0.book_id == room }.map(\.ref))
+        var marks: [Int: Self] = [:]
+        for line in messages.reversed() where line.thread == thread && line.id > 0 && !line.deleted {
+            if line.author == reader {
+                if line.kind?.isEmpty != false { break }
+                continue
+            }
+            guard !line.quiet, line.tag != "call",
+                  !line.reactions.values.contains(where: { $0.contains(reader) }) else { continue }
+            if pending.contains("m\(line.id)") {
+                marks[line.id] = .wait
+            } else if line.text.contains("@"), let tag {
+                let text = line.text
+                let matches = tag.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                if matches.contains(where: { match in
+                    guard let range = Range(match.range, in: text) else { return false }
+                    let name = text[range].dropFirst().lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                    return names.contains(name)
+                }) { marks[line.id] = .mention }
+            }
+        }
+        return marks
+    }
+}
+
 struct MessageRow: View {
     let model: RoomModel
     var api: ChatAPI = ChatAPI(origin: URL(string: "https://chat.decocms.com")!, token: { "" })
@@ -8,6 +41,7 @@ struct MessageRow: View {
     var runs = 1
     let message: Message
     let grouped: Bool
+    var attention: RowAttention? = nil
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -111,6 +145,7 @@ struct MessageRow: View {
         .background {
             // chat.scroll-anchor: the message a link pointed to, lit for a moment.
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
+            else if let attention { (attention == .wait ? Theme.warning : Theme.special).opacity(0.13) }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
