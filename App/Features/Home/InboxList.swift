@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Match web waitAsk: only questions, blockers, requests and reviews show a pill.
+/// Match web waitAsk: only questions, blockers, requests, reviews and broadcasts show a pill. A broadcast (a `c` wait,
+/// Broadcast.swift) is a person's ask: medium, its next step "Marcar como feito" or "Marcar como ciente".
 struct InboxRequest {
     let wait: Me.Wait
     let high: Bool
@@ -11,7 +12,7 @@ struct InboxRequest {
             let high: Bool
             switch wait.ref.prefix(1) {
             case "a", "b": high = true
-            case "m", "t": high = false
+            case "m", "t", "c": high = false
             default: continue
             }
             if let previous = best {
@@ -23,11 +24,18 @@ struct InboxRequest {
         return best
     }
 
+    /// The ask in words: a broadcast's wait text is machine-readable (`mode|due`), so it reads as its label
+    /// ("Comunicado de Ana · prazo sex., 19/12").
+    var text: String { Broadcast.waitLabel(wait) ?? wait.text ?? "" }
+
     var next: String {
         switch wait.ref.prefix(1) {
         case "b": return String(localized: "Responder ao agent no terminal")
         case "a": return String(localized: "Responder ao agent")
         case "t": return String(localized: "Revisar a tarefa")
+        case "c":
+            return Broadcast.wait(wait)?.mode == .ack
+                ? String(localized: "Marcar como ciente") : String(localized: "Marcar como feito")
         default: return String(localized: "Responder")
         }
     }
@@ -55,7 +63,7 @@ struct InboxList<Header: View>: View {
                         if let request {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(item.title).font(.headline)
-                                Text(verbatim: request.wait.text ?? "").lineLimit(8)
+                                Text(verbatim: request.text).lineLimit(8)
                             }
                             .padding()
                         }

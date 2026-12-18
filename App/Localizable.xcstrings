@@ -6377,6 +6377,16 @@
         }
       }
     },
+    "Marcar como ciente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm you read it"
+          }
+        }
+      }
+    },
     "Marcar como feito": {
       "localizations": {
         "en": {
