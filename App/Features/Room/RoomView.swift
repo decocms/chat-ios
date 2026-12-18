@@ -436,7 +436,7 @@ struct RoomView: View {
     }
 
     /// A room's thread (web RoomHeader `data-phone-crumb`, #1452): the room and the thread's progress on a small line,
-    /// the thread's title ▾ under it.
+    /// the thread's title under it.
     private var threadCrumb: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
@@ -456,22 +456,31 @@ struct RoomView: View {
             .font(.system(size: 12))
             .foregroundStyle(Theme.mutedForeground)
             .frame(minHeight: 16)
-            HStack(spacing: 4) {
-                Text(model.threadTitle).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 16, weight: .medium))
-            }
-            .font(.system(size: 15, weight: .medium))
-            .frame(minHeight: 20)
+            Text(model.threadTitle).lineLimit(1)
+                .font(.system(size: 15, weight: .medium))
+                .frame(minHeight: 20)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The web's phone title button (RoomHeader `data-phone-title`): the face, line 1 "<sala> › <thread> ▾" in a
-    /// room's thread (else the title ▾), line 2 the subtitle. It opens the threads.
-    private var header: some View {
-        Button {
-            if model.book.isChatChannel { person = OfficialChat.author } else { showThreads = true }
-        } label: {
+    /// The web's phone title (RoomHeader `data-phone-title`): the face, line 1 "<sala> › <thread>" in a room's thread
+    /// (else the title), line 2 the subtitle. Only a label: it no longer drops the threads down (deco.chat msg 3135);
+    /// a room's threads are Back to its main chat, ⋮ Threads and the Home's Threads tab. The chat channel's opens its
+    /// official profile.
+    @ViewBuilder private var header: some View {
+        if model.book.isChatChannel {
+            Button { person = OfficialChat.author } label: { headerFace }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(A11y.Room.title)
+        } else {
+            headerFace
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(A11y.Room.title)
+        }
+    }
+
+    private var headerFace: some View {
             HStack(spacing: 8) {
                 if model.book.isChatChannel {
                     OfficialChatFace(size: 36)
@@ -500,9 +509,6 @@ struct RoomView: View {
                                 .foregroundStyle(Theme.subtleForeground)
                         }
                         Text(soloMain ? "Inbox" : model.threadTitle).lineLimit(1)
-                        if !model.book.isChatChannel {
-                            Image(systemName: "chevron.down").font(.system(size: 16, weight: .medium))
-                        }
                     }
                     .font(.system(size: 15, weight: .medium))
                     .frame(minHeight: 20)
@@ -534,10 +540,6 @@ struct RoomView: View {
             .frame(maxWidth: max(80, width - 138 - (threadBar ? 0 : model.book.isConversation ? 2 : 4) * 40
                                     - Self.glassSlack),
                    alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("Trocar de conversa"))
-        .accessibilityIdentifier(A11y.Room.title)
     }
 
     private var timeline: some View {
