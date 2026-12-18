@@ -149,13 +149,14 @@ struct MessageRow: View {
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
-        // selecionar/encaminhar, editar e apagar (as suas).
+        // selecionar/encaminhar, editar (as suas) e apagar (as suas e as dos seus agents).
         .contextMenu {
             MessageMenu(
                 canReply: !model.book.isChatChannel,
                 canThread: !model.book.isChatChannel && model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
                 hasHistory: !model.book.isChatChannel && (message.edited || message.deleted),
                 canEdit: !model.book.isChatChannel && model.isMine(message) && !message.deleted,
+                canDelete: model.canDelete(message),
                 act: act
             )
             .equatable()
@@ -408,10 +409,12 @@ private struct MessageMenu: View, Equatable {
     let canThread: Bool
     let hasHistory: Bool
     let canEdit: Bool
+    let canDelete: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
         a.canReply == b.canReply && a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+            && a.canDelete == b.canDelete
     }
 
     var body: some View {
@@ -446,6 +449,8 @@ private struct MessageMenu: View, Equatable {
         if canEdit {
             Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Room.actionEdit)
+        }
+        if canDelete {
             Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
                 .accessibilityIdentifier(A11y.Room.actionDelete)
         }
