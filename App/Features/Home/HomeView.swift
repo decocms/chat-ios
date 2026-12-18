@@ -11,6 +11,9 @@ struct HomeView: View {
     @State private var organizing = false
     @State private var sheet: Sheet?
     @State private var leaving: Book?
+    /// voice-note: the Action Button's recorder (RecordToInboxIntent) and the notes waiting to go to your Inbox.
+    @State private var voiceNotes = VoiceNoteLauncher.shared
+    @State private var voiceSender: VoiceNoteSender
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -32,7 +35,9 @@ struct HomeView: View {
     init(auth: AuthModel, lock: AppLock) {
         self.auth = auth
         self.lock = lock
-        _model = State(initialValue: HomeModel(api: ChatAPI(origin: auth.origin, token: auth.accessToken)))
+        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        _model = State(initialValue: HomeModel(api: api))
+        _voiceSender = State(initialValue: VoiceNoteSender(server: HomeModel.usesSampleData ? SampleVoiceNoteServer.shared : api))
         RemoteImages.shared.configure(origin: auth.origin, token: auth.accessToken)
     }
 
@@ -83,7 +88,14 @@ struct HomeView: View {
         .tint(Theme.foreground)
         // A room link opens in the app: tapped in a message, or handed to the app.
         .modifier(AppLinks(path: $path, sheet: $sheet))
-        .onOpenURL { url in if let link = RoomLink(url) { path = NavigationPath([link]) } }
+        .onOpenURL { url in
+            if VoiceNoteLauncher.isRecordLink(url) { voiceNotes.request(); return }
+            if let link = RoomLink(url) { path = NavigationPath([link]) }
+        }
+        // A note that did not go (no network, the server down) goes when the recorder closes, or on the next open.
+        .fullScreenCover(isPresented: $voiceNotes.presented, onDismiss: { Task { await voiceSender.flush() } }) {
+            RecorderView(sender: voiceSender)
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case let .agents(room):
@@ -118,8 +130,11 @@ struct HomeView: View {
             model.goLive(auth: auth)
             await AppBadge.askPermission()
             // The UI tests open a link the way iOS would hand one to the app.
-            if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
-               let link = RoomLink(url) { path = NavigationPath([link]) }
+            if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw) {
+                if VoiceNoteLauncher.isRecordLink(url) { voiceNotes.request() }
+                else if let link = RoomLink(url) { path = NavigationPath([link]) }
+            }
+            if !voiceNotes.presented { await voiceSender.flush() }
         }
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }

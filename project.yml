@@ -49,7 +49,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Portuguese first, like the web; system strings and dates follow it.
         CFBundleDevelopmentRegion: pt-BR
-        NSMicrophoneUsageDescription: Pra ditar mensagens e entrar em chamadas.
+        NSMicrophoneUsageDescription: Pra ditar mensagens, gravar notas de voz para o seu Inbox e entrar em chamadas.
         NSSpeechRecognitionUsageDescription: Pra transformar o que você fala em texto no compositor.
         NSPhotoLibraryUsageDescription: Pra anexar fotos às mensagens.
         NSCameraUsageDescription: Pra tirar uma foto e anexar, e pra câmera nas chamadas.

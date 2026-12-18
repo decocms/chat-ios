@@ -6246,6 +6246,216 @@
           }
         }
       }
+    },
+    "(sem transcrição: ouça o áudio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(no transcript: listen to the audio)"
+          }
+        }
+      }
+    },
+    "(transcrição completa no arquivo anexo)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(full transcript in the attached file)"
+          }
+        }
+      }
+    },
+    "A gravação falhou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording failed."
+          }
+        }
+      }
+    },
+    "A gravação não está mais no aparelho.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording is no longer on this device."
+          }
+        }
+      }
+    },
+    "Abrir Ajustes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Descartar a gravação?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the recording?"
+          }
+        }
+      }
+    },
+    "Essa nota já está sendo enviada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note is already being sent."
+          }
+        }
+      }
+    },
+    "Gravando. Ao parar, vai para o seu Inbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording. When you stop, it goes to your Inbox."
+          }
+        }
+      }
+    },
+    "Libere o microfone para o deco.chat em Ajustes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the microphone for deco.chat in Settings."
+          }
+        }
+      }
+    },
+    "Nada vai para o seu Inbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing goes to your Inbox."
+          }
+        }
+      }
+    },
+    "No seu Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your Inbox"
+          }
+        }
+      }
+    },
+    "Nota de voz · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice note · %@"
+          }
+        }
+      }
+    },
+    "Não deu para começar a gravar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start recording."
+          }
+        }
+      }
+    },
+    "Não deu para enviar: %@. A gravação está salva no aparelho.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not send: %@. The recording is saved on this device."
+          }
+        }
+      }
+    },
+    "Parar e enviar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and send"
+          }
+        }
+      }
+    },
+    "Preparando o microfone…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting the microphone ready…"
+          }
+        }
+      }
+    },
+    "[trecho sem transcrição]": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[part with no transcript]"
+          }
+        }
+      }
+    },
+    "Gravação interrompida. Enviando o que foi gravado…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording interrupted. Sending what was recorded…"
+          }
+        }
+      }
+    },
+    "Transcrevendo e enviando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing and sending…"
+          }
+        }
+      }
+    },
+    "Gravar no Inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record to Inbox"
+          }
+        }
+      }
+    },
+    "Abre o deco.chat já gravando. Ao parar, a nota vai para o seu Inbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens deco.chat already recording. When you stop, the note goes to your Inbox."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

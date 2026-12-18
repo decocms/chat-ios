@@ -1985,6 +1985,45 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(revoke.waitForExistence(timeout: 2), "grant not removed")
     }
 
+    /// voice-note: the Action Button's intent opens the recorder (here by its link, cx.deco.ios://record); stop sends
+    /// the note to your Inbox and the screen closes.
+    func testRecorderSendsToInbox() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_FAKE_MIC"] = "1"
+        launch(app, accessToken: "test-token", url: "cx.deco.ios://record")
+        let any = app.descendants(matching: .any)
+        let stop = app.buttons["recorder.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recorder never opened")
+        XCTAssertTrue(any["recorder.timer"].exists, "no timer")
+        XCTAssertTrue(stop.waitForEnabled(timeout: 5), "the stop button never turned on")
+        sleep(2)
+        XCTAssertNotEqual(any["recorder.timer"].label, "0:00", "the timer does not run")
+        captureScreen("recorder")
+        stop.tap()
+        XCTAssertTrue(app.staticTexts["No seu Inbox"].waitForExistence(timeout: 10), "never said it was sent")
+        captureScreen("recorder-sent")
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5), "the recorder did not close after sending")
+    }
+
+    /// voice-note: a failed send keeps the note and offers a retry that sends it.
+    func testRecorderRetriesAFailedSend() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_FAKE_MIC"] = "1"
+        app.launchEnvironment["DECO_VOICE_FAIL"] = "1"
+        launch(app, accessToken: "test-token", url: "cx.deco.ios://record")
+        let stop = app.buttons["recorder.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the recorder never opened")
+        XCTAssertTrue(stop.waitForEnabled(timeout: 5))
+        sleep(1)
+        stop.tap()
+        let retry = app.buttons["recorder.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10), "no retry after a failed send")
+        XCTAssertTrue(app.staticTexts["recorder.status"].label.contains("salva no aparelho"), "does not say the note is kept")
+        captureScreen("recorder-failed")
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["No seu Inbox"].waitForExistence(timeout: 10), "the retry did not send")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
