@@ -6616,6 +6616,156 @@
           }
         }
       }
+    },
+    "Suas salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your rooms"
+          }
+        }
+      }
+    },
+    "Voltar pra sala principal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the main room"
+          }
+        }
+      }
+    },
+    "1 aviso pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 notice for you"
+          }
+        }
+      }
+    },
+    "%lld avisos pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld notices for you"
+          }
+        }
+      }
+    },
+    "Buscar nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search this room"
+          }
+        }
+      }
+    },
+    "Buscar em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search %@"
+          }
+        }
+      }
+    },
+    "Só você e seus agents veem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you and your agents see this"
+          }
+        }
+      }
+    },
+    "%lld de %lld tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld tasks"
+          }
+        }
+      }
+    },
+    "1 agente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 agent"
+          }
+        }
+      }
+    },
+    "%lld agentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld agents"
+          }
+        }
+      }
+    },
+    "1 agente trabalhando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 agent working"
+          }
+        }
+      }
+    },
+    "%lld agentes trabalhando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld agents working"
+          }
+        }
+      }
+    },
+    "Matar thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kill thread"
+          }
+        }
+      }
+    },
+    "Equipe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team"
+          }
+        }
+      }
+    },
+    "Trocar de conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch conversation"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
