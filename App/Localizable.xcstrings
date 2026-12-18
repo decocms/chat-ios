@@ -1911,6 +1911,16 @@
         }
       }
     },
+    "Deletar thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete thread"
+          }
+        }
+      }
+    },
     "Desafixar": {
       "localizations": {
         "en": {
@@ -3417,6 +3427,16 @@
         }
       }
     },
+    "Nome da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread name"
+          }
+        }
+      }
+    },
     "Nome ou email": {
       "localizations": {
         "en": {
@@ -3577,12 +3597,42 @@
         }
       }
     },
+    "Não deu pra deletar a thread. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the thread. Try again."
+          }
+        }
+      }
+    },
+    "Não deu pra desfazer. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't undo. Try again."
+          }
+        }
+      }
+    },
     "Não deu pra entrar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't sign in."
+          }
+        }
+      }
+    },
+    "Não deu pra renomear a thread. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't rename the thread. Try again."
           }
         }
       }
@@ -4370,6 +4420,16 @@
         }
       }
     },
+    "Renomear thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename thread"
+          }
+        }
+      }
+    },
     "Renova %@": {
       "localizations": {
         "en": {
@@ -4986,6 +5046,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thread created"
+          }
+        }
+      }
+    },
+    "Thread de volta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread restored"
+          }
+        }
+      }
+    },
+    "Thread deletada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread deleted"
           }
         }
       }

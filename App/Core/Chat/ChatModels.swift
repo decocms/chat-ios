@@ -411,7 +411,8 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     let id: String
-    let title: String
+    /// `var`: a rename is drawn at once, over the room's copy (RoomModel `renaming`).
+    var title: String
     let tasks: [Task]
     let owner: String?
     let status: String?
@@ -427,6 +428,8 @@ struct Epic: Codable, Equatable, Identifiable {
     var prod: Production? = nil
     /// files.thread-files: files attached in this thread, one per name.
     var files: [ThreadFile]? = nil
+    /// "Deletar thread": who can kill it (emails). Absent when only its owner can (shared/threadKill.ts `wireKillers`).
+    var canKill: [String]? = nil
 
     struct ThreadFile: Codable, Equatable, Identifiable {
         let id: String
@@ -444,6 +447,7 @@ struct Epic: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files
         case fromMsg = "from_msg"
+        case canKill = "can_kill"
     }
 
     init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false,
@@ -474,6 +478,22 @@ struct Epic: Codable, Equatable, Identifiable {
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
         prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
         files = (try? c.decodeIfPresent([ThreadFile].self, forKey: .files)) ?? nil
+        canKill = (try? c.decodeIfPresent([String].self, forKey: .canKill)) ?? nil
+    }
+
+    /// Who sees "Deletar thread": shared/threadKill.ts `canKillThread`, as it is. With `can_kill`, your email (lower
+    /// case) is in it; without, you are the owner; with no email of yours, nobody. The server checks the same list.
+    static func canKill(_ epic: Epic, me: String?) -> Bool {
+        let email = (me ?? "").lowercased()
+        if email.isEmpty { return false }
+        let own = person(epic.owner)
+        return (epic.canKill ?? (own.map { [$0] } ?? [])).contains(email)
+    }
+
+    /// shared/threadKill.ts `person`: an email, in lower case; anything else is nobody.
+    private static func person(_ email: String?) -> String? {
+        guard let email, email.contains("@") else { return nil }
+        return email.lowercased()
     }
 
     /// The four statuses a thread shows (shared/epicStatus.ts, simplified).

@@ -406,6 +406,17 @@ enum A11y {
         static let lost = "room.lost"
         static let start = "room.start"
         static let notice = "room.notice"
+        /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
+        static let noticeUndo = "room.noticeUndo"
+        static let threadsNotice = "room.threadsNotice"
+        static let threadsNoticeUndo = "room.threadsNoticeUndo"
+        /// room-sidebar.kill-thread: "Deletar thread" in a row's long press, and in the open thread's ⋮.
+        static func killThread(_ epic: String) -> String { "room.killThread.\(epic)" }
+        static let killThreadMenu = "room.killThreadMenu"
+        /// room-shell.rename-thread: the ⋮ item, and the dialog's field and Salvar.
+        static let renameThread = "room.renameThread"
+        static let renameField = "room.renameField"
+        static let renameSave = "room.renameSave"
         static let reorder = "room.reorder"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
         static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }

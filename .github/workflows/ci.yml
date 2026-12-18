@@ -55,20 +55,25 @@ jobs:
       - name: Build
         run: make build
       - name: UI tests and their screenshots
-        # Under the job's limit, so a run that's too slow still uploads its xcresult below (a job timeout uploads
-        # nothing, and leaves no log).
-        timeout-minutes: 110
-        run: make uishots
+        id: tests
+        # scripts/ci_test.py: a limit per test, one reboot for a stalled build or launch, a second pass only for what
+        # the simulator failed. It stops by itself at 115 minutes, under this limit and the job's: a step that GitHub
+        # kills leaves an xcresult that can't be opened, and a job timeout uploads nothing.
+        timeout-minutes: 120
+        run: make uishots TESTS=ci-test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: artifacts/*.png
           if-no-files-found: ignore
-      # The failing state (screen recordings, the tree each failed query saw), for `xcrun xcresulttool export attachments`.
+      # Both passes, also when the second one made the run green. The failing state (screen recordings, the tree each
+      # failed query saw), for `xcrun xcresulttool export attachments`.
       - uses: actions/upload-artifact@v4
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.tests.outputs.second_pass == 'true'
         with:
           name: xcresult
-          path: .build/DerivedData/Logs/Test/*.xcresult
+          path: |
+            .build/ci/*.xcresult
+            .build/ci/*.log
           if-no-files-found: ignore
