@@ -696,6 +696,7 @@ final class RoomModel {
                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
         updated.last = e.last
         updated.prod = e.prod
+        updated.broadcast = e.broadcast
         roomEpics[i] = updated
     }
 
@@ -768,11 +769,33 @@ final class RoomModel {
     func setStatus(_ epic: String, _ status: String) async {
         if HomeModel.usesSampleData, let i = roomEpics.firstIndex(where: { $0.id == epic }) {
             let e = roomEpics[i]
-            roomEpics[i] = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
-                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+            var updated = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
+                               created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+            updated.broadcast = e.broadcast
+            roomEpics[i] = updated
             return
         }
         await command("epic.status", ["id": epic, "status": status, "via": "menu"])
+    }
+
+    /// A broadcast's "Marcar como feito" / "Ciente" (Broadcast.swift): the thread done, as its recipient
+    /// (`via: "broadcast"`). Shown done at once; a refusal brings the button back with the room's notice.
+    func markBroadcastDone(_ epic: String) async {
+        guard let i = roomEpics.firstIndex(where: { $0.id == epic }) else { return }
+        let before = roomEpics[i]
+        var updated = Epic(id: before.id, title: before.title, tasks: before.tasks, owner: before.owner, status: "done",
+                           done: true, created: before.created, fromMsg: before.fromMsg, parent: before.parent)
+        updated.last = before.last
+        updated.prod = before.prod
+        updated.files = before.files
+        updated.canKill = before.canKill
+        updated.pinned = before.pinned
+        updated.broadcast = before.broadcast
+        roomEpics[i] = updated
+        if await !taken("epic.status", ["id": epic, "status": "done", "via": "broadcast"]) {
+            if let j = roomEpics.firstIndex(where: { $0.id == epic }) { roomEpics[j] = before }
+            notice = String(localized: "Não deu certo. Tente de novo.")
+        }
     }
 
     /// room-sidebar.reorder: the room's thread order.

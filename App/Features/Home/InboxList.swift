@@ -91,8 +91,18 @@ private struct InboxRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A broadcast for you in this thread (a `c` wait): its line says who sent it and when it is due, not the last line.
+    private var broadcast: String? {
+        (model.me?.waits ?? []).first { $0.book_id == item.book_id && $0.thread == item.thread && $0.ref.hasPrefix("c") }
+            .flatMap { Broadcast.waitLabel($0) }
+    }
+
     private var preview: Text {
         let room = Text(item.room).fontWeight(.medium).foregroundStyle(Theme.foreground.opacity(0.7))
+        if let broadcast {
+            // A DM's room name is empty: the label alone.
+            return item.room.isEmpty ? Text(verbatim: broadcast) : room + Text(verbatim: " · ") + Text(verbatim: broadcast)
+        }
         guard let last = item.last else { return room }
         let text = Text(" ") + Text(verbatim: .strippingMarkdownForPreview(last.text))
         return room + Text(verbatim: " · ") + Text(verbatim: "\(name(last)):").fontWeight(.medium) + text
