@@ -66,7 +66,8 @@ struct ThreadsSheet: View {
                                 icon: epic.isDone ? "checkmark.circle.fill" : StatusPill.icon(epic.displayStatus),
                                 unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
                                 progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count),
-                                waits: model.unreadForYou(in: epic.id), id: epic.id)
+                                waits: model.unreadForYou(in: epic.id), mention: model.mentioned(in: epic.id),
+                                level: model.notificationLevel, id: epic.id)
                                 .padding(.leading, CGFloat(item.depth) * 18)
                         }
                         .accessibilityIdentifier(A11y.Room.thread(epic.id))
@@ -169,7 +170,8 @@ struct ThreadsSheet: View {
     }
 
     private func row(title: String, subtitle: Text?, icon: String, unread: Bool, selected: Bool,
-                     progress: Double? = nil, waits: Int = 0, id: String? = nil) -> some View {
+                     progress: Double? = nil, waits: Int = 0, mention: Bool = false, level: String? = nil,
+                     id: String? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(icon == "checkmark.circle.fill" ? Theme.success : Theme.mutedForeground)
@@ -187,13 +189,12 @@ struct ThreadsSheet: View {
                 }
             }
             Spacer()
-            if waits > 0 {
-                Text("\(waits)").font(.caption2.weight(.bold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                    .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
-            }
-            if unread && waits == 0 { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
+            // A thread's slot: an @ for a mention, else the number; at "Só menções" only the @ (decocms/chat#1401).
+            // The room's main row passes no level and keeps the number.
+            let slot = CountBadge.slot(count: waits, mention: mention, level: level)
+            CountBadge(count: waits, mention: mention, level: level)
+                .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
+            if unread && slot == nil { Circle().fill(Theme.destructive).frame(width: 8, height: 8) }
         }
         .padding(.vertical, 2)
         .listRowBackground(selected ? Theme.muted : Theme.background)

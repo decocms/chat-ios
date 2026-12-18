@@ -26,6 +26,10 @@ struct Me: Decodable, Equatable {
     var people: [Person]? = nil
     /// Your rail's folders (navigation.folders).
     var folders: [Folder]? = nil
+    /// Your notification level: "mentions" (Só menções), "activity" or "detailed" (decocms/chat#1389).
+    var notification_level: String? = nil
+    /// Absent = "mentions", as on the web and in Settings.
+    var notificationLevel: String { notification_level ?? "mentions" }
 
     struct Folder: Codable, Equatable, Identifiable, Hashable {
         let id: String
@@ -80,6 +84,11 @@ struct Me: Decodable, Equatable {
     }
 
     func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+
+    /// An unread mention of you in a room's thread: an `m<message>` wait (web waits/badge.ts stateBadge).
+    func mentioned(in room: String, thread: String) -> Bool {
+        (waits ?? []).contains { $0.book_id == room && $0.ref.hasPrefix("m") && ($0.thread ?? RoomModel.main) == thread }
+    }
 
     private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
 

@@ -66,7 +66,8 @@ struct HomeView: View {
                          known: SmartInbox.isID(link.roomID) ? model.inboxBook(link.roomID)
                              : model.me?.books.first(where: { $0.id == link.roomID }),
                          waits: model.me?.waits ?? [],
-                         unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:]) { await model.load() }
+                         unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:],
+                         notificationLevel: model.me?.notificationLevel ?? "mentions") { await model.load() }
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
                     .environment(\.roomSwitching, RoomSwitching(model: model,

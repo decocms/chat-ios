@@ -81,6 +81,7 @@ struct RoomGate: View {
     let known: Book?
     var waits: [Me.Wait] = []
     var unreadCounts: [String: Int] = [:]
+    var notificationLevel = "mentions"
     let onJoined: () async -> Void
 
     @State private var access: RoomAccess?
@@ -90,7 +91,8 @@ struct RoomGate: View {
     var body: some View {
         if let known {
             RoomView(book: known, auth: auth, api: api, link: link,
-                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts)
+                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts,
+                     notificationLevel: notificationLevel)
         } else if access?.state == .member {
             RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link)
         } else {
