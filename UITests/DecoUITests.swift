@@ -503,6 +503,72 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Threads"].exists, "Threads still in ⋮")
     }
 
+    /// What the phone's thread list held, back on the phone (deco.chat msgs 3224, 3229): @vibe's suggestions and
+    /// "Ordenar threads" in the room's Mais, light and dark.
+    func testRoomMoreHasSuggestionsAndOrder() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_ORPHAN"] = "1"
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f", pinTheme: false)
+            let more = app.buttons["pane.more"]
+            XCTAssertTrue(more.waitForExistence(timeout: 10))
+            more.tap()
+            let suggestions = app.buttons["room.suggestions"].firstMatch, order = app.buttons["room.reorder"].firstMatch
+            XCTAssertTrue(suggestions.waitForExistence(timeout: 3), "no Sugestões do @vibe in Mais")
+            XCTAssertTrue(order.exists, "no Ordenar threads in Mais")
+            captureScreen("mais-\(theme)")
+            suggestions.tap()
+            let first = app.buttons["room.suggestion.0"].firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 3), "the suggestions' submenu is empty")
+            first.tap()
+            let dismiss = app.buttons["room.suggestionDismiss"]
+            XCTAssertTrue(dismiss.waitForExistence(timeout: 3), "no suggestion preview")
+            XCTAssertTrue(app.buttons["room.suggestionAccept"].exists)
+            dismiss.tap()
+            XCTAssertTrue(dismiss.waitForNonExistence(timeout: 3), "the preview stayed")
+
+            more.tap()
+            XCTAssertTrue(order.waitForExistence(timeout: 3))
+            order.tap()
+            let save = app.buttons["room.reorderSave"]
+            XCTAssertTrue(save.waitForExistence(timeout: 3), "no Ordenar threads sheet")
+            XCTAssertTrue(app.descendants(matching: .any)["room.orderRow.a5671a52"].exists, "an open thread missing")
+            captureScreen("order-\(theme)")
+            save.tap()
+            XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 3), "OK saved nothing")
+            app.terminate()
+        }
+    }
+
+    /// composer.drafts (web OrphanDrafts.svelte): a draft whose thread is gone shows over the composer; its review
+    /// copies or discards it.
+    func testOrphanDraftInTheComposer() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_ORPHAN"] = "1"
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        let strip = app.descendants(matching: .any)["room.orphans"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 10), "no Rascunhos de conversas removidas")
+        XCTAssertTrue(app.staticTexts["Rascunhos de conversas removidas: 1"].exists)
+        app.buttons["room.orphan.0rphan00"].tap()
+        let discard = app.buttons["room.orphanDiscard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3), "no review")
+        XCTAssertTrue(app.staticTexts["O que eu ia dizer na thread que sumiu"].exists, "the review doesn't show the draft")
+        captureScreen("orphan-review")
+        discard.tap()
+        XCTAssertTrue(strip.waitForNonExistence(timeout: 3), "the discarded draft stayed")
+    }
+
+    /// room-sidebar.kill-thread: a thread you may not delete (Rafael's) has no "Matar thread" in its ⋮.
+    func testNoKillOnSomeoneElsesThread() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=b1b1b1b1")
+        let more = app.buttons["pane.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        XCTAssertTrue(app.buttons["room.copyThreadLink"].firstMatch.waitForExistence(timeout: 3), "⋮ didn't open")
+        XCTAssertFalse(app.buttons["room.killThreadMenu"].exists, "Matar thread on a thread you can't delete")
+    }
+
     /// Reply by swiping left, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")

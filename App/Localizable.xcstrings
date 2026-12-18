@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original conversation isn't available. Copy or discard this local draft. Nothing will be sent or moved."
+          }
+        }
+      }
+    },
     "Barra da thread": {
       "localizations": {
         "en": {
@@ -37,6 +47,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Share"
+          }
+        }
+      }
+    },
+    "Descartar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        }
+      }
+    },
+    "Descartar rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard draft"
           }
         }
       }
@@ -81,6 +111,26 @@
         }
       }
     },
+    "Ordenar threads": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder threads"
+          }
+        }
+      }
+    },
+    "Pedir pro meu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask my agent"
+          }
+        }
+      }
+    },
     "Privado": {
       "localizations": {
         "en": {
@@ -121,12 +171,52 @@
         }
       }
     },
+    "Rascunhos de conversas removidas: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts from removed conversations: %lld"
+          }
+        }
+      }
+    },
+    "Revisar rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review draft"
+          }
+        }
+      }
+    },
+    "Revisar rascunho %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review draft %lld"
+          }
+        }
+      }
+    },
     "Seus agents": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Your agents"
+          }
+        }
+      }
+    },
+    "Sugestões do @vibe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@vibe's suggestions"
           }
         }
       }
