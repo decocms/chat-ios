@@ -81,7 +81,9 @@ private struct InboxRow: View {
                 HStack(spacing: 6) {
                     preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     Spacer(minLength: 0)
-                    CountBadge(count: unread)
+                    CountBadge(count: unread,
+                               mention: model.me?.mentioned(in: item.book_id, thread: item.thread) ?? false,
+                               level: model.me?.notificationLevel ?? "mentions")
                         .accessibilityIdentifier(A11y.Inbox.unread(item.id))
                 }
             }

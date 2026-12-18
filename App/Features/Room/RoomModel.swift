@@ -62,6 +62,12 @@ final class RoomModel {
 
     /// What waits on you in this room, from /api/me (room-sidebar.thread-row).
     var waits: [Me.Wait] = []
+    /// Your notification level from /api/me (absent = "mentions"): a thread row's badge is an @ or the number.
+    var notificationLevel = "mentions"
+    /// An unread mention of you in this thread: an `m<message>` wait (web waits/badge.ts).
+    func mentioned(in thread: String) -> Bool {
+        thread != self.thread && waits.contains { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == thread }
+    }
     /// The last command error, for a toast.
     var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
     /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.

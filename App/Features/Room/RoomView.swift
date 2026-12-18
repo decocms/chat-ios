@@ -48,12 +48,14 @@ struct RoomView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:]) {
+    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:],
+         notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
         let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
         model.waits = waits
         model.unreadCounts = unreadCounts
+        model.notificationLevel = notificationLevel
         self.link = link
         _model = State(initialValue: model)
     }
@@ -775,6 +777,7 @@ struct RoomView: View {
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
         model.waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
         model.unreadCounts = me.unreadCounts(in: model.book.id)
+        model.notificationLevel = me.notificationLevel
     }
 
     private var canSend: Bool {
