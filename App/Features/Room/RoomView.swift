@@ -354,6 +354,11 @@ struct RoomView: View {
                             }
                             .accessibilityIdentifier(A11y.Room.older)
                     }
+                    // A broadcast's thread (Broadcast.swift, web BroadcastCard): what it asks of whom, and its
+                    // recipient's Feito/Ciente, on top.
+                    if model.loaded, model.thread != RoomModel.main, let epic = model.epic, epic.broadcast != nil {
+                        BroadcastCardView(epic: epic, model: model)
+                    }
                     let all = model.messages.filter { !model.isHidden($0) }
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
@@ -387,6 +392,15 @@ struct RoomView: View {
                     }
                     if let prod = model.epic?.prod {
                         ProductionBanner(prod: prod, epic: model.epic!, model: model)
+                    }
+                    // A done broadcast names its recipient (web broadcastDoneLine).
+                    if model.thread != RoomModel.main, let epic = model.epic,
+                       let line = Broadcast.doneLine(epic, name: { model.displayName($0) }) {
+                        Text(verbatim: "✓ " + line).font(.subheadline.weight(.semibold))
+                            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+                            .padding(14)
+                            .accessibilityIdentifier(A11y.Room.broadcastEnd)
                     }
                     if model.loaded, model.messages.isEmpty {
                         Text("Nada aqui ainda. Escreva a primeira mensagem.")
@@ -987,6 +1001,48 @@ private struct ViewedFile: Identifiable {
 private struct Forwarded: Identifiable {
     let messages: [Message]
     var id: String { messages.map { String($0.id) }.joined(separator: ",") }
+}
+
+/// A broadcast's thread, on top (web BroadcastCard.svelte): "Para você · prazo sex., 19/12 · marque quando terminar" and,
+/// for its recipient, "Marcar como feito" (or "Ciente"), which marks the thread done. Done, it says "Feito" / "Ciente".
+/// It reads the thread's `broadcast`, not the c wait, so it still says what it was once done.
+struct BroadcastCardView: View {
+    let epic: Epic
+    let model: RoomModel
+    @State private var busy = false
+
+    var body: some View {
+        if let card = Broadcast.card(epic, me: model.me) {
+            HStack(spacing: 12) {
+                Avatar(email: card.sender, name: model.displayName(card.sender), photoVersion: model.avatars[card.sender], size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: Broadcast.head(card, name: { model.displayName($0) })).font(.subheadline.weight(.medium))
+                    Text(verbatim: Broadcast.stateLine(card)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                }
+                Spacer(minLength: 0)
+                if card.done {
+                    Label(card.mode == .ack ? String(localized: "Ciente") : String(localized: "Feito"), systemImage: "checkmark.circle")
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                } else if card.mine {
+                    Button {
+                        busy = true
+                        Task { await model.markBroadcastDone(epic.id); busy = false }
+                    } label: {
+                        Label(Broadcast.doneLabel(card.mode), systemImage: "checkmark").font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+                    .accessibilityIdentifier(A11y.Room.broadcastDone)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+            .padding(.horizontal, 10).padding(.top, 10)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(A11y.Room.broadcastCard)
+        }
+    }
 }
 
 /// chat.production: the thread's deploy stage at its end.

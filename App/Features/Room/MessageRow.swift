@@ -59,11 +59,17 @@ struct MessageRow: View {
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
                     Button { onThread(epic.id) } label: {
                         HStack(spacing: 12) {
-                            Avatar(email: epic.owner ?? message.author, name: model.displayName(epic.owner ?? message.author),
-                                   photoVersion: model.avatars[epic.owner ?? message.author], size: 32)
+                            // A broadcast's thread has no owner: its sender's face.
+                            let face = epic.broadcast?.sender ?? epic.owner ?? message.author
+                            Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
                                     .multilineTextAlignment(.leading)
+                                // A broadcast's thread (in a DM, this card is the way into it): its own line.
+                                if let card = Broadcast.card(epic, me: model.me) {
+                                    Text(Broadcast.threadCardLine(card)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                                        .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
+                                }
                                 Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
                             }
                             Spacer(minLength: 0)
@@ -259,8 +265,9 @@ struct MessageRow: View {
     /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
     private func threadLine(_ epic: Epic) -> String {
         var parts: [String] = []
-        if epic.isDone { parts.append(String(localized: "✓ concluído")) }
-        if !epic.tasks.isEmpty { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
+        // A broadcast's state is on its own line (web ThreadCards): no "concluído" nor tasks here.
+        if epic.isDone, epic.broadcast == nil { parts.append(String(localized: "✓ concluído")) }
+        if !epic.tasks.isEmpty, epic.broadcast == nil { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
         let replies = model.counts[epic.id] ?? 0
         parts.append(replies == 1 ? String(localized: "1 resposta") : String(localized: "\(replies) respostas"))
         return parts.joined(separator: " · ")

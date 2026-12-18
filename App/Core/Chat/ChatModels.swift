@@ -430,6 +430,9 @@ struct Epic: Codable, Equatable, Identifiable {
     var files: [ThreadFile]? = nil
     /// "Deletar thread": who can kill it (emails). Absent when only its owner can (shared/threadKill.ts `wireKillers`).
     var canKill: [String]? = nil
+    /// A broadcast's thread in a DM (Broadcast.swift; shared/room.ts `broadcast`): mode, due day and sender. Its
+    /// recipient owns its one task. It stays once done, so the thread still says what it was.
+    var broadcast: Broadcast? = nil
 
     struct ThreadFile: Codable, Equatable, Identifiable {
         let id: String
@@ -445,7 +448,7 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files
+        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files, broadcast
         case fromMsg = "from_msg"
         case canKill = "can_kill"
     }
@@ -479,6 +482,8 @@ struct Epic: Codable, Equatable, Identifiable {
         prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
         files = (try? c.decodeIfPresent([ThreadFile].self, forKey: .files)) ?? nil
         canKill = (try? c.decodeIfPresent([String].self, forKey: .canKill)) ?? nil
+        // A wrong shape is no broadcast, never a failed room.
+        broadcast = (try? c.decodeIfPresent(Broadcast.self, forKey: .broadcast)) ?? nil
     }
 
     /// Who sees "Deletar thread": shared/threadKill.ts `canKillThread`, as it is. With `can_kill`, your email (lower

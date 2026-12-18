@@ -377,6 +377,10 @@ enum A11y {
         static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"
         static let threadDoneMenu = "room.threadDoneMenu"
+        /// A broadcast's thread (Broadcast.swift): its card at the top, its Feito/Ciente button and the done line.
+        static let broadcastCard = "room.broadcast.card"
+        static let broadcastDone = "room.broadcast.done"
+        static let broadcastEnd = "room.broadcast.end"
         static let threadTabs = "room.threadTabs"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
