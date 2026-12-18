@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The web's phone foot bar (PhoneBar.svelte) for a bar the system tab bar can't be: a thread's bar (Doc · Apps · Chat ·
-/// Busca · Mais), whose Apps and Mais are menus. A hairline on top, the background, the home indicator's inset below.
-/// The items are the caller's (`PhoneBarItem`, or a menu whose label is one), as the web's bar takes its children.
+/// Link · Chamada), five direct actions, no menus (deco.chat msgs 3268, 3272, 3279). A hairline on top, the background,
+/// the home indicator's inset below. The items are the caller's (`PhoneBarItem`), as the web's bar takes its children.
 struct PhoneBar<Items: View>: View {
     @ViewBuilder let items: () -> Items
 
@@ -48,16 +48,23 @@ struct PhoneBarLabel: View {
     }
 }
 
-/// A `PhoneBar` button: `PhoneBarLabel` with an action.
+/// A `PhoneBar` button: `PhoneBarLabel` with an action. Disabled (web PhoneBarItem `disabled`): it keeps its place,
+/// dimmed, so the bar keeps its five items. `spokenLabel` overrides the visible title for VoiceOver and tests
+/// (Link reads "Copiar link da thread").
 struct PhoneBarItem: View {
     let title: LocalizedStringKey
     let image: String
     var active = false
+    var disabled = false
+    var spokenLabel: LocalizedStringKey?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) { PhoneBarLabel(title: title, image: image, active: active) }
             .buttonStyle(.plain)
+            .disabled(disabled)
+            .opacity(disabled ? 0.4 : 1)
+            .accessibilityLabel(Text(spokenLabel ?? title))
             .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

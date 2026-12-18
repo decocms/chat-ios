@@ -537,18 +537,74 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "Início didn't go home")
     }
 
-    /// The phone has no list of a room's threads (deco.chat msgs 3135, 3179; web #1462, Android #113): the top bar's
-    /// title is only a label and opens nothing, and ⋮ has no "Threads".
-    func testPhoneHasNoRoomThreadsList() {
+    /// Threads: the drawer lists them with progress and news; opening one shows
+    /// only its messages and writes into it. The top bar's title is only a label: it opens nothing (deco.chat msg 3135).
+    func testThreadDrawerOpensAThread() {
         let app = openSampleRoom()
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.5"].exists, "a thread's line leaked into main")
         let title = app.descendants(matching: .any)["room.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5), "no room title")
         XCTAssertFalse(app.buttons["room.title"].exists, "the room title is still a button")
         title.tap()
-        XCTAssertFalse(app.segmentedControls.firstMatch.waitForExistence(timeout: 2), "the title opened a list")
+        XCTAssertFalse(app.segmentedControls["room.threadTabs"].waitForExistence(timeout: 2), "the title opened the threads")
         app.buttons["pane.more"].tap()
-        XCTAssertTrue(app.buttons["pane.open.files"].waitForExistence(timeout: 3), "⋮ didn't open")
-        XCTAssertFalse(app.buttons["Threads"].exists, "Threads still in ⋮")
+        app.buttons["room.threads"].tap()
+        let thread = app.buttons["room.thread.a5671a52"]
+        XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
+        XCTAssertTrue(app.staticTexts["1/2 tarefas"].exists, "no task progress")
+        captureScreen("threads")
+        thread.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 5), "thread's message not shown")
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.2"].exists, "main's lines shown in a thread")
+        XCTAssertTrue(app.staticTexts["Implementar o app iOS"].exists, "header doesn't name the thread")
+    }
+
+    /// ⋮ › Threads from inside a thread (deco.chat msg 3283): the room's thread list, the open thread marked; a row
+    /// opens its thread. A DM's ⋮ has no Threads.
+    func testThreadMenuOpensTheRoomsThreads() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let more = app.navigationBars.buttons["pane.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "no ⋮ in a thread's top bar")
+        more.tap()
+        let threads = app.buttons["room.threads"].firstMatch
+        XCTAssertTrue(threads.waitForExistence(timeout: 3), "no Threads in a thread's ⋮")
+        threads.tap()
+        let open = app.buttons["room.thread.a5671a52"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "the open thread isn't in the list")
+        XCTAssertTrue(open.isSelected, "the open thread isn't marked")
+        XCTAssertFalse(app.buttons["room.thread.d3d3d3d3"].isSelected, "another thread is marked")
+        captureScreen("thread-menu-threads")
+        app.buttons["room.thread.d3d3d3d3"].tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 5), "the list stayed open")
+
+        let dm = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/dm0123456789abcdef0123")
+        XCTAssertTrue(dm.buttons["pane.more"].waitForExistence(timeout: 10))
+        dm.buttons["pane.more"].tap()
+        XCTAssertFalse(dm.buttons["room.threads"].waitForExistence(timeout: 2), "Threads in a DM's ⋮")
+    }
+
+    func testThreadDrawerShowsMostRecentActivityFirst() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
+        let newest = app.buttons["room.thread.d3d3d3d3"]
+        let older = app.buttons["room.thread.a5671a52"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        XCTAssertTrue(older.exists)
+        XCTAssertLessThan(newest.frame.minY, older.frame.minY)
+    }
+
+    func testForYouShowsServerMentionOutsideTheLoadedMessages() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
+        let forYou = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pra você")).firstMatch
+        XCTAssertTrue(forYou.waitForExistence(timeout: 5))
+        forYou.tap()
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["room.thread.8fc27f3c"].exists)
+        XCTAssertFalse(app.buttons["room.thread.c2c2c2c2"].exists)
+        captureScreen("threads-for-you")
     }
 
     /// Reply by swiping left, then the posted reply quotes the original.
@@ -959,9 +1015,10 @@ final class DecoUITests: XCTestCase {
     }
 
     /// room-shell.top-bar (web RoomHeader, phone layout B): ← "Voltar pra sala principal" in a thread and "Suas salas"
-    /// in the main one; in a room's thread the title says the room over the thread, and the top bar has nothing after
-    /// it: Doc, Apps, Chat, Busca and Mais are the thread's foot bar (decocms/chat #1452), Chat open; Doc opens its pane
-    /// with Doc open, Chat comes back. The main thread keeps Doc, Equipe, search and "Mais opções" in the top bar.
+    /// in the main one; in a room's thread the title says the room over the thread, then only Busca and ⋮ (deco.chat
+    /// msg 3279). The thread's foot bar is exactly Doc · Apps · Chat · Link · Chamada, all direct actions (msgs 3268,
+    /// 3272), Chat open: Doc and Apps open their pane and become open, Chat comes back, Link copies the thread's link
+    /// and is never open, Chamada starts the call. The main thread keeps Doc, Equipe, search and "Mais opções" on top.
     func testPhoneTopBar() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
         let back = app.buttons["room.backToMain"]
@@ -969,26 +1026,57 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(back.label.hasPrefix("Voltar pra sala principal"), "← in a thread: \(back.label)")
         let title = app.descendants(matching: .any)["room.title"]
         XCTAssertTrue(title.label.contains("deco.chat iOS"), "no room crumb before the thread's title: \(title.label)")
-        for id in ["pane.open.doc", "pane.open.people", "pane.open.search", "pane.more"] {
+        for id in ["pane.open.doc", "pane.open.people"] {
             XCTAssertFalse(app.navigationBars.buttons[id].exists, "\(id) in a thread's top bar")
         }
+        let search = app.navigationBars.buttons["pane.open.search"], more = app.navigationBars.buttons["pane.more"]
+        XCTAssertTrue(search.exists, "no Busca in a thread's top bar")
+        XCTAssertTrue(more.exists, "no ⋮ in a thread's top bar")
+        XCTAssertLessThan(title.frame.midX, search.frame.midX, "Busca isn't after the title")
+        XCTAssertLessThan(search.frame.midX, more.frame.midX, "Busca isn't before ⋮")
         let bar = app.descendants(matching: .any)["threadBar"]
         XCTAssertTrue(bar.exists, "no thread bar")
-        let order = ["pane.open.doc", "threadBar.apps", "threadBar.chat", "pane.open.search", "pane.more"]
+        XCTAssertEqual(bar.buttons.count, 5, "the thread bar isn't five items")
+        let order = ["pane.open.doc", "threadBar.apps", "threadBar.chat", "threadBar.link", "threadBar.call"]
             .map { bar.buttons[$0].firstMatch }
         for (a, b) in zip(order, order.dropFirst()) {
-            XCTAssertLessThan(a.frame.midX, b.frame.midX, "not Doc · Apps · Chat · Busca · Mais")
+            XCTAssertLessThan(a.frame.midX, b.frame.midX, "not Doc · Apps · Chat · Link · Chamada")
         }
+        XCTAssertFalse(bar.buttons["pane.open.search"].exists, "Busca still in the foot bar")
+        XCTAssertFalse(bar.buttons["pane.more"].exists, "Mais still in the foot bar")
         XCTAssertTrue(order[2].isSelected, "Chat isn't open with the conversation")
+        XCTAssertEqual(order[3].label, "Copiar link da thread")
+        XCTAssertTrue(order[4].isEnabled, "Chamada disabled in a room with calls")
         captureScreen("topbar-thread")
+
+        // Link: copies, says so, and never becomes the open item.
+        order[3].tap()
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "Link copied nothing")
+        XCTAssertFalse(order[3].isSelected, "Link became the open item")
+        XCTAssertTrue(order[2].isSelected, "Chat isn't open after Link")
+
+        // Apps opens the Apps pane itself, no menu.
+        order[1].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.apps"].waitForExistence(timeout: 5), "Apps opened no pane")
+        XCTAssertTrue(app.descendants(matching: .any)["threadBar"].buttons["threadBar.apps"].firstMatch.isSelected,
+                      "Apps isn't open in its pane")
+        let chat = app.descendants(matching: .any)["threadBar"].buttons["threadBar.chat"].firstMatch
+        chat.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Chat didn't go back to the conversation")
+
         order[0].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 5), "Doc opened nothing")
-        let chat = app.descendants(matching: .any)["threadBar"].buttons["threadBar.chat"].firstMatch
         XCTAssertTrue(app.descendants(matching: .any)["threadBar"].buttons["pane.open.doc"].firstMatch.isSelected,
                       "Doc isn't open in its pane")
         captureScreen("threadbar-doc")
         chat.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5), "Chat didn't go back to the conversation")
+
+        // Busca, on top, opens the search.
+        search.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.searchField"].waitForExistence(timeout: 5), "Busca opened nothing")
+        chat.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Chat didn't go back from the search")
         back.tap()
         let home = app.buttons["room.back"]
         XCTAssertTrue(home.waitForExistence(timeout: 5), "no ← in the main thread")
@@ -999,16 +1087,31 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "← didn't go home")
     }
 
-    /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
-    /// in the main conversation neither shows.
+    /// The thread bar's Chamada starts the call, as ⋮'s "Iniciar chamada" did (deco.chat msg 3268).
+    func testThreadBarCallStartsTheCall() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let call = app.descendants(matching: .any)["threadBar"].buttons["threadBar.call"].firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 10), "no Chamada in the thread bar")
+        XCTAssertEqual(call.label, "Chamada")
+        call.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["call.stage"].waitForExistence(timeout: 5), "Chamada started no call")
+    }
+
+    /// room-sidebar.thread-copy-link: inside a thread, the foot bar's Link copies its link (with a "copied" notice;
+    /// deco.chat msg 3268) and ⋮ marks it done, with no second "Copiar link da thread"; in the main conversation
+    /// neither shows.
     func testThreadMenuCopiesLink() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
         let more = app.buttons["pane.more"]
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         more.tap()
-        let copy = app.buttons["room.copyThreadLink"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 3), "no Copiar link da thread in a thread's ⋮")
-        XCTAssertTrue(app.buttons["room.threadDoneMenu"].exists, "no Marcar como feita in a thread's ⋮")
+        XCTAssertTrue(app.buttons["room.threadDoneMenu"].waitForExistence(timeout: 3), "no Marcar como feita in a thread's ⋮")
+        XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "Copiar link da thread in a thread's ⋮ (it is the bar's Link)")
+        app.buttons["room.threadDoneMenu"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["room.threadDoneMenu"].waitForNonExistence(timeout: 3), "⋮ stayed open")
+        let copy = app.descendants(matching: .any)["threadBar"].buttons["threadBar.link"].firstMatch
+        XCTAssertTrue(copy.exists, "no Link in the thread bar")
+        XCTAssertTrue(app.staticTexts["room.notice"].waitForNonExistence(timeout: 6))
         copy.tap()
         XCTAssertTrue(app.staticTexts["room.notice"].waitForExistence(timeout: 2), "no copied notice")
         // room-sidebar.thread-copy-link: and 🔗 right after the status.
@@ -1021,14 +1124,15 @@ final class DecoUITests: XCTestCase {
         app.buttons["room.backToMain"].tap()
         XCTAssertFalse(link.exists, "🔗 in the main conversation")
         more.tap()
-        XCTAssertTrue(app.buttons["pane.open.files"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["room.threads"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "thread link offered in the main conversation")
     }
 
     /// room-shell.rename-thread + room-sidebar.kill-thread, in light and dark: the open thread's ⋮ starts with
     /// "Renomear thread" and "Deletar thread"; the dialog opens with the title selected and saves only a new one;
-    /// "Deletar thread" leaves for main with "Thread deletada · Desfazer", and Desfazer brings it back (20 s here, not 5: the CI runner took 4.5 s from the tap to Desfazer; the unit
-    /// tests hold the 5 s).
+    /// "Deletar thread" leaves for main with "Thread deletada · Desfazer", and Desfazer brings it back; a row's long press
+    /// offers it only on a thread you may delete, and the thread sheet shows the notice, its button gone after its
+    /// window (20 s here, not 5: the CI runner took 4.5 s from the tap to Desfazer; the unit tests hold the 5 s).
     /// "Thread de volta" stays 15 s here, not 3: on the runner the app once answered no query for 5.6 s right after
     /// Desfazer (run 50314896166), and the notice was gone before one could read it.
     func testDeleteAndRenameThread() {
@@ -1046,12 +1150,19 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
             XCTAssertTrue(kill.exists, "no Matar thread in your thread's ⋮")
             XCTAssertEqual(kill.label, "Matar thread")
-            // The web's phone ⋮: Copiar link da thread, Renomear thread, Matar thread, then the rest.
-            XCTAssertLessThan(app.buttons["room.copyThreadLink"].firstMatch.frame.minY, rename.frame.minY, "Copiar link isn't first")
-            XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't before Matar")
-            // A thread's Mais: Arquivos, Apps and Lembretes are under Apps (decocms/chat #1452).
-            XCTAssertFalse(app.buttons["pane.open.files"].exists, "Arquivos in a thread's Mais")
-            XCTAssertLessThan(kill.frame.minY, app.buttons["room.threadDoneMenu"].firstMatch.frame.minY, "Matar isn't before the rest")
+            // A thread's ⋮ (deco.chat msgs 3272, 3283): Threads, Renomear thread, Matar thread, then Equipe, Arquivos,
+            // Lembretes (the panes Apps listed, but Doc and Apps), then the rest. The link and the call are the foot
+            // bar's Link and Chamada. Every item at least 44pt tall (msg 3266).
+            let order = ["room.threads", "room.renameThread", "room.killThreadMenu", "pane.open.people", "pane.open.files",
+                         "pane.open.reminders", "room.threadDoneMenu"].map { app.buttons[$0].firstMatch }
+            for (a, b) in zip(order, order.dropFirst()) {
+                XCTAssertTrue(a.exists && b.exists, "\(a.identifier) or \(b.identifier) missing from a thread's ⋮")
+                XCTAssertLessThan(a.frame.minY, b.frame.minY, "\(a.identifier) isn't before \(b.identifier)")
+            }
+            for item in order { XCTAssertGreaterThanOrEqual(item.frame.height, 44, "\(item.identifier) under 44pt") }
+            for id in ["room.copyThreadLink", "call.start", "pane.open.apps", "pane.open.doc"] {
+                XCTAssertFalse(app.buttons[id].exists, "\(id) in a thread's ⋮")
+            }
             captureScreen("thread-menu-\(theme)")
 
             rename.tap()
@@ -1083,6 +1194,34 @@ final class DecoUITests: XCTestCase {
                 .firstMatch.waitForExistence(timeout: 3), "no Thread de volta")
             XCTAssertFalse(undo.exists, "Desfazer stayed")
 
+            more.tap()
+            app.buttons["room.threads"].tap()
+            let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "Desfazer didn't bring the thread back")
+            XCTAssertTrue(row.label.contains("Login no iPhone"), "the list doesn't show the new title: \(row.label)")
+            row.press(forDuration: 1.2)
+            let killRow = app.buttons["room.killThread.c2c2c2c2"].firstMatch
+            XCTAssertTrue(killRow.waitForExistence(timeout: 3), "no Deletar thread in your thread's long press")
+            // By id: the room's 🔗 chip has the same label as the menu's item.
+            let copyRow = app.buttons["room.threadCopyLink.c2c2c2c2"].firstMatch
+            XCTAssertTrue(copyRow.exists, "no Copiar link da thread in the long press")
+            XCTAssertGreaterThan(killRow.frame.minY, copyRow.frame.minY, "Deletar thread isn't last")
+            captureScreen("row-menu-\(theme)")
+            killRow.tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 2), "the row stayed")
+            let sheetUndo = app.buttons["room.threadsNoticeUndo"].firstMatch
+            XCTAssertTrue(sheetUndo.waitForExistence(timeout: 3), "the thread sheet doesn't show Thread deletada · Desfazer")
+            XCTAssertEqual(app.staticTexts["room.threadsNotice"].firstMatch.label, "Thread deletada")
+            captureScreen("row-deleted-\(theme)")
+            XCTAssertTrue(sheetUndo.waitForNonExistence(timeout: 25), "Desfazer outlived its window")
+            XCTAssertFalse(row.exists, "the thread came back by itself")
+
+            // Rafael's thread: no Deletar thread.
+            let rafaels = app.buttons["room.thread.b1b1b1b1"].firstMatch
+            XCTAssertTrue(rafaels.waitForExistence(timeout: 3))
+            rafaels.press(forDuration: 1.2)
+            XCTAssertTrue(app.buttons["room.threadCopyLink.b1b1b1b1"].firstMatch.waitForExistence(timeout: 3), "no menu on Rafael's thread")
+            XCTAssertFalse(app.buttons["room.killThread.b1b1b1b1"].exists, "Deletar thread on a thread you can't delete")
             app.terminate()
         }
     }
@@ -1107,8 +1246,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.row.e557920a4fe6"].waitForExistence(timeout: 2), "left room still listed")
     }
 
-    /// navigation.room-menu, navigation.folders, room-sidebar.thread-menu: the long-press menus of a room and a folder,
-    /// a thread's ⋮, and the home's + menu, work while the home or the room changes under them.
+    /// navigation.room-menu, navigation.folders, room-sidebar.thread-menu: the long-press menus of a room, a folder and
+    /// a thread, and the home's + menu, work while the home or the room changes under them.
     func testListMenusWorkWhileTheyChange() {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_BUSY"] = "0.5"
@@ -1143,10 +1282,12 @@ final class DecoUITests: XCTestCase {
             app.terminate()
         }
 
-        // A thread's menu: its ⋮ (the phone has no list of the room's threads, deco.chat msg 3179).
-        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=b1b1b1b1")
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
         // By id: the room's 🔗 chip has the same label, and on the CI runner the label found the chip, not the menu's item.
-        hold(app.buttons["pane.more"].firstMatch, by: 0.1, app.buttons["room.copyThreadLink"].firstMatch, what: "the thread")
+        hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["room.threadCopyLink.b1b1b1b1"], what: "the thread")
     }
 
     /// The room's own menus (⋮, the composer's +, a thread's status) work while the room changes under them, as the
@@ -1436,6 +1577,35 @@ final class DecoUITests: XCTestCase {
         status.tap()
         app.buttons["Feito"].tap()
         XCTAssertTrue(app.buttons["room.status"].label.contains("Feito"), "status didn't change")
+    }
+
+    /// room-sidebar.nested + thread-row + thread-menu + suggestions + pins in the drawer.
+    func testDrawer() {
+        let app = openSampleRoom()
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
+        XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
+        // decocms/chat#1402: only Pra você and Todas; no Done chip.
+        XCTAssertEqual(app.segmentedControls["room.threadTabs"].buttons.count, 2, "the drawer's chips aren't Pra você | Todas")
+        captureScreen("drawer")
+        app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
+        app.buttons["room.threadDone.b1b1b1b1"].tap()
+        // A done thread stays in Todas, muted, and its menu reopens it.
+        XCTAssertFalse(app.buttons["room.threadDone.b1b1b1b1"].waitForExistence(timeout: 1), "the menu stayed open")
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].exists, "a done thread left Todas")
+        app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Reabrir"].waitForExistence(timeout: 3), "a done thread's menu has no Reabrir")
+        app.buttons["Reabrir"].tap()
+        app.scrollTo(app.buttons["room.suggestion.0"])
+        app.buttons["room.suggestion.0"].tap()
+        let dismiss = app.buttons["room.suggestionDismiss"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 3), "no suggestion preview")
+        XCTAssertTrue(app.buttons["room.suggestionAccept"].exists)
+        dismiss.tap()
+        XCTAssertFalse(app.buttons["room.suggestion.0"].waitForExistence(timeout: 2), "dismissed suggestion still there")
+        app.scrollTo(app.buttons["pane.pin.p1"])
+        XCTAssertTrue(app.buttons["pane.pin.p1"].exists, "no Fixados in the drawer")
     }
 
     /// room-shell.skeleton while it loads; onboarding.room-start in a room without threads.
