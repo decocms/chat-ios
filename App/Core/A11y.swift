@@ -365,6 +365,9 @@ enum A11y {
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
         static let backToMain = "room.backToMain"
+        /// The bar's ← in the main thread ("Suas salas"), and the room's name before the thread's in a thread.
+        static let back = "room.back"
+        static let crumb = "room.crumb"
         /// dms.group: the group's faces in the bar.
         static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }

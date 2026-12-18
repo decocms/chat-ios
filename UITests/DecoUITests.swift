@@ -740,13 +740,15 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "group didn't open")
         XCTAssertTrue(app.descendants(matching: .any)["room.groupFace"].waitForExistence(timeout: 5), "no group face in the bar")
         captureScreen("group-room")
-        // In the bar itself, not folded by iOS into its overflow ("TopOverflowBarButtonItem").
-        XCTAssertTrue(app.navigationBars.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas in the group's bar")
+        // A DM's bar (web RoomHeader): search and ⋮ in the bar itself, not folded by iOS into its overflow
+        // ("TopOverflowBarButtonItem"); no Doc and no Equipe.
+        XCTAssertTrue(app.navigationBars.buttons["pane.open.search"].waitForExistence(timeout: 5), "no search in the group's bar")
         XCTAssertFalse(app.buttons["TopOverflowBarButtonItem"].exists, "iOS folded the group's bar into its overflow")
         XCTAssertFalse(app.buttons["pane.open.doc"].exists, "a group shows Doc")
-        // Search in the conversation is under ⋮.
+        XCTAssertFalse(app.navigationBars.buttons["pane.open.people"].exists, "a group shows Equipe in the bar")
+        // Who's in it (and inviting one more) is under ⋮.
         app.buttons["pane.more"].tap()
-        XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 5), "no search under ⋮ in a group")
+        XCTAssertTrue(app.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas under ⋮ in a group")
     }
 
     /// dms.group: the group sits in Conversas with the DMs, with its group face and author in the
@@ -935,6 +937,32 @@ final class DecoUITests: XCTestCase {
         }
     }
 
+    /// room-shell.top-bar (web RoomHeader, phone layout B): ← "Voltar pra sala principal" in a thread and "Suas salas"
+    /// in the main one; in a room's thread the title says "<sala> › <thread>"; Doc, Equipe, search and "Mais opções"
+    /// in the bar itself.
+    func testPhoneTopBar() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let back = app.buttons["room.backToMain"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "no ← in a thread")
+        XCTAssertTrue(back.label.hasPrefix("Voltar pra sala principal"), "← in a thread: \(back.label)")
+        let title = app.buttons["room.title"]
+        XCTAssertTrue(title.label.contains("deco.chat iOS"), "no room crumb before the thread's title: \(title.label)")
+        for id in ["pane.open.doc", "pane.open.people", "pane.open.search", "pane.more"] {
+            XCTAssertTrue(app.navigationBars.buttons[id].exists, "\(id) not in the bar")
+        }
+        XCTAssertEqual(app.navigationBars.buttons["pane.more"].label, "Mais opções")
+        XCTAssertFalse(app.buttons["TopOverflowBarButtonItem"].exists, "iOS folded the bar into its overflow")
+        captureScreen("topbar-thread")
+        back.tap()
+        let home = app.buttons["room.back"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5), "no ← in the main thread")
+        XCTAssertTrue(home.label.hasPrefix("Suas salas"), "← in the main thread: \(home.label)")
+        XCTAssertFalse(back.exists)
+        captureScreen("topbar-main")
+        home.tap()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "← didn't go home")
+    }
+
     /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
     /// in the main conversation neither shows.
     func testThreadMenuCopiesLink() {
@@ -981,10 +1009,12 @@ final class DecoUITests: XCTestCase {
             // .firstMatch: iOS 26 may draw a menu twice while it opens; one is enough to read.
             let rename = app.buttons["room.renameThread"].firstMatch, kill = app.buttons["room.killThreadMenu"].firstMatch
             XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
-            XCTAssertTrue(kill.exists, "no Deletar thread in your thread's ⋮")
-            XCTAssertEqual(kill.label, "Deletar thread")
-            XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't first")
-            XCTAssertLessThan(kill.frame.minY, app.buttons["room.copyThreadLink"].firstMatch.frame.minY, "Deletar isn't before the rest")
+            XCTAssertTrue(kill.exists, "no Matar thread in your thread's ⋮")
+            XCTAssertEqual(kill.label, "Matar thread")
+            // The web's phone ⋮: Copiar link da thread, Renomear thread, Matar thread, then the rest.
+            XCTAssertLessThan(app.buttons["room.copyThreadLink"].firstMatch.frame.minY, rename.frame.minY, "Copiar link isn't first")
+            XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't before Matar")
+            XCTAssertLessThan(kill.frame.minY, app.buttons["pane.open.files"].firstMatch.frame.minY, "Matar isn't before the panes")
             captureScreen("thread-menu-\(theme)")
 
             rename.tap()
@@ -1315,7 +1345,7 @@ final class DecoUITests: XCTestCase {
     /// room-shell.room-search: words or a person, results open in place.
     func testRoomSearch() {
         let app = openSampleRoom()
-        app.buttons["pane.more"].tap()
+        // The search is in the bar (web RoomHeader `data-phone-search`).
         app.buttons["pane.open.search"].tap()
         let field = app.textFields["pane.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -1337,8 +1367,7 @@ final class DecoUITests: XCTestCase {
             app.launchArguments += ["-prefs.theme", theme]
             // chat-ux has no messages in the samples, so every search there comes back empty.
             _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/f94aedb83899", pinTheme: false)
-            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
-            app.buttons["pane.more"].tap()
+            XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 10))
             app.buttons["pane.open.search"].tap()
             let field = app.textFields["pane.searchField"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))

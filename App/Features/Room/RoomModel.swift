@@ -194,14 +194,6 @@ final class RoomModel {
         String(localized: "\(agent) de \(displayName(email))")
     }
 
-    /// The phone header's subtitle (room-shell.phone-header).
-    var presence: String {
-        let others = online.filter { $0 != me }.count
-        let people = members.count
-        if others > 0 { return String(localized: "\(others + 1) online · \(people) pessoas") }
-        return people == 1 ? String(localized: "só você") : String(localized: "\(people) pessoas")
-    }
-
     /// A group conversation's other people: the room's members once the socket says,
     /// else the list's members (dms.group).
     var groupPeople: [String] {
@@ -209,12 +201,15 @@ final class RoomModel {
         return all.filter { $0 != me }
     }
 
-    /// A group conversation's subtitle, like a WhatsApp group's (web RoomHeader mainSubtitle):
-    /// "2 online" with someone here, else the others' first names (five, then "e mais N").
-    var groupSubtitle: String {
+    /// The phone bar's subtitle in a room's or a group's main thread, like a WhatsApp group's (web RoomHeader
+    /// mainSubtitle): "3 online · 2 agentes" with others online, "2 agentes trabalhando" with only agents listening,
+    /// else the others' first names (five, then "e mais N"); "" in a room of one.
+    func mainSubtitle(agents: Int) -> String {
         let people = groupPeople
         let here = online.filter { $0 != me && people.contains($0) }.count
-        if here > 0 { return String(localized: "\(here) online") }
+        let agentCount = agents == 1 ? String(localized: "1 agente") : String(localized: "\(agents) agentes")
+        if here > 0 { return [String(localized: "\(here) online"), agents > 0 ? agentCount : nil].compactMap { $0 }.joined(separator: " · ") }
+        if agents > 0 { return agents == 1 ? String(localized: "1 agente trabalhando") : String(localized: "\(agents) agentes trabalhando") }
         let names = people.map { displayName($0).split(separator: " ").first.map(String.init) ?? $0 }
         let shown = names.prefix(5).joined(separator: ", ")
         return names.count > 5 ? String(localized: "\(shown) e mais \(names.count - 5)") : shown
