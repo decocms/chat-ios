@@ -70,7 +70,8 @@ struct RoomRow: View {
     }
 
     @ViewBuilder private var face: some View {
-        if book.isChatChannel {
+        // chat's conversation (the Inbox's row since decocms/chat #1460): chat's mark, not the "ai" member's face.
+        if book.isOfficialChat {
             OfficialChatFace(size: 56)
         } else if book.isDM, let me = model.me?.email {
             let peer = book.peer(me: me) ?? me

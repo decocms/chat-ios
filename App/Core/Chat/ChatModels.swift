@@ -212,7 +212,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     /// "você: …" or the first name. DMs and the official channel omit the other person's name.
     func preview(me: String) -> String? {
         guard let text = lastText.map(String.strippingMarkdownForPreview), !text.isEmpty else { return summary }
-        if isChatChannel || (isDM && !lastAgent) { return text }
+        if isOfficialChat || (isDM && !lastAgent) { return text }
         let who: String
         if lastBy == OfficialChat.author { who = OfficialChat.name }
         else if lastAgent { who = "Claude" }
@@ -232,6 +232,11 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     }
 
     var isChatChannel: Bool { OfficialChat.isChannel(id) }
+
+    /// chat's own conversation in your lists: the legacy channel, or your Inbox, which `/api/me` lists as a DM with chat
+    /// once it has a line (decocms/chat #1460: chat's notices are written in the Inbox; the channels are gone). Drawn
+    /// with chat's mark and never a destination (web shared/dm.ts isOwnerOnlyId).
+    var isOfficialChat: Bool { isChatChannel || SmartInbox.isID(id) }
 
     /// Private conversations are listed together and stay off the room rail.
     var isConversation: Bool { isDM || isGroup || isChatChannel }
