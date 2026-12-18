@@ -41,16 +41,20 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             // Tab items take no identifier (one on a tab's content would hide every id inside it): tests go by label.
             TabView(selection: tabSelection) {
-                // Your Inbox (web PhoneTabs): a room of your own, so the tab opens it over the bar, as any room.
+                // Your Inbox (web PhoneTabs): a room of your own, so the tab opens it over the bar, as any room. Its
+                // icon is the rail's cube, grey and faded as the web draws it when Inbox is not open (decocms/chat
+                // #1441); the bar never shows with Inbox open (the room covers it), so it has no colour state here.
                 Color.clear
-                    .tabItem { Label("Inbox", systemImage: "cube") }
+                    .tabItem { Label { Text("Inbox") } icon: { Image("TabCube").renderingMode(.original) } }
                     .tag(HomeTab.inbox)
+                // Salas and Threads take the web's Untitled UI icons (grid-01, layers-two-01): an outline when the
+                // tab is not open, filled when it is (#1441). The system bar marks the open tab itself: no foot bar.
                 chats
-                    .tabItem { Label("Conversas", systemImage: "bubble.left.and.bubble.right") }
+                    .tabItem { Label("Conversas", image: tab == .chats ? "TabRoomsFill" : "TabRooms") }
                     .tag(HomeTab.chats)
                     .badge(model.unreadCount)
                 forYou
-                    .tabItem { Label("Pra você", systemImage: "tray") }
+                    .tabItem { Label("Pra você", image: tab == .forYou ? "TabThreadsFill" : "TabThreads") }
                     .tag(HomeTab.forYou)
                     .badge(model.waitingCount)
                 you
