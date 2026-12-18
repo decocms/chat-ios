@@ -7,12 +7,6 @@ struct Me: Decodable, Equatable {
     var books: [Book]
     /// Your photo's version, for /api/avatar (nil = none).
     var avatar: Double? = nil
-    /// Read receipts in DMs; on unless turned off.
-    var read_receipts: Bool? = nil
-    /// "Mostrar de onde envio minhas mensagens": your messages keep the app they were sent from.
-    var show_message_via: Bool? = nil
-    /// account.message-via: on unless you turned it off (absent = on, as the web's `show_message_via !== false`).
-    var showsMessageVia: Bool { show_message_via ?? true }
     var invites: [Invite]? = nil
     /// Your self-DM ("Você").
     var dm: String? = nil

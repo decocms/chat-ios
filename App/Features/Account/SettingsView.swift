@@ -19,8 +19,6 @@ struct SettingsView: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var isPublic = false
-    @State private var readReceipts = true
-    @State private var messageVia = false
     @State private var faceID = false
     @State private var logins: [Login] = []
     @State private var photo: PhotosPickerItem?
@@ -162,18 +160,7 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             LabeledContent("Email", value: me.email)
-            Toggle("Confirmação de leitura", isOn: $readReceipts)
-                .onChange(of: readReceipts) { old, new in
-                    guard old != new else { return }
-                    Task { await save { readReceipts = try await api.setReadReceipts(new) } }
-                }
-                .accessibilityIdentifier(A11y.Account.readReceipts)
-            Toggle("Mostrar de onde envio minhas mensagens", isOn: $messageVia)
-                .onChange(of: messageVia) { old, new in
-                    guard old != new else { return }
-                    Task { await save { messageVia = try await api.setMessageVia(new) } }
-                }
-                .accessibilityIdentifier(A11y.Account.messageVia)
+                .accessibilityIdentifier(A11y.Account.email)
             DisclosureGroup("Como você entra") {
                 if logins.isEmpty { Text("Carregando…").foregroundStyle(Theme.mutedForeground) }
                 ForEach(logins) { login in
@@ -185,15 +172,11 @@ struct SettingsView: View {
             .accessibilityIdentifier(A11y.Account.logins)
         } header: {
             Text("Conta")
-        } footer: {
-            Text("Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.")
         }
     }
 
     private func load() async {
         name = me.name ?? ""
-        readReceipts = me.read_receipts ?? true
-        messageVia = me.showsMessageVia
         faceID = lock.enabled
         if HomeModel.usesSampleData {
             handle = "gui"

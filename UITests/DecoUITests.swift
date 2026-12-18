@@ -598,10 +598,6 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.textFields["account.name"].exists, "no name field")
         XCTAssertTrue(app.textFields["account.handle"].exists, "no @handle field")
         captureScreen("settings")
-        app.scrollTo(app.switches["account.faceID"])
-        XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
-        app.scrollTo(app.switches["account.readReceipts"])
-        XCTAssertTrue(app.switches["account.readReceipts"].exists, "no read receipts switch")
         app.scrollTo(app.buttons["account.theme"])
         app.buttons["account.theme"].tap()
         app.buttons["Escuro"].tap()
@@ -610,11 +606,17 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
-        // "Mostrar de onde envio minhas mensagens": on unless /api/me says off (the sample leaves it out).
-        app.scrollTo(app.switches["account.messageVia"])
-        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "1", "sent via not on by default")
-        app.swipeUp(velocity: .slow)
-        captureScreen("settings-message-via")
+        app.scrollTo(app.switches["account.faceID"])
+        XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
+        let email = app.descendants(matching: .any).matching(identifier: "account.email").firstMatch
+        app.scrollTo(email)
+        XCTAssertTrue(email.exists, "no account email")
+        let logins = app.descendants(matching: .any).matching(identifier: "account.logins").firstMatch
+        app.scrollTo(logins)
+        XCTAssertTrue(logins.exists, "no sign-in methods in Account")
+        XCTAssertFalse(app.switches["account.readReceipts"].exists, "read receipts switch is still shown")
+        XCTAssertFalse(app.switches["account.messageVia"].exists, "message source switch is still shown")
+        captureScreen("settings-account")
         // The footer names the build: "deco.chat <version> (<build>)".
         let version = app.staticTexts["account.version"]
         app.scrollTo(version)
