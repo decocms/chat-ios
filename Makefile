@@ -46,7 +46,7 @@ run: build ## Boot simulator, install, relaunch. TOKEN=<t> skips login.
 	SIMCTL_CHILD_DECO_ACCESS_TOKEN="$(TOKEN)" \
 		xcrun simctl launch $$udid $(BUNDLE_ID)
 
-test: project ## Unit + UI tests (XCUITest drives the app by identifier)
+test: project ## UI tests (XCUITest drives the app by identifier)
 	@set -o pipefail; xcodebuild test -skipPackagePluginValidation \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination "id=$(SIM)" \
