@@ -14,7 +14,8 @@ struct FolderRow: View {
             if case let .human(count) = book.unread { return total + count }
             return total
         }
-        let agentOnly = unread == 0 && rooms.contains { $0.unread == .agent }
+        // Agents' news alone has no number and no mark: the folder's name is bold (web waits/badge.ts).
+        let hasNews = rooms.contains { $0.unread != .none }
         let color = Tint.color(folder.tint) ?? Theme.mutedForeground
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.18))
@@ -31,7 +32,7 @@ struct FolderRow: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(folder.name?.isEmpty == false ? folder.name! : String(localized: "Pasta"))
-                    .font(.body.weight(!open && (unread > 0 || agentOnly) ? .semibold : .regular))
+                    .font(.body.weight(!open && hasNews ? .semibold : .regular))
                     .foregroundStyle(Theme.foreground).lineLimit(1)
                 Text("\(rooms.count) salas").accessibilityIdentifier(A11y.Home.folderCount(folder.id)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
             }
@@ -43,8 +44,6 @@ struct FolderRow: View {
                     .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.background)
                     .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                     .background(Capsule().fill(Theme.unread))
-            } else if agentOnly {
-                Circle().fill(Theme.unread).frame(width: 10, height: 10).padding(5)
             }
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.mutedForeground)

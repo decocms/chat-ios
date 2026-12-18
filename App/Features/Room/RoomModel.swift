@@ -1449,7 +1449,7 @@ extension RoomSnapshot {
                      owner: "gui@deco.cx", created: now - 800),
             ],
             members: ["gui@deco.cx", "rafael@deco.cx"], online: ["gui@deco.cx", "rafael@deco.cx"],
-            unread: ["a5671a52"], full: ["a5671a52", "8fc27f3c", "b1b1b1b1", "c2c2c2c2", "d3d3d3d3"],
+            unread: ["a5671a52", "b1b1b1b1"], full: ["a5671a52", "8fc27f3c", "b1b1b1b1", "c2c2c2c2", "d3d3d3d3"],
             pending: ["ana@cliente.com"],
             requests: [AccessRequest(email: "joao@parceiro.com", name: "João", ts: now - 60000)],
             files: [Attachment(id: "f1", name: "briefing.pdf", type: "application/pdf", size: 240_000, author: "rafael@deco.cx", ts: now - 50000),

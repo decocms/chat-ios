@@ -151,17 +151,11 @@ struct RoomView: View {
                         .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
                     let epic = model.book.isChatChannel ? nil : model.epic
                     let call = model.callsOn && !model.book.isChatChannel ? callLabel : nil
-                    let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable]) {
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable)
                     } label: {
                         Image(systemName: "ellipsis").rotationEffect(.degrees(90))
-                            .overlay(alignment: .topTrailing) {
-                                if unread {
-                                    Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: 4, y: -3)
-                                }
-                            }
                     }
                     .accessibilityLabel("Mais opções")
                     .accessibilityIdentifier(A11y.Pane.more)
