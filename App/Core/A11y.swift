@@ -344,6 +344,7 @@ enum A11y {
     /// Calls (call.*).
     enum Call {
         static let start = "call.start"
+        static let startPlain = "call.startPlain"
         static let join = "call.join"
         static let stage = "call.stage"
         static let minimize = "call.minimize"

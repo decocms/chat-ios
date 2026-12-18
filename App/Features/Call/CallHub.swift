@@ -26,9 +26,9 @@ final class CallHub {
 
     var inCall: Bool { call?.phase == .joining || call?.phase == .inCall }
 
-    /// Start or join `room`'s call. Joining another room's call hangs up this one.
+    /// Start or join `room`'s call. Joining another room's call hangs up this one. `record` false: "Call sem gravar".
     func join(room: String, title: String, thread: String = RoomModel.main, me: String?, names: [String: String],
-              avatars: [String: Double], auth: AuthModel) async {
+              avatars: [String: Double], auth: AuthModel, record: Bool = true) async {
         if let call, call.room == room, inCall { showStage = true; return }
         await leave()
         ring = nil
@@ -50,7 +50,7 @@ final class CallHub {
         session.command = { [weak socket] method, params in Task { try? await socket?.send(method, params) } }
         self.socket = socket
         socket.start()
-        await session.join()
+        await session.join(record: record)
         if session.phase == .ended { socket.stop(); self.socket = nil }
     }
 

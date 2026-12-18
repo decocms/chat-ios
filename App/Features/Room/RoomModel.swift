@@ -58,6 +58,8 @@ final class RoomModel {
     /// The room's call (call.*): who's in it; nil-from-server = calls off.
     var callPeers: [CallPeer] = []
     var callsOn = false
+    /// This room's calls are recorded (shared/room.ts `callRecorded`).
+    var callRecorded = false
     var callThread: String?
     var callRing: CallRing?
 
@@ -330,6 +332,7 @@ final class RoomModel {
             if let title = snapshot.book?.title, !title.isEmpty { self.title = title }
             callsOn = snapshot.call != nil
             callPeers = snapshot.call ?? []
+            callRecorded = snapshot.callRecorded ?? false
             callThread = snapshot.callThread
             callRing = snapshot.ring
             me = snapshot.me

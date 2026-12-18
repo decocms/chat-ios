@@ -6797,6 +6797,16 @@
         }
       }
     },
+    "Call sem gravar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call without recording"
+          }
+        }
+      }
+    },
     "Equipe": {
       "localizations": {
         "en": {

@@ -543,6 +543,8 @@ struct RoomSnapshot: Codable, Equatable {
     var call: [CallPeer]?
     var callThread: String?
     var ring: CallRing?
+    /// This room's calls are recorded (CALL_RECORD_ROOMS): ⋮ offers "Call sem gravar".
+    var callRecorded: Bool?
     var book: BookInfo?
     var messages: [Message]
     var names: [String: String]?
