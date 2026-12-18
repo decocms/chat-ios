@@ -190,9 +190,18 @@ final class HomeModel {
         readingMore = true
         defer { readingMore = false }
         let read = inboxRead
-        guard let page = try? await inboxPage(limit: Self.pageSize, cursor: cursor), read == inboxRead else { return }
-        threads = InboxThread.joined(threads, page.threads)
-        inboxNext = page.next
+        do {
+            let page = try await inboxPage(limit: Self.pageSize, cursor: cursor)
+            guard read == inboxRead else { return }
+            threads = InboxThread.joined(threads, page.threads)
+            inboxNext = page.next
+        } catch is CancellationError {
+        } catch {
+            // Only Inbox-room threads so far: show the first-page retry instead of a spinner with no rows.
+            guard !Task.isCancelled, read == inboxRead, threads.isEmpty else { return }
+            inboxNext = nil
+            inboxState = .failed(error.localizedDescription)
+        }
     }
 
     private func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage {
@@ -320,7 +329,10 @@ extension InboxThread {
     /// A page after the ones already shown: each thread once, the latest first.
     static func joined(_ shown: [InboxThread], _ page: [InboxThread]) -> [InboxThread] {
         var seen = Set<String>()
-        return (shown + page).filter { seen.insert($0.id).inserted }.sorted { $0.ts > $1.ts }
+        // The Inbox room has its own tab. Its threads stay there, as in web threadInboxRows.
+        return (shown + page).filter {
+            !SmartInbox.isID($0.book_id) && seen.insert($0.id).inserted
+        }.sorted { $0.ts > $1.ts }
     }
 }
 

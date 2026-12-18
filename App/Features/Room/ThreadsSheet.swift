@@ -1,36 +1,36 @@
 import SwiftUI
 
 /// The phone's thread drawer (room-sidebar.phone-drawer): the room itself, its
-/// threads under Minhas / Abertas / Feitas (sub-threads under their parent),
+/// threads under Pra você / Todas (sub-threads under their parent; a done thread stays in Todas, muted, as on the web
+/// since decocms/chat#1402),
 /// @vibe's suggestions, and Fixados. Each row shows its task progress, a dot for
-/// news and what waits on you; a long press marks it done or reopens it.
+/// news and what waits on you; a long press marks it done or reopens it, copies its link and, for who may, deletes it.
 struct ThreadsSheet: View {
     let model: RoomModel
     let open: (String) -> Void
-    @State private var tab: Tab = .recent
+    @State private var tab: Tab = .all
     @State private var preview: Int?
     @State private var editing = false
 
     enum Tab: String, CaseIterable, Identifiable {
-        case recent, mine, open, done
+        // The web's room chips (decocms/chat#1402): no "Done"; a done thread stays in Todas, muted, and its menu reopens it.
+        case mine, all
         var id: String { rawValue }
         var label: LocalizedStringKey {
             switch self {
-            case .recent: "Recentes"
             case .mine: "Pra você"
-            case .open: "Abertas"
-            case .done: "Feitas"
+            case .all: "Todas"
             }
         }
     }
 
+    private var openThreads: [Epic] { model.epics.filter { !$0.isDone } }
+    private var doneThreads: [Epic] { model.epics.filter(\.isDone) }
+
     private func filtered(_ tab: Tab) -> [Epic] {
-        let epics = model.epics
         switch tab {
-        case .recent: return model.threadsByLatestActivity(epics.filter { !$0.isDone })
         case .mine: return model.threadsForYou
-        case .open: return epics.filter { !$0.isDone }
-        case .done: return epics.filter(\.isDone)
+        case .all: return model.epics
         }
     }
 
@@ -52,39 +52,17 @@ struct ThreadsSheet: View {
                     .listRowSeparator(.hidden)
                     .accessibilityIdentifier(A11y.Room.threadTabs)
 
-                    let filteredThreads = filtered(tab)
-                    let threads = tab == .recent ? filteredThreads.map { (epic: $0, depth: 0) } : model.nested(filteredThreads)
-                    if threads.isEmpty {
-                        Text(tab == .done ? LocalizedStringKey("Nenhuma thread feita.") : LocalizedStringKey("Nenhuma thread aqui."))
-                            .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    if filtered(tab).isEmpty {
+                        Text("Nenhuma thread aqui.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
                     }
-                    ForEach(threads, id: \.epic.id) { item in
-                        let epic = item.epic
-                        Button { open(epic.id) } label: {
-                            row(title: epic.title,
-                                subtitle: epic.tasks.isEmpty ? nil : Text("\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
-                                icon: epic.isDone ? "checkmark.circle.fill" : StatusPill.icon(epic.displayStatus),
-                                unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
-                                progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count),
-                                waits: model.unreadForYou(in: epic.id), id: epic.id)
-                                .padding(.leading, CGFloat(item.depth) * 18)
-                        }
-                        .accessibilityIdentifier(A11y.Room.thread(epic.id))
-                        // room-sidebar.thread-menu: two items, done/reopen and the link.
-                        .contextMenu {
-                            if epic.isDone {
-                                Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", systemImage: "arrow.uturn.backward") }
-                            } else {
-                                Button { Task { await model.setStatus(epic.id, "done") } } label: { Label("Marcar como feita", systemImage: "checkmark.circle") }
-                                    .accessibilityIdentifier(A11y.Room.threadDone(epic.id))
-                            }
-                            Button {
-                                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
-                            } label: { Label("Copiar link da thread", systemImage: "link") }
-                            .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
-                        }
+                    if tab == .mine {
+                        ForEach(model.nested(model.threadsForYou), id: \.epic.id) { threadRow($0) }
+                    } else {
+                        // Open threads in the room's order ("Ordenar" moves them), then the done ones, muted.
+                        ForEach(model.nested(openThreads), id: \.epic.id) { threadRow($0) }
+                            .onMove(perform: editing ? move : nil)
+                        ForEach(model.nested(doneThreads), id: \.epic.id) { threadRow($0) }
                     }
-                    .onMove(perform: editing && tab == .open ? move : nil)
                 }
 
                 if !model.suggestions.isEmpty {
@@ -127,11 +105,19 @@ struct ThreadsSheet: View {
                 }
             }
             .listStyle(.plain)
+            // The sheet covers the room: "Deletar thread"'s notice (and its Desfazer) shows here too.
+            .overlay(alignment: .bottom) {
+                if model.noticeOfKill, let notice = model.notice {
+                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
+                               id: A11y.Room.threadsNotice, undoID: A11y.Room.threadsNoticeUndo)
+                        .padding(.bottom, 12)
+                }
+            }
             .environment(\.editMode, .constant(editing ? .active : .inactive))
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if tab == .open, model.epics.count > 1 {
+                if tab == .all, openThreads.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(editing ? "OK" : "Ordenar") { editing.toggle() }
                             .accessibilityIdentifier(A11y.Room.reorder)
@@ -147,13 +133,50 @@ struct ThreadsSheet: View {
     }
 
     private func move(from source: IndexSet, to destination: Int) {
-        var ids = filtered(.open).map(\.id)
+        var ids = openThreads.map(\.id)
         ids.move(fromOffsets: source, toOffset: destination)
-        Task { await model.reorder(ids + filtered(.done).map(\.id)) }
+        Task { await model.reorder(ids + doneThreads.map(\.id)) }
+    }
+
+    private func threadRow(_ item: (epic: Epic, depth: Int)) -> some View {
+        let epic = item.epic
+        return Button { open(epic.id) } label: {
+            row(title: epic.title,
+                subtitle: epic.tasks.isEmpty ? nil : Text("\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
+                icon: epic.isDone ? "checkmark.circle.fill" : StatusPill.icon(epic.displayStatus),
+                unread: model.unreadThreads.contains(epic.id), selected: model.thread == epic.id,
+                progress: epic.tasks.isEmpty ? nil : Double(epic.tasksDone) / Double(epic.tasks.count),
+                waits: model.unreadForYou(in: epic.id), mention: model.mentioned(in: epic.id),
+                level: model.notificationLevel, muted: epic.isDone, id: epic.id)
+                .padding(.leading, CGFloat(item.depth) * 18)
+        }
+        .accessibilityIdentifier(A11y.Room.thread(epic.id))
+        // room-sidebar.thread-menu: done/reopen and the link; then, for who may, "Deletar thread"
+        // (room-sidebar.kill-thread), last, after a divider, as on the web.
+        .contextMenu {
+            if epic.isDone {
+                Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", systemImage: "arrow.uturn.backward") }
+            } else {
+                Button { Task { await model.setStatus(epic.id, "done") } } label: { Label("Marcar como feita", systemImage: "checkmark.circle") }
+                    .accessibilityIdentifier(A11y.Room.threadDone(epic.id))
+            }
+            Button {
+                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+            } label: { Label("Copiar link da thread", systemImage: "link") }
+            .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
+            if model.canKill(epic) {
+                Divider()
+                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "menu") } } label: {
+                    Label("Deletar thread", systemImage: "trash")
+                }
+                .accessibilityIdentifier(A11y.Room.killThread(epic.id))
+            }
+        }
     }
 
     private func row(title: String, subtitle: Text?, icon: String, unread: Bool, selected: Bool,
-                     progress: Double? = nil, waits: Int = 0, id: String? = nil) -> some View {
+                     progress: Double? = nil, waits: Int = 0, mention: Bool = false, level: String? = nil,
+                     muted: Bool = false, id: String? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(icon == "checkmark.circle.fill" ? Theme.success : Theme.mutedForeground)
@@ -161,7 +184,7 @@ struct ThreadsSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 // Unread but not for you: the bold title, no dot (web waits/badge.ts).
                 Text(title).font(.body.weight(unread ? .semibold : .regular)).lineLimit(2)
-                    .foregroundStyle(Theme.foreground)
+                    .foregroundStyle(muted ? Theme.mutedForeground : Theme.foreground)
                 if let subtitle {
                     HStack(spacing: 6) {
                         if let progress {
@@ -172,12 +195,11 @@ struct ThreadsSheet: View {
                 }
             }
             Spacer()
-            if waits > 0 {
-                Text("\(waits)").font(.caption2.weight(.bold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                    .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
-            }
+            // A thread's slot: an @ for a mention, else the number; at "Só menções" only the @ (decocms/chat#1401).
+            // The room's main row passes no level and keeps the number.
+            // Unread with nothing in the slot: the bold title only, no dot (web waits/badge.ts).
+            CountBadge(count: waits, mention: mention, level: level)
+                .accessibilityIdentifier(A11y.Room.threadWaits(id ?? RoomModel.main))
         }
         .padding(.vertical, 2)
         .listRowBackground(selected ? Theme.muted : Theme.background)

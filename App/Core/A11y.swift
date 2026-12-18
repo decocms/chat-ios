@@ -148,8 +148,7 @@ enum A11y {
         static let language = "account.language"
         static let faceID = "account.faceID"
         static let sound = "account.sound"
-        static let readReceipts = "account.readReceipts"
-        static let messageVia = "account.messageVia"
+        static let email = "account.email"
         static let logins = "account.logins"
         static let profile = "account.profile"
         static let unlock = "account.unlock"
@@ -235,6 +234,7 @@ enum A11y {
         static let reload = "apps.reload"
         static let expand = "apps.expand"
         static let closeFull = "apps.closeFull"
+        static let closeDocument = "apps.closeDocument"
         static let connect = "apps.connect"
         static let connectSave = "apps.connectSave"
         static let url = "apps.url"
@@ -243,6 +243,13 @@ enum A11y {
         static func app(_ cid: String, _ tool: String) -> String { "apps.app.\(cid).\(tool)" }
         static func signin(_ cid: String) -> String { "apps.signin.\(cid)" }
         static func remove(_ cid: String) -> String { "apps.remove.\(cid)" }
+
+        static let shareClose = "apps.share.close"
+        static let shareCopy = "apps.share.copy"
+        static let sharePublish = "apps.share.publish"
+        static let shareRetry = "apps.share.retry"
+        static let shareRevoke = "apps.share.revoke"
+        static func share(_ file: String, placement: String) -> String { "apps.share.\(placement).\(file)" }
     }
 
     enum Files {
@@ -288,6 +295,14 @@ enum A11y {
     }
 
     /// The room's panes.
+    /// A room's thread's foot bar (web `data-phone-thread-bar`): Doc · Apps · Chat · Busca · Mais. Doc, Busca and Mais
+    /// keep the top bar's ids (Pane.doc, Pane.open("search"), Pane.more), as the web keeps its data attributes.
+    enum ThreadBar {
+        static let bar = "threadBar"
+        static let apps = "threadBar.apps"
+        static let chat = "threadBar.chat"
+    }
+
     enum Pane {
         static let doc = "pane.open.doc"
         static let people = "pane.open.people"
@@ -358,6 +373,9 @@ enum A11y {
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
         static let backToMain = "room.backToMain"
+        /// The bar's ← in the main thread ("Suas salas"), and the room's name before the thread's in a thread.
+        static let back = "room.back"
+        static let crumb = "room.crumb"
         /// dms.group: the group's faces in the bar.
         static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
@@ -368,6 +386,7 @@ enum A11y {
         static let welcomeBack = "room.welcome.back"
         static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
+        static let receiveOnly = "room.receiveOnly"
         static let send = "room.send"
         static let sendError = "room.sendError"
         static let offline = "room.offline"
@@ -377,6 +396,10 @@ enum A11y {
         static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"
         static let threadDoneMenu = "room.threadDoneMenu"
+        /// A broadcast's thread (Broadcast.swift): its card at the top, its Feito/Ciente button and the done line.
+        static let broadcastCard = "room.broadcast.card"
+        static let broadcastDone = "room.broadcast.done"
+        static let broadcastEnd = "room.broadcast.end"
         static let threadTabs = "room.threadTabs"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
@@ -406,6 +429,17 @@ enum A11y {
         static let lost = "room.lost"
         static let start = "room.start"
         static let notice = "room.notice"
+        /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
+        static let noticeUndo = "room.noticeUndo"
+        static let threadsNotice = "room.threadsNotice"
+        static let threadsNoticeUndo = "room.threadsNoticeUndo"
+        /// room-sidebar.kill-thread: "Deletar thread" in a row's long press, and in the open thread's ⋮.
+        static func killThread(_ epic: String) -> String { "room.killThread.\(epic)" }
+        static let killThreadMenu = "room.killThreadMenu"
+        /// room-shell.rename-thread: the ⋮ item, and the dialog's field and Salvar.
+        static let renameThread = "room.renameThread"
+        static let renameField = "room.renameField"
+        static let renameSave = "room.renameSave"
         static let reorder = "room.reorder"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
         static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }

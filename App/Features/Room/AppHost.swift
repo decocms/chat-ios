@@ -78,6 +78,8 @@ final class AppHost {
     /// Set by the view so the host can answer the page.
     var deliver: (String) -> Void = { _ in }
     private var firstResult: Any = [:]
+    @ObservationIgnored private var audioTail: Task<Void, Never>?
+    private var page = UUID()
 
     init(source: AppSource, model: RoomModel, api: ChatAPI) {
         self.source = source
@@ -86,6 +88,7 @@ final class AppHost {
     }
 
     func load() async {
+        page = UUID()
         error = nil
         do {
             switch source {
@@ -111,10 +114,13 @@ final class AppHost {
               let method = message["method"] as? String else { return }
         let params = message["params"] as? [String: Any] ?? [:]
         let id = message["id"]
+        let currentPage = page
         Task {
+            guard currentPage == page else { return }
             if let id {
                 do {
                     let result = try await handle(method, params)
+                    guard currentPage == page else { return }
                     send(["jsonrpc": "2.0", "id": id, "result": result])
                 } catch {
                     send(["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": error.localizedDescription]])
@@ -161,13 +167,23 @@ final class AppHost {
                     "user": ["email": model.me ?? "", "name": model.displayName(model.me ?? "")],
                     "room": ["id": model.book.id, "title": model.title],
                     "toolInfo": ["tool": source.title],
-                    "deco-chat/compose": true,
+                    "deco-chat/compose": !model.book.isChatChannel,
                 ] as [String: Any],
             ]
         case "ping":
             return [String: Any]()
         case "tools/list":
-            if case .room = source { return ["tools": Self.roomTools.map { ["name": $0, "inputSchema": ["type": "object"]] }] }
+            if case .room = source {
+                let tools = model.book.isChatChannel ? ["deco_chat_read"] : Self.roomTools
+                return ["tools": tools.map { name -> [String: Any] in
+                    if name == "deco_chat_file" {
+                        return ["name": name, "annotations": ["readOnlyHint": true],
+                                "inputSchema": ["type": "object", "required": ["file_id"],
+                                                "properties": ["file_id": ["type": "string", "pattern": "^[a-f0-9]{16}$"]]]]
+                    }
+                    return ["name": name, "inputSchema": ["type": "object"]]
+                }]
+            }
             return ["tools": [Any]()]
         case "tools/call":
             let name = params["name"] as? String ?? ""
@@ -179,6 +195,7 @@ final class AppHost {
                 return try await runRoomTool(name, arguments)
             }
         case "ui/message":
+            guard !model.book.isChatChannel else { throw Self.receiveOnly }
             let blocks = (params["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
             let text = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
             if let draft = Self.appDraft(blocks) {
@@ -226,11 +243,32 @@ final class AppHost {
 
     // MARK: Room tools (what a room app can do, as the web's tools.ts)
 
-    static let roomTools = ["deco_chat_read", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
+    static let roomTools = ["deco_chat_read", "deco_chat_file", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
                             "deco_chat_connections", "deco_chat_call_connection"]
 
+    private static let receiveOnly = APIError(status: 403, message: "this conversation is receive-only")
+
     private func runRoomTool(_ name: String, _ args: [String: Any]) async throws -> Any {
+        if model.book.isChatChannel, name != "deco_chat_read" { throw Self.receiveOnly }
         switch name {
+        case "deco_chat_file":
+            let id = args["file_id"] as? String ?? ""
+            let prior = audioTail, current = page, room = model.book.id
+            let read = Task { () throws -> (String, Data) in
+                await prior?.value
+                guard current == page, room == model.book.id else { throw CancellationError() }
+                return try await api.roomAudio(room, id: id)
+            }
+            audioTail = Task { _ = await read.result }
+            do {
+                let (type, data) = try await read.value
+                guard current == page, room == model.book.id else { throw CancellationError() }
+                var result = Self.textResult(["file_id": id, "type": type, "size": data.count])
+                result["_decoAudioBase64"] = data.base64EncodedString()
+                return result
+            } catch {
+                return ["isError": true, "content": [["type": "text", "text": "audio unavailable"]]]
+            }
         case "deco_chat_read":
             return Self.textResult(roomRead(thread: args["thread"] as? String, limit: args["limit"] as? Int ?? 50))
         case "deco_chat_post":
@@ -269,7 +307,7 @@ final class AppHost {
     }
 
     private func roomRead(thread: String? = nil, limit: Int = 50) -> [String: Any] {
-        let messages = model.messages(in: thread ?? model.thread).suffix(min(limit, 100)).map {
+        let messages = model.messages(in: thread ?? model.thread).suffix(max(0, min(limit, 100))).map {
             ["id": $0.id, "from": model.displayName($0.author), "agent": $0.isAgent, "text": $0.text, "at": $0.ts] as [String: Any]
         }
         return [
@@ -317,7 +355,21 @@ struct AppWebView: UIViewRepresentable {
     (function(){
       const native = window.postMessage.bind(window);
       window.postMessage = function(m){ try { window.webkit.messageHandlers.deco.postMessage(JSON.stringify(m)); } catch(e) {} };
-      window.__decoDeliver = function(json){ native(JSON.parse(json), '*'); };
+      function unpack(m){
+        const r=m&&m.result;
+        if(r&&typeof r._decoAudioBase64==='string'&&r.structuredContent){
+          const s=r._decoAudioBase64, parts=[];
+          delete r._decoAudioBase64;
+          for(let i=0;i<s.length;i+=131072){
+            const raw=atob(s.slice(i,i+131072)), bytes=new Uint8Array(raw.length);
+            for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+            parts.push(bytes);
+          }
+          r.structuredContent.blob=new Blob(parts,{type:r.structuredContent.type});
+        }
+        return m;
+      }
+      window.__decoDeliver = function(json){ native(unpack(JSON.parse(json)), '*'); };
     })();
     """
 
@@ -357,7 +409,7 @@ struct AppWebView: UIViewRepresentable {
         init(host: AppHost) { self.host = host }
 
         func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let json = message.body as? String else { return }
+            guard message.frameInfo.isMainFrame, let json = message.body as? String else { return }
             Task { @MainActor in host.receive(json) }
         }
     }
@@ -366,13 +418,23 @@ struct AppWebView: UIViewRepresentable {
 /// One app on screen: Expandir / Recarregar, and the consent sheet.
 struct AppFrame: View {
     @State var host: AppHost
+    var allowsSharing = false
     @State private var reloads = 0
+
+    private var shareFile: String? {
+        guard allowsSharing, case let .room(_, fileID) = host.source, let file = host.model.file(fileID),
+              AppShareLink.appName(file.name, type: file.type) != nil else { return nil }
+        return fileID
+    }
 
     var body: some View {
         VStack(spacing: 6) {
             HStack {
                 Text(host.source.title).font(.subheadline.weight(.semibold))
                 Spacer()
+                if let shareFile {
+                    AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "viewer")
+                }
                 Button { reloads += 1; Task { await host.load() } } label: { Image(systemName: "arrow.clockwise") }
                     .accessibilityLabel("Recarregar").accessibilityIdentifier(A11y.Apps.reload)
                 Button { host.fullscreen = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
@@ -389,7 +451,12 @@ struct AppFrame: View {
         .fullScreenCover(isPresented: $host.fullscreen) {
             NavigationStack {
                 AppWebView(host: host).id(reloads).ignoresSafeArea(edges: .bottom)
-                    .toolbar { Button("Fechar") { host.fullscreen = false }.accessibilityIdentifier(A11y.Apps.closeFull) }
+                    .toolbar {
+                        if let shareFile {
+                            AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "fullscreen")
+                        }
+                        Button("Fechar") { host.fullscreen = false }.accessibilityIdentifier(A11y.Apps.closeFull)
+                    }
             }
         }
         .alert(item: $host.consent) { consent in

@@ -7,12 +7,6 @@ struct Me: Decodable, Equatable {
     var books: [Book]
     /// Your photo's version, for /api/avatar (nil = none).
     var avatar: Double? = nil
-    /// Read receipts in DMs; on unless turned off.
-    var read_receipts: Bool? = nil
-    /// "Mostrar de onde envio minhas mensagens": your messages keep the app they were sent from.
-    var show_message_via: Bool? = nil
-    /// account.message-via: on unless you turned it off (absent = on, as the web's `show_message_via !== false`).
-    var showsMessageVia: Bool { show_message_via ?? true }
     var invites: [Invite]? = nil
     /// Your self-DM ("Você").
     var dm: String? = nil
@@ -26,6 +20,10 @@ struct Me: Decodable, Equatable {
     var people: [Person]? = nil
     /// Your rail's folders (navigation.folders).
     var folders: [Folder]? = nil
+    /// Your notification level: "mentions" (Só menções), "activity" or "detailed" (decocms/chat#1389).
+    var notification_level: String? = nil
+    /// Absent = "mentions", as on the web and in Settings.
+    var notificationLevel: String { notification_level ?? "mentions" }
 
     struct Folder: Codable, Equatable, Identifiable, Hashable {
         let id: String
@@ -81,6 +79,11 @@ struct Me: Decodable, Equatable {
 
     func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
 
+    /// An unread mention of you in a room's thread: an `m<message>` wait (web waits/badge.ts stateBadge).
+    func mentioned(in room: String, thread: String) -> Bool {
+        (waits ?? []).contains { $0.book_id == room && $0.ref.hasPrefix("m") && ($0.thread ?? RoomModel.main) == thread }
+    }
+
     private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
 
     var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
@@ -96,6 +99,16 @@ struct Me: Decodable, Equatable {
         let inviter: String
         let inviter_name: String?
         var id: String { book_id }
+    }
+}
+
+/// The official voice is stored as "ai". This is a room classification, not a membership check.
+enum OfficialChat {
+    static let author = "ai"
+    static let name = "chat"
+
+    static func isChannel(_ id: String) -> Bool {
+        id.wholeMatch(of: /ch[0-9a-f]{20}/) != nil
     }
 }
 
@@ -195,13 +208,13 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         }
     }
 
-    /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
-    /// "você: …" or the first name; a DM leaves the name out.
+    /// The list's second line, as the web's lastLine(): "Claude: …", "chat: …",
+    /// "você: …" or the first name. DMs and the official channel omit the other person's name.
     func preview(me: String) -> String? {
         guard let text = lastText.map(String.strippingMarkdownForPreview), !text.isEmpty else { return summary }
-        if isDM, !lastAgent { return text }
+        if isChatChannel || (isDM && !lastAgent) { return text }
         let who: String
-        if lastBy == "ai" { who = "@vibe" }
+        if lastBy == OfficialChat.author { who = OfficialChat.name }
         else if lastAgent { who = "Claude" }
         else if lastBy == me { who = String(localized: "Você") }
         else { who = (lastByName ?? lastBy ?? "").split(separator: " ").first.map(String.init) ?? "" }
@@ -218,9 +231,10 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         (members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != me }
     }
 
-    /// A DM or a group conversation: listed in "Conversas" with the DMs, never on the rail,
-    /// and opened with a DM's bar (no Doc, no room checklist).
-    var isConversation: Bool { isDM || isGroup }
+    var isChatChannel: Bool { OfficialChat.isChannel(id) }
+
+    /// Private conversations are listed together and stay off the room rail.
+    var isConversation: Bool { isDM || isGroup || isChatChannel }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 
@@ -249,6 +263,8 @@ struct Message: Codable, Equatable, Identifiable {
         let name: String
         let type: String
         var embed: Bool? = nil
+
+        var isHTML: Bool { type == "text/html" || name.lowercased().hasSuffix(".html") }
     }
 
     let id: Int
@@ -266,7 +282,7 @@ struct Message: Codable, Equatable, Identifiable {
     var files: [File]
     var edited: Bool
     var deleted: Bool
-    /// Reminders, @vibe notes: a discreet line, not a message.
+    /// Reminders and notices from chat use a discreet line.
     let quiet: Bool
     /// The sender's id for this send: settles a send that never got its answer.
     var clientID: String? = nil
@@ -297,7 +313,7 @@ struct Message: Codable, Equatable, Identifiable {
 
     /// The name of the app a `sent_via` names (decocms/chat's list). Any other value shows nothing.
     static let clientNames = [
-        "web": "Decochat for Web", "pwa": "Decochat Web App", "ios": "Decochat for iOS",
+        "web": "Decochat Web", "pwa": "Decochat Web", "ios": "Decochat for iOS",
         "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
         "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
         "mcp": "Decochat MCP", "studio": "Decochat Studio",
@@ -411,7 +427,8 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     let id: String
-    let title: String
+    /// `var`: a rename is drawn at once, over the room's copy (RoomModel `renaming`).
+    var title: String
     let tasks: [Task]
     let owner: String?
     let status: String?
@@ -427,6 +444,11 @@ struct Epic: Codable, Equatable, Identifiable {
     var prod: Production? = nil
     /// files.thread-files: files attached in this thread, one per name.
     var files: [ThreadFile]? = nil
+    /// "Deletar thread": who can kill it (emails). Absent when only its owner can (shared/threadKill.ts `wireKillers`).
+    var canKill: [String]? = nil
+    /// A broadcast's thread in a DM (Broadcast.swift; shared/room.ts `broadcast`): mode, due day and sender. Its
+    /// recipient owns its one task. It stays once done, so the thread still says what it was.
+    var broadcast: Broadcast? = nil
 
     struct ThreadFile: Codable, Equatable, Identifiable {
         let id: String
@@ -442,8 +464,9 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files
+        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files, broadcast
         case fromMsg = "from_msg"
+        case canKill = "can_kill"
     }
 
     init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false,
@@ -474,6 +497,24 @@ struct Epic: Codable, Equatable, Identifiable {
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
         prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
         files = (try? c.decodeIfPresent([ThreadFile].self, forKey: .files)) ?? nil
+        canKill = (try? c.decodeIfPresent([String].self, forKey: .canKill)) ?? nil
+        // A wrong shape is no broadcast, never a failed room.
+        broadcast = (try? c.decodeIfPresent(Broadcast.self, forKey: .broadcast)) ?? nil
+    }
+
+    /// Who sees "Deletar thread": shared/threadKill.ts `canKillThread`, as it is. With `can_kill`, your email (lower
+    /// case) is in it; without, you are the owner; with no email of yours, nobody. The server checks the same list.
+    static func canKill(_ epic: Epic, me: String?) -> Bool {
+        let email = (me ?? "").lowercased()
+        if email.isEmpty { return false }
+        let own = person(epic.owner)
+        return (epic.canKill ?? (own.map { [$0] } ?? [])).contains(email)
+    }
+
+    /// shared/threadKill.ts `person`: an email, in lower case; anything else is nobody.
+    private static func person(_ email: String?) -> String? {
+        guard let email, email.contains("@") else { return nil }
+        return email.lowercased()
     }
 
     /// The four statuses a thread shows (shared/epicStatus.ts, simplified).
@@ -595,7 +636,7 @@ struct DocVersion: Codable, Equatable, Identifiable {
     let size: Int?
 }
 
-/// A thread @vibe suggests (room-sidebar.suggestions).
+/// A thread chat suggests (room-sidebar.suggestions).
 struct Suggestion: Codable, Equatable {
     let title: String
     let tasks: [String]

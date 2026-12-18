@@ -33,17 +33,6 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/avatar", body: jpeg, contentType: "image/jpeg") as Result).avatar
     }
 
-    func setReadReceipts(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/read-receipts", json: ["on": on]) as Result).on
-    }
-
-    /// "Mostrar de onde envio minhas mensagens": from now on your messages keep the app they were sent from.
-    func setMessageVia(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/message-via", json: ["on": on]) as Result).on
-    }
-
     func setHandle(_ handle: String) async throws -> String {
         struct Result: Decodable { let handle: String }
         return try await (send("POST", "/api/me/handle", json: ["handle": handle]) as Result).handle
@@ -258,12 +247,69 @@ struct ChatAPI {
         return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
     }
 
+    static let audioLimit = 25 * 1024 * 1024
+    static func validAppFileID(_ id: String) -> Bool {
+        id.utf8.count == 16 && id.utf8.allSatisfy { (48 ... 57).contains($0) || (97 ... 102).contains($0) }
+    }
+
+    static func appAudioType(_ response: HTTPURLResponse) throws -> String {
+        guard (200 ..< 300).contains(response.statusCode),
+              let type = response.mimeType?.lowercased(),
+              ["audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"].contains(type) else {
+            throw APIError(status: response.statusCode, message: "audio unavailable")
+        }
+        guard response.expectedContentLength <= Int64(audioLimit) else { throw APIError(status: 413, message: "file over 25 MB") }
+        return type
+    }
+
+    private final class NoAudioRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    func roomAudio(_ room: String, id: String) async throws -> (String, Data) {
+        guard Self.validAppFileID(id) else { throw APIError(status: 400, message: "invalid file_id") }
+        var request = URLRequest(url: origin.appending(path: "/api/books/\(room)/files/\(id)"), timeoutInterval: 60)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (bytes, response) = try await session.bytes(for: request, delegate: NoAudioRedirect())
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        let type = try Self.appAudioType(http)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < Self.audioLimit else { throw APIError(status: 413, message: "file over 25 MB") }
+            data.append(byte)
+        }
+        return (type, data)
+    }
+
     /// A room file's bytes (images, audio, the viewer).
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
 
     // MARK: Apps and MCP connections (apps.*)
+
+    /// This person's current public link for a room app, if any.
+    func appShare(_ room: String, _ file: String) async throws -> AppShareLink? {
+        struct Result: Decodable { let link: AppShareLink? }
+        var query = URLComponents()
+        query.queryItems = [URLQueryItem(name: "book", value: room), URLQueryItem(name: "fid", value: file)]
+        return try await (get("/api/share?\(query.percentEncodedQuery ?? "")") as Result).link
+    }
+
+    func publishAppShare(_ room: String, _ file: String) async throws -> AppShareLink {
+        try await send("POST", "/api/share", json: ["book": room, "fid": file])
+    }
+
+    func revokeAppShare(_ token: String) async throws {
+        guard token.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
+            throw APIError(status: 400, message: String(localized: "Link público inválido"))
+        }
+        let _: Ignored = try await send("DELETE", "/api/share/\(token)", body: nil, contentType: nil)
+    }
 
     func connections(_ bookID: String) async throws -> [Connection] {
         struct Result: Decodable { let connections: [Connection] }
@@ -472,6 +518,18 @@ struct ChatAPI {
             throw APIError(status: http.statusCode, message: "HTTP \(http.statusCode)")
         }
         return data
+    }
+}
+
+struct AppShareLink: Decodable, Equatable {
+    let url: String
+    let token: String
+
+    /// The server only shares files named apps/<name>.html with this exact MIME.
+    static func appName(_ filename: String, type: String) -> String? {
+        guard type == "text/html",
+              let match = filename.wholeMatch(of: /apps\/([A-Za-z0-9_.-]{1,60})\.html/) else { return nil }
+        return String(match.1)
     }
 }
 
@@ -753,6 +811,12 @@ struct AgentsRoom: Decodable, Equatable {
     let machines: [Machine]?
     let personas: [Persona]?
     let callable: [Callable]?
+    struct Reading: Decodable, Equatable {
+        let id: String
+        let process: String?
+        let usage: InboxAgents.Usage?
+    }
+    var mine: [Reading]? = nil
 }
 
 /// An agent row with its context and limits (agents.context).
@@ -780,6 +844,7 @@ struct FullAgent: Decodable, Equatable, Identifiable {
     let machine: String?
     let delivery: Bool?
     let name: String?
+    var agent: String? = nil
     var key: String { id ?? "\(email)/\(name ?? who)" }
 }
 

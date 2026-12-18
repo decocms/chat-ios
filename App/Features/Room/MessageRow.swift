@@ -1,6 +1,39 @@
 import AVFoundation
 import SwiftUI
 
+enum RowAttention: Equatable {
+    case mention, wait
+
+    private static let tag = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#)
+
+    static func unanswered(_ messages: [Message], reader: String?, thread: String, room: String,
+                           waits: [Me.Wait], names: Set<String>, sendingThread: String?) -> [Int: Self] {
+        guard let reader, !reader.isEmpty, sendingThread != thread else { return [:] }
+        let pending = Set(waits.filter { $0.book_id == room }.map(\.ref))
+        var marks: [Int: Self] = [:]
+        for line in messages.reversed() where line.thread == thread && line.id > 0 && !line.deleted {
+            if line.author == reader {
+                if line.kind?.isEmpty != false { break }
+                continue
+            }
+            guard !line.quiet, line.tag != "call",
+                  !line.reactions.values.contains(where: { $0.contains(reader) }) else { continue }
+            if pending.contains("m\(line.id)") {
+                marks[line.id] = .wait
+            } else if line.text.contains("@"), let tag {
+                let text = line.text
+                let matches = tag.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                if matches.contains(where: { match in
+                    guard let range = Range(match.range, in: text) else { return false }
+                    let name = text[range].dropFirst().lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                    return names.contains(name)
+                }) { marks[line.id] = .mention }
+            }
+        }
+        return marks
+    }
+}
+
 struct MessageRow: View {
     let model: RoomModel
     var api: ChatAPI = ChatAPI(origin: URL(string: "https://chat.decocms.com")!, token: { "" })
@@ -8,6 +41,7 @@ struct MessageRow: View {
     var runs = 1
     let message: Message
     let grouped: Bool
+    var attention: RowAttention? = nil
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -26,7 +60,7 @@ struct MessageRow: View {
         if message.tag == "call" {
             callLine
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
-            // Reminders, @vibe notes: one discreet line (chat.notices).
+            // Reminders and notices from chat: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
                           : String.strippingMarkdownForPreview(message.text))
                 .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
@@ -59,11 +93,17 @@ struct MessageRow: View {
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
                     Button { onThread(epic.id) } label: {
                         HStack(spacing: 12) {
-                            Avatar(email: epic.owner ?? message.author, name: model.displayName(epic.owner ?? message.author),
-                                   photoVersion: model.avatars[epic.owner ?? message.author], size: 32)
+                            // A broadcast's thread has no owner: its sender's face.
+                            let face = epic.broadcast?.sender ?? epic.owner ?? message.author
+                            Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
                                     .multilineTextAlignment(.leading)
+                                // A broadcast's thread (in a DM, this card is the way into it): its own line.
+                                if let card = Broadcast.card(epic, me: model.me) {
+                                    Text(Broadcast.threadCardLine(card)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                                        .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
+                                }
                                 Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
                             }
                             Spacer(minLength: 0)
@@ -96,7 +136,7 @@ struct MessageRow: View {
         // Swipe left to reply (chat.swipe-reply). Horizontal only, so the
         // timeline still scrolls: a SwiftUI drag on every row took the scroll
         // on iOS 18+, so there it's a pan that begins only when the move is sideways.
-        .swipeToReply(dragX: $dragX) {
+        .swipeToReply(enabled: !model.book.isChatChannel, dragX: $dragX) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onReply()
         } settle: {
@@ -105,15 +145,18 @@ struct MessageRow: View {
         .background {
             // chat.scroll-anchor: the message a link pointed to, lit for a moment.
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
+            else if let attention { (attention == .wait ? Theme.warning : Theme.special).opacity(0.13) }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
-        // selecionar/encaminhar, editar e apagar (as suas).
+        // selecionar/encaminhar, editar (as suas) e apagar (as suas e as dos seus agents).
         .contextMenu {
             MessageMenu(
-                canThread: model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
-                hasHistory: message.edited || message.deleted,
-                canEdit: model.isMine(message) && !message.deleted,
+                canReply: !model.book.isChatChannel,
+                canThread: !model.book.isChatChannel && model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
+                hasHistory: !model.book.isChatChannel && (message.edited || message.deleted),
+                canEdit: !model.book.isChatChannel && model.isMine(message) && !message.deleted,
+                canDelete: model.canDelete(message),
                 act: act
             )
             .equatable()
@@ -245,6 +288,11 @@ struct MessageRow: View {
                         EmbedView(file: file, model: model, api: api)
                     } else if file.type.hasPrefix("audio/") {
                         AudioChip(file: file, room: model.book.id, api: api)
+                    } else if AppShareLink.appName(file.name, type: file.type) != nil {
+                        HStack(spacing: 6) {
+                            FileChip(file: file, room: model.book.id) { onFile(file) }
+                            AppShareButton(file: file.id, model: model, api: api, placement: "message")
+                        }
                     } else {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }
@@ -259,8 +307,9 @@ struct MessageRow: View {
     /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
     private func threadLine(_ epic: Epic) -> String {
         var parts: [String] = []
-        if epic.isDone { parts.append(String(localized: "✓ concluído")) }
-        if !epic.tasks.isEmpty { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
+        // A broadcast's state is on its own line (web ThreadCards): no "concluído" nor tasks here.
+        if epic.isDone, epic.broadcast == nil { parts.append(String(localized: "✓ concluído")) }
+        if !epic.tasks.isEmpty, epic.broadcast == nil { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
         let replies = model.counts[epic.id] ?? 0
         parts.append(replies == 1 ? String(localized: "1 resposta") : String(localized: "\(replies) respostas"))
         return parts.joined(separator: " · ")
@@ -278,7 +327,9 @@ struct MessageRow: View {
     /// corner (web Message.svelte). At 28 (stacked) the tile scales: corner 10, ✻ 14, the person's face 14, 4 out.
     @ViewBuilder private func face(size: CGFloat) -> some View {
         let small = size < 40
-        if message.isBot {
+        if message.author == OfficialChat.author {
+            OfficialChatFace(size: size)
+        } else if message.isBot {
             HookFace(path: message.botPicturePath(room: model.book.id), size: size)
         } else if message.isAgent {
             // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
@@ -354,13 +405,16 @@ struct MessageRow: View {
 private struct MessageMenu: View, Equatable {
     enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
 
+    let canReply: Bool
     let canThread: Bool
     let hasHistory: Bool
     let canEdit: Bool
+    let canDelete: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+        a.canReply == b.canReply && a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+            && a.canDelete == b.canDelete
     }
 
     var body: some View {
@@ -372,8 +426,10 @@ private struct MessageMenu: View, Equatable {
         }
         // Four in one row; the default style fits three and wraps. (iOS drops identifiers in here: tests go by label.)
         .controlGroupStyle(.compactMenu)
-        Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
-            .accessibilityIdentifier(A11y.Room.actionReply)
+        if canReply {
+            Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+                .accessibilityIdentifier(A11y.Room.actionReply)
+        }
         Button { act(.copyText) } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
             .accessibilityIdentifier(A11y.Room.actionCopyText)
         Button { act(.copyLink) } label: { Label("Copiar link", systemImage: "link") }
@@ -393,6 +449,8 @@ private struct MessageMenu: View, Equatable {
         if canEdit {
             Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Room.actionEdit)
+        }
+        if canDelete {
             Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
                 .accessibilityIdentifier(A11y.Room.actionDelete)
         }
@@ -571,8 +629,10 @@ extension View {
             .contentShape(.contextMenuPreview, LiftedShape(top: top))
     }
 
-    @ViewBuilder func swipeToReply(dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
-        if #available(iOS 18, *) {
+    @ViewBuilder func swipeToReply(enabled: Bool, dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
+        if !enabled {
+            self
+        } else if #available(iOS 18, *) {
             gesture(SideSwipe(dragX: dragX, reply: reply, settle: settle))
         } else {
             simultaneousGesture(

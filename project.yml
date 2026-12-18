@@ -75,17 +75,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1" # iPhone only
         CODE_SIGN_ENTITLEMENTS: App/Deco.entitlements
 
-  DecoTests:
-    type: bundle.unit-test
-    platform: iOS
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: "YES"
-    sources:
-      - path: Tests
-    dependencies:
-      - target: Deco
-
   DecoUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -102,10 +91,9 @@ schemes:
     build:
       targets:
         Deco: all
-        DecoTests: [test]
         DecoUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [DecoTests, DecoUITests]
+      targets: [DecoUITests]

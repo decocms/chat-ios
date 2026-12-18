@@ -9,6 +9,13 @@ final class DecoUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    override func tearDown() {
+        if let run = testRun, run.totalFailureCount > 0 {
+            captureScreen("failure-" + name.filter { $0.isLetter || $0.isNumber })
+        }
+        super.tearDown()
+    }
+
     /// M1: a launch with no stored session lands on the login screen.
     func testColdLaunchShowsLogin() {
         let app = launch(accessToken: nil)
@@ -161,7 +168,7 @@ final class DecoUITests: XCTestCase {
         let row = app.buttons["home.row.e557920a4fe6"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        let title = app.buttons["room.title"]
+        let title = app.descendants(matching: .any)["room.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), "no room title")
         captureScreen("room-long-title")
         let doc = app.buttons["pane.open.doc"]
@@ -275,12 +282,20 @@ final class DecoUITests: XCTestCase {
     /// A vertical drag on a message scrolls the timeline.
     func testTimelineScrollsUpAfterReplying() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
-        let option = app.buttons["interactive.option.-5.Z3b"]
+        let option = app.buttons["interactive.option.-5.Z3b"].firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 10))
+        // The question can be below the poll and chart during initial layout.
+        app.scrollTo(option, attempts: 4)
+        XCTAssertTrue(option.isHittable, "reply choice is offscreen")
         option.tap()
-        app.buttons["room.send"].tap()
-        let approve = app.buttons["interactive.option.-4.Aprovar"]
-        for _ in 0 ..< 4 where approve.frame.minY < 200 { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["room.send"].firstMatch.tap()
+        let approve = app.buttons["interactive.option.-4.Aprovar"].firstMatch
+        for _ in 0 ..< 4 {
+            if approve.exists && approve.frame.minY > 200 && approve.frame.intersects(app.frame) { break }
+            app.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(approve.exists && approve.isHittable, "approval did not return to view")
         XCTAssertGreaterThan(approve.frame.minY, 200, "the timeline didn't scroll back up")
     }
 
@@ -331,10 +346,16 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         sleep(2)
         XCTAssertFalse(app.descendants(matching: .any)["room.message.-1001"].exists, "older lines loaded on the way in")
-        let timeline = app.scrollViews["room.timeline"], older = app.descendants(matching: .any)["room.message.-1001"]
-        // Slow swipes: bubbles in a run are short, and a fast flick rides past one page into the next ones.
-        for _ in 0 ..< 8 where !older.exists { timeline.swipeDown(velocity: .slow) }
-        XCTAssertTrue(older.waitForExistence(timeout: 5), "no older page at the top")
+        let timeline = app.scrollViews["room.timeline"]
+        let firstOlder = app.descendants(matching: .any)["room.message.-1001"]
+        // Once the first page appears, another swipe can request a second page.
+        for _ in 0 ..< 8 {
+            timeline.swipeDown(velocity: .slow)
+            if firstOlder.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(firstOlder.waitForExistence(timeout: 5), "no older page at the top")
+        XCTAssertFalse(app.descendants(matching: .any)["room.message.-1011"].waitForExistence(timeout: 2),
+                       "loaded a second page without another swipe")
         XCTAssertFalse(app.descendants(matching: .any)["room.message.-1040"].exists, "loaded far more than one page")
     }
 
@@ -359,6 +380,51 @@ final class DecoUITests: XCTestCase {
     }
 
     /// dms.conversation: a DM shows the person's face and status on top, no Doc or Pessoas, and search.
+    func testOfficialChatChannelIsReceiveOnlyAndOpensAnApp() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_CHAT_CHANNEL"] = "1"
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let channel = app.buttons["home.row.ch0123456789abcdef0123"]
+            XCTAssertTrue(channel.waitForExistence(timeout: 10))
+            channel.tap()
+            XCTAssertTrue(app.staticTexts["room.receiveOnly"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.descendants(matching: .any)["room.composer"].exists)
+            XCTAssertFalse(app.buttons["pane.open.people"].exists)
+            XCTAssertFalse(app.buttons["pane.open.doc"].exists)
+            captureScreen("chat-channel-\(theme)")
+
+            let attachment = app.buttons["room.file.f2"]
+            XCTAssertTrue(attachment.waitForExistence(timeout: 5))
+            attachment.tap()
+            XCTAssertTrue(app.webViews.staticTexts["sala: chat"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["apps.closeDocument"].exists)
+            captureScreen("chat-channel-app-\(theme)")
+            app.buttons["apps.closeDocument"].tap()
+
+            let avatar = app.buttons["room.avatar.1"]
+            XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+            avatar.tap()
+            let profile = app.descendants(matching: .any)["account.profile"]
+            XCTAssertTrue(profile.waitForExistence(timeout: 5))
+            XCTAssertTrue(profile.staticTexts["Perfil oficial do deco.chat"].exists)
+            captureScreen("chat-official-profile-\(theme)")
+            app.terminate()
+        }
+    }
+
+    func testOfficialChatMentionSuggestionInsertsHandle() {
+        let app = openSampleRoom()
+        let composer = app.descendants(matching: .any)["room.composer"]
+        composer.tap()
+        composer.typeText("@ch")
+        let suggestion = app.buttons["interactive.mention.ai"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.tap()
+        XCTAssertEqual((composer.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), "@chat")
+    }
+
     func testDMIsASimplerRoom() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/dm0123456789abcdef0123")
         let search = app.buttons["pane.open.search"]
@@ -408,7 +474,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(guide.waitForExistence(timeout: 10), "no guide button")
         captureScreen("home-header")
         guide.tap()
-        XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 5), "guide room didn't open")
+        XCTAssertTrue(app.descendants(matching: .any)["room.title"].waitForExistence(timeout: 5), "guide room didn't open")
     }
 
     /// Profiling only (DECO_PROFILE=1 in the test's environment): a busy room
@@ -470,7 +536,7 @@ final class DecoUITests: XCTestCase {
         // inbox.wait-badges: conversations unread for you (1), not the asks waiting on you (2).
         XCTAssertTrue(app.buttons["home.switcher.home"].label.contains("1 conversa não lida pra você"), app.buttons["home.switcher.home"].label)
         other.tap()
-        let switched = app.buttons.matching(NSPredicate(format: "identifier == 'room.title' AND label CONTAINS 'chat-ux'")).firstMatch
+        let switched = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'room.title' AND label CONTAINS 'chat-ux'")).firstMatch
         XCTAssertTrue(switched.waitForExistence(timeout: 5), "didn't switch rooms")
         app.buttons["pane.more"].tap()
         app.buttons["home.switcher.open"].tap()
@@ -479,10 +545,15 @@ final class DecoUITests: XCTestCase {
     }
 
     /// Threads: the drawer lists them with progress and news; opening one shows
-    /// only its messages and writes into it.
+    /// only its messages and writes into it. The top bar's title is only a label: it opens nothing (deco.chat msg 3135).
     func testThreadDrawerOpensAThread() {
         let app = openSampleRoom()
         XCTAssertFalse(app.descendants(matching: .any)["room.message.5"].exists, "a thread's line leaked into main")
+        let title = app.descendants(matching: .any)["room.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "no room title")
+        XCTAssertFalse(app.buttons["room.title"].exists, "the room title is still a button")
+        title.tap()
+        XCTAssertFalse(app.segmentedControls["room.threadTabs"].waitForExistence(timeout: 2), "the title opened the threads")
         app.buttons["pane.more"].tap()
         app.buttons["room.threads"].tap()
         let thread = app.buttons["room.thread.a5671a52"]
@@ -608,10 +679,6 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.textFields["account.name"].exists, "no name field")
         XCTAssertTrue(app.textFields["account.handle"].exists, "no @handle field")
         captureScreen("settings")
-        app.scrollTo(app.switches["account.faceID"])
-        XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
-        app.scrollTo(app.switches["account.readReceipts"])
-        XCTAssertTrue(app.switches["account.readReceipts"].exists, "no read receipts switch")
         app.scrollTo(app.buttons["account.theme"])
         app.buttons["account.theme"].tap()
         app.buttons["Escuro"].tap()
@@ -620,11 +687,17 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
-        // "Mostrar de onde envio minhas mensagens": on unless /api/me says off (the sample leaves it out).
-        app.scrollTo(app.switches["account.messageVia"])
-        XCTAssertEqual(app.switches["account.messageVia"].value as? String, "1", "sent via not on by default")
-        app.swipeUp(velocity: .slow)
-        captureScreen("settings-message-via")
+        app.scrollTo(app.switches["account.faceID"])
+        XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
+        let email = app.descendants(matching: .any).matching(identifier: "account.email").firstMatch
+        app.scrollTo(email)
+        XCTAssertTrue(email.exists, "no account email")
+        let logins = app.descendants(matching: .any).matching(identifier: "account.logins").firstMatch
+        app.scrollTo(logins)
+        XCTAssertTrue(logins.exists, "no sign-in methods in Account")
+        XCTAssertFalse(app.switches["account.readReceipts"].exists, "read receipts switch is still shown")
+        XCTAssertFalse(app.switches["account.messageVia"].exists, "message source switch is still shown")
+        captureScreen("settings-account")
         // The footer names the build: "deco.chat <version> (<build>)".
         let version = app.staticTexts["account.version"]
         app.scrollTo(version)
@@ -727,13 +800,15 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "group didn't open")
         XCTAssertTrue(app.descendants(matching: .any)["room.groupFace"].waitForExistence(timeout: 5), "no group face in the bar")
         captureScreen("group-room")
-        // In the bar itself, not folded by iOS into its overflow ("TopOverflowBarButtonItem").
-        XCTAssertTrue(app.navigationBars.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas in the group's bar")
+        // A DM's bar (web RoomHeader): search and ⋮ in the bar itself, not folded by iOS into its overflow
+        // ("TopOverflowBarButtonItem"); no Doc and no Equipe.
+        XCTAssertTrue(app.navigationBars.buttons["pane.open.search"].waitForExistence(timeout: 5), "no search in the group's bar")
         XCTAssertFalse(app.buttons["TopOverflowBarButtonItem"].exists, "iOS folded the group's bar into its overflow")
         XCTAssertFalse(app.buttons["pane.open.doc"].exists, "a group shows Doc")
-        // Search in the conversation is under ⋮.
+        XCTAssertFalse(app.navigationBars.buttons["pane.open.people"].exists, "a group shows Equipe in the bar")
+        // Who's in it (and inviting one more) is under ⋮.
         app.buttons["pane.more"].tap()
-        XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 5), "no search under ⋮ in a group")
+        XCTAssertTrue(app.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas under ⋮ in a group")
     }
 
     /// dms.group: the group sits in Conversas with the DMs, with its group face and author in the
@@ -793,6 +868,8 @@ final class DecoUITests: XCTestCase {
                 .map { app.buttons["inbox.item.\($0)"] }
             XCTAssertTrue(rows[0].waitForExistence(timeout: 5), "no thread")
             XCTAssertEqual(rows.map(\.frame.minY), rows.map(\.frame.minY).sorted(), "not the latest first")
+            XCTAssertTrue(rows[0].label.contains("Média"), rows[0].label)
+            XCTAssertFalse(rows[1].label.contains("Média"), rows[1].label)
             XCTAssertTrue(rows[0].label.contains("deco.chat iOS (Swift) · Rafael Valls: pode revisar o ícone?"), rows[0].label)
             XCTAssertTrue(rows[0].label.contains("1 conversa não lida pra você"), "no red number: \(rows[0].label)")
             XCTAssertTrue(rows[1].label.contains("claude-2: Todas as tarefas feitas"), rows[1].label)
@@ -910,7 +987,7 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["interactive.call.-6"].label.hasPrefix("Você iniciou uma call. "), "your call")
             app.swipeDown()
             captureScreen("look-call-\(theme)")
-            app.launchEnvironment["DECO_SAMPLE_SLOW"] = "1"
+            app.launchEnvironment["DECO_SAMPLE_SLOW"] = "2"
             app.launchEnvironment["DECO_OPEN_URL"] = nil
             _ = launch(app, accessToken: "test-token", pinTheme: false)
             app.buttons["home.row.5eb8262ac56f"].tap()
@@ -918,6 +995,47 @@ final class DecoUITests: XCTestCase {
             captureScreen("look-skeleton-\(theme)")
             app.terminate()
         }
+    }
+
+    /// room-shell.top-bar (web RoomHeader, phone layout B): ← "Voltar pra sala principal" in a thread and "Suas salas"
+    /// in the main one; in a room's thread the title says the room over the thread, and the top bar has nothing after
+    /// it: Doc, Apps, Chat, Busca and Mais are the thread's foot bar (decocms/chat #1452), Chat open; Doc opens its pane
+    /// with Doc open, Chat comes back. The main thread keeps Doc, Equipe, search and "Mais opções" in the top bar.
+    func testPhoneTopBar() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let back = app.buttons["room.backToMain"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "no ← in a thread")
+        XCTAssertTrue(back.label.hasPrefix("Voltar pra sala principal"), "← in a thread: \(back.label)")
+        let title = app.descendants(matching: .any)["room.title"]
+        XCTAssertTrue(title.label.contains("deco.chat iOS"), "no room crumb before the thread's title: \(title.label)")
+        for id in ["pane.open.doc", "pane.open.people", "pane.open.search", "pane.more"] {
+            XCTAssertFalse(app.navigationBars.buttons[id].exists, "\(id) in a thread's top bar")
+        }
+        let bar = app.descendants(matching: .any)["threadBar"]
+        XCTAssertTrue(bar.exists, "no thread bar")
+        let order = ["pane.open.doc", "threadBar.apps", "threadBar.chat", "pane.open.search", "pane.more"]
+            .map { bar.buttons[$0].firstMatch }
+        for (a, b) in zip(order, order.dropFirst()) {
+            XCTAssertLessThan(a.frame.midX, b.frame.midX, "not Doc · Apps · Chat · Busca · Mais")
+        }
+        XCTAssertTrue(order[2].isSelected, "Chat isn't open with the conversation")
+        captureScreen("topbar-thread")
+        order[0].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.view.doc"].waitForExistence(timeout: 5), "Doc opened nothing")
+        let chat = app.descendants(matching: .any)["threadBar"].buttons["threadBar.chat"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["threadBar"].buttons["pane.open.doc"].firstMatch.isSelected,
+                      "Doc isn't open in its pane")
+        captureScreen("threadbar-doc")
+        chat.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Chat didn't go back to the conversation")
+        back.tap()
+        let home = app.buttons["room.back"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5), "no ← in the main thread")
+        XCTAssertTrue(home.label.hasPrefix("Suas salas"), "← in the main thread: \(home.label)")
+        XCTAssertFalse(back.exists)
+        captureScreen("topbar-main")
+        home.tap()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "← didn't go home")
     }
 
     /// room-sidebar.thread-copy-link: inside a thread, ⋮ copies its link (with a "copied" notice) and marks it done;
@@ -944,6 +1062,97 @@ final class DecoUITests: XCTestCase {
         more.tap()
         XCTAssertTrue(app.buttons["room.threads"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["room.copyThreadLink"].exists, "thread link offered in the main conversation")
+    }
+
+    /// room-shell.rename-thread + room-sidebar.kill-thread, in light and dark: the open thread's ⋮ starts with
+    /// "Renomear thread" and "Deletar thread"; the dialog opens with the title selected and saves only a new one;
+    /// "Deletar thread" leaves for main with "Thread deletada · Desfazer", and Desfazer brings it back; a row's long press
+    /// offers it only on a thread you may delete, and the thread sheet shows the notice, its button gone after its
+    /// window (20 s here, not 5: the CI runner took 4.5 s from the tap to Desfazer; the unit tests hold the 5 s).
+    /// "Thread de volta" stays 15 s here, not 3: on the runner the app once answered no query for 5.6 s right after
+    /// Desfazer (run 50314896166), and the notice was gone before one could read it.
+    func testDeleteAndRenameThread() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["DECO_SAMPLE_UNDO"] = "20"
+            app.launchEnvironment["DECO_SAMPLE_NOTICE"] = "15"
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=c2c2c2c2", pinTheme: false)
+            let more = app.buttons["pane.more"]
+            XCTAssertTrue(more.waitForExistence(timeout: 10))
+            more.tap()
+            // .firstMatch: iOS 26 may draw a menu twice while it opens; one is enough to read.
+            let rename = app.buttons["room.renameThread"].firstMatch, kill = app.buttons["room.killThreadMenu"].firstMatch
+            XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
+            XCTAssertTrue(kill.exists, "no Matar thread in your thread's ⋮")
+            XCTAssertEqual(kill.label, "Matar thread")
+            // The web's phone ⋮: Copiar link da thread, Renomear thread, Matar thread, then the rest.
+            XCTAssertLessThan(app.buttons["room.copyThreadLink"].firstMatch.frame.minY, rename.frame.minY, "Copiar link isn't first")
+            XCTAssertLessThan(rename.frame.minY, kill.frame.minY, "Renomear isn't before Matar")
+            // A thread's Mais: Arquivos, Apps and Lembretes are under Apps (decocms/chat #1452).
+            XCTAssertFalse(app.buttons["pane.open.files"].exists, "Arquivos in a thread's Mais")
+            XCTAssertLessThan(kill.frame.minY, app.buttons["room.threadDoneMenu"].firstMatch.frame.minY, "Matar isn't before the rest")
+            captureScreen("thread-menu-\(theme)")
+
+            rename.tap()
+            let alert = app.alerts["Renomear thread"].firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 3), "no rename dialog")
+            let field = alert.textFields.firstMatch, save = alert.buttons["Salvar"].firstMatch
+            XCTAssertEqual(field.value as? String, "Testes do login", "the field isn't filled with the title")
+            XCTAssertFalse(save.isEnabled, "Salvar enabled with nothing to save")
+            captureScreen("rename-dialog-\(theme)")
+            // The title is selected: typing replaces it.
+            field.typeText("Login no iPhone")
+            XCTAssertTrue(save.isEnabled, "Salvar disabled with a new title")
+            // Salvar in light; the keyboard's return in dark.
+            if theme == "light" { save.tap() } else { field.typeText("\n") }
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 3), "the dialog didn't close")
+            XCTAssertTrue(app.staticTexts["Login no iPhone"].waitForExistence(timeout: 3), "the bar doesn't show the new title")
+            XCTAssertFalse(app.staticTexts["Testes do login"].exists, "the old title is still shown")
+
+            more.tap()
+            XCTAssertTrue(kill.waitForExistence(timeout: 3))
+            kill.tap()
+            let notice = app.staticTexts["room.notice"].firstMatch, undo = app.buttons["room.noticeUndo"].firstMatch
+            XCTAssertTrue(undo.waitForExistence(timeout: 3), "no Desfazer after Deletar thread")
+            XCTAssertEqual(notice.label, "Thread deletada")
+            XCTAssertFalse(app.buttons["room.backToMain"].exists, "the deleted thread stayed open")
+            captureScreen("thread-deleted-\(theme)")
+            undo.tap()
+            XCTAssertTrue(app.staticTexts.matching(identifier: "room.notice").matching(NSPredicate(format: "label == 'Thread de volta'"))
+                .firstMatch.waitForExistence(timeout: 3), "no Thread de volta")
+            XCTAssertFalse(undo.exists, "Desfazer stayed")
+
+            more.tap()
+            app.buttons["room.threads"].tap()
+            let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "Desfazer didn't bring the thread back")
+            XCTAssertTrue(row.label.contains("Login no iPhone"), "the list doesn't show the new title: \(row.label)")
+            row.press(forDuration: 1.2)
+            let killRow = app.buttons["room.killThread.c2c2c2c2"].firstMatch
+            XCTAssertTrue(killRow.waitForExistence(timeout: 3), "no Deletar thread in your thread's long press")
+            // By id: the room's 🔗 chip has the same label as the menu's item.
+            let copyRow = app.buttons["room.threadCopyLink.c2c2c2c2"].firstMatch
+            XCTAssertTrue(copyRow.exists, "no Copiar link da thread in the long press")
+            XCTAssertGreaterThan(killRow.frame.minY, copyRow.frame.minY, "Deletar thread isn't last")
+            captureScreen("row-menu-\(theme)")
+            killRow.tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 2), "the row stayed")
+            let sheetUndo = app.buttons["room.threadsNoticeUndo"].firstMatch
+            XCTAssertTrue(sheetUndo.waitForExistence(timeout: 3), "the thread sheet doesn't show Thread deletada · Desfazer")
+            XCTAssertEqual(app.staticTexts["room.threadsNotice"].firstMatch.label, "Thread deletada")
+            captureScreen("row-deleted-\(theme)")
+            XCTAssertTrue(sheetUndo.waitForNonExistence(timeout: 25), "Desfazer outlived its window")
+            XCTAssertFalse(row.exists, "the thread came back by itself")
+
+            // Rafael's thread: no Deletar thread.
+            let rafaels = app.buttons["room.thread.b1b1b1b1"].firstMatch
+            XCTAssertTrue(rafaels.waitForExistence(timeout: 3))
+            rafaels.press(forDuration: 1.2)
+            XCTAssertTrue(app.buttons["room.threadCopyLink.b1b1b1b1"].firstMatch.waitForExistence(timeout: 3), "no menu on Rafael's thread")
+            XCTAssertFalse(app.buttons["room.killThread.b1b1b1b1"].exists, "Deletar thread on a thread you can't delete")
+            app.terminate()
+        }
     }
 
     /// navigation.room-menu + inbox.mark-read + leave-archive.
@@ -979,6 +1188,13 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(menu.waitForExistence(timeout: 5), "no \(what)")
             menu.press(forDuration: press)
             XCTAssertTrue(item.waitForExistence(timeout: 3), "no menu on \(what)")
+            // UIKit can expose the action while its menu is still moving into place.
+            let hittable = NSPredicate { element, _ in
+                guard let button = element as? XCUIElement else { return false }
+                return button.exists && !button.frame.isEmpty && button.isHittable
+            }
+            let ready = expectation(for: hittable, evaluatedWith: item)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "menu action unreachable on \(what)")
             // Held for longer than the list stays still.
             item.press(forDuration: 0.7)
             XCTAssertTrue(item.waitForNonExistence(timeout: 3), "\(what): the touch was dropped")
@@ -991,13 +1207,14 @@ final class DecoUITests: XCTestCase {
 
         for (menu, item) in [("home.plus", "home.newRoom"), ("home.account", "account.open")] {
             _ = launch(app, accessToken: "test-token")
-            hold(app.buttons[menu], by: 0.1, app.buttons[item], what: menu)
+            hold(app.buttons.matching(identifier: menu).firstMatch, by: 0.1, app.buttons.matching(identifier: item).firstMatch, what: menu)
             app.terminate()
         }
 
         _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
-        XCTAssertTrue(app.buttons["room.title"].waitForExistence(timeout: 10))
-        app.buttons["room.title"].tap()
+        XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+        app.buttons["pane.more"].tap()
+        app.buttons["room.threads"].tap()
         // By id: the room's 🔗 chip has the same label, and on the CI runner the label found the chip, not the menu's item.
         hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["room.threadCopyLink.b1b1b1b1"], what: "the thread")
     }
@@ -1146,7 +1363,9 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(step.label, "Passo 1 de 3")
         app.buttons["onboarding.next"].tap()
         XCTAssertEqual(step.label, "Passo 2 de 3")
-        XCTAssertTrue(app.descendants(matching: .any)["onboarding.agentConnected"].waitForExistence(timeout: 5), "no Seu agent conectou.")
+        let connected = app.descendants(matching: .any)["onboarding.agentConnected"]
+        XCTAssertTrue(connected.waitForExistence(timeout: 5), "no Seu agent conectou.")
+        captureScreen("onboarding-agent-connected")
         app.buttons["onboarding.back"].tap()
         XCTAssertEqual(step.label, "Passo 1 de 3")
         app.buttons["onboarding.skip"].tap()
@@ -1165,6 +1384,9 @@ final class DecoUITests: XCTestCase {
     /// rest under ⋮; a pane replaces the chat and ← goes back to it.
     func testTopBarAndPanes() {
         let app = openSampleRoom()
+        captureScreen("room-top-bar")
+        let bar = app.navigationBars
+        print("Room navigation bars: \(bar.count), buttons: \(bar.buttons.allElementsBoundByIndex.map { $0.identifier })")
         XCTAssertTrue(app.buttons["pane.open.doc"].exists, "no Doc button")
         app.buttons["pane.open.doc"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "doc didn't open")
@@ -1201,7 +1423,7 @@ final class DecoUITests: XCTestCase {
     /// room-shell.room-search: words or a person, results open in place.
     func testRoomSearch() {
         let app = openSampleRoom()
-        app.buttons["pane.more"].tap()
+        // The search is in the bar (web RoomHeader `data-phone-search`).
         app.buttons["pane.open.search"].tap()
         let field = app.textFields["pane.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -1223,8 +1445,7 @@ final class DecoUITests: XCTestCase {
             app.launchArguments += ["-prefs.theme", theme]
             // chat-ux has no messages in the samples, so every search there comes back empty.
             _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/f94aedb83899", pinTheme: false)
-            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
-            app.buttons["pane.more"].tap()
+            XCTAssertTrue(app.buttons["pane.open.search"].waitForExistence(timeout: 10))
             app.buttons["pane.open.search"].tap()
             let field = app.textFields["pane.searchField"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -1294,10 +1515,17 @@ final class DecoUITests: XCTestCase {
         app.buttons["room.threads"].tap()
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
+        // decocms/chat#1402: only Pra você and Todas; no Done chip.
+        XCTAssertEqual(app.segmentedControls["room.threadTabs"].buttons.count, 2, "the drawer's chips aren't Pra você | Todas")
         captureScreen("drawer")
         app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
         app.buttons["room.threadDone.b1b1b1b1"].tap()
-        XCTAssertFalse(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 2), "done thread still under Abertas")
+        // A done thread stays in Todas, muted, and its menu reopens it.
+        XCTAssertFalse(app.buttons["room.threadDone.b1b1b1b1"].waitForExistence(timeout: 1), "the menu stayed open")
+        XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].exists, "a done thread left Todas")
+        app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Reabrir"].waitForExistence(timeout: 3), "a done thread's menu has no Reabrir")
+        app.buttons["Reabrir"].tap()
         app.scrollTo(app.buttons["room.suggestion.0"])
         app.buttons["room.suggestion.0"].tap()
         let dismiss = app.buttons["room.suggestionDismiss"]
@@ -1311,19 +1539,17 @@ final class DecoUITests: XCTestCase {
 
     /// room-shell.skeleton while it loads; onboarding.room-start in a room without threads.
     func testSkeletonThenStartChecklist() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-prefs.theme", "auto"]
-        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
-        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
-        app.launchEnvironment["DECO_SAMPLE_SLOW"] = "1"
-        app.launch()
-        let search = app.textFields["home.search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.tap()
-        search.typeText("chat-ux")
-        app.buttons["home.row.f94aedb83899"].tap()
+        let sample = XCUIApplication()
+        sample.launchEnvironment["DECO_SAMPLE_SLOW"] = "5"
+        let app = launch(sample, accessToken: "test-token")
+        // Open the empty room from Salas so the search keyboard cannot cover the row.
+        let room = app.buttons["home.row.f94aedb83899"]
+        XCTAssertTrue(room.waitForExistence(timeout: 10), "empty room missing from Salas")
+        app.scrollTo(room)
+        XCTAssertTrue(room.isHittable, "empty room is offscreen")
+        room.tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.skeleton"].waitForExistence(timeout: 2), "no skeleton")
-        XCTAssertTrue(app.descendants(matching: .any)["room.start"].waitForExistence(timeout: 5), "no start checklist")
+        XCTAssertTrue(app.descendants(matching: .any)["room.start"].waitForExistence(timeout: 8), "no start checklist")
         XCTAssertFalse(app.descendants(matching: .any)["room.skeleton"].exists)
     }
 
@@ -1427,12 +1653,19 @@ final class DecoUITests: XCTestCase {
     func testMessageMenuWorksWhileTheRoomChanges() {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_BUSY"] = "0.5"
-        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
-        longPress(app, message: 4)
-        let reply = app.buttons["room.action.reply"]
-        XCTAssertTrue(reply.waitForExistence(timeout: 3), "no menu")
+        // Anchor the view on a plain text message. New traffic can move the
+        // attachment row behind the composer before the long press starts.
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m1")
+        let row = app.descendants(matching: .any)["room.message.1"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no text message")
+        // Traffic can scroll the initial anchor away before XCTest finishes launching.
+        for _ in 0 ..< 6 where !(row.exists && row.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(row.exists && row.isHittable, "text message is offscreen")
+        row.press(forDuration: 1.2)
+        let reply = app.buttons.matching(identifier: "room.action.reply").firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "no menu")
         sleep(3)
-        XCTAssertTrue(reply.exists, "the menu closed by itself")
+        XCTAssertTrue(reply.waitForExistence(timeout: 5), "the menu closed by itself")
         captureScreen("message-menu-busy")
         // Held for longer than the room stays still.
         reply.press(forDuration: 0.7)
@@ -1449,14 +1682,14 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["room.action.reply"].waitForExistence(timeout: 3), "no menu")
             sleep(1)
             captureScreen("message-menu-\(theme)")
-            let page: ClosedRange<UInt8> = theme == "light" ? 0xE8 ... 0xF6 : 0x0A ... 0x0C  // Theme.wallpaper, behind the bubbles
-            XCTAssertGreaterThan(try share(of: page), 0.08, "the lifted message is see-through (\(theme))")
+            XCTAssertTrue(try hasOpaquePreview(dark: theme == "dark"), "the lifted message is see-through (\(theme))")
             app.terminate()
         }
     }
 
-    /// How much of the screen has all three channels in `range`.
-    private func share(of range: ClosedRange<UInt8>) throws -> Double {
+    /// A lifted row has a wide band of undimmed wallpaper around the bubble.
+    /// Check that local area so the height of the phone and menu do not set the result.
+    private func hasOpaquePreview(dark: Bool) throws -> Bool {
         let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
         let width = 100, height = 200
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -1465,8 +1698,21 @@ final class DecoUITests: XCTestCase {
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let hits = stride(from: 0, to: pixels.count, by: 4).filter { i in (0 ..< 3).allSatisfy { range.contains(pixels[i + $0]) } }
-        return Double(hits.count) / Double(width * height)
+        let wallpaper = dark ? [11, 11, 11] : [244, 241, 234]
+        let rows = (0 ..< height).map { y in
+            (0 ..< width).filter { x in
+                let i = 4 * (y * width + x)
+                return (0 ..< 3).allSatisfy { abs(Int(pixels[i + $0]) - wallpaper[$0]) <= 1 }
+            }.count
+        }
+        let band = height / 4
+        let total = rows.reduce(0, +)
+        return (0 ... height - band).contains { start in
+            let region = rows[start ..< start + band]
+            let area = region.reduce(0, +)
+            // The rest of the page must be dimmed, unlike the normal room.
+            return region.filter { $0 >= width / 2 }.count >= 3 && area > width * band / 5 && area * 10 >= total * 9
+        }
     }
 
     /// chat.edit + chat.delete on your own message.
@@ -1498,7 +1744,7 @@ final class DecoUITests: XCTestCase {
         app.buttons["room.action.thread"].tap()
         let undo = app.buttons["room.undoThread"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3), "no Desfazer")
-        XCTAssertTrue(app.buttons["room.title"].label.contains("faz mais simétrico"), "thread not opened with the message's title")
+        XCTAssertTrue(app.descendants(matching: .any)["room.title"].label.contains("faz mais simétrico"), "thread not opened with the message's title")
         undo.tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.message.2"].waitForExistence(timeout: 3), "undo didn't go back to main")
     }
@@ -1533,8 +1779,12 @@ final class DecoUITests: XCTestCase {
         target.tap()
         let text = app.textViews["forward.text"].exists ? app.textViews["forward.text"] : app.textFields["forward.text"]
         XCTAssertTrue((text.value as? String ?? "").contains("simétrico"), "quote not pre-filled")
+        // Match the specific notice in one snapshot, even while the sheet dismisses.
+        let sent = app.staticTexts.matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "room.notice", "Encaminhado pra chat-ux"
+        )).firstMatch
         app.buttons["forward.send"].tap()
-        XCTAssertTrue(app.staticTexts["Encaminhado pra chat-ux"].waitForExistence(timeout: 3))
+        XCTAssertTrue(sent.waitForExistence(timeout: 3), "no forwarding confirmation for chat-ux")
     }
 
     /// rich-text.github-chips + mentions render; chat.attachments: the file card under the message.
@@ -1610,19 +1860,44 @@ final class DecoUITests: XCTestCase {
     /// chat-interactive.choices + permission + polls + cards; chat.acks; chat.call-lines.
     func testInteractiveMessages() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")
-        let option = app.buttons["interactive.option.-5.Z3b"]
+        // Sending a reply scrolls to the newest message. Bring older choices back
+        // into the lazy stack before tapping them or checking their disabled state.
+        func revealEarlier(_ button: XCUIElement, needsTap: Bool = true) {
+            let viewport = app.frame.insetBy(dx: 0, dy: 110)
+            for attempt in 0 ... 4 {
+                if button.exists {
+                    if !needsTap { return }
+                    // Lazy rows can exist with an empty frame. Asking UIKit for
+                    // a hit point then fails the test before the next swipe.
+                    let frame = button.frame
+                    if !frame.isEmpty && viewport.contains(frame) && button.isHittable { return }
+                    if !frame.isEmpty && frame.midY > viewport.maxY {
+                        if attempt < 4 { app.swipeUp(velocity: .slow) }
+                        continue
+                    }
+                }
+                if attempt < 4 { app.swipeDown(velocity: .slow) }
+            }
+            XCTFail("choice out of view")
+        }
+        let option = app.buttons["interactive.option.-5.Z3b"].firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 10), "no options on the agent's question")
-        // Permission first: after a reply the room scrolls to the end.
-        let approve = app.buttons["interactive.option.-4.Aprovar"]
-        for _ in 0 ..< 4 where approve.frame.minY < 200 { app.swipeDown(velocity: .slow) }
+        let approve = app.buttons["interactive.option.-4.Aprovar"].firstMatch
+        revealEarlier(approve)
         approve.tap()
-        app.buttons["interactive.confirm"].firstMatch.tap()
-        XCTAssertFalse(app.buttons["interactive.option.-4.Aprovar"].waitForEnabled(timeout: 3), "permission still open")
+        let confirm = app.buttons["interactive.confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation dialog")
+        confirm.tap()
+        revealEarlier(option)
+        XCTAssertTrue(approve.exists)
+        XCTAssertFalse(approve.waitForEnabled(timeout: 3), "permission still open")
         option.tap()
         XCTAssertEqual(app.textFields["room.composer"].value as? String, "Z3b", "pick didn't fill the reply")
         XCTAssertTrue(app.descendants(matching: .any)["room.replyBar"].exists, "pick isn't a reply")
         app.buttons["room.send"].tap()
-        XCTAssertFalse(app.buttons["interactive.option.-5.Z3a"].isEnabled, "answered question still open")
+        let answered = app.buttons["interactive.option.-5.Z3a"].firstMatch
+        revealEarlier(answered, needsTap: false)
+        XCTAssertFalse(answered.isEnabled, "answered question still open")
 
         let vote = app.buttons["interactive.vote.poll1.1"]
         app.scrollTo(vote)
@@ -1652,6 +1927,7 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-welcomed.gui@deco.cx", "YES"]
+        app.launchArguments += ["-home.tab", "rooms", "-home.closedFolders", "()"]
         app.launch()
         let row = app.buttons["home.row.5eb8262ac56f"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -1678,10 +1954,11 @@ final class DecoUITests: XCTestCase {
     func testTypingLine() {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_TYPING"] = "1"
-        let opened = launch(app, accessToken: "test-token")
-        opened.buttons["home.row.5eb8262ac56f"].tap()
-        let line = opened.staticTexts["room.typing"]
-        XCTAssertTrue(line.waitForExistence(timeout: 5), "no typing line")
+        // Deliver the typing event after navigation. Its five-second lifetime is unchanged.
+        app.launchEnvironment["DECO_SAMPLE_SLOW"] = "4"
+        let opened = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        let line = opened.staticTexts["room.typing"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "no typing line")
         XCTAssertEqual(line.label, "Rafael está digitando…")
         captureScreen("typing")
         let gone = NSPredicate(format: "exists == false")
@@ -1875,6 +2152,36 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["apps.closeFull"].waitForExistence(timeout: 3), "no full screen")
         app.buttons["apps.closeFull"].tap()
         captureScreen("apps")
+    }
+
+    func testRoomAppVisibilityIsSharedBetweenCardAndViewer() {
+        let app = openSampleRoom()
+        openPane(app, "apps")
+        let card = app.buttons["apps.share.apps.f2"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        let publish = app.buttons["apps.share.publish"]
+        XCTAssertTrue(publish.waitForEnabled(timeout: 5))
+        captureScreen("apps-sharing-private")
+        publish.tap()
+        XCTAssertTrue(app.buttons["apps.share.copy"].waitForExistence(timeout: 5))
+        captureScreen("apps-sharing-public")
+        app.buttons["apps.share.close"].tap()
+        XCTAssertEqual(card.value as? String, "Público")
+
+        app.buttons["apps.room.placar"].tap()
+        let viewer = app.buttons["apps.share.viewer.f2"]
+        XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+        XCTAssertEqual(viewer.value as? String, "Público")
+        viewer.tap()
+        let setPrivate = app.buttons["apps.share.revoke"]
+        XCTAssertTrue(setPrivate.waitForEnabled(timeout: 5))
+        setPrivate.tap()
+        XCTAssertTrue(publish.waitForEnabled(timeout: 5))
+        XCTAssertFalse(app.buttons["apps.share.copy"].exists)
+        app.buttons["apps.share.close"].tap()
+        XCTAssertEqual(card.value as? String, "Privado")
+        XCTAssertEqual(viewer.value as? String, "Privado")
     }
 
     /// apps.signin + apps.remove

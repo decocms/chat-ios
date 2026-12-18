@@ -1,5 +1,46 @@
 import SwiftUI
 
+/// Match web waitAsk: only questions, blockers, requests, reviews and broadcasts show a pill. A broadcast (a `c` wait,
+/// Broadcast.swift) is a person's ask: medium, its next step "Marcar como feito" or "Marcar como ciente".
+struct InboxRequest {
+    let wait: Me.Wait
+    let high: Bool
+
+    static func best(for item: InboxThread, in waits: [Me.Wait]) -> Self? {
+        var best: Self?
+        for wait in waits where wait.book_id == item.book_id && wait.thread == item.thread {
+            let high: Bool
+            switch wait.ref.prefix(1) {
+            case "a", "b": high = true
+            case "m", "t", "c": high = false
+            default: continue
+            }
+            if let previous = best {
+                if previous.high && !high { continue }
+                if previous.high == high && previous.wait.ts >= wait.ts { continue }
+            }
+            best = Self(wait: wait, high: high)
+        }
+        return best
+    }
+
+    /// The ask in words: a broadcast's wait text is machine-readable (`mode|due`), so it reads as its label
+    /// ("Comunicado de Ana · prazo sex., 19/12").
+    var text: String { Broadcast.waitLabel(wait) ?? wait.text ?? "" }
+
+    var next: String {
+        switch wait.ref.prefix(1) {
+        case "b": return String(localized: "Responder ao agent no terminal")
+        case "a": return String(localized: "Responder ao agent")
+        case "t": return String(localized: "Revisar a tarefa")
+        case "c":
+            return Broadcast.wait(wait)?.mode == .ack
+                ? String(localized: "Marcar como ciente") : String(localized: "Marcar como feito")
+        default: return String(localized: "Responder")
+        }
+    }
+}
+
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, newest first.
 /// A row has no action: opening the thread reads it, here and in its room. `header`: what waits on you outside a thread
 /// (your agent's asks, requests, invites), as over the web's list.
@@ -12,7 +53,21 @@ struct InboxList<Header: View>: View {
         List {
             header
             ForEach(model.threads) { item in
-                Button { open(item) } label: { InboxRow(item: item, model: model) }
+                let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
+                Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
+                    .contextMenu {
+                        if let request {
+                            Button(request.next) { open(item) }
+                        }
+                    } preview: {
+                        if let request {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(item.title).font(.headline)
+                                Text(verbatim: request.text).lineLimit(8)
+                            }
+                            .padding()
+                        }
+                    }
                     .accessibilityIdentifier(A11y.Inbox.item(item.id))
                     .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
                     .listRowBackground(Theme.background)
@@ -21,15 +76,15 @@ struct InboxList<Header: View>: View {
             if model.inboxNext != nil {
                 ProgressView().frame(maxWidth: .infinity)
                     .listRowBackground(Theme.background).listRowSeparator(.hidden)
-                    // Again when a page left this row in view; not after a failed read (the count didn't change).
-                    .task(id: model.threads.count) { await model.loadMoreInbox() }
+                    // An Inbox-only page advances the cursor without adding rows. A failed read keeps the cursor.
+                    .task(id: model.inboxNext) { await model.loadMoreInbox() }
                     .accessibilityIdentifier(A11y.Inbox.more)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .overlay {
-            if model.threads.isEmpty {
+            if model.threads.isEmpty && model.inboxNext == nil {
                 switch model.inboxState {
                 case .loading:
                     ProgressView()
@@ -58,6 +113,8 @@ private struct InboxRow: View {
     let item: InboxThread
     let model: HomeModel
 
+    let request: InboxRequest?
+
     private var unread: Int { model.me?.unreadCounts(in: item.book_id)[item.thread] ?? 0 }
     private var strong: Bool { unread > 0 }
 
@@ -74,6 +131,13 @@ private struct InboxRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
+                    if let request {
+                        Text(request.high ? String(localized: "Alta") : String(localized: "Média"))
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background((request.high ? Theme.destructive : Theme.warning).opacity(0.18), in: Capsule())
+                            .fixedSize()
+                    }
                     Text(RoomRow.when(Date(timeIntervalSince1970: item.ts / 1000)))
                         .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
@@ -81,7 +145,9 @@ private struct InboxRow: View {
                 HStack(spacing: 6) {
                     preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     Spacer(minLength: 0)
-                    CountBadge(count: unread)
+                    CountBadge(count: unread,
+                               mention: model.me?.mentioned(in: item.book_id, thread: item.thread) ?? false,
+                               level: model.me?.notificationLevel ?? "mentions")
                         .accessibilityIdentifier(A11y.Inbox.unread(item.id))
                 }
             }
@@ -91,15 +157,30 @@ private struct InboxRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A broadcast for you in this thread (a `c` wait): its line says who sent it and when it is due, not the last line.
+    private var broadcast: String? {
+        (model.me?.waits ?? []).first { $0.book_id == item.book_id && $0.thread == item.thread && $0.ref.hasPrefix("c") }
+            .flatMap { Broadcast.waitLabel($0) }
+    }
+
     private var preview: Text {
         let room = Text(item.room).fontWeight(.medium).foregroundStyle(Theme.foreground.opacity(0.7))
+        if let broadcast {
+            // A DM's room name is empty: the label alone.
+            return item.room.isEmpty ? Text(verbatim: broadcast) : room + Text(verbatim: " · ") + Text(verbatim: broadcast)
+        }
         guard let last = item.last else { return room }
         let text = Text(" ") + Text(verbatim: .strippingMarkdownForPreview(last.text))
         return room + Text(verbatim: " · ") + Text(verbatim: "\(name(last)):").fontWeight(.medium) + text
     }
 
     private func name(_ last: InboxThread.Last) -> String {
-        if last.kind == "agent" { return last.name ?? "agent" }
+        if last.kind == "agent" {
+            let agent = last.name ?? "agent"
+            guard last.author != model.me?.email, !last.author.isEmpty, last.author != "ai" else { return agent }
+            let owner = last.author_name ?? last.author.split(separator: "@").first.map(String.init) ?? last.author
+            return String(localized: "\(agent) de \(owner)")
+        }
         if last.author == model.me?.email { return String(localized: "Você") }
         return last.author_name ?? last.author.split(separator: "@").first.map(String.init) ?? last.author
     }

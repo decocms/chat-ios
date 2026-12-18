@@ -194,6 +194,10 @@ struct OnboardingView: View {
         }
         .padding(24)
         .task(id: step) { if step == 2 { await waitForAgent() } }
+        // Home checks again on foreground, even after the 150 attempts have ended.
+        .onChange(of: model.agentConnected) { _, connected in
+            if step == 2, connected == true { agentConnected = true }
+        }
         .onAppear { name = model.me?.name ?? ""; if !(model.me?.name ?? "").isEmpty { step = 2 } }
     }
 
@@ -224,6 +228,7 @@ struct OnboardingView: View {
     private func waitForAgent() async {
         if HomeModel.usesSampleData { try? await Task.sleep(nanoseconds: 800_000_000); agentConnected = true; return }
         for _ in 0 ..< 150 where !Task.isCancelled {
+            if agentConnected || model.agentConnected == true { agentConnected = true; return }
             if (try? await model.api.agentsConnected()) == true { agentConnected = true; return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
         }

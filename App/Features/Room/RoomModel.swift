@@ -8,6 +8,7 @@ final class RoomModel {
     nonisolated static let main = "main"
 
     let book: Book
+    let appShares = RoomAppShares()
     private(set) var title: String
     private(set) var me: String?
     private(set) var names: [String: String] = [:]
@@ -16,7 +17,14 @@ final class RoomModel {
     var agentAvatars: [String: Double] = [:]
     private(set) var members: [String] = []
     private(set) var online: [String] = []
+    /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
     private(set) var epics: [Epic] = []
+    /// The room's copy of its threads (state, epics, epicsPatch).
+    private var roomEpics: [Epic] = [] { didSet { settle(); redraw() } }
+    /// Threads killed here, hidden until the room's copy drops them (or "Desfazer" / a refusal brings them back).
+    private var killing: Set<String> = [] { didSet { redraw() } }
+    /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
+    private var renaming: [String: String] = [:] { didSet { redraw() } }
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
     private var serverThreadsForYou: [String: [String]]?
@@ -55,8 +63,18 @@ final class RoomModel {
 
     /// What waits on you in this room, from /api/me (room-sidebar.thread-row).
     var waits: [Me.Wait] = []
+    /// Your notification level from /api/me (absent = "mentions"): a thread row's badge is an @ or the number.
+    var notificationLevel = "mentions"
+    /// An unread mention of you in this thread: an `m<message>` wait (web waits/badge.ts).
+    func mentioned(in thread: String) -> Bool {
+        thread != self.thread && waits.contains { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == thread }
+    }
     /// The last command error, for a toast.
-    var notice: String?
+    var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
+    /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.
+    private(set) var noticeUndo: NoticeUndo?
+    /// The notice is about "Deletar thread" (the undo, or what came of it): the thread sheet shows it too.
+    private(set) var noticeOfKill = false
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
@@ -150,12 +168,14 @@ final class RoomModel {
     var hasOlder: Bool { !complete.contains(thread) }
 
     func displayName(_ email: String) -> String {
-        names[email] ?? email.split(separator: "@").first.map(String.init) ?? email
+        if email == OfficialChat.author { return OfficialChat.name }
+        return names[email] ?? email.split(separator: "@").first.map(String.init) ?? email
     }
 
     /// "claude-2 de Gui" for an agent, the person's name otherwise.
     func name(of message: Message) -> String {
         let person = displayName(message.author)
+        if message.author == OfficialChat.author { return person }
         if message.isWebhook { return message.agentName ?? String(localized: "Webhook") }
         if message.isChannelBot { return message.agentName ?? "Bot" }
         guard message.isAgent else { return person }
@@ -174,14 +194,6 @@ final class RoomModel {
         String(localized: "\(agent) de \(displayName(email))")
     }
 
-    /// The phone header's subtitle (room-shell.phone-header).
-    var presence: String {
-        let others = online.filter { $0 != me }.count
-        let people = members.count
-        if others > 0 { return String(localized: "\(others + 1) online · \(people) pessoas") }
-        return people == 1 ? String(localized: "só você") : String(localized: "\(people) pessoas")
-    }
-
     /// A group conversation's other people: the room's members once the socket says,
     /// else the list's members (dms.group).
     var groupPeople: [String] {
@@ -189,12 +201,15 @@ final class RoomModel {
         return all.filter { $0 != me }
     }
 
-    /// A group conversation's subtitle, like a WhatsApp group's (web RoomHeader mainSubtitle):
-    /// "2 online" with someone here, else the others' first names (five, then "e mais N").
-    var groupSubtitle: String {
+    /// The phone bar's subtitle in a room's or a group's main thread, like a WhatsApp group's (web RoomHeader
+    /// mainSubtitle): "3 online · 2 agentes" with others online, "2 agentes trabalhando" with only agents listening,
+    /// else the others' first names (five, then "e mais N"); "" in a room of one.
+    func mainSubtitle(agents: Int) -> String {
         let people = groupPeople
         let here = online.filter { $0 != me && people.contains($0) }.count
-        if here > 0 { return String(localized: "\(here) online") }
+        let agentCount = agents == 1 ? String(localized: "1 agente") : String(localized: "\(agents) agentes")
+        if here > 0 { return [String(localized: "\(here) online"), agents > 0 ? agentCount : nil].compactMap { $0 }.joined(separator: " · ") }
+        if agents > 0 { return agents == 1 ? String(localized: "1 agente trabalhando") : String(localized: "\(agents) agentes trabalhando") }
         let names = people.map { displayName($0).split(separator: " ").first.map(String.init) ?? $0 }
         let shown = names.prefix(5).joined(separator: ", ")
         return names.count > 5 ? String(localized: "\(shown) e mais \(names.count - 5)") : shown
@@ -208,11 +223,24 @@ final class RoomModel {
             var snapshot = RoomSnapshot.sample
             snapshot.call = []  // calls on, nobody in one
             if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
+            // Seconds "Thread deletada · Desfazer" stays, for the UI test: a slow CI runner takes longer than 5 to read it.
+            if let seconds = env["DECO_SAMPLE_UNDO"].flatMap(Double.init) { undoWindow = seconds }
+            // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
+            // unanswering for longer than 3 s, and the notice is gone before a query sees it.
+            if let seconds = env["DECO_SAMPLE_NOTICE"].flatMap(Double.init) { noticeLife = seconds }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
             // Your Inbox: a room of one, where your agent's review of the day comes.
             if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
+            if book.isChatChannel {
+                let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
+                snapshot.messages = [Message(id: 1, author: OfficialChat.author, ts: book.updatedAt,
+                                             text: "Seu app chegou.", files: [file])]
+                snapshot.epics = []
+                snapshot.members = [snapshot.me ?? ""]
+                snapshot.files = snapshot.files?.filter { $0.id == file.id }
+            }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)
@@ -220,7 +248,9 @@ final class RoomModel {
                 snapshot.names?["valls@deco.cx"] = "Valls"
             }
             Task {
-                if env["DECO_SAMPLE_SLOW"] != nil { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+                if let seconds = env["DECO_SAMPLE_SLOW"].flatMap(Int.init) {
+                    try? await Task.sleep(for: .seconds(seconds))
+                }
                 apply(.state(snapshot))
                 // chat.typing-indicator: Rafael typing in main, for the UI test.
                 if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
@@ -284,7 +314,7 @@ final class RoomModel {
     private func saveCache() {
         guard loaded, !HomeModel.usesSampleData else { return }
         var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
-                                    names: names, epics: epics, members: members, online: [], unread: [], full: [])
+                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [])
         snapshot.avatars = avatars
         snapshot.forYou = serverThreadsForYou
         let name = "room-\(book.id).json"
@@ -307,7 +337,7 @@ final class RoomModel {
             avatars = snapshot.avatars ?? avatars
             members = snapshot.members ?? members
             online = snapshot.online ?? online
-            epics = snapshot.epics ?? epics
+            roomEpics = snapshot.epics ?? roomEpics
             unreadThreads = Set(snapshot.unread ?? [])
             serverThreadsForYou = snapshot.forYou
             complete = Set(snapshot.full ?? [])
@@ -352,7 +382,9 @@ final class RoomModel {
         case let .moved(id, thread):
             byID[id]?.thread = thread
         case let .epics(epics):
-            self.epics = epics
+            roomEpics = epics
+        case let .epicsPatch(changed, order):
+            roomEpics = Self.patched(roomEpics, changed: changed, order: order)
         case let .online(online):
             self.online = online
         case let .members(members, names, avatars, pending, invited, requests):
@@ -550,6 +582,7 @@ final class RoomModel {
     /// Sends the draft over the socket. The message comes back as a `msg` event
     /// like everyone else's, so nothing is appended here (no duplicates, no lies).
     func send() async {
+        guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
@@ -623,6 +656,8 @@ final class RoomModel {
             guard let socket else { throw SocketError.offline }
             try await socket.send(method, params)
             notice = nil
+        } catch let SocketError.refused(reason, code) {
+            notice = MessageRefusal.text(method, code: code, reason: reason) ?? reason
         } catch {
             notice = error.localizedDescription
         }
@@ -673,15 +708,16 @@ final class RoomModel {
     // MARK: Tasks (tasks.*)
 
     private func changeTask(_ id: String, in epic: String, _ change: (inout [Epic.Task]) -> Void) {
-        guard let i = epics.firstIndex(where: { $0.id == epic }) else { return }
-        var tasks = epics[i].tasks
+        guard let i = roomEpics.firstIndex(where: { $0.id == epic }) else { return }
+        var tasks = roomEpics[i].tasks
         change(&tasks)
-        let e = epics[i]
+        let e = roomEpics[i]
         var updated = Epic(id: e.id, title: e.title, tasks: tasks, owner: e.owner, status: e.status, done: e.done,
                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
         updated.last = e.last
         updated.prod = e.prod
-        epics[i] = updated
+        updated.broadcast = e.broadcast
+        roomEpics[i] = updated
     }
 
     func toggle(_ task: Epic.Task, in epic: String) async {
@@ -751,19 +787,41 @@ final class RoomModel {
 
     /// Thread status (room-sidebar.status, thread-menu): todo, doing, review, done.
     func setStatus(_ epic: String, _ status: String) async {
-        if HomeModel.usesSampleData, let i = epics.firstIndex(where: { $0.id == epic }) {
-            let e = epics[i]
-            epics[i] = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
-                            created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+        if HomeModel.usesSampleData, let i = roomEpics.firstIndex(where: { $0.id == epic }) {
+            let e = roomEpics[i]
+            var updated = Epic(id: e.id, title: e.title, tasks: e.tasks, owner: e.owner, status: status, done: status == "done",
+                               created: e.created, fromMsg: e.fromMsg, parent: e.parent)
+            updated.broadcast = e.broadcast
+            roomEpics[i] = updated
             return
         }
         await command("epic.status", ["id": epic, "status": status, "via": "menu"])
     }
 
+    /// A broadcast's "Marcar como feito" / "Ciente" (Broadcast.swift): the thread done, as its recipient
+    /// (`via: "broadcast"`). Shown done at once; a refusal brings the button back with the room's notice.
+    func markBroadcastDone(_ epic: String) async {
+        guard let i = roomEpics.firstIndex(where: { $0.id == epic }) else { return }
+        let before = roomEpics[i]
+        var updated = Epic(id: before.id, title: before.title, tasks: before.tasks, owner: before.owner, status: "done",
+                           done: true, created: before.created, fromMsg: before.fromMsg, parent: before.parent)
+        updated.last = before.last
+        updated.prod = before.prod
+        updated.files = before.files
+        updated.canKill = before.canKill
+        updated.pinned = before.pinned
+        updated.broadcast = before.broadcast
+        roomEpics[i] = updated
+        if await !taken("epic.status", ["id": epic, "status": "done", "via": "broadcast"]) {
+            if let j = roomEpics.firstIndex(where: { $0.id == epic }) { roomEpics[j] = before }
+            notice = String(localized: "Não deu certo. Tente de novo.")
+        }
+    }
+
     /// room-sidebar.reorder: the room's thread order.
     func reorder(_ ids: [String]) async {
         if HomeModel.usesSampleData {
-            epics = ids.compactMap { id in epics.first { $0.id == id } } + epics.filter { !ids.contains($0.id) }
+            roomEpics = ids.compactMap { id in roomEpics.first { $0.id == id } } + roomEpics.filter { !ids.contains($0.id) }
             notice = String(localized: "Ordem das threads atualizada")
             return
         }
@@ -771,7 +829,7 @@ final class RoomModel {
         if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
     }
 
-    /// Accept (your agent is asked to make it) or dismiss a @vibe suggestion.
+    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
     func answer(_ suggestion: Suggestion, accept: Bool) async {
         guard let index = suggestions.firstIndex(of: suggestion) else { return }
         if HomeModel.usesSampleData { suggestions.remove(at: index); return }
@@ -859,6 +917,12 @@ final class RoomModel {
 
     func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
 
+    /// Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
+    /// or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
+    func canDelete(_ message: Message) -> Bool {
+        !book.isChatChannel && me != nil && message.author == me && !message.deleted && !epics.contains { $0.fromMsg == message.id }
+    }
+
     func startEditing(_ message: Message) {
         editing = message
         replyingTo = nil
@@ -896,7 +960,7 @@ final class RoomModel {
         let title = String(String.strippingMarkdownForPreview(message.text).prefix(60))
         let thread = title.isEmpty ? String(localized: "Nova thread") : title
         if HomeModel.usesSampleData {
-            epics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
+            roomEpics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
         } else {
             await command("epic", ["title": thread, "from": message.id, "id": id])
             guard notice == nil else { return }
@@ -913,8 +977,179 @@ final class RoomModel {
         guard let id = madeThread else { return }
         madeThread = nil
         open(RoomModel.main)
-        if HomeModel.usesSampleData { epics.removeAll { $0.id == id }; return }
+        if HomeModel.usesSampleData { roomEpics.removeAll { $0.id == id }; return }
         await command("epic.del", ["id": id])
+    }
+
+    // MARK: Delete and rename a thread (room-sidebar.kill-thread, room-shell.rename-thread)
+
+    /// The room's call chat (shared/call.ts `CALL_THREAD`): it has no title to rename.
+    nonisolated static let callChat = "call"
+    /// The longest thread title: the web's field takes 200 (UTF-16 units); the server cuts at 200 after trimming.
+    nonisolated static let titleLimit = 200
+    /// How long "Thread deletada · Desfazer" stays (web `THREAD_KILL_UNDO_MS`); the tests shorten it.
+    @ObservationIgnored var undoWindow: TimeInterval = 5
+    /// How long a notice without "Desfazer" stays (RoomNotice); the sample room's UI test lengthens it.
+    @ObservationIgnored var noticeLife: TimeInterval = 3
+
+    struct NoticeUndo: Equatable {
+        let thread: String
+        let token = UUID()
+    }
+
+    /// Sends one room command and throws its refusal; the tests swap it. With samples, the sample room answers.
+    @ObservationIgnored lazy var request: (_ method: String, _ params: [String: Any]) async throws -> Void = { [weak self] method, params in
+        guard let self else { throw SocketError.offline }
+        if HomeModel.usesSampleData { return try self.sampleAnswer(method, params) }
+        guard let socket = self.socket else { throw SocketError.offline }
+        try await socket.send(method, params)
+    }
+
+    /// Who sees "Deletar thread" on this thread (shared/threadKill.ts `canKillThread`).
+    func canKill(_ epic: Epic) -> Bool { Epic.canKill(epic, me: me) }
+
+    /// Who can rename the open thread (web threadActions.ts `canRenameThread`): a member of the room, in a thread of its
+    /// list; not the main conversation nor the call's chat.
+    var canRenameThread: Bool { Self.canRename(thread: thread, me: me, members: members, epics: epics) }
+
+    nonisolated static func canRename(thread: String, me: String?, members: [String], epics: [Epic]) -> Bool {
+        thread != main && thread != callChat && members.contains(me ?? "") && epics.contains { $0.id == thread }
+    }
+
+    /// The title to send, or nil when there is nothing to save (web threadActions.ts `renamedTitle`): empty, only
+    /// spaces, or the title shown now (also trimmed).
+    nonisolated static func renamedTitle(_ draft: String, shown: String) -> String? {
+        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty || title == shown.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : title
+    }
+
+    /// What the rename field keeps: at most `titleLimit` UTF-16 units (the web's `maxlength`), whole characters.
+    nonisolated static func clamped(_ draft: String) -> String {
+        var text = draft
+        while text.utf16.count > titleLimit { text.removeLast() }
+        return text
+    }
+
+    /// An epicsPatch over the room's copy (as the desktop's live.rs): `changed` replaces those threads, and the list
+    /// is rebuilt in `order`; a thread not in it is gone.
+    nonisolated static func patched(_ epics: [Epic], changed: [Epic], order: [String]) -> [Epic] {
+        var have = Dictionary(epics.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        for epic in changed { have[epic.id] = epic }
+        return order.compactMap { have[$0] }
+    }
+
+    /// "Deletar thread" (web threadActions.ts `killThread`): no confirmation. The row goes at once and `epic.kill`
+    /// goes to the room; the open thread leaves for main; "Thread deletada · Desfazer" for `undoWindow`. A refused one
+    /// comes back and says so. `via`: "menu" (the row's long press) or "header" (the open thread's ⋮).
+    func killThread(_ id: String, via: String) async {
+        guard let epic = epics.first(where: { $0.id == id }), canKill(epic) else { return }
+        killing.insert(id)
+        if thread == id { open(Self.main) }
+        sayKill(String(localized: "Thread deletada"), undo: id)
+        if await !taken("epic.kill", ["id": id, "via": via]) {
+            killing.remove(id)
+            sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+        }
+    }
+
+    /// "Desfazer": the notice goes and `epic.restore` is sent. The thread comes back with the room's next list; it
+    /// isn't opened again.
+    func undoKill() async {
+        guard let undo = noticeUndo else { return }
+        notice = nil
+        killing.remove(undo.thread)
+        if await taken("epic.restore", ["id": undo.thread]) {
+            sayKill(String(localized: "Thread de volta"))
+        } else {
+            sayKill(String(localized: "Não deu pra desfazer. Tente de novo."))
+        }
+    }
+
+    /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
+    /// list; a refused one rolls back and says so. Nothing is sent when there is nothing to save.
+    func renameThread(_ id: String, to draft: String) async {
+        guard let epic = epics.first(where: { $0.id == id }),
+              let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
+        renaming[id] = title
+        if await !taken("epic.rename", ["id": id, "title": title]) {
+            if renaming[id] == title { renaming[id] = nil }
+            notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
+        }
+    }
+
+    /// A command already drawn (optimistic): false only when the room refused it or there's no room. No answer in
+    /// time may have landed, so the change stands (the web's optimistic `attempt`: only "refused" rolls back).
+    private func taken(_ method: String, _ params: [String: Any]) async -> Bool {
+        do {
+            try await request(method, params)
+            return true
+        } catch SocketError.unconfirmed {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func sayKill(_ text: String, undo thread: String? = nil) {
+        notice = text
+        noticeOfKill = true
+        guard let thread else { return }
+        let undo = NoticeUndo(thread: thread)
+        noticeUndo = undo
+        let window = undoWindow
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(window * 1_000_000_000))
+            guard let self, self.noticeUndo == undo else { return }
+            self.notice = nil
+        }
+    }
+
+    /// The room's copy confirms a change once it shows it (web room-sidebar/session.ts `confirmedBy`): the killed
+    /// thread gone, the new title there.
+    private func settle() {
+        let killed = killing.filter { id in roomEpics.contains { $0.id == id } }
+        if killed != killing { killing = killed }
+        let renamed = renaming.filter { id, title in roomEpics.first { $0.id == id }.map { $0.title != title } ?? false }
+        if renamed != renaming { renaming = renamed }
+    }
+
+    private func redraw() {
+        let drawn = roomEpics.compactMap { epic -> Epic? in
+            if killing.contains(epic.id) { return nil }
+            guard let title = renaming[epic.id] else { return epic }
+            var renamed = epic
+            renamed.title = title
+            return renamed
+        }
+        if drawn != epics { epics = drawn }
+    }
+
+    /// Threads the sample room killed, with where they were, so "Desfazer" can bring them back.
+    @ObservationIgnored private var sampleKilled: [String: (epic: Epic, at: Int)] = [:]
+
+    /// The sample room's answer to a thread's kill, restore and rename: the epicsPatch the server would broadcast.
+    private func sampleAnswer(_ method: String, _ params: [String: Any]) throws {
+        guard let id = params["id"] as? String else { return }
+        var order = roomEpics.map(\.id)
+        switch method {
+        case "epic.kill":
+            guard let i = order.firstIndex(of: id) else { throw SocketError.refused("unknown epic") }
+            sampleKilled[id] = (roomEpics[i], i)
+            order.remove(at: i)
+            apply(.epicsPatch(changed: [], order: order))
+        case "epic.restore":
+            guard let killed = sampleKilled.removeValue(forKey: id) else { throw SocketError.refused("unknown epic") }
+            order.insert(id, at: min(killed.at, order.count))
+            apply(.epicsPatch(changed: [killed.epic], order: order))
+        case "epic.rename":
+            guard var epic = roomEpics.first(where: { $0.id == id }), let title = params["title"] as? String else {
+                throw SocketError.refused("unknown epic")
+            }
+            epic.title = title
+            apply(.epicsPatch(changed: [epic], order: order))
+        default:
+            break
+        }
     }
 
     // MARK: Attachments (composer.attachments)
@@ -1087,7 +1322,7 @@ final class RoomModel {
         return count
     }
 
-    /// @vibe's routine lines stay out of the chat (as on the web).
+    /// Routine lines from chat stay out of the timeline (as on the web).
     func isHidden(_ message: Message) -> Bool {
         if message.author == "ai", message.tag == "notice" || message.tag == "done" || message.text.hasPrefix("↩ Reabri") { return true }
         if message.tag == "fire", message.author != me { return true }
