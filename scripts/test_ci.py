@@ -87,7 +87,7 @@ class Rule(unittest.TestCase):
 class Passes(unittest.TestCase):
     """ci_test.main with the simulator and xcodebuild replaced."""
 
-    def run_main(self, first, second=None, listed=("testA", "testB"), codes=None, builds=(0,)):
+    def run_main(self, first, second=None, listed=("testA", "testB"), codes=None, builds=(0,), shard=None):
         bundles = {"pass-1": first, "pass-1-after-reboot": first, "pass-2": second}
         codes, ran, builds = codes or {"pass-1": 65, "pass-2": 0}, [], list(builds)
 
@@ -106,10 +106,12 @@ class Passes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out, mock.patch.multiple(
                 ci_test, OUT=Path(out) / "ci", boot=boot, watch=watch,
                 run_tests=run_tests, say=lambda text: None,
-                expected=lambda udid, only=(): {"DecoUITests/DecoUITests/" + name for name in listed}), \
+                expected=lambda udid, only=(): set(only) or {"DecoUITests/DecoUITests/" + name for name in listed}), \
                 mock.patch.object(infra_failures, "read", lambda bundle: (bundles[bundle], never)), \
                 mock.patch.dict("os.environ", clear=False) as env:
-            env.pop("GITHUB_STEP_SUMMARY", None), env.pop("GITHUB_OUTPUT", None)
+            env.pop("GITHUB_STEP_SUMMARY", None), env.pop("GITHUB_OUTPUT", None), env.pop("CI_SHARD", None)
+            if shard:
+                env["CI_SHARD"] = shard
             return ci_test.main(()), [step for step in ran if step[0] != "build"]
 
     def test_a_green_first_pass_is_the_end(self):
@@ -164,6 +166,33 @@ class Passes(unittest.TestCase):
         error, ran = self.run_main(None, codes={"pass-1": "no test started"}, builds=("cut", 0))
         self.assertEqual(error, "The first pass didn't finish (no test started).")
         self.assertEqual([name for name, _ in ran], ["reboot", "build-after-reboot", "pass-1"])
+
+
+    def test_a_shard_runs_its_share_and_the_shares_cover_the_suite(self):
+        listed = ("testE", "testA", "testD", "testB", "testC")
+        shares = []
+        for k in (1, 2, 3):
+            error, ran = self.run_main(None, codes={"pass-1": 0}, listed=listed, shard="%d/3" % k)
+            self.assertIsNone(error)
+            self.assertEqual([name for name, _ in ran], ["pass-1"])
+            shares.append(ran[0][1])
+        self.assertEqual(shares[0], ["DecoUITests/DecoUITests/testA", "DecoUITests/DecoUITests/testD"])
+        everything = sorted(test for share in shares for test in share)
+        self.assertEqual(everything, sorted("DecoUITests/DecoUITests/" + name for name in listed))
+
+    def test_a_shard_reruns_and_checks_only_its_share(self):
+        error, ran = self.run_main(results(case("testA", "Failed", LAUNCH)), results(case("testA", "Passed")),
+                                   listed=("testA", "testB"), shard="1/2")
+        self.assertIsNone(error)
+        self.assertEqual(ran, [("pass-1", ["DecoUITests/DecoUITests/testA"]),
+                               ("pass-2", ["DecoUITests/DecoUITests/testA"])])
+
+    def test_a_bad_shard_stops(self):
+        for spec in ("0/3", "4/3", "3/2"):
+            with self.assertRaises(SystemExit):
+                ci_test.shard({"a", "b"}, spec)
+        with self.assertRaises(SystemExit):
+            ci_test.shard({"a"}, "2/2")
 
 
 class Watch(unittest.TestCase):

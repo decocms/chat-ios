@@ -11,6 +11,9 @@ to eat the run. Here it costs minutes:
 - the failures that scripts/infra_failures.py blames on the simulator run again, once. Any other failure is final.
 
 Green = every test passed, in the first pass or, for those few, in the second. Both result bundles stay in .build/ci.
+
+CI_SHARD=k/n (ci.yml runs n jobs) runs only every nth test of the sorted list, from the kth: n runners share the suite,
+so each pass is a third of the hour, and a stall on one runner's host costs that shard, not the whole suite.
 """
 import json
 import os
@@ -135,6 +138,17 @@ def missing(listed, *passes):
     return sorted(listed - done)
 
 
+def shard(listed, spec):
+    """CI_SHARD=k/n, k from 1: the kth of n shares of the suite. Together the n shares are every test, each once."""
+    k, n = (int(part) for part in spec.split("/"))
+    if not 1 <= k <= n:
+        sys.exit("CI_SHARD=%s: want k/n with 1 <= k <= n" % spec)
+    share = sorted(listed)[k - 1::n]
+    if not share:
+        sys.exit("CI_SHARD=%s: no test falls in this shard" % spec)
+    return share
+
+
 def tell(lines):
     """The log, and the run's summary page on GitHub."""
     for line in lines:
@@ -157,6 +171,9 @@ def main(only):
         code = watch(xcodebuild("build-for-testing", udid), OUT / "build-after-reboot.log", BUILD)
     if code != 0:
         return "The tests don't build." if isinstance(code, int) else "The build stalled again (%s)." % code
+    if os.environ.get("CI_SHARD") and not only:
+        only = shard(expected(udid), os.environ["CI_SHARD"])
+        tell(["Shard %s: %d tests, %s to %s." % (os.environ["CI_SHARD"], len(only), only[0], only[-1])])
 
     code, bundle = run_tests(udid, "pass-1", min(PASS_1, end - time.monotonic()), only)
     if code == "no test started" and not rebooted:
