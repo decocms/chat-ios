@@ -379,7 +379,6 @@ enum A11y {
         /// dms.group: the group's faces in the bar.
         static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
-        static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
         static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }
         static let artifactOpen = "room.artifact.open"
         static let welcomeNext = "room.welcome.next"
@@ -392,7 +391,6 @@ enum A11y {
         static let offline = "room.offline"
         static let presence = "room.presence"
         static let title = "room.title"
-        static let threads = "room.threads"
         static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"
         static let threadDoneMenu = "room.threadDoneMenu"
@@ -400,7 +398,6 @@ enum A11y {
         static let broadcastCard = "room.broadcast.card"
         static let broadcastDone = "room.broadcast.done"
         static let broadcastEnd = "room.broadcast.end"
-        static let threadTabs = "room.threadTabs"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
         static let unconfirmed = "room.unconfirmed"
@@ -429,30 +426,18 @@ enum A11y {
         static let lost = "room.lost"
         static let start = "room.start"
         static let notice = "room.notice"
-        /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
+        /// room-sidebar.kill-thread: the notice's "Desfazer".
         static let noticeUndo = "room.noticeUndo"
-        static let threadsNotice = "room.threadsNotice"
-        static let threadsNoticeUndo = "room.threadsNoticeUndo"
-        /// room-sidebar.kill-thread: "Deletar thread" in a row's long press, and in the open thread's ⋮.
-        static func killThread(_ epic: String) -> String { "room.killThread.\(epic)" }
+        /// room-sidebar.kill-thread: "Deletar thread" in the open thread's ⋮.
         static let killThreadMenu = "room.killThreadMenu"
         /// room-shell.rename-thread: the ⋮ item, and the dialog's field and Salvar.
         static let renameThread = "room.renameThread"
         static let renameField = "room.renameField"
         static let renameSave = "room.renameSave"
-        static let reorder = "room.reorder"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
-        static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }
-        static func threadDone(_ epic: String) -> String { "room.threadDone.\(epic)" }
-        /// The thread list's long-press "Copiar link da thread" (the room's 🔗 chip, `threadLink`, has the same label).
-        static func threadCopyLink(_ epic: String) -> String { "room.threadCopyLink.\(epic)" }
-        static func suggestion(_ i: Int) -> String { "room.suggestion.\(i)" }
-        static let suggestionAccept = "room.suggestionAccept"
-        static let suggestionDismiss = "room.suggestionDismiss"
         static let resend = "room.resend"
         static let checked = "room.checked"
         static let typing = "room.typing"
-        static func thread(_ id: String) -> String { "room.thread.\(id)" }
         static func message(_ id: Int) -> String { "room.message.\(id)" }
         static func quote(_ id: Int) -> String { "room.quote.\(id)" }
         static func avatar(_ id: Int) -> String { "room.avatar.\(id)" }

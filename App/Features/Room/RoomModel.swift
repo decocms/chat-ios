@@ -70,11 +70,9 @@ final class RoomModel {
         thread != self.thread && waits.contains { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == thread }
     }
     /// The last command error, for a toast.
-    var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
+    var notice: String? { didSet { noticeUndo = nil } }
     /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.
     private(set) var noticeUndo: NoticeUndo?
-    /// The notice is about "Deletar thread" (the undo, or what came of it): the thread sheet shows it too.
-    private(set) var noticeOfKill = false
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
@@ -1092,7 +1090,6 @@ final class RoomModel {
 
     private func sayKill(_ text: String, undo thread: String? = nil) {
         notice = text
-        noticeOfKill = true
         guard let thread else { return }
         let undo = NoticeUndo(thread: thread)
         noticeUndo = undo

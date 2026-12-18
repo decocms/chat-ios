@@ -1771,16 +1771,6 @@
         }
       }
     },
-    "Conversa principal": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Main conversation"
-          }
-        }
-      }
-    },
     "Conversas": {
       "localizations": {
         "en": {
@@ -2057,16 +2047,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismissed"
-          }
-        }
-      }
-    },
-    "Descartar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dismiss"
           }
         }
       }
@@ -3397,16 +3377,6 @@
         }
       }
     },
-    "Nenhuma thread aqui.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No threads here."
-          }
-        }
-      }
-    },
     "Nenhuma thread feita.": {
       "localizations": {
         "en": {
@@ -3887,16 +3857,6 @@
         }
       }
     },
-    "Ordenar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reorder"
-          }
-        }
-      }
-    },
     "Organizar": {
       "localizations": {
         "en": {
@@ -4106,16 +4066,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Request access"
-          }
-        }
-      }
-    },
-    "Pedir pro meu agent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask my agent"
           }
         }
       }
@@ -4346,16 +4296,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Who can use it"
-          }
-        }
-      }
-    },
-    "Rascunhos de conversas removidas": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drafts from removed conversations"
           }
         }
       }
@@ -4606,16 +4546,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore"
-          }
-        }
-      }
-    },
-    "Revisar rascunho": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Review draft"
           }
         }
       }
@@ -5046,16 +4976,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your session ended. Sign in again."
-          }
-        }
-      }
-    },
-    "Sugestões do @vibe": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "@vibe's suggestions"
           }
         }
       }
