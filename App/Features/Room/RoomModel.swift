@@ -35,7 +35,6 @@ final class RoomModel {
     private(set) var pins: [Pin] = []
     private(set) var decisions: [Decision] = []
     private(set) var reminders: [Reminder] = []
-    private(set) var suggestions: [Suggestion] = []
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
     private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil } }
@@ -348,7 +347,6 @@ final class RoomModel {
             pins = snapshot.pins ?? pins
             decisions = snapshot.decisions ?? decisions
             reminders = snapshot.reminders ?? reminders
-            suggestions = snapshot.suggestions ?? suggestions
             counts = snapshot.counts ?? counts
             polls = snapshot.polls ?? polls
             acks = snapshot.acks ?? acks
@@ -414,8 +412,8 @@ final class RoomModel {
             self.decisions = decisions
         case let .reminders(reminders):
             self.reminders = reminders
-        case let .suggestions(suggestions):
-            self.suggestions = suggestions
+        case .suggestions:
+            break  // @vibe's suggestions: the web shows them only in its desktop sidebar, the phone app nowhere.
         case let .meta(title):
             if let title, !title.isEmpty { self.title = title }
         case let .accessLost(removed):
@@ -816,25 +814,6 @@ final class RoomModel {
             if let j = roomEpics.firstIndex(where: { $0.id == epic }) { roomEpics[j] = before }
             notice = String(localized: "Não deu certo. Tente de novo.")
         }
-    }
-
-    /// room-sidebar.reorder: the room's thread order.
-    func reorder(_ ids: [String]) async {
-        if HomeModel.usesSampleData {
-            roomEpics = ids.compactMap { id in roomEpics.first { $0.id == id } } + roomEpics.filter { !ids.contains($0.id) }
-            notice = String(localized: "Ordem das threads atualizada")
-            return
-        }
-        await command("epic.order", ["ids": ids])
-        if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
-    }
-
-    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
-    func answer(_ suggestion: Suggestion, accept: Bool) async {
-        guard let index = suggestions.firstIndex(of: suggestion) else { return }
-        if HomeModel.usesSampleData { suggestions.remove(at: index); return }
-        let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
-        await command("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 }, "accept": accept])
     }
 
     /// pins.add-remove: a link, with an optional name.

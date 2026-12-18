@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
-    "A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido.": {
+    "A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido. Descartar não desfaz um upload ou uma mensagem já enviada.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The original conversation isn't available. Copy or discard this local draft. Nothing will be sent or moved."
+            "value": "The original conversation isn't available. Copy or discard this local draft. Nothing will be sent or moved. Discarding doesn't undo an upload or a message already sent."
           }
         }
       }
@@ -47,16 +47,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Share"
-          }
-        }
-      }
-    },
-    "Descartar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discard"
           }
         }
       }
@@ -111,26 +101,6 @@
         }
       }
     },
-    "Ordenar threads": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reorder threads"
-          }
-        }
-      }
-    },
-    "Pedir pro meu agent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask my agent"
-          }
-        }
-      }
-    },
     "Privado": {
       "localizations": {
         "en": {
@@ -171,6 +141,16 @@
         }
       }
     },
+    "Rascunho original": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original draft"
+          }
+        }
+      }
+    },
     "Rascunhos de conversas removidas: %lld": {
       "localizations": {
         "en": {
@@ -191,12 +171,12 @@
         }
       }
     },
-    "Revisar rascunho %lld": {
+    "Revisar rascunho: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review draft %lld"
+            "value": "Review draft: %@"
           }
         }
       }
@@ -207,16 +187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your agents"
-          }
-        }
-      }
-    },
-    "Sugestões do @vibe": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "@vibe's suggestions"
           }
         }
       }
@@ -3933,16 +3903,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Options"
-          }
-        }
-      }
-    },
-    "Ordem das threads atualizada": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thread order updated"
           }
         }
       }

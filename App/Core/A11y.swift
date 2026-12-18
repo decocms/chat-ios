@@ -434,17 +434,11 @@ enum A11y {
         static let renameThread = "room.renameThread"
         static let renameField = "room.renameField"
         static let renameSave = "room.renameSave"
-        /// Mais: @vibe's suggestions (a submenu, one item each) and "Ordenar threads", its rows and OK.
-        static let suggestions = "room.suggestions"
-        static func suggestion(_ i: Int) -> String { "room.suggestion.\(i)" }
-        static let suggestionAccept = "room.suggestionAccept"
-        static let suggestionDismiss = "room.suggestionDismiss"
-        static let reorder = "room.reorder"
-        static func orderRow(_ epic: String) -> String { "room.orderRow.\(epic)" }
-        static let reorderSave = "room.reorderSave"
-        /// composer.drafts: the composer's strip of drafts whose thread is gone, a draft's review and its buttons.
+        /// composer.drafts (web OrphanDrafts.svelte): the strip of drafts whose thread is gone, a draft's review and
+        /// its buttons.
         static let orphans = "room.orphans"
         static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
+        static let orphanText = "room.orphanText"
         static let orphanCopy = "room.orphanCopy"
         static let orphanDiscard = "room.orphanDiscard"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }

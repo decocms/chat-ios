@@ -10,8 +10,6 @@ struct RoomView: View {
     @State private var sending = false
     @State private var sendingThread: String?
     @State private var switching = false
-    @State private var suggestionPreview: Int?
-    @State private var ordering = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
     @MainActor static var openSpan: OSSignpostIntervalState?
@@ -155,8 +153,7 @@ struct RoomView: View {
                     let call = model.callsOn && !model.book.isChatChannel ? callLabel : nil
                     let unread = !model.unreadThreads.subtracting([model.thread]).isEmpty
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable,
-                                    model.suggestions.map(\.title), orderable]) {
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, unread, renamable, killable]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable)
                     } label: {
                         Image(systemName: "ellipsis").rotationEffect(.degrees(90))
@@ -210,12 +207,6 @@ struct RoomView: View {
                     welcoming = false
                 }
             }
-            .sheet(item: Binding(get: { suggestionPreview.map(SuggestionIndex.init) }, set: { suggestionPreview = $0?.id })) { index in
-                if model.suggestions.indices.contains(index.id) {
-                    SuggestionPreview(suggestion: model.suggestions[index.id], model: model) { suggestionPreview = nil }
-                }
-            }
-            .sheet(isPresented: $ordering) { ThreadOrderSheet(model: model) { ordering = false } }
             .sheet(isPresented: $switching) {
                 if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
             }
@@ -355,21 +346,6 @@ struct RoomView: View {
             Button { switching = true } label: { Label("Trocar de sala", systemImage: "arrow.left.arrow.right") }
                 .accessibilityIdentifier(A11y.Home.switcherOpen)
         }
-        // iOS only: what the phone's thread list held (#101), here since it went (deco.chat msg 3229). The web has
-        // them only in its desktop sidebar.
-        if !model.book.isConversation, !model.suggestions.isEmpty {
-            Menu {
-                ForEach(Array(model.suggestions.enumerated()), id: \.offset) { i, suggestion in
-                    Button { suggestionPreview = i } label: { Label(suggestion.title, systemImage: "sparkles") }
-                        .accessibilityIdentifier(A11y.Room.suggestion(i))
-                }
-            } label: { Label("Sugestões do @vibe", systemImage: "sparkles") }
-            .accessibilityIdentifier(A11y.Room.suggestions)
-        }
-        if orderable {
-            Button { ordering = true } label: { Label("Ordenar threads", systemImage: "arrow.up.arrow.down") }
-                .accessibilityIdentifier(A11y.Room.reorder)
-        }
         let more: [RoomPane] = model.book.isChatChannel ? [] : model.book.isGroup ? [.people]
             : model.book.isDM ? [] : [.agents, .sandboxes, .tasks, .pins, .decisions]
         ForEach(more) { item in
@@ -377,9 +353,6 @@ struct RoomView: View {
                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
         }
     }
-
-    /// A room's open threads can be put in an order (more than one).
-    private var orderable: Bool { !model.book.isConversation && model.epics.lazy.filter { !$0.isDone }.count > 1 }
 
     /// A room's thread, from a room or the Inbox (web RoomHeader `threadBar`, decocms/chat #1452): the foot bar is the
     /// thread's bar, and the top bar keeps only ← and the title.
@@ -416,12 +389,13 @@ struct RoomView: View {
                 .accessibilityIdentifier(A11y.ThreadBar.chat)
             PhoneBarItem(title: "Busca", image: "ThreadSearch", active: open == .search) { pane = .search }
                 .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
-            StillMenu(key: [call, epic?.id, epic?.isDone, renamable, killable, roomSwitching != nil,
-                            model.suggestions.map(\.title), orderable]) {
+            StillMenu(key: [call, epic?.id, epic?.isDone, renamable, killable, roomSwitching != nil]) {
                 moreItems(epic: epic, call: call, renamable: renamable, killable: killable)
             } label: {
                 PhoneBarLabel(title: "Mais", image: "ThreadMore")
             }
+            // Top to bottom in the web's order (Copiar link da thread first), not flipped toward the bar.
+            .menuOrder(.fixed)
             .accessibilityIdentifier(A11y.Pane.more)
         }
         .accessibilityElement(children: .contain)
@@ -724,7 +698,6 @@ struct RoomView: View {
                     }
                 }
             }
-            OrphanDrafts(model: model)
             MentionSuggestions(model: model)
             if model.madeThread != nil {
                 HStack {
@@ -887,6 +860,8 @@ struct RoomView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: canSend)
+            // composer.drafts: under the field, as the web's (ComposerForm's last child).
+            OrphanDrafts(model: model)
         }
         .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
         .background(Theme.background)
@@ -1497,5 +1472,3 @@ struct NoticePill: View {
         .accessibilityElement(children: .contain)
     }
 }
-
-private struct SuggestionIndex: Identifiable { let id: Int }
