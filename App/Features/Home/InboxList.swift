@@ -41,7 +41,8 @@ struct InboxRequest {
     }
 }
 
-/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, newest first.
+/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
+/// then newest (`HomeModel.forYouRows`).
 /// A row has no action: opening the thread reads it, here and in its room. `header`: what waits on you outside a thread
 /// (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
@@ -52,7 +53,7 @@ struct InboxList<Header: View>: View {
     var body: some View {
         List {
             header
-            ForEach(model.threads) { item in
+            ForEach(model.forYouRows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
                 Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
                     .contextMenu {

@@ -80,11 +80,13 @@ final class HomeModel {
     /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), unread first, then newest
     /// (web `conversationOrder`).
     var conversations: [Book] {
-        rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }
-            .sorted { a, b in
-                let ua = a.unread != .none, ub = b.unread != .none
-                return ua != ub ? ua : a.updatedAt > b.updatedAt
-            }
+        ConversationOrder.sorted(rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }) { $0.unread != .none }
+    }
+
+    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
+    /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads).
+    var forYouRows: [InboxThread] {
+        ConversationOrder.sorted(threads) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
     /// Conversas' number: the rooms with news.
