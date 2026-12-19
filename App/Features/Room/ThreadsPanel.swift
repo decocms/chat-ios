@@ -111,6 +111,9 @@ struct ThreadsPanel: View {
                 }
             }
             .listStyle(.plain)
+            // inbox.send-to-top: a thread with a new message slides to its place (web room-sidebar/InboxList.svelte,
+            // flipList.ts); another tab or room takes its rows at once.
+            .rowSlide(shown.map(\.id), scope: "\(model.book.id)|\(tab)")
             .scrollContentBackground(.hidden)
         }
         .background(Theme.background)
