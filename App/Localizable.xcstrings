@@ -7336,6 +7336,176 @@
           }
         }
       }
+    },
+    "%lld sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld room"
+          }
+        }
+      }
+    },
+    "Renomear pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename folder"
+          }
+        }
+      }
+    },
+    "Cor da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder color"
+          }
+        }
+      }
+    },
+    "Reordenar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder"
+          }
+        }
+      }
+    },
+    "Excluir pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete folder"
+          }
+        }
+      }
+    },
+    "Mover para pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to folder"
+          }
+        }
+      }
+    },
+    "Você ainda não tem pastas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have no folders yet"
+          }
+        }
+      }
+    },
+    "Pastas agrupam salas na lista. %@ entra na primeira.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders group rooms in the list. %@ goes in the first one."
+          }
+        }
+      }
+    },
+    "Nova pasta…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New folder…"
+          }
+        }
+      }
+    },
+    "Remover da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from folder"
+          }
+        }
+      }
+    },
+    "Pasta atual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current folder"
+          }
+        }
+      }
+    },
+    "%@ · hoje em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · now in %2$@"
+          }
+        }
+      }
+    },
+    "%@ · sem pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · no folder"
+          }
+        }
+      }
+    },
+    "%@ excluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ deleted"
+          }
+        }
+      }
+    },
+    "Toque em ✓ ou Concluído para salvar · ✕ cancela": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap ✓ or Done to save · ✕ cancels"
+          }
+        }
+      }
+    },
+    "Opções da pasta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder options"
+          }
+        }
+      }
+    },
+    "Vazio, fica o nome da sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left empty, it keeps the room's name."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

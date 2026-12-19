@@ -170,8 +170,9 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["pane.more"].isHittable, "⋮ pushed into the overflow menu")
     }
 
-    /// navigation.reorder + navigation.folders: Minha ordem shows your folders;
-    /// a folder closes; Mover… puts a room in it; Configurações renames it.
+    /// navigation.reorder + navigation.folders: Minha ordem shows your folders; a folder closes; "Mover para pasta"
+    /// puts a room in it; "Renomear pasta" renames it in its row; "Nova pasta…" opens with the name field; "Excluir
+    /// pasta" frees its rooms and Desfazer brings it back.
     func testRailOrderAndFolders() {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.buttons["home.order"].waitForExistence(timeout: 10))
@@ -190,24 +191,34 @@ final class DecoUITests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         }
         ux.press(forDuration: 1.0)
-        app.buttons["Mover…"].tap()
-        app.buttons["Para Clientes deco.chat"].tap()
+        app.buttons["home.move"].tap()
+        let into = app.buttons["home.move.to.fclients0001"]
+        XCTAssertTrue(into.waitForExistence(timeout: 3), "no folder in the Mover para pasta sheet")
+        into.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '3 salas'")).firstMatch.waitForExistence(timeout: 3),
                       "room didn't join the folder")
 
+        // Renomear pasta: the name opens in the folder's own row.
         folder.press(forDuration: 1.0)
-        app.buttons["home.folder.settings"].tap()
+        app.buttons["home.folder.rename"].tap()
         let name = app.textFields["home.folder.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 3), "no name field in the row")
         name.clearAndType("Apps")
         app.buttons["home.folder.save"].tap()
         XCTAssertTrue(app.buttons["home.folder.fclients0001"].staticTexts["Apps"].waitForExistence(timeout: 3), "folder not renamed")
 
+        // Excluir pasta: its rooms stay on the list, and Desfazer brings the folder back with its name.
+        app.buttons["home.folder.more.fclients0001"].tap()
+        app.buttons["home.folder.delete"].tap()
+        XCTAssertFalse(app.buttons["home.folder.fclients0001"].waitForExistence(timeout: 1), "deleted folder still listed")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].exists, "a deleted folder's room left the list")
+        app.buttons["home.folder.undo"].tap()
+        XCTAssertTrue(app.buttons["home.folder.fclients0001"].staticTexts["Apps"].waitForExistence(timeout: 3), "Desfazer didn't bring it back")
+
         // Organizar: drag a room alone above the folder.
         app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
-        app.buttons["Mover…"].tap()
-        app.buttons["Tirar da pasta"].tap()
+        app.buttons["home.move"].tap()
+        app.buttons["home.move.out"].tap()
         // The taller WhatsApp-like header leaves Organizar past the chips' edge.
         if !app.buttons["home.organize"].isHittable { app.buttons["home.order"].swipeLeft() }
         app.buttons["home.organize"].tap()
@@ -217,6 +228,21 @@ final class DecoUITests: XCTestCase {
         app.buttons["home.organize"].tap()
         XCTAssertLessThan(app.buttons["home.row.f94aedb83899"].frame.minY, folder.frame.minY, "drag didn't move the room up")
         captureScreen("rail")
+
+        // Nova pasta…: the field opens empty with the room's name as the hint; Salvar empty keeps that name.
+        app.buttons["home.row.f94aedb83899"].press(forDuration: 1.0)
+        app.buttons["home.move"].tap()
+        app.buttons["home.move.newFolder"].tap()
+        let field = app.textFields["home.folder.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "a new folder opened no name field")
+        captureScreen("rail-new-folder")
+        app.buttons["home.folder.save"].tap()
+        // Its row: the room's name and "1 sala" (not "1 salas"); never an unnamed "Pasta".
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == '1 sala'")).firstMatch.waitForExistence(timeout: 3),
+                      "no new folder with one room")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home.folder.f'")).matching(
+            NSPredicate(format: "label CONTAINS 'chat-ux'")).count, 1, "a new folder isn't named after its room")
+        XCTAssertFalse(app.staticTexts["Pasta"].exists, "an unnamed \"Pasta\"")
     }
 
     /// onboarding.welcome: someone else's room greets you in four steps, once.
