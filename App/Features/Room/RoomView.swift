@@ -680,7 +680,12 @@ struct RoomView: View {
                     if model.loaded, model.thread != RoomModel.main, let epic = model.epic, epic.broadcast != nil {
                         BroadcastCardView(epic: epic, model: model)
                     }
-                    let all = model.timelineMessages.filter { !model.isHidden($0) }
+                    let visible = model.timelineMessages.filter { !model.isHidden($0) }
+                    let started = Set(model.epics.compactMap(\.fromMsg))
+                    // chat.system-lines (web composer/asks.ts askDone/askLines/askAnswer): your Claude's answered asks
+                    // are system lines; the answer their line says leaves the timeline.
+                    let asks = SystemLines.asks(in: visible, me: model.me, started: started)
+                    let all = asks.answers.isEmpty ? visible : visible.filter { !asks.answers.contains($0.id) }
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     let attention = RowAttention.unanswered(messages, reader: model.me, thread: model.thread,
                                                              room: model.book.id, waits: model.waits,
@@ -692,7 +697,7 @@ struct RoomView: View {
                     // chat.unread-divider: the row the line goes over (the first one at or after the unread message).
                     // chat.system-lines (web foldMessages `system`): system lines in a row are one row, drawn by the first.
                     let system = SystemLines.fold(messages, standalone: SystemLines.standalone(
-                        in: messages, started: Set(model.epics.compactMap(\.fromMsg))))
+                        in: messages, started: started), ask: asks.line)
                     let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }.map { system.head[$0.id] ?? $0.id } }
                     let mentionIDs = Set(unreadMentions(messages))
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
@@ -714,7 +719,7 @@ struct RoomView: View {
                         if let run = system.runs[message.id] {
                             SystemLineRow(lines: run, model: model, faces: run.reduce(into: [RoomModel.SeenFace]()) { faces, line in
                                 for face in seen[line.id] ?? [] where !faces.contains(where: { $0.key == face.key }) { faces.append(face) }
-                            })
+                            }, asks: asks.done)
                         } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
