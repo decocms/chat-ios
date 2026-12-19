@@ -37,7 +37,7 @@ struct ThreadsPanel: View {
     /// web conversationOrder: unread first, then the newest activity.
     private func rows(_ tab: Tab) -> [Epic] {
         let list = model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)
-        return list.filter { unread($0.id) } + list.filter { !unread($0.id) }
+        return ConversationOrder.sorted(list) { unread($0.id) }
     }
 
     var body: some View {
