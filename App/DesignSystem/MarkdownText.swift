@@ -139,7 +139,12 @@ enum MarkdownBlock: Equatable {
         }
         for (range, label, url) in replacements.reversed() {
             var chip = AttributedString(" \(label) ")
-            chip.link = url
+            // "Sala privada" is no link (web AppLinkChip.svelte: a span, muted, with a lock).
+            if let link = appLink(url), context.links[LinkResolution.key(link)] == .private {
+                chip.foregroundColor = Theme.mutedForeground
+            } else {
+                chip.link = url
+            }
             chip.font = .body.weight(.medium)
             chip.backgroundColor = Theme.muted
             out.replaceSubrange(range, with: chip)
@@ -162,10 +167,30 @@ enum MarkdownBlock: Equatable {
         if let file = url.fragment.flatMap({ $0.hasPrefix("f") ? String($0.dropFirst()) : nil }) {
             return "📎 " + (context.files[file] ?? String(localized: "arquivo"))
         }
+        // rich-text.app-links: where it goes, by name, once known (web AppLinkChip.svelte); the plain words meanwhile.
+        if let answer = appLink(url).flatMap({ context.links[LinkResolution.key($0)] }) { return answer.label }
         if url.fragment?.hasPrefix("m") == true { return "↪ " + String(localized: "mensagem") }
         if let thread = link.thread { return "# " + (context.threads[thread] ?? String(localized: "thread")) }
         if link.roomID.hasPrefix("dm") { return "@ " + String(localized: "conversa") }
         return "# " + (context.rooms[link.roomID] ?? String(localized: "sala"))
+    }
+
+    /// A link to a room, thread or message that gets a chip by name (rich-text.app-links): not a file or an app.
+    static func appLink(_ url: URL) -> RoomLink? {
+        guard url.host?.hasSuffix("chat.decocms.com") == true, let link = RoomLink(url) else { return nil }
+        switch link.target {
+        case .file, .app: return nil
+        case .doc, nil: return link
+        }
+    }
+
+    /// Every app link in a text (bare or in Markdown), to ask where each goes.
+    static func appLinks(_ text: String) -> [RoomLink] {
+        let pattern = #"https?://[\w.-]*chat\.decocms\.com/b/[^\s)\]>]+"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range, in: text).flatMap { URL(string: String(text[$0])) }.flatMap(appLink)
+        }
     }
 
     /// The room-wide tags the server treats as a mention of everyone (decocms/chat shared/refs ROOM_TAGS).
@@ -213,6 +238,8 @@ struct RichContext: Hashable {
     var files: [String: String] = [:]
     var threads: [String: String] = [:]
     var rooms: [String: String] = [:]
+    /// Where app links go, by `LinkResolution.key`: the open room's own answers, then the server's (AppLinkNames).
+    var links: [String: LinkResolution] = [:]
 }
 
 private struct RichContextKey: EnvironmentKey { static let defaultValue = RichContext() }
@@ -226,14 +253,28 @@ extension EnvironmentValues {
 
 struct MarkdownText: View {
     let text: String
-    @Environment(\.richContext) private var context
+    @Environment(\.richContext) private var roomContext
     @Environment(\.markdownStyle) private var style
+
+    /// The room's names, and where app links go: the room's own answers first, then the server's (AppLinkNames, observed,
+    /// so a chip gets its name when the answer comes).
+    private var context: RichContext {
+        let answers = AppLinkNames.shared.answers
+        guard !answers.isEmpty else { return roomContext }
+        var context = roomContext
+        context.links.merge(answers) { own, _ in own }
+        return context
+    }
 
     var body: some View {
         if MarkdownBlock.isJumbo(text) {
             Text(text).font(.system(size: 44)).accessibilityIdentifier("jumbo")
         } else {
             blocks
+                // rich-text.app-links: ask once for each link the room's state can't name (web linkResolver.ts).
+                .task(id: text) {
+                    for link in MarkdownBlock.appLinks(text) { AppLinkNames.shared.request(link, known: roomContext.links) }
+                }
         }
     }
 
