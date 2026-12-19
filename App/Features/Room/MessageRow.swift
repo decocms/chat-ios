@@ -480,11 +480,41 @@ struct MessageRow: View {
                     .overlay(Capsule().stroke(mine ? Theme.unread.opacity(0.6) : .clear))
                 }
                 .buttonStyle(.plain)
+                // system.unconfirmed: a refused toggle rolled back; the chip shakes (web optimisticReactions.ts).
+                .modifier(ChipShake(on: model.shakingReactions[ReactionOverlay.Key(id: message.id, emoji: emoji)] != nil))
                 .contextMenu { ForEach(who, id: \.self) { Text(model.displayName($0.replacingOccurrences(of: "#agent", with: ""))) } }
                 .accessibilityLabel(mine ? "\(emoji) \(who.count), sua reação" : "\(emoji) \(who.count)")
                 .accessibilityIdentifier(A11y.Room.reaction(message.id, emoji))
             }
         }
+    }
+}
+
+/// A reaction chip the room refused shakes for its 600 ms (web optimisticReactions.ts REACTION_SHAKE_MS).
+private struct ChipShake: ViewModifier {
+    let on: Bool
+    @State private var phase: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ShakeEffect(phase: phase))
+            .onChange(of: on) { _, on in
+                guard on else { return }
+                phase = 0
+                withAnimation(.linear(duration: 0.6)) { phase = 4 }
+            }
+    }
+}
+
+private struct ShakeEffect: GeometryEffect {
+    var phase: CGFloat
+    var animatableData: CGFloat {
+        get { phase }
+        set { phase = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 4 * sin(phase * .pi * 2), y: 0))
     }
 }
 

@@ -36,6 +36,13 @@ final class RoomModel {
     private(set) var requests: [AccessRequest] = []
     private(set) var files: [Attachment] = []
     private(set) var pins: [Pin] = []
+    /// A pin change in flight ("Aguardando confirmação…") and what the last one that did not go says (web pins/session.ts).
+    private(set) var pinsPending = false
+    private(set) var pinIssue: String?
+    /// Your reactions drawn over the room's copy (system.unconfirmed, web optimisticReactions.ts) and the chips that
+    /// shake because the room refused their toggle.
+    @ObservationIgnored private var reactionOverlay = ReactionOverlay()
+    private(set) var shakingReactions: [ReactionOverlay.Key: UUID] = [:]
     private(set) var decisions: [Decision] = []
     private(set) var reminders: [Reminder] = []
     private(set) var suggestions: [Suggestion] = []
@@ -421,7 +428,7 @@ final class RoomModel {
             byID[id]?.deleted = deleted
             byID[id]?.edited = !deleted
         case let .reactions(id, reactions):
-            byID[id]?.reactions = reactions
+            byID[id]?.reactions = me.map { reactionOverlay.sync(id, reactions, me: $0) } ?? reactions
         case let .moved(id, thread):
             byID[id]?.thread = thread
         case let .epics(epics):
@@ -969,12 +976,26 @@ final class RoomModel {
         }
         var params: [String: Any] = ["kind": "link", "ref": ref]
         if !name.isEmpty { params["title"] = String(name.prefix(80)) }
-        await command("pin.add", params)
+        await pinCommand("pin.add", params)
     }
 
     func unpin(_ pin: Pin) async {
         if HomeModel.usesSampleData { pins.removeAll { $0.id == pin.id }; return }
-        await command("pin.del", ["id": pin.id])
+        await pinCommand("pin.del", ["id": pin.id])
+    }
+
+    /// A pin change (web pins/session.ts `sendPinCommand`): one at a time, "Aguardando confirmação…" while it goes; one
+    /// that did not go says why, with "Confira os fixados" when its answer was lost (it may have run).
+    private func pinCommand(_ method: String, _ params: [String: Any]) async {
+        guard !pinsPending else { return }
+        pinsPending = true
+        defer { pinsPending = false }
+        do {
+            try await request(method, params)
+            pinIssue = nil
+        } catch {
+            pinIssue = Optimistic.pinIssue(error)
+        }
     }
 
     func deleteDecision(_ decision: Decision) async {
@@ -1307,6 +1328,8 @@ final class RoomModel {
         if await !taken("epic.kill", ["id": id, "via": via]) {
             killing.remove(id)
             sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+        } else {
+            backstop { $0.killing.remove(id) }
         }
     }
 
@@ -1360,19 +1383,29 @@ final class RoomModel {
         if await !taken("epic.rename", ["id": id, "title": title]) {
             if renaming[id] == title { renaming[id] = nil }
             notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
+        } else {
+            backstop { if $0.renaming[id] == title { $0.renaming[id] = nil } }
+        }
+    }
+
+    /// An answered (or lost) change the room's copy never showed stops being drawn after `Optimistic.confirmSeconds`
+    /// (web optimistic/index.ts CONFIRM_MS): the room's copy is drawn again.
+    private func backstop(_ undraw: @escaping (RoomModel) -> Void) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Optimistic.confirmSeconds * 1_000_000_000))
+            if let self { undraw(self) }
         }
     }
 
     /// A command already drawn (optimistic): false only when the room refused it or there's no room. No answer in
-    /// time may have landed, so the change stands (the web's optimistic `attempt`: only "refused" rolls back).
+    /// time, or a socket that dropped with it in flight, may have landed, so the change stands (the web's optimistic
+    /// `attempt`: only "refused" rolls back, Optimistic.classify).
     private func taken(_ method: String, _ params: [String: Any]) async -> Bool {
         do {
             try await request(method, params)
             return true
-        } catch SocketError.unconfirmed {
-            return true
         } catch {
-            return false
+            return Optimistic.classify(error) != .refused
         }
     }
 
@@ -1741,22 +1774,44 @@ final class RoomModel {
         await command("ack.dismiss", ["id": message.id])
     }
 
-    /// Toggles your reaction at once (web optimisticReactions): the chip, and the row's purple mention or orange wait
-    /// goes (RowAttention.unanswered); the room's map comes back as a `reactions` event and replaces it. A refusal
-    /// puts it back.
+    /// Toggles your reaction at once (web optimisticReactions.ts): the chip, and the row's purple mention or orange
+    /// wait goes (RowAttention.unanswered). One toggle in flight per chip, the last tap wins; the room's `reactions`
+    /// event confirms it. A refused one rolls back and the chip shakes; a lost one stays drawn until the room's copy
+    /// shows it or `Optimistic.confirmSeconds` (ReactionOverlay).
     func react(_ id: Int, _ emoji: String) {
-        guard let me else { return }
-        let toggle = { [weak self] in
-            guard let self else { return }
-            var who = self.byID[id]?.reactions[emoji] ?? []
+        guard let me, let drawn = byID[id]?.reactions else { return }
+        if HomeModel.usesSampleData {
+            var who = drawn[emoji] ?? []
             if let index = who.firstIndex(of: me) { who.remove(at: index) } else { who.append(me) }
-            self.byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
+            byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
+            return
         }
-        if HomeModel.usesSampleData { toggle(); return }
-        guard let socket else { return }
-        toggle()
-        Task {
-            do { try await socket.send("react", ["id": id, "emoji": emoji]) } catch { toggle() }
+        guard socket != nil else { return }
+        let key = ReactionOverlay.Key(id: id, emoji: emoji)
+        let seq = reactionOverlay.toggle(key, drawn: drawn, me: me)
+        byID[id]?.reactions = reactionOverlay.drawn(id, me: me)
+        if let seq { sendReaction(key, seq: seq, me: me) }
+    }
+
+    private func sendReaction(_ key: ReactionOverlay.Key, seq: Int, me: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            var failure: Error?
+            do { try await self.request("react", ["id": key.id, "emoji": key.emoji]) } catch { failure = error }
+            let answer = self.reactionOverlay.answer(key, seq: seq, outcome: Optimistic.classify(failure), me: me)
+            if let draw = answer.draw { self.byID[key.id]?.reactions = draw }
+            if let resend = answer.resend { self.sendReaction(key, seq: resend, me: me) }
+            if answer.shake {
+                // web REACTION_SHAKE_MS: the refused chip shakes for 600 ms.
+                let token = UUID()
+                self.shakingReactions[key] = token
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if self.shakingReactions[key] == token { self.shakingReactions[key] = nil }
+            } else {
+                self.backstop { model in
+                    if let undraw = model.reactionOverlay.expire(seq, me: me) { model.byID[undraw.id]?.reactions = undraw.draw }
+                }
+            }
         }
     }
 }
