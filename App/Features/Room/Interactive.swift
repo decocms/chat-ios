@@ -364,6 +364,10 @@ struct SeenFaces: View {
             if emails.count > 3 {
                 Text(verbatim: "+\(emails.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
             }
+            // web MessageFooter `check`: the ✓✓ on top, after the faces.
+            Text(verbatim: "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
+                .background(Capsule().fill(Theme.muted))
         }
         .frame(height: 24)
         .accessibilityElement(children: .ignore)
