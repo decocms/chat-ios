@@ -1488,15 +1488,23 @@ final class RoomModel {
         await command("ack.dismiss", ["id": message.id])
     }
 
-    /// Toggles your reaction; the new map comes back as a `reactions` event.
+    /// Toggles your reaction at once (web optimisticReactions): the chip, and the row's purple mention or orange wait
+    /// goes (RowAttention.unanswered); the room's map comes back as a `reactions` event and replaces it. A refusal
+    /// puts it back.
     func react(_ id: Int, _ emoji: String) {
-        if HomeModel.usesSampleData, let me {
-            var who = byID[id]?.reactions[emoji] ?? []
+        guard let me else { return }
+        let toggle = { [weak self] in
+            guard let self else { return }
+            var who = self.byID[id]?.reactions[emoji] ?? []
             if let index = who.firstIndex(of: me) { who.remove(at: index) } else { who.append(me) }
-            byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
-            return
+            self.byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
         }
-        Task { try? await socket?.send("react", ["id": id, "emoji": emoji]) }
+        if HomeModel.usesSampleData { toggle(); return }
+        guard let socket else { return }
+        toggle()
+        Task {
+            do { try await socket.send("react", ["id": id, "emoji": emoji]) } catch { toggle() }
+        }
     }
 }
 
