@@ -695,6 +695,12 @@ struct CompanyRooms: Decodable, Equatable {
 
     let domain: String?
     let rooms: [Room]
+
+    /// The UI tests' company: one room more than the home's notices draw, so "Ver todas (N)" shows.
+    static let sample = CompanyRooms(domain: "deco.cx", rooms: [
+        .init(id: "org0000002", title: "Financeiro", icon: nil, people: 4, opened_by_name: nil, new: false),
+        .init(id: "org0000001", title: "Comercial", icon: nil, people: 12, opened_by_name: "Ana", new: true),
+    ])
 }
 
 struct StartedRoom: Decodable, Equatable {

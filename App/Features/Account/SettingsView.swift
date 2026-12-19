@@ -10,6 +10,8 @@ struct SettingsView: View {
     let me: Me
     /// The Você tab: no stack of its own (the home's is over it) and nothing to close.
     var inTab = false
+    /// The Você tab's places over the settings (the old home header's ⋯: Seus agents, the guide, archived rooms...).
+    var places: AnyView?
     let onChange: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -38,6 +40,7 @@ struct SettingsView: View {
 
     private var form: some View {
         Form {
+            if let places { places }
             profileSection
             AgentsSettings(api: api)
             CloudSettings(api: api, status: $status, error: $error)

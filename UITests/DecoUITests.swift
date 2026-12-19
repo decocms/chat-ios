@@ -432,10 +432,7 @@ final class DecoUITests: XCTestCase {
     /// account.signout-all: confirm, then you're out (samples skip the server call).
     func testSignOutOfAllDevices() {
         let app = launch(accessToken: "test-token")
-        let account = app.buttons["home.account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 10))
-        account.tap()
-        app.buttons["account.open"].tap()
+        app.openYou()
         let all = app.buttons["account.signOutAll"]
         app.scrollTo(all)
         XCTAssertTrue(all.waitForExistence(timeout: 5), "no Sair de todos os aparelhos")
@@ -464,12 +461,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].waitForExistence(timeout: 3), "no limits under the agent")
     }
 
-    /// navigation.guide: 📖 opens your guide room.
+    /// navigation.guide: Você's "Guia do deco.chat" (the old header's 📖, web #1484) opens your guide room.
     func testGuideOpensItsRoom() {
         let app = launch(accessToken: "test-token")
+        app.openYou()
         let guide = app.buttons["home.guide"]
-        XCTAssertTrue(guide.waitForExistence(timeout: 10), "no guide button")
-        captureScreen("home-header")
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), "no guide on Você")
+        captureScreen("you-places")
         guide.tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.title"].waitForExistence(timeout: 5), "guide room didn't open")
     }
@@ -693,10 +691,7 @@ final class DecoUITests: XCTestCase {
     /// account.settings: Configurações with Perfil, Este aparelho and Conta, and the theme applies at once.
     func testSettingsHaveTheirSectionsAndThemeSwitches() {
         let app = launch(accessToken: "test-token", pinTheme: false)
-        let account = app.buttons["home.account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 10))
-        account.tap()
-        app.buttons["account.open"].tap()
+        app.openYou()
         XCTAssertTrue(app.staticTexts["PERFIL"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists, "no Perfil")
         XCTAssertTrue(app.textFields["account.name"].exists, "no name field")
         XCTAssertTrue(app.textFields["account.handle"].exists, "no @handle field")
@@ -764,7 +759,9 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude está trabalhando…")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
         XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 conversa não lida pra você")
-        XCTAssertEqual(app.staticTexts["home.centerCount"].label, "1")
+        // user-center.count: on Você, the foot bar's last item, as the web's face (#1484); it was on the header's ⋯.
+        let you = app.tabBars.firstMatch.buttons["Você"]
+        XCTAssertTrue(tabBadge(you, is: 1), "Você doesn't count what is for you: \(you.label) / \(String(describing: you.value))")
         // Conversas is your rooms (web #1489): the DMs are the DMs tab.
         XCTAssertFalse(app.buttons["home.row.dm0123456789abcdef0123"].exists, "a DM in Conversas")
         captureScreen("home")
@@ -983,18 +980,16 @@ final class DecoUITests: XCTestCase {
         }
     }
 
-    /// The account menu's "Seus agents" opens your Inbox's agents without leaving the home.
-    func testSeusAgentsFromTheAccountMenu() {
+    /// Você's "Seus agents" (the old header's ⋯, web #1484) opens your Inbox's agents without leaving the tab.
+    func testSeusAgentsFromYou() {
         let app = launch(accessToken: "test-token")
-        let account = app.buttons["home.account"]
-        XCTAssertTrue(account.waitForExistence(timeout: 10))
-        account.tap()
+        app.openYou()
         let agents = app.buttons["home.agents"]
-        XCTAssertTrue(agents.waitForExistence(timeout: 5), "no Seus agents in the account menu")
+        XCTAssertTrue(agents.waitForExistence(timeout: 5), "no Seus agents on Você")
         agents.tap()
         XCTAssertTrue(app.switches["inboxAgents.toggle.a_claude"].waitForExistence(timeout: 5), "Seus agents didn't open")
         app.buttons["inboxAgents.close"].tap()
-        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5), "not back on the home")
+        XCTAssertTrue(agents.waitForExistence(timeout: 5), "not back on Você")
     }
 
     /// chat.call-lines, room-shell.skeleton, ds.*: what the look is made of, in light and dark (the captures are for the eye).
@@ -1299,7 +1294,7 @@ final class DecoUITests: XCTestCase {
         hold(app.buttons["home.folder.fclients0001"], by: 1.2, app.buttons["home.folder.settings"], what: "the folder")
         app.terminate()
 
-        for (menu, item) in [("home.plus", "home.newRoom"), ("home.account", "account.open")] {
+        for (menu, item) in [("home.plus", "home.newRoom")] {
             _ = launch(app, accessToken: "test-token")
             hold(app.buttons.matching(identifier: menu).firstMatch, by: 0.1, app.buttons.matching(identifier: item).firstMatch, what: menu)
             app.terminate()
@@ -1345,7 +1340,7 @@ final class DecoUITests: XCTestCase {
     /// home.archived: the archived list restores a room.
     func testArchivedRestores() {
         let app = launch(accessToken: "test-token")
-        app.buttons["home.account"].tap()
+        app.openYou()
         app.buttons["home.archived"].tap()
         let restore = app.buttons["home.restore.old0000001"]
         XCTAssertTrue(restore.waitForExistence(timeout: 5))
@@ -1418,7 +1413,7 @@ final class DecoUITests: XCTestCase {
     /// dms.group: archived DMs and groups sit under "Conversas", after the rooms, not mixed with them.
     func testArchivedConversationsHaveTheirOwnSection() {
         let app = launch(accessToken: "test-token")
-        app.buttons["home.account"].tap()
+        app.openYou()
         app.buttons["home.archived"].tap()
         let rooms = app.staticTexts["home.archivedRooms"]
         let conversations = app.staticTexts["home.archivedConversations"]
@@ -1434,12 +1429,43 @@ final class DecoUITests: XCTestCase {
         captureScreen("archived-conversations")
     }
 
-    /// home.company-rooms: rooms of your domain with Entrar.
+    /// home.company-rooms: rooms of your domain with Entrar, from Você (the old header's ⋯).
     func testCompanyRooms() {
         let app = launch(accessToken: "test-token")
-        app.buttons["home.account"].tap()
+        app.openYou()
         app.buttons["home.company"].tap()
         XCTAssertTrue(app.buttons["home.join.org0000001"].waitForExistence(timeout: 5), "no Entrar")
+    }
+
+    /// The phone home (web #1484, #1485): only the search on top, no title and no header buttons; a floating + at the
+    /// bottom right over the tab bar with the new-message menu; Você is the tab bar's last item; two notice cards at most
+    /// (the request, then the newest company room), and "Salas da empresa · Ver todas (2)" opens the rest.
+    func testHomeTopIsSearchWithFloatingPlusAndNotices() {
+        let app = launch(accessToken: "test-token")
+        let search = app.textFields["home.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "no search")
+        XCTAssertFalse(app.buttons["home.account"].exists, "the old ⋯ is still there")
+        XCTAssertFalse(app.buttons["home.guide"].exists, "the old 📖 is still in the header")
+        let bar = app.tabBars.firstMatch
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.last?.label.hasPrefix("Você"), true, "Você isn't the last tab")
+
+        let plus = app.buttons["home.plus"]
+        XCTAssertTrue(plus.exists, "no floating +")
+        XCTAssertGreaterThan(plus.frame.minY, search.frame.maxY + 200, "+ is not at the bottom")
+        XCTAssertLessThanOrEqual(plus.frame.maxY, bar.frame.minY, "+ is under the tab bar")
+        XCTAssertGreaterThan(plus.frame.midX, app.frame.width * 0.75, "+ is not at the right")
+        XCTAssertEqual(plus.frame.width, 56, accuracy: 1)
+
+        XCTAssertTrue(app.buttons["home.accept.ana@cliente.com"].exists, "the request isn't the first card")
+        XCTAssertTrue(app.buttons["home.decline.ana@cliente.com"].exists, "the request has no ✕")
+        XCTAssertTrue(app.buttons["home.companyJoin.org0000001"].exists, "the new company room isn't the second card")
+        XCTAssertFalse(app.buttons["home.companyJoin.org0000002"].exists, "more than two cards")
+        captureScreen("home-search-fab")
+        let more = app.buttons["home.companyMore"]
+        XCTAssertTrue(more.exists, "no Salas da empresa · Ver todas")
+        XCTAssertTrue(more.label.contains("(2)"), more.label)
+        more.tap()
+        XCTAssertTrue(app.buttons["home.join.org0000002"].waitForExistence(timeout: 5), "Ver todas didn't open the company rooms")
     }
 
     /// navigation.search: threads and messages from the server, opening where they are.
@@ -2367,8 +2393,7 @@ final class DecoUITests: XCTestCase {
     /// agents.connections in Configurações.
     func testConnectedAgentsInSettings() {
         let app = launch(accessToken: "test-token")
-        app.buttons["home.account"].tap()
-        app.buttons["account.open"].tap()
+        app.openYou()
         let revoke = app.buttons["agents.revoke.g1"]
         XCTAssertTrue(revoke.waitForExistence(timeout: 5), "no connected agents")
         revoke.tap()
@@ -2437,6 +2462,13 @@ extension XCUIElement {
 }
 
 extension XCUIApplication {
+    /// Você, the tab bar's last item: your settings and what the old home header's ⋯ had (web #1484).
+    func openYou() {
+        let you = tabBars.firstMatch.buttons["Você"]
+        XCTAssertTrue(you.waitForExistence(timeout: 10), "no Você in the tab bar")
+        you.tap()
+    }
+
     /// Scrolls the list until `element` can be tapped (lazy lists only build what's on screen).
     func scrollTo(_ element: XCUIElement, attempts: Int = 6) {
         var left = attempts

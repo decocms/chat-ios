@@ -38,7 +38,6 @@ enum A11y {
         static let loading = "home.loading"
         static let empty = "home.empty"
         static let error = "home.error"
-        static let account = "home.account"
         static let agents = "home.agents"
         static let signOut = "home.signOut"
         static let search = "home.search"
@@ -70,7 +69,6 @@ enum A11y {
         static let archive = "home.archive"
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
-        static let centerCount = "home.centerCount"
         static let userCenter = "home.userCenter"
         static func agentAsk(_ id: String) -> String { "home.agentAsk.\(id)" }
         static func askApprove(_ id: String) -> String { "home.askApprove.\(id)" }
@@ -90,6 +88,15 @@ enum A11y {
         static func searchThread(_ id: String) -> String { "home.searchThread.\(id)" }
         static func searchMessage(_ id: Int) -> String { "home.searchMessage.\(id)" }
         static func invite(_ id: String) -> String { "home.invite.\(id)" }
+        /// The home's notices under the search (web #1484): Entrar and ✕ on an invite, a company room's card and Entrar,
+        /// "Ver todos (N)" and "Salas da empresa · Ver todas (N)".
+        static let notices = "home.notices"
+        static func inviteJoin(_ id: String) -> String { "home.inviteJoin.\(id)" }
+        static func inviteDecline(_ id: String) -> String { "home.inviteDecline.\(id)" }
+        static func companyCard(_ id: String) -> String { "home.companyCard.\(id)" }
+        static func companyJoin(_ id: String) -> String { "home.companyJoin.\(id)" }
+        static let noticesMore = "home.noticesMore"
+        static let companyMore = "home.companyMore"
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
         /// A folder as a filter chip (WhatsApp's lists).
         static func folderChip(_ id: String) -> String { "home.chip.folder.\(id)" }
@@ -137,7 +144,6 @@ enum A11y {
         static let usage = "account.usage"
         static let limits = "account.limits"
         static let settings = "account.settings"
-        static let open = "account.open"
         static let done = "account.done"
         static let status = "account.status"
         static let photo = "account.photo"

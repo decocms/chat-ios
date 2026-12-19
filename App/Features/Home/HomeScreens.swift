@@ -118,9 +118,7 @@ struct CompanyRoomsView: View {
 
     private func load() async {
         if HomeModel.usesSampleData {
-            result = CompanyRooms(domain: "deco.cx", rooms: [
-                .init(id: "org0000001", title: "Comercial", icon: nil, people: 12, opened_by_name: "Ana", new: true),
-            ])
+            result = .sample
             return
         }
         do { result = try await api.companyRooms() } catch { self.error = error.localizedDescription }
