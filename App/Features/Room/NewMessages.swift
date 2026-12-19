@@ -9,6 +9,21 @@ enum NewMessages {
     static let farScreens: CGFloat = 1
     /// Within this of the newest message counts as at the bottom (the chat follows new messages).
     static let bottomSlack: CGFloat = 80
+    /// web surface.ts `end`: from more than this many chat heights above the newest message, ↓ first jumps at once to
+    /// one chat height above it, then glides the rest (web chat#1500, as WhatsApp).
+    static let glideScreens: CGFloat = 2
+    /// web controller.ts UNREAD_TOP: the "N mensagens não lidas" line lands this far down from the top of the chat.
+    static let dividerTop: CGFloat = 48
+
+    /// web controller.ts `pin` / `unpin`: within `bottomSlack` of the newest message is at the bottom. `below`: how far
+    /// the end of the chat is under the bottom of what you see.
+    static func atBottom(below: CGFloat) -> Bool { below <= bottomSlack }
+
+    /// web controller.ts FAR_SCREENS: more than a chat height above the newest message.
+    static func far(below: CGFloat, viewport: CGFloat) -> Bool { viewport > 0 && below > viewport * farScreens }
+
+    /// web surface.ts `end`: ↓ jumps first (no animation) when the end is more than two chat heights down.
+    static func jumpsFirst(below: CGFloat, viewport: CGFloat) -> Bool { viewport > 0 && below > viewport * glideScreens }
 
     /// web controller.ts `mine`: your own line (an agent's line in your name is not yours).
     static func mine(_ message: Message, me: String?) -> Bool {
