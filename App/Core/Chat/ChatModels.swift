@@ -728,9 +728,12 @@ struct Ack: Codable, Equatable {
     let ts: Double
     let note: String?
     let name: String?
+    /// The agent's kind (its model) when it acked (server shared/room.ts AckSchema); absent on older acks.
+    var kind: String? = nil
 }
 
-/// How far someone has read (chat.receipts).
+/// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an
+/// agent's (no `person`), and how far the room was delivered to them.
 struct Receipt: Codable, Equatable {
     let email: String
     let who: String
@@ -738,6 +741,8 @@ struct Receipt: Codable, Equatable {
     let delivered: Int
     let person: Bool?
     let name: String?
+    /// The agent's kind (its model), for its tile's colour; absent on a person's and older receipts.
+    var kind: String? = nil
 }
 
 /// One version of a message, for the room owner (chat.history).
