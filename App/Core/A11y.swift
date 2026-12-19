@@ -255,6 +255,9 @@ enum A11y {
         static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
         static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
         static func dismiss(_ id: Int) -> String { "agents.dismiss.\(id)" }
+        /// system.unconfirmed: the queue's unconfirmed dismiss and its "Conferi o estado atual".
+        static let unconfirmed = "agents.queue.unconfirmed"
+        static let reviewed = "agents.queue.reviewed"
         static func revoke(_ id: String) -> String { "agents.revoke.\(id)" }
     }
 
@@ -408,6 +411,8 @@ enum A11y {
 
     /// Inside one room.
     enum Room {
+        /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
+        static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
         static func bubble(_ id: Int) -> String { "room.bubble.\(id)" }
         static func stamp(_ id: Int) -> String { "room.stamp.\(id)" }

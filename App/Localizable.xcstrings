@@ -1,6 +1,56 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Não deu pra reabrir a thread. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reopen the thread. Try again."
+          }
+        }
+      }
+    },
+    "Não deu pra enviar agora. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send it now. Try again."
+          }
+        }
+      }
+    },
+    "Ainda sem confirmação. Confira o estado atual antes de tentar novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not confirmed yet. Review the current state before trying again."
+          }
+        }
+      }
+    },
+    "Conferi o estado atual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I reviewed the current state"
+          }
+        }
+      }
+    },
+    "Não foi possível concluir. Tente novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not complete the action. Try again."
+          }
+        }
+      }
+    },
     "Voltar à thread anterior": {
       "localizations": {
         "en": {

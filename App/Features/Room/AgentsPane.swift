@@ -125,11 +125,25 @@ struct AgentsPane: View {
                             Spacer()
                             Button("Tirar da fila (já resolvido)") { Task { await model.dismissFromQueue(item.message) } }
                                 .font(.caption)
+                                .disabled(model.dismissPhase == .pending || model.dismissPhase == .unconfirmed)
                                 .accessibilityIdentifier(A11y.Agents.dismiss(item.message.id))
                         }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier(A11y.Agents.queued(item.message.id))
+                }
+                // web AgentQueue.svelte: a refused dismiss brought its row back; an unconfirmed one keeps the queue
+                // busy until you say you checked (roomCopy.ts `unconfirmed`, `reviewed`).
+                if model.dismissPhase == .error {
+                    Text("Não foi possível concluir. Tente novamente.").font(.caption).foregroundStyle(Theme.destructive)
+                } else if model.dismissPhase == .unconfirmed {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.caption)
+                        Button("Conferi o estado atual") { model.reviewDismiss() }
+                            .buttonStyle(.bordered).font(.caption)
+                            .accessibilityIdentifier(A11y.Agents.reviewed)
+                    }
+                    .accessibilityIdentifier(A11y.Agents.unconfirmed)
                 }
             }
             Section {

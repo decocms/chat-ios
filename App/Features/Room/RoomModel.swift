@@ -25,6 +25,8 @@ final class RoomModel {
     private var killing: Set<String> = [] { didSet { redraw() } }
     /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
     private var renaming: [String: String] = [:] { didSet { redraw() } }
+    /// Thread states changed here (web session.ts `edit` of `epic.status`), drawn until the room's copy shows them.
+    private var statusing: [String: String] = [:] { didSet { redraw() } }
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
     /// Threads you said "Não tenho interesse" to (web room.dismissedThreads): a new line doesn't make them unread, and
@@ -48,7 +50,15 @@ final class RoomModel {
     private(set) var suggestions: [Suggestion] = []
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
-    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil } }
+    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; confirmDismiss() } }
+    /// "Tirar da fila" (web agents/room.ts `dismissing`, a `createAction` with review): the message taken out, and
+    /// where its dismiss is. Pending or unconfirmed keeps every × busy; unconfirmed until "Conferi o estado atual".
+    private(set) var dismissID: Int?
+    private(set) var dismissPhase: Optimistic.Phase = .idle
+    @ObservationIgnored private var dismissRun: UUID?
+    /// A refused thread or suggestion change's error, shown until the next one (web room-sidebar/session.ts
+    /// `MutationState`, MutationStatus.svelte); the change itself already rolled back.
+    private(set) var mutationError: String?
     /// Each message's acks, grouped once per change (every row asks for its own).
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
     private(set) var receipts: [Receipt] = []
@@ -949,7 +959,20 @@ final class RoomModel {
             roomEpics[i] = updated
             return
         }
-        await command("epic.status", ["id": epic, "status": status, "via": "menu"])
+        // Drawn at once (web room-sidebar/session.ts `edit`): refused rolls back with its error; answered (or lost)
+        // stays until the room's copy shows it, or `Optimistic.confirmSeconds`.
+        statusing[epic] = status
+        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"]) {
+            backstop { if $0.statusing[epic] == status { $0.statusing[epic] = nil } }
+        } else {
+            if statusing[epic] == status { statusing[epic] = nil }
+            // web threadActions.ts `toggleThreadDone`: the refusal also said where the menu was pressed.
+            notice = switch status {
+            case "done": String(localized: "Não deu pra marcar como feita. Tente de novo.")
+            case "todo": String(localized: "Não deu pra reabrir a thread. Tente de novo.")
+            default: String(localized: "Não deu certo. Tente de novo.")
+            }
+        }
     }
 
     /// A broadcast's "Marcar como feito" / "Ciente" (Broadcast.swift): the thread done, as its recipient
@@ -972,12 +995,14 @@ final class RoomModel {
         }
     }
 
-    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
-    func answer(_ suggestion: Suggestion, accept: Bool) async {
-        guard let index = suggestions.firstIndex(of: suggestion) else { return }
-        if HomeModel.usesSampleData { suggestions.remove(at: index); return }
+    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat. False when the room refused it (its
+    /// error is `mutationError`).
+    @discardableResult func answer(_ suggestion: Suggestion, accept: Bool) async -> Bool {
+        guard let index = suggestions.firstIndex(of: suggestion) else { return false }
+        if HomeModel.usesSampleData { suggestions.remove(at: index); return true }
         let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
-        await command("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 }, "accept": accept])
+        return await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
+                                        "accept": accept])
     }
 
     /// pins.add-remove: a link, with an optional name.
@@ -1343,7 +1368,7 @@ final class RoomModel {
         if thread == id { open(Self.main) }
         threadHistory.forget(id)
         sayKill(String(localized: "Thread deletada"), undo: id)
-        if await !taken("epic.kill", ["id": id, "via": via]) {
+        if await !mutate("epic.kill", ["id": id, "via": via]) {
             killing.remove(id)
             sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
         } else {
@@ -1398,7 +1423,7 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }),
               let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
         renaming[id] = title
-        if await !taken("epic.rename", ["id": id, "title": title]) {
+        if await !mutate("epic.rename", ["id": id, "title": title]) {
             if renaming[id] == title { renaming[id] = nil }
             notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
         } else {
@@ -1427,6 +1452,20 @@ final class RoomModel {
         }
     }
 
+    /// A thread or suggestion change (web room-sidebar/session.ts `send`): the last refusal's error goes as it starts;
+    /// false only when the room refused it, and then its error stays on screen (MutationStatus) until the next one.
+    private func mutate(_ method: String, _ params: [String: Any]) async -> Bool {
+        mutationError = nil
+        do {
+            try await request(method, params)
+            return true
+        } catch {
+            guard Optimistic.classify(error) == .refused else { return true }
+            mutationError = Optimistic.reason(error)
+            return false
+        }
+    }
+
     private func sayKill(_ text: String, undo thread: String? = nil) {
         notice = text
         noticeOfKill = true
@@ -1448,15 +1487,20 @@ final class RoomModel {
         if killed != killing { killing = killed }
         let renamed = renaming.filter { id, title in roomEpics.first { $0.id == id }.map { $0.title != title } ?? false }
         if renamed != renaming { renaming = renamed }
+        let stated = statusing.filter { id, status in roomEpics.first { $0.id == id }.map { $0.status != status } ?? false }
+        if stated != statusing { statusing = stated }
     }
 
     private func redraw() {
         let drawn = roomEpics.compactMap { epic -> Epic? in
             if killing.contains(epic.id) { return nil }
-            guard let title = renaming[epic.id] else { return epic }
-            var renamed = epic
-            renamed.title = title
-            return renamed
+            var drawn = epic
+            if let title = renaming[epic.id] { drawn.title = title }
+            if let status = statusing[epic.id] {
+                drawn.status = status
+                drawn.done = status == "done"
+            }
+            return drawn
         }
         if drawn != epics { epics = drawn }
     }
@@ -1777,8 +1821,13 @@ final class RoomModel {
     enum QueueState: String { case queued, doing, blocked }
 
     /// Your messages of the last 48 h no agent of yours finished: na fila,
-    /// fazendo, or esperando você no terminal (as the web's agentQueue).
+    /// fazendo, or esperando você no terminal (as the web's agentQueue). The one being dismissed leaves at once and
+    /// comes back only when the room refused it (web AgentQueue.svelte).
     var queue: [(message: Message, state: QueueState)] {
+        roomQueue.filter { $0.message.id != dismissID || dismissPhase == .error }
+    }
+
+    private var roomQueue: [(message: Message, state: QueueState)] {
         guard let me else { return [] }
         let since = Date().timeIntervalSince1970 * 1000 - 48 * 3_600_000
         return byID.values.filter { $0.author == me && !$0.isAgent && !$0.text.isEmpty && $0.ts > since && $0.tag == nil }
@@ -1792,14 +1841,51 @@ final class RoomModel {
             }
     }
 
-    /// "Tirar da fila (já resolvido)".
+    /// "Tirar da fila (já resolvido)" (web agents/room.ts `dismiss`): one at a time. The row leaves at once; refused
+    /// brings it back with "Não foi possível concluir."; lost, or answered without the room's acks showing it in
+    /// `Optimistic.confirmSeconds`, is unconfirmed and stays busy until `reviewDismiss()`.
     func dismissFromQueue(_ message: Message) async {
+        guard dismissPhase != .pending, dismissPhase != .unconfirmed else { return }
         if HomeModel.usesSampleData {
             acks.append(Ack(msg_id: message.id, email: me ?? "", who: "", status: "dismissed", ts: Date().timeIntervalSince1970 * 1000,
                             note: nil, name: nil))
             return
         }
-        await command("ack.dismiss", ["id": message.id])
+        let run = UUID()
+        dismissRun = run
+        dismissID = message.id
+        dismissPhase = .pending
+        var failure: Error?
+        do { try await request("ack.dismiss", ["id": message.id]) } catch { failure = error }
+        guard dismissRun == run else { return }
+        switch Optimistic.classify(failure) {
+        case .refused: endDismiss(.error)
+        case .lost: dismissPhase = .unconfirmed
+        case .ok:
+            if !roomQueue.contains(where: { $0.message.id == message.id }) { endDismiss(.idle); return }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Optimistic.confirmSeconds * 1_000_000_000))
+                guard let self, self.dismissRun == run else { return }
+                self.dismissPhase = .unconfirmed
+            }
+        }
+    }
+
+    /// "Conferi o estado atual" (web `reviewDismiss`): the unconfirmed dismiss is over; the room's copy is drawn.
+    func reviewDismiss() {
+        if dismissPhase == .unconfirmed { endDismiss(.idle) }
+    }
+
+    /// The room's acks show the dismissed message out of the queue (web `dismissing.confirm()`).
+    private func confirmDismiss() {
+        guard dismissRun != nil, let id = dismissID, !roomQueue.contains(where: { $0.message.id == id }) else { return }
+        endDismiss(.idle)
+    }
+
+    private func endDismiss(_ phase: Optimistic.Phase) {
+        dismissRun = nil
+        dismissPhase = phase
+        if phase == .idle { dismissID = nil }
     }
 
     /// Toggles your reaction at once (web optimisticReactions.ts): the chip, and the row's purple mention or orange
