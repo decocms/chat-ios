@@ -606,7 +606,8 @@ final class HomeModel {
 
     func archive(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
-        await run { try await self.api.setArchived(book.id, true) }
+        // web rooms/session.ts `archive`: the scope of archiveScopeOf (for everyone, or only for you).
+        await run { try await self.api.setArchived(book.id, true, scope: book.archiveScope) }
     }
 
     func leave(_ book: Book) async {

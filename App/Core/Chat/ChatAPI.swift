@@ -104,8 +104,12 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
 
-    func setArchived(_ bookID: String, _ archived: Bool) async throws {
-        let _: Ignored = try await send("POST", "/api/books/\(bookID)/archive", json: ["archived": archived])
+    /// `scope` as the web's home/api.ts `archive`: "room" archives for everyone, "me" only for you (shared/roomArchive.ts);
+    /// none is the server's default (a restore, an old archive).
+    func setArchived(_ bookID: String, _ archived: Bool, scope: ArchiveScope? = nil) async throws {
+        var json: [String: Any] = ["archived": archived]
+        if let scope { json["scope"] = scope.rawValue }
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/archive", json: json)
     }
 
     func leave(_ bookID: String) async throws {
