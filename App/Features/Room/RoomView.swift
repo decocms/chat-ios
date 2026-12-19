@@ -64,20 +64,12 @@ struct RoomView: View {
     @State private var showPoll = false
     /// "Seus agents" of your Inbox.
     @State private var inboxAgents = false
-    /// The Inbox's agents for its composer (web SmartComposer): nil until read; a failed read keeps the composer.
-    @State private var smartAgents: InboxAgents?
     /// room-shell.rename-thread: the thread whose "Renomear thread" dialog is open, and what is typed in it.
     @State private var renaming: String?
     @State private var renameDraft = ""
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
-    /// The room's agents listening now, for "3 online · 2 agentes" (web RoomScene agentsOnline).
-    @State private var agentsListening = 0
-    /// The room whose agents (GET /api/books/:id/agents) this screen already read: once per room open, as the web
-    /// (agents/room.ts `sync`). `.task` runs again each time the room comes back from a pane; that is not a new open.
-    @State private var agentsReadFor: String?
-    @State private var smartAgentsReadFor: String?
     // New messages as in WhatsApp (web chat#1498, chat-viewport/controller.ts; NewMessages.swift).
     /// chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) as it was when the room opened,
     /// before this open reads it; nil = not known, so a thread opens at its newest message.
@@ -265,27 +257,20 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
-            // inbox.agent-off-composer: the Inbox's agents, once per open and again when "Seus agents" closes (one may
-            // be on now; web: after your own agent actions). Not on its opening, nor on the way back from a pane.
-            .task(id: model.book.id) {
-                guard smartAgentsReadFor != model.book.id else { return }
-                smartAgentsReadFor = model.book.id
-                await readSmartAgents()
+            // inbox.agent-off-composer: the Inbox's agents come with the room's one agents read per open
+            // (RoomModel.agentsReads), and again when "Seus agents" closes (one may be on now; web: after your own
+            // agent actions). Not on its opening, nor on the way back from a pane.
+            .onChange(of: inboxAgents) { _, open in
+                if !open, SmartInbox.isID(model.book.id), !HomeModel.usesSampleData {
+                    Task { _ = try? await model.agentsReads.refresh() }
+                }
             }
-            .onChange(of: inboxAgents) { _, open in if !open { Task { await readSmartAgents() } } }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
             // with the room's and the thread's titles as they are now (a rename updates it).
             .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
                 guard let me = model.me else { return }
                 RecentPlaces.enter(account: me, .init(roomID: model.book.id, thread: model.thread, room: model.title,
                                                       title: model.epic?.title ?? ""))
-            }
-            // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
-            .task(id: model.book.id) {
-                guard !model.book.isConversation, !HomeModel.usesSampleData, agentsReadFor != model.book.id else { return }
-                agentsReadFor = model.book.id
-                guard let room = try? await api.agentsRoom(model.book.id) else { agentsReadFor = nil; return }
-                agentsListening = room.agents.filter(\.listening).count
             }
             .task(id: model.loaded) {
                 // Once: this runs again each time the room comes back from a pane.
@@ -560,7 +545,7 @@ struct RoomView: View {
     private var subtitle: String {
         if soloMain { return String(localized: "Seu Inbox · resumo só seu") }
         if model.book.isDM { return dmStatus }
-        if model.thread == RoomModel.main { return model.mainSubtitle(agents: agentsListening) }
+        if model.thread == RoomModel.main { return model.mainSubtitle(agents: model.book.isConversation ? 0 : model.agentsListening ?? 0) }
         guard let epic = model.epic, !epic.tasks.isEmpty else { return "" }
         return String(localized: "\(epic.tasksDone) de \(epic.tasks.count) tarefas")
     }
@@ -937,14 +922,10 @@ struct RoomView: View {
     /// inbox.agent-off-composer (web SmartComposer): in your Inbox, what its composer is; elsewhere `.unknown`, the
     /// plain composer.
     private var smartComposer: SmartInbox.Composer {
-        SmartInbox.isID(model.book.id) ? SmartInbox.composer(smartAgents) : .unknown
-    }
-
-    private func readSmartAgents() async {
-        guard SmartInbox.isID(model.book.id) else { return }
-        if HomeModel.usesSampleData { smartAgents = smartAgents ?? .sample; return }
-        // A failed read keeps what was read, or the plain composer (web: the composer when they can't be read).
-        if let read = try? await api.inboxAgents(model.book.id) { smartAgents = read }
+        // The room's agents read (RoomModel.agentsReads); a failed read keeps what was read, or the plain composer
+        // (web: the composer when they can't be read).
+        guard SmartInbox.isID(model.book.id) else { return .unknown }
+        return SmartInbox.composer(HomeModel.usesSampleData ? .sample : model.inboxAgents)
     }
 
     /// With no agent of yours on in the Inbox, a quiet bar in the composer's place: the notices and the summary arrive

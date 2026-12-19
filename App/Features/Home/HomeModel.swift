@@ -340,6 +340,9 @@ final class HomeModel {
                 guard book != Chime.openRoom else { break }
                 if let unread { alerted(room: book, thread: unread) }
                 Chime.ring(for: book)
+            case let .agents(book):
+                // web personal-channel.ts `onAgents`: the open room reads its agents again, 600 ms after the last one.
+                RoomAgentsReads.notice(book: book)
             case let .ring(book, from, until, name):
                 CallHub.shared.ringing(room: book, from: from, name: name, until: until)
             case let .presence(people, all):

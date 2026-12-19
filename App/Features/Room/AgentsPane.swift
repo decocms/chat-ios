@@ -164,16 +164,20 @@ struct AgentsPane: View {
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load() } } }
+        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load(again: true) } } }
         .task { await load() }
-        .refreshable { await load() }
+        .refreshable { await load(again: true) }
+        // A read the room got meanwhile (the /ws-me `agents` notice, an action in "Seus agents").
+        .onChange(of: model.agentsRoom) { _, read in if let read, !HomeModel.usesSampleData { room = read } }
     }
 
     static func prompt(room: String) -> String {
         "Read https://chat.decocms.com/llms.txt and set up deco.chat for this project. Room: https://chat.decocms.com/b/\(room)"
     }
 
-    private func load() async {
+    /// The room's one agents read of this open (RoomModel.agentsReads), shared with its header and pictures; `again`
+    /// (after your own agent actions, a pull) reads it anew for all of them (web agents/room.ts `refresh(true)`).
+    private func load(again: Bool = false) async {
         if HomeModel.usesSampleData {
             room = room ?? AgentsRoom(claude_on: true, agents: [
                 FullAgent(email: "gui@deco.cx", who: "Claude Opus 5.5", repo: "deco-ios", seen_at: nil, listening: true,
@@ -190,13 +194,17 @@ struct AgentsPane: View {
                 ])
             return
         }
-        do { room = try await api.agentsRoom(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+        do {
+            let data = again ? try await model.agentsReads.refresh() : try await model.agentsReads.open()
+            room = try JSONDecoder().decode(AgentsRoom.self, from: data)
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     private func run(_ action: () async throws -> Void) async {
         do {
             if !HomeModel.usesSampleData { try await action() }
-            await load()
+            await load(again: true)
         } catch { self.error = error.localizedDescription }
     }
 }
