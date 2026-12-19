@@ -47,7 +47,14 @@ final class RoomModel {
     private(set) var shakingReactions: [ReactionOverlay.Key: UUID] = [:]
     private(set) var decisions: [Decision] = []
     private(set) var reminders: [Reminder] = []
+    /// @vibe's suggestions as drawn: the room's copy without those answered here and not confirmed yet
+    /// (system.unconfirmed, web room-sidebar/session.ts `suggestion` draw).
     private(set) var suggestions: [Suggestion] = []
+    /// The room's copy of its suggestions (state, suggestions).
+    private var roomSuggestions: [Suggestion] = [] { didSet { settleSuggestions() } }
+    /// Suggestions accepted or dismissed here: hidden at once, until the room's copy drops them (web `confirmedBy`), a
+    /// refusal brings them back, or `Optimistic.confirmSeconds` pass.
+    private var answering: [Suggestion] = [] { didSet { drawSuggestions() } }
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
     private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; confirmDismiss() } }
@@ -408,7 +415,7 @@ final class RoomModel {
             pins = snapshot.pins ?? pins
             decisions = snapshot.decisions ?? decisions
             reminders = snapshot.reminders ?? reminders
-            suggestions = snapshot.suggestions ?? suggestions
+            roomSuggestions = snapshot.suggestions ?? roomSuggestions
             counts = snapshot.counts ?? counts
             polls = snapshot.polls ?? polls
             acks = snapshot.acks ?? acks
@@ -487,7 +494,7 @@ final class RoomModel {
         case let .reminders(reminders):
             self.reminders = reminders
         case let .suggestions(suggestions):
-            self.suggestions = suggestions
+            roomSuggestions = suggestions
         case let .meta(title):
             if let title, !title.isEmpty { self.title = title }
         case let .accessLost(removed):
@@ -1003,14 +1010,34 @@ final class RoomModel {
         }
     }
 
-    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat. False when the room refused it (its
-    /// error is `mutationError`).
+    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat (web room-sidebar/session.ts
+    /// `suggestion`): it leaves the list at once; a refused one comes back and its error is `mutationError`
+    /// (MutationStatus); an answered or lost one stays hidden until the room's copy drops it, or
+    /// `Optimistic.confirmSeconds`. False when the room refused it.
     @discardableResult func answer(_ suggestion: Suggestion, accept: Bool) async -> Bool {
-        guard let index = suggestions.firstIndex(of: suggestion) else { return false }
-        if HomeModel.usesSampleData { suggestions.remove(at: index); return true }
+        guard let index = roomSuggestions.firstIndex(of: suggestion), !answering.contains(suggestion) else { return false }
+        if HomeModel.usesSampleData { roomSuggestions.remove(at: index); return true }
+        answering.append(suggestion)
         let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
-        return await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
-                                        "accept": accept])
+        let taken = await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
+                                                "accept": accept])
+        if taken {
+            backstop { $0.answering.removeAll { $0 == suggestion } }
+        } else {
+            answering.removeAll { $0 == suggestion }
+        }
+        return taken
+    }
+
+    /// The room's copy confirms an answered suggestion once it no longer has it.
+    private func settleSuggestions() {
+        let still = answering.filter(roomSuggestions.contains)
+        if still != answering { answering = still } else { drawSuggestions() }
+    }
+
+    private func drawSuggestions() {
+        let drawn = roomSuggestions.filter { !answering.contains($0) }
+        if drawn != suggestions { suggestions = drawn }
     }
 
     /// pins.add-remove: a link, with an optional name.

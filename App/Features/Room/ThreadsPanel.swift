@@ -329,17 +329,25 @@ struct SuggestionPreview: View {
             MutationStatus(model: model)
             Spacer()
             HStack {
-                Button("Descartar") { Task { if await model.answer(suggestion, accept: false) { close() } } }
+                // system.unconfirmed: the suggestion leaves at once (RoomModel.answer); a refused one comes back to the
+                // list with its error over it (MutationStatus).
+                Button("Descartar") { answer(accept: false) }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier(A11y.Room.suggestionDismiss)
                 Spacer()
-                Button("Pedir pro meu agent") { Task { if await model.answer(suggestion, accept: true) { close() } } }
+                Button("Pedir pro meu agent") { answer(accept: true) }
                     .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
                     .accessibilityIdentifier(A11y.Room.suggestionAccept)
             }
         }
         .padding(24)
         .presentationDetents([.medium])
+    }
+
+    private func answer(accept: Bool) {
+        let suggestion = suggestion
+        close()
+        Task { await model.answer(suggestion, accept: accept) }
     }
 }
 
