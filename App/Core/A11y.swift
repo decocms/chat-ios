@@ -207,6 +207,16 @@ enum A11y {
         static let missing = "gate.missing"
     }
 
+    /// composer.agent-ask (ComposerAsks.swift): your Claude's ask in the composer's place.
+    enum ComposerAsk {
+        static let card = "composerAsk.card"
+        static let close = "composerAsk.close"
+        static let other = "composerAsk.other"
+        static let count = "composerAsk.count"
+        static let pill = "composerAsk.pill"
+        static func option(_ i: Int) -> String { "composerAsk.option.\(i)" }
+    }
+
     enum Interactive {
         static let confirm = "interactive.confirm"
         static let history = "interactive.history"

@@ -10,6 +10,11 @@ struct RoomView: View {
     @State private var sending = false
     @State private var sendingThread: String?
     @State private var showThreads = false
+    /// composer.agent-ask: the composer has the turn from your Claude's ask ("Outra coisa…"), the asks the room took
+    /// from the card (they leave it before the room's update), and the clock of their 15 min (re-read every 30 s).
+    @State private var askAway = false
+    @State private var askSent: Set<Int> = []
+    @State private var askClock = Date()
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
@@ -140,6 +145,15 @@ struct RoomView: View {
                             composer
                             if footBar && !composerFocused { threadBarView(open: nil) }
                         }
+                        // composer.agent-ask (web asks.ts askExpired): an ask older than 15 min leaves by itself.
+                        .task(id: waitingAsks.map(\.id)) {
+                            while !waitingAsks.isEmpty, !Task.isCancelled {
+                                try? await Task.sleep(for: .seconds(30))
+                                askClock = Date()
+                            }
+                        }
+                        .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
+                        .onChange(of: model.thread) { _, _ in askAway = false }
                     }
                     // The threads panel (web #1481, msg 3364): in the chat's place under the top bar, as Doc and the
                     // ⋮ panes, over the timeline (which keeps its place); the foot bar stays, with Threads open. A row
@@ -680,7 +694,10 @@ struct RoomView: View {
                     if model.loaded, model.thread != RoomModel.main, let epic = model.epic, epic.broadcast != nil {
                         BroadcastCardView(epic: epic, model: model)
                     }
-                    let visible = model.timelineMessages.filter { !model.isHidden($0) }
+                    // composer.agent-ask (web asks.ts heldByComposer): an ask that the composer holds is not in the body.
+                    let held = Set(ComposerAsks.waiting(model.timelineMessages, thread: model.thread, me: model.me,
+                                                        members: model.members, now: max(askClock, Date())).map(\.id))
+                    let visible = model.timelineMessages.filter { !model.isHidden($0) && !held.contains($0.id) }
                     let started = Set(model.epics.compactMap(\.fromMsg))
                     // chat.system-lines (web composer/asks.ts askDone/askLines/askAnswer): your Claude's answered asks
                     // are system lines; the answer their line says leaves the timeline.
@@ -864,9 +881,32 @@ struct RoomView: View {
                 .accessibilityIdentifier(A11y.Room.receiveOnly)
         } else if smartComposer == .off {
             agentOffBar
+        } else if !waitingAsks.isEmpty, !askAway, model.editing == nil {
+            // composer.agent-ask (web Composer.svelte `holding`): your Claude's ask in the composer's place.
+            ComposerAskCard(asks: waitingAsks, model: model, ontype: { ask in
+                model.replyingTo = ask
+                askAway = true
+                composerFocused = true
+            }, onsent: { ids in askSent.formUnion(ids) })
+        } else if !waitingAsks.isEmpty, askAway {
+            VStack(spacing: 0) {
+                ComposerAskPill(asks: waitingAsks) {
+                    if let reply = model.replyingTo, waitingAsks.contains(where: { $0.id == reply.id }) { model.replyingTo = nil }
+                    askAway = false
+                }
+                composerBody
+            }
         } else {
             composerBody
         }
+    }
+
+    /// composer.agent-ask (web asks.ts composerAsks): your Claude's single-select asks that wait on you in this thread,
+    /// the oldest first, less those the card already sent.
+    private var waitingAsks: [Message] {
+        ComposerAsks.waiting(model.messages, thread: model.thread, me: model.me, members: model.members,
+                             now: max(askClock, Date()))
+            .filter { !askSent.contains($0.id) }
     }
 
     /// inbox.agent-off-composer (web SmartComposer): in your Inbox, what its composer is; elsewhere `.unknown`, the
