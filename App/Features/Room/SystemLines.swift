@@ -359,6 +359,11 @@ struct SystemLineRow: View {
     /// How your Claude's answered asks in the run ended (SystemLines.asks).
     var asks: [Int: SystemLines.AskDone] = [:]
     @State private var open = false
+    /// Opened by a tap, a click or Enter: stays until closed, a hover's leave does not close it.
+    @State private var pinned = false
+    @State private var hovering = false
+    @State private var opening: Task<Void, Never>?
+    @State private var closing: Task<Void, Never>?
 
     private var kinds: Set<SystemLines.Kind> { Set(lines.map { SystemLines.parts($0).kind }) }
 
@@ -369,12 +374,19 @@ struct SystemLineRow: View {
                 Text(verbatim: "\(String.strippingMarkdownForPreview(first.text)) \(SystemLines.span(lines))")
                     .lineLimit(2)
             } else {
-                Button { open = true } label: { trigger }
+                Button { toggle() } label: { trigger }
                     .buttonStyle(.plain)
+                    // iPad keyboard and pointer (web SystemLine.svelte): Enter opens it, a hover opens it with intent.
+                    .focusable(interactions: .activate)
+                    .onKeyPress(.return) { toggle(); return .handled }
+                    .onHover { inside in hovering = inside; inside ? enter() : leave() }
                     .accessibilityIdentifier(A11y.Room.systemLine(first.id))
                     .popover(isPresented: $open) {
                         events.presentationCompactAdaptation(.popover)
+                            // The pointer can travel into the popover without closing it.
+                            .onHover { inside in inside ? stay() : leave() }
                     }
+                    .onChange(of: open) { _, isOpen in if !isOpen { pinned = false } }
             }
         }
         .font(.caption).foregroundStyle(Theme.mutedForeground)
@@ -394,8 +406,47 @@ struct SystemLineRow: View {
             if !faces.isEmpty { SeenFaces(faces: faces, model: model).layoutPriority(1) }
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 6).fill(open ? Theme.muted : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(open || hovering ? Theme.muted : .clear))
         .contentShape(Rectangle())
+    }
+
+    // The popover, as web SystemLine.svelte opens it: a hover with intent (OPEN_DELAY 150 ms, CLOSE_DELAY 180 ms so
+    // the pointer can travel into it), and a tap, a click or Enter, which pins it (or closes a pinned one).
+    private func toggle() {
+        opening?.cancel()
+        stay()
+        if open && pinned {
+            open = false
+            pinned = false
+        } else {
+            open = true
+            pinned = true
+        }
+    }
+
+    private func enter() {
+        stay()
+        guard !open else { return }
+        opening?.cancel()
+        opening = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { open = true }
+        }
+    }
+
+    private func leave() {
+        opening?.cancel()
+        guard !pinned, open else { return }
+        stay()
+        closing = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            if !Task.isCancelled { open = false }
+        }
+    }
+
+    private func stay() {
+        closing?.cancel()
+        closing = nil
     }
 
     /// The popover (web SystemLine `data-system-popover`): one flat row per line, then who saw it.
