@@ -7676,6 +7676,76 @@
           }
         }
       }
+    },
+    "Ir para a mensagem mais recente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to the latest message"
+          }
+        }
+      }
+    },
+    "1 mensagem nova. Ir para a mais recente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 new message. Go to the latest"
+          }
+        }
+      }
+    },
+    "%lld mensagens novas. Ir para a mais recente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld new messages. Go to the latest"
+          }
+        }
+      }
+    },
+    "1 menção a você. Ir para ela": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 mention of you. Go to it"
+          }
+        }
+      }
+    },
+    "%lld menções a você. Ir para a próxima": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld mentions of you. Go to the next"
+          }
+        }
+      }
+    },
+    "1 mensagem não lida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 unread message"
+          }
+        }
+      }
+    },
+    "%lld mensagens não lidas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld unread messages"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
