@@ -234,6 +234,7 @@ struct MessageRow: View {
                 content
             }
             HStack(spacing: 3) {
+                chatMark
                 Text(message.date, format: .dateTime.hour().minute())
                 if mine { checks }
             }
@@ -247,6 +248,23 @@ struct MessageRow: View {
             .shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.bubble(message.id))
+    }
+
+    /// inbox.chat-room (web Message.svelte chatMark): in the Inbox, chat's notice has "Aviso oficial"; chat's other
+    /// lines there (the summary) have "só você vê" with a lock.
+    @ViewBuilder private var chatMark: some View {
+        switch SmartInbox.mark(roomID: model.book.id, author: message.author, clientID: message.clientID, tag: message.tag) {
+        case .notice:
+            Label("Aviso oficial", systemImage: "bell")
+                .modifier(ChatMarkPill(tint: Theme.success, fill: Theme.success.opacity(0.12)))
+                .accessibilityIdentifier(A11y.Room.chatNotice(message.id))
+        case .mine:
+            Label("só você vê", systemImage: "lock")
+                .modifier(ChatMarkPill(tint: Theme.mutedForeground, fill: Theme.muted))
+                .accessibilityIdentifier(A11y.Room.chatPrivate(message.id))
+        case nil:
+            EmptyView()
+        }
     }
 
     /// ✓✓ on yours: the accent once someone read it (chat.receipts), grey before.
@@ -873,5 +891,27 @@ struct Bubble: Shape {
         ear.closeSubpath()
         path.addPath(ear)
         return path
+    }
+}
+
+/// A small pill beside a message's time (web Badge size sm): icon and word, tinted.
+private struct ChatMarkPill: ViewModifier {
+    let tint: Color
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        content
+            .labelStyle(ChatMarkLabel())
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Capsule().fill(fill))
+            .padding(.trailing, 2)
+    }
+}
+
+private struct ChatMarkLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title }
     }
 }

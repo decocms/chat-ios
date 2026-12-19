@@ -45,6 +45,8 @@ struct RoomView: View {
     @State private var showPoll = false
     /// "Seus agents" of your Inbox.
     @State private var inboxAgents = false
+    /// The Inbox's agents for its composer (web SmartComposer): nil until read; a failed read keeps the composer.
+    @State private var smartAgents: InboxAgents?
     /// room-shell.rename-thread: the thread whose "Renomear thread" dialog is open, and what is typed in it.
     @State private var renaming: String?
     @State private var renameDraft = ""
@@ -193,6 +195,8 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
+            // inbox.agent-off-composer: the Inbox's agents, again when "Seus agents" closes (one may be on now).
+            .task(id: "smartAgents-\(model.book.id)-\(inboxAgents)") { await readSmartAgents() }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
             // with the room's and the thread's titles as they are now (a rename updates it).
             .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
@@ -468,12 +472,13 @@ struct RoomView: View {
     /// The thread of a room (not a DM's or a group's): its line 1 is "<sala> › <thread>" (web `roomCrumb`).
     private var roomCrumb: Bool { !model.book.isConversation && model.thread != RoomModel.main }
 
-    /// The smart Inbox's main thread: "Inbox", seen only by you and your agents.
+    /// The smart Inbox's main thread: the conversation "chat" (web RoomHeader `soloMain`, decocms/chat #1379): chat's
+    /// picture, "chat", and "(lock) Seu Inbox · resumo só seu" under it.
     private var soloMain: Bool { SmartInbox.isID(model.book.id) && model.thread == RoomModel.main }
 
     /// Line 2 (web `phoneSubtitle`): the main thread's who-is-here, a thread's "2 de 4 tarefas", a DM's "online".
     private var subtitle: String {
-        if soloMain { return String(localized: "Só você e seus agents veem") }
+        if soloMain { return String(localized: "Seu Inbox · resumo só seu") }
         if model.book.isDM { return dmStatus }
         if model.thread == RoomModel.main { return model.mainSubtitle(agents: agentsListening) }
         guard let epic = model.epic, !epic.tasks.isEmpty else { return "" }
@@ -534,7 +539,7 @@ struct RoomView: View {
 
     private var headerFace: some View {
             HStack(spacing: 8) {
-                if model.book.isChatChannel {
+                if model.book.isChatChannel || soloMain {
                     OfficialChatFace(size: 36)
                 } else if model.book.isDM, let peer = dmPeer {
                     Avatar(email: peer, name: model.displayName(peer), photoVersion: model.avatars[peer] ?? model.book.peerAvatar, size: 36)
@@ -570,7 +575,7 @@ struct RoomView: View {
                             Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(Theme.subtleForeground)
                         }
-                        Text(soloMain ? "Inbox" : model.threadTitle).lineLimit(1)
+                        Text(soloMain ? OfficialChat.name : model.threadTitle).lineLimit(1)
                     }
                     .font(.system(size: 15, weight: .medium))
                     .frame(minHeight: 20)
@@ -585,9 +590,14 @@ struct RoomView: View {
                             .foregroundStyle(Theme.destructive)
                             .accessibilityIdentifier(A11y.Room.offline)
                     } else if !subtitle.isEmpty {
-                        Text(subtitle).font(.system(size: 12)).lineLimit(1).frame(minHeight: 16)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .accessibilityIdentifier(A11y.Room.presence)
+                        HStack(spacing: 4) {
+                            if soloMain { Image(systemName: "lock").font(.system(size: 10, weight: .medium)) }
+                            Text(subtitle).lineLimit(1)
+                        }
+                        .font(.system(size: 12)).frame(minHeight: 16)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(A11y.Room.presence)
                     }
                 }
                 }
@@ -647,6 +657,9 @@ struct RoomView: View {
                             // A reply always starts its own group: its quote sits on top of its name (web model.ts).
                             grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
+                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
+                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
+                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
@@ -731,9 +744,54 @@ struct RoomView: View {
                 .padding(.vertical, 12).frame(maxWidth: .infinity)
                 .background(.bar)
                 .accessibilityIdentifier(A11y.Room.receiveOnly)
+        } else if smartComposer == .off {
+            agentOffBar
         } else {
             composerBody
         }
+    }
+
+    /// inbox.agent-off-composer (web SmartComposer): in your Inbox, what its composer is; elsewhere `.unknown`, the
+    /// plain composer.
+    private var smartComposer: SmartInbox.Composer {
+        SmartInbox.isID(model.book.id) ? SmartInbox.composer(smartAgents) : .unknown
+    }
+
+    private func readSmartAgents() async {
+        guard SmartInbox.isID(model.book.id) else { return }
+        if HomeModel.usesSampleData { smartAgents = smartAgents ?? .sample; return }
+        // A failed read keeps what was read, or the plain composer (web: the composer when they can't be read).
+        if let read = try? await api.inboxAgents(model.book.id) { smartAgents = read }
+    }
+
+    /// With no agent of yours on in the Inbox, a quiet bar in the composer's place: the notices and the summary arrive
+    /// anyway, and Ligar opens "Seus agents", where one is switched on or added (web "Seu agent · Conectar").
+    private var agentOffBar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ligue seu agent para conversar aqui").font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.foreground)
+                Text("Os avisos e o seu resumo chegam mesmo sem agent").font(.system(size: 12))
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Ligar") { inboxAgents = true }
+                .font(.system(size: 14, weight: .medium))
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(A11y.Room.agentOn)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.agentOff)
+    }
+
+    /// The field's placeholder; in the Inbox with an agent of yours on, "Fale com @<agent>…" (web SmartComposer).
+    private var composerPlaceholder: String {
+        if case let .on(name) = smartComposer { return String(localized: "Fale com @\(name)…") }
+        return model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem")
     }
 
     /// forward.select / forward.copy: the bar that replaces the composer.
@@ -874,7 +932,7 @@ struct RoomView: View {
                 .accessibilityLabel("Anexar")
                 .accessibilityIdentifier(A11y.Room.attach)
                 HStack(alignment: .bottom, spacing: 0) {
-                TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
+                TextField(composerPlaceholder, text: $model.draft, axis: .vertical)
                     .font(.system(size: 17))
                     .lineLimit(1 ... 6)
                     .padding(.horizontal, 6).padding(.vertical, 5)

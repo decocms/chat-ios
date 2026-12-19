@@ -8,6 +8,36 @@ enum SmartInbox {
 
     /// The UI tests' Inbox (sample data).
     static let sampleID = "si0123456789abcdef0123"
+
+    /// chat's notice written in your Inbox (decocms/chat shared/dm.ts CHAT_NOTICE_PREFIX, #1379, #1460).
+    static let noticePrefix = "chat-notice-"
+
+    /// web shared/dm.ts isChatNotice: chat's official notice ("Aviso oficial").
+    static func isNotice(author: String, clientID: String?) -> Bool {
+        author == OfficialChat.author && (clientID?.hasPrefix(noticePrefix) ?? false)
+    }
+
+    /// The mark next to the time of chat's lines in the Inbox, the conversation "chat" (web Message.svelte chatMark,
+    /// mock chat-inbox-v3): chat's notice is an "Aviso oficial"; chat's other lines there (the summary of the day) are
+    /// yours alone, "só você vê". None outside the Inbox, on a person's or an agent's line, or on a call note.
+    enum Mark: Equatable { case notice, mine }
+
+    static func mark(roomID: String, author: String, clientID: String?, tag: String?) -> Mark? {
+        guard isID(roomID), author == OfficialChat.author, tag != "call" else { return nil }
+        return isNotice(author: author, clientID: clientID) ? .notice : .mine
+    }
+
+    /// The composer's place in the Inbox (web smart-inbox/agents.ts smartComposer, SmartComposer.svelte): not read
+    /// yet; no agent of yours on here ("Ligue seu agent" in the input's place); or on, by the name the composer says
+    /// ("Fale com @<name>…"), the one listening first.
+    enum Composer: Equatable { case unknown, off, on(String) }
+
+    static func composer(_ agents: InboxAgents?) -> Composer {
+        guard let agents else { return .unknown }
+        let on = (agents.mine ?? []).filter(\.on)
+        guard let first = on.first(where: \.listening) ?? on.first else { return .off }
+        return .on(first.name)
+    }
 }
 
 // MARK: Seus agents: the data

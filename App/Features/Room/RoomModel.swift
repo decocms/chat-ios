@@ -271,8 +271,16 @@ final class RoomModel {
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
-            // Your Inbox: a room of one, where your agent's review of the day comes.
-            if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
+            // Your Inbox, the conversation "chat": a room of one, with chat's official notice and your summary of the day.
+            if SmartInbox.isID(book.id) {
+                snapshot.epics = []
+                let now = Date().timeIntervalSince1970 * 1000
+                var notice = Message(id: 1, author: OfficialChat.author, ts: now - 3_600_000,
+                                     text: "O deco.chat agora tem Inbox = chat: avisos e resumo num lugar só.")
+                notice.clientID = SmartInbox.noticePrefix + "k-sample"
+                snapshot.messages = [notice, Message(id: 2, author: OfficialChat.author, ts: now - 3_000_000,
+                                                     text: "Bom dia! 2 threads esperam você hoje.")]
+            }
             if book.isChatChannel {
                 let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
                 snapshot.messages = [Message(id: 1, author: OfficialChat.author, ts: book.updatedAt,

@@ -7556,6 +7556,66 @@
           }
         }
       }
+    },
+    "Seu Inbox · resumo só seu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Inbox · summary only for you"
+          }
+        }
+      }
+    },
+    "Ligue seu agent para conversar aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on your agent to talk here"
+          }
+        }
+      }
+    },
+    "Os avisos e o seu resumo chegam mesmo sem agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notices and your summary arrive even without an agent"
+          }
+        }
+      }
+    },
+    "Fale com @%@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk to @%@…"
+          }
+        }
+      }
+    },
+    "Aviso oficial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official notice"
+          }
+        }
+      }
+    },
+    "só você vê": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "only you see this"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
