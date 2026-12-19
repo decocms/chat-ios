@@ -99,10 +99,10 @@ final class RoomModel {
     /// A message to scroll to and highlight (chat.scroll-anchor).
     var focus: Int?
     var sendError: String?
-    /// A send the room never answered: it may have landed. Kept with its client
-    /// id so sending again can't duplicate it (the room answers a retry with the
-    /// first message), and settled when that message shows up.
-    var unconfirmed: (text: String, clientID: String, replyTo: Int?)?
+    /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
+    /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
+    /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
+    private(set) var outbox: [Outbox.Item] = []
     /// When I last sent in each thread (ms), before the room echoes it (web room-sidebar/inbox.ts `sending`,
     /// composer/drafts.ts): the row goes to the top of the read ones at once. Dropped when the send fails.
     var sendingAt: [String: Double] = [:]
@@ -378,10 +378,8 @@ final class RoomModel {
             byID[message.id] = message
             // A person's new message ends their typing (web root-room/typers.ts).
             if !message.isAgent, typers[message.author]?.thread == message.thread { typers[message.author] = nil }
-            if let pending = unconfirmed, message.clientID == pending.clientID {
-                unconfirmed = nil
-                clearDraft(thread: message.thread, ifStill: pending.text)
-            }
+            // The room's copy of a send of yours: its outbox row goes, the copy takes its place.
+            if let id = message.clientID, outbox.contains(where: { $0.clientID == id }) { drop(id) }
             if message.thread != thread, message.author != me, !message.quiet, !dismissedThreads.contains(message.thread) {
                 unreadThreads.insert(message.thread)
             }
@@ -596,8 +594,8 @@ final class RoomModel {
             ?? byID.values.lazy.flatMap(\.files).first { $0.id == id }
     }
 
-    /// Sends the draft over the socket. The message comes back as a `msg` event
-    /// like everyone else's, so nothing is appended here (no duplicates, no lies).
+    /// Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
+    /// thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
     func send() async {
         guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
@@ -610,7 +608,18 @@ final class RoomModel {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
         }
-        await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id, typed: typed)
+        if HomeModel.usesSampleData { return await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id, typed: typed) }
+        let item = Outbox.Item(clientID: UUID().uuidString, thread: thread, text: text, replyTo: replyingTo?.id,
+                               files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) },
+                               ts: Date().timeIntervalSince1970 * 1000)
+        outbox = Outbox.add(outbox, item)
+        drafts[thread] = ""
+        quotes[thread] = nil
+        replyingTo = nil
+        attachments = []
+        sendError = nil
+        // Not awaited: the composer is free for the next message while this one waits for the room.
+        Task { await deliver(item) }
     }
 
     /// Empty the thread's draft unless the person already typed something new.
@@ -620,53 +629,80 @@ final class RoomModel {
         if drafts[thread]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { drafts[thread] = "" }
     }
 
-    /// "Enviar de novo" after no confirmation: the same client id, so the room
-    /// answers with the first message if it did land.
-    func resend() async {
-        guard let pending = unconfirmed else { return }
-        await post(pending.text, clientID: pending.clientID, replyTo: pending.replyTo)
+    /// "Tentar de novo" on a message that did not go: the same client id, so the room keeps one if the first landed.
+    func retry(_ clientID: String) async {
+        guard var item = outbox.first(where: { $0.clientID == clientID && $0.failed }) else { return }
+        item.failed = false
+        outbox = Outbox.replace(outbox, item)
+        await deliver(item)
     }
 
-    /// "Conferi a sala": the person looked and decides; the draft stays.
-    func dismissUnconfirmed() { unconfirmed = nil }
+    /// "Apagar" on a message that did not go: it leaves this device's outbox (nobody else ever saw it).
+    func discard(_ clientID: String) { drop(clientID) }
 
-    /// `typed`: the field's part of `text`, what clears the draft once sent.
+    private func drop(_ clientID: String) { outbox.removeAll { $0.clientID == clientID } }
+
+    /// The outbox row a timeline row is, if it is one.
+    func outgoing(_ message: Message) -> Outbox.Item? {
+        guard Outbox.isOutgoing(message), let id = message.clientID else { return nil }
+        return outbox.first { $0.clientID == id }
+    }
+
+    /// The thread on screen with its unsent messages at the end (chat.optimistic-send).
+    var timelineMessages: [Message] { Outbox.withOutbox(messages, outbox, thread: thread, me: me) }
+
+    /// How long a confirmed send waits for its `msg` echo before its row goes anyway (chat-android CONFIRMED_GRACE_MS).
+    static let confirmedGrace: TimeInterval = 5
+
+    /// Sends an outbox item. Confirmed: the room's copy replaces it. No answer, a dropped socket or offline: "Não
+    /// enviada". Refused: the text goes back to the composer with the reason (web outbox.ts `retryable`).
+    private func deliver(_ item: Outbox.Item) async {
+        typingStopped()
+        let before = sendingAt[item.thread]
+        sendingAt[item.thread] = Date().timeIntervalSince1970 * 1000
+        do {
+            guard let socket else { throw SocketError.offline }
+            var params: [String: Any] = ["thread": item.thread, "text": item.text, "client_id": item.clientID]
+            if let replyTo = item.replyTo { params["reply_to"] = replyTo }
+            if !item.files.isEmpty { params["files"] = item.files.map(\.id) }
+            try await socket.send("msg", params)
+            if byID.values.contains(where: { $0.clientID == item.clientID }) { return drop(item.clientID) }
+            try? await Task.sleep(nanoseconds: UInt64(Self.confirmedGrace * 1_000_000_000))
+            drop(item.clientID)
+        } catch {
+            sendingAt[item.thread] = before
+            guard outbox.contains(where: { $0.clientID == item.clientID }) else { return }
+            if Outbox.retryable(error) {
+                var failed = item
+                failed.failed = true
+                outbox = Outbox.replace(outbox, failed)
+            } else {
+                drop(item.clientID)
+                if (drafts[item.thread] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    drafts[item.thread] = item.text
+                }
+                if case let SocketError.refused(reason, code) = error {
+                    sendError = MessageRefusal.text("msg", code: code, reason: reason) ?? reason
+                } else {
+                    sendError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    /// Samples only (UI tests): the message lands at once, as the room's copy would. `typed`: the field's part of
+    /// `text`, what clears the draft.
     private func post(_ text: String, clientID: String, replyTo: Int?, typed: String? = nil) async {
         typingStopped()
         let thread = thread
-        if HomeModel.usesSampleData {
-            let id = (byID.keys.max() ?? 0) + 1
-            byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
-                               text: text, replyTo: replyTo,
-                               files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) })
-            clearDraft(thread: thread, ifStill: typed ?? text)
-            quotes[thread] = nil
-            replyingTo = nil
-            attachments = []
-            return
-        }
-        let before = sendingAt[thread]
-        sendingAt[thread] = Date().timeIntervalSince1970 * 1000
-        do {
-            guard let socket else { throw SocketError.offline }
-            var params: [String: Any] = ["thread": thread, "text": text, "client_id": clientID]
-            if let replyTo { params["reply_to"] = replyTo }
-            if !attachments.isEmpty { params["files"] = attachments.map(\.id) }
-            sendError = nil
-            try await socket.send("msg", params)
-            clearDraft(thread: thread, ifStill: typed ?? text)
-            quotes[thread] = nil
-            replyingTo = nil
-            unconfirmed = nil
-            attachments = []
-        } catch SocketError.unconfirmed {
-            // Keep the draft: it may not have landed. Nothing claims either way.
-            unconfirmed = (text, clientID, replyTo)
-            sendingAt[thread] = before
-        } catch {
-            sendError = error.localizedDescription
-            sendingAt[thread] = before
-        }
+        let id = (byID.keys.max() ?? 0) + 1
+        byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
+                           text: text, replyTo: replyTo,
+                           files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) })
+        clearDraft(thread: thread, ifStill: typed ?? text)
+        quotes[thread] = nil
+        replyingTo = nil
+        attachments = []
     }
 
     /// Any room command, its refusal shown as a notice. The change itself comes

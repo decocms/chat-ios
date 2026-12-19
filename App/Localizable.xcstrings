@@ -1701,16 +1701,6 @@
         }
       }
     },
-    "Conferi a sala": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I checked the room"
-          }
-        }
-      }
-    },
     "Configurações": {
       "localizations": {
         "en": {
@@ -2447,16 +2437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Upload file"
-          }
-        }
-      }
-    },
-    "Enviar de novo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send again"
           }
         }
       }
@@ -3693,6 +3673,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't read %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Não enviada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent"
           }
         }
       }

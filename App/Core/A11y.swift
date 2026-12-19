@@ -437,7 +437,8 @@ enum A11y {
         static let closeThreads = "room.closeThreads"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
-        static let unconfirmed = "room.unconfirmed"
+        static let unsent = "room.unsent"
+        static let discardUnsent = "room.discardUnsent"
         static let actionReply = "room.action.reply"
         static let actionCopyText = "room.action.copyText"
         static let actionCopyLink = "room.action.copyLink"
@@ -490,7 +491,6 @@ enum A11y {
         static let suggestionAccept = "room.suggestionAccept"
         static let suggestionDismiss = "room.suggestionDismiss"
         static let resend = "room.resend"
-        static let checked = "room.checked"
         static let typing = "room.typing"
         static func thread(_ id: String) -> String { "room.thread.\(id)" }
         static func message(_ id: Int) -> String { "room.message.\(id)" }

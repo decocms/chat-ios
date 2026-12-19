@@ -595,11 +595,12 @@ struct RoomView: View {
                     if model.loaded, model.thread != RoomModel.main, let epic = model.epic, epic.broadcast != nil {
                         BroadcastCardView(epic: epic, model: model)
                     }
-                    let all = model.messages.filter { !model.isHidden($0) }
+                    let all = model.timelineMessages.filter { !model.isHidden($0) }
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     let attention = RowAttention.unanswered(messages, reader: model.me, thread: model.thread,
                                                              room: model.book.id, waits: model.waits,
-                                                             names: richContext.me, sendingThread: sendingThread)
+                                                             names: richContext.me,
+                                                             sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×".
@@ -608,6 +609,8 @@ struct RoomView: View {
                         if previous.map({ !Calendar.current.isDate($0.date, inSameDayAs: message.date) }) ?? true {
                             DaySeparator(date: message.date)
                         }
+                        let outgoing = model.outgoing(message)
+                        VStack(alignment: .trailing, spacing: 0) {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
                             // A reply always starts its own group: its quote sits on top of its name (web model.ts).
@@ -624,6 +627,11 @@ struct RoomView: View {
                             onForward: { forwarding = [model.message(message.id) ?? message] },
                             onJoinCall: startCall
                         )
+                        // chat.optimistic-send: dimmed until the room's copy takes its place; nothing to act on yet.
+                        .opacity(outgoing == nil ? 1 : 0.55)
+                        .allowsHitTesting(outgoing == nil)
+                        if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
+                        }
                         .id(message.id)
                         }
                     }
@@ -642,7 +650,7 @@ struct RoomView: View {
                             .padding(14)
                             .accessibilityIdentifier(A11y.Room.broadcastEnd)
                     }
-                    if model.loaded, model.messages.isEmpty {
+                    if model.loaded, model.timelineMessages.isEmpty {
                         Text(model.book.isChatChannel ? "Nada aqui ainda." : "Nada aqui ainda. Escreva a primeira mensagem.")
                             .font(.subheadline).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
@@ -660,9 +668,9 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .accessibilityIdentifier(A11y.Room.timeline)
-            .onChange(of: model.messages.last?.id) { _, last in
+            .onChange(of: model.timelineMessages.last?.id) { _, last in
                 // Reading further up a busy room: stay there; your own line always comes into view.
-                guard last != nil, atBottom || model.messages.last?.author == model.me else { return }
+                guard last != nil, atBottom || model.timelineMessages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             .onChange(of: settled) { _, _ in
@@ -788,21 +796,6 @@ struct RoomView: View {
                 }
                 .frame(height: 34)
                 .accessibilityIdentifier(A11y.Room.replyBar)
-            }
-            if model.unconfirmed != nil {
-                // system.unconfirmed: it may or may not have landed; the person checks.
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.warning)
-                    Text("Ainda sem confirmação da sala.").font(.caption.weight(.medium))
-                    Spacer()
-                    Button("Conferi a sala") { model.dismissUnconfirmed() }
-                        .font(.caption.weight(.semibold))
-                        .accessibilityIdentifier(A11y.Room.checked)
-                    Button("Enviar de novo") { Task { await model.resend() } }
-                        .font(.caption.weight(.semibold))
-                        .accessibilityIdentifier(A11y.Room.resend)
-                }
-                .accessibilityIdentifier(A11y.Room.unconfirmed)
             }
             if let typing = model.typingLine {
                 Text(typing).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
@@ -1536,5 +1529,28 @@ struct NoticePill: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Capsule().fill(.bar))
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// chat.optimistic-send: under a send the room did not confirm, "Não enviada" with Tentar de novo (the same client
+/// id) and Apagar (web composer/outbox.ts, chat-android ChatPane OutgoingRow).
+private struct UnsentBar: View {
+    let model: RoomModel
+    let clientID: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.destructive)
+            Text("Não enviada").font(.caption.weight(.medium)).foregroundStyle(Theme.destructive)
+            Button("Tentar de novo") { Task { await model.retry(clientID) } }
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier(A11y.Room.resend)
+            Button("Apagar", role: .destructive) { model.discard(clientID) }
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier(A11y.Room.discardUnsent)
+        }
+        .padding(.horizontal, 14).padding(.bottom, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.unsent)
     }
 }
