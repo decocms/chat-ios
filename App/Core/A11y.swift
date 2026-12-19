@@ -53,6 +53,7 @@ enum A11y {
         static let agents = "home.agents"
         static let signOut = "home.signOut"
         static let search = "home.search"
+        static func searchRecent(_ room: String, _ thread: String) -> String { "home.searchRecent.\(room).\(thread)" }
         static let plus = "home.plus"
         static let newRoom = "home.newRoom"
         static let newRoomText = "home.newRoomText"
