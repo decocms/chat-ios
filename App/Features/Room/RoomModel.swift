@@ -1433,6 +1433,33 @@ final class RoomModel {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
     }
 
+    /// chat.under-row (web chat/model.ts `messageFooters`, people only): each person's face (not yours) sits once, on the
+    /// last message of the thread they read that is not theirs and not a system line, then on the last message of
+    /// that run (one "seen" per run of the same author). Emails by message id.
+    func seenFaces(in list: [Message]) -> [Int: [String]] {
+        let lines = list.filter { $0.id > 0 && $0.tag != "fire" }
+        var latest: [String: Int] = [:]
+        for r in receipts where r.person == true && r.email != me { latest[r.email] = max(latest[r.email] ?? 0, r.read) }
+        func system(_ m: Message) -> Bool { m.quiet || m.tag == "presence" || m.tag == "reminder" }
+        var at: [Int: [String]] = [:]
+        for (email, read) in latest.sorted(by: { $0.key < $1.key }) {
+            guard let m = lines.last(where: { $0.id <= read && !(($0.author == email && !$0.isAgent) || system($0)) })
+            else { continue }
+            at[m.id, default: []].append(email)
+        }
+        // web `continues`: same author, kind, tag and agent, no reply, within 5 min.
+        for (i, line) in lines.enumerated().dropLast() {
+            let next = lines[i + 1]
+            guard let from = at[line.id], next.replyTo == nil, next.author == line.author, next.kind == line.kind,
+                  next.tag == line.tag, next.agentName == line.agentName, next.ts - line.ts < 5 * 60 * 1000 else { continue }
+            var to = at[next.id] ?? []
+            for email in from where !to.contains(email) { to.append(email) }
+            at[next.id] = to
+            at[line.id] = nil
+        }
+        return at
+    }
+
     func readers(of message: Message) -> [String] {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }
             .map { displayName($0.email) }

@@ -42,6 +42,8 @@ struct MessageRow: View {
     let message: Message
     let grouped: Bool
     var attention: RowAttention? = nil
+    /// chat.under-row: who saw up to here (RoomModel.seenFaces), drawn at the right of the row under the message.
+    var seen: [String] = []
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -85,10 +87,21 @@ struct MessageRow: View {
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 bubble
-                if !message.reactions.isEmpty {
-                    reactions
-                }
                 MessageFooter(message: message, model: model)
+                // chat.under-row (web Message.svelte data-reaction-row): one 24pt row right under the message, chips
+                // on the left and the faces of who saw it on the right, on the same middle; faces alone use the same
+                // row, right-aligned, so they never sit on the next message. 8pt under an image or choices.
+                if !message.reactions.isEmpty || !seen.isEmpty {
+                    HStack(alignment: .center, spacing: 12) {
+                        if !message.reactions.isEmpty { reactions }
+                        if !seen.isEmpty {
+                            Spacer(minLength: 0)
+                            SeenFaces(emails: seen, model: model)
+                        }
+                    }
+                    .frame(minHeight: 24)
+                    .padding(.top, message.files.isEmpty && message.options == nil ? 0 : 4)
+                }
                 // room-sidebar.thread-cards: the thread this message started.
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
                     threadCard(epic)

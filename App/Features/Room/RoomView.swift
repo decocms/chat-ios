@@ -614,6 +614,7 @@ struct RoomView: View {
                                                              room: model.book.id, waits: model.waits,
                                                              names: richContext.me,
                                                              sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
+                    let seen = model.seenFaces(in: messages.filter { $0.thread == model.thread })
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×".
@@ -631,6 +632,7 @@ struct RoomView: View {
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             attention: attention[message.id],
+                            seen: seen[message.id] ?? [],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
