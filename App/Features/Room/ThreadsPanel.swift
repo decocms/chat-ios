@@ -153,6 +153,13 @@ struct ThreadsPanel: View {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
             } label: { Label("Copiar link da thread", systemImage: "link") }
             .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
+            // web ThreadMenu `ondismiss`: after the link, before the kill.
+            if model.canDismiss(epic) {
+                Button { Task { await model.dismissThread(epic.id) } } label: {
+                    Label("Não tenho interesse", systemImage: "bell.slash")
+                }
+                .accessibilityIdentifier(A11y.Room.threadDismiss(epic.id))
+            }
             if model.canKill(epic) {
                 Divider()
                 Button(role: .destructive) { Task { await model.killThread(epic.id, via: "menu") } } label: {

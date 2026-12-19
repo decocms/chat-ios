@@ -27,6 +27,9 @@ final class RoomModel {
     private var renaming: [String: String] = [:] { didSet { redraw() } }
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
+    /// Threads you said "Não tenho interesse" to (web room.dismissedThreads): a new line doesn't make them unread, and
+    /// their menu has no "Não tenho interesse". A new mention brings one back (threadFollow).
+    private(set) var dismissedThreads: Set<String> = []
     private var serverThreadsForYou: [String: [String]]?
     private(set) var pending: [String] = []
     private(set) var invited: [String] = []
@@ -342,6 +345,7 @@ final class RoomModel {
             online = snapshot.online ?? online
             roomEpics = snapshot.epics ?? roomEpics
             unreadThreads = Set(snapshot.unread ?? [])
+            dismissedThreads = Set(snapshot.dismissedThreads ?? [])
             serverThreadsForYou = snapshot.forYou
             complete = Set(snapshot.full ?? [])
             pending = snapshot.pending ?? pending
@@ -375,7 +379,14 @@ final class RoomModel {
                 unconfirmed = nil
                 clearDraft(thread: message.thread, ifStill: pending.text)
             }
-            if message.thread != thread, message.author != me, !message.quiet { unreadThreads.insert(message.thread) }
+            if message.thread != thread, message.author != me, !message.quiet, !dismissedThreads.contains(message.thread) {
+                unreadThreads.insert(message.thread)
+            }
+        case let .threadFollow(dismissed, unread):
+            // web shared/replica/reduce.ts threadFollow: the dismissed ones are not unread; the one brought back is.
+            dismissedThreads = Set(dismissed)
+            unreadThreads.subtract(dismissedThreads)
+            if let unread, unread != thread { unreadThreads.insert(unread) }
         case let .edited(id, text, deleted):
             byID[id]?.text = deleted ? "" : text
             byID[id]?.deleted = deleted
@@ -1078,6 +1089,34 @@ final class RoomModel {
         }
     }
 
+    /// "Não tenho interesse" is in a thread's menu (web Sidebar.svelte ThreadMenu `ondismiss`): an open thread, you a
+    /// member, not dismissed already.
+    func canDismiss(_ epic: Epic) -> Bool {
+        !epic.isDone && members.contains(me ?? "") && !dismissedThreads.contains(epic.id)
+    }
+
+    /// What you had seen of a thread (web InboxList `row.lastId`): its newest line here; 0 with a draft in it.
+    func seenID(in thread: String) -> Int {
+        if drafts[thread]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { return 0 }
+        return byID.values.lazy.filter { $0.thread == thread }.map(\.id).max() ?? 0
+    }
+
+    /// "Não tenho interesse" (web threadActions.ts `dismissThreadNotification`): the room's `thread.dismiss` with what
+    /// you had seen; the room answers with its threadFollow. Says how it went, in web's words.
+    func dismissThread(_ id: String) async {
+        let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        do {
+            try await request("thread.dismiss", ["id": id, "seen_id": seenID(in: id), "client_id": clientID])
+            notice = String(localized: "Notificações dispensadas")
+        } catch SocketError.unconfirmed {
+            notice = String(localized: "Notificações dispensadas")
+        } catch let SocketError.refused(reason, _) where reason == "thread changed" {
+            notice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+        } catch {
+            notice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+        }
+    }
+
     /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
     /// list; a refused one rolls back and says so. Nothing is sent when there is nothing to save.
     func renameThread(_ id: String, to draft: String) async {
@@ -1154,6 +1193,8 @@ final class RoomModel {
             guard let killed = sampleKilled.removeValue(forKey: id) else { throw SocketError.refused("unknown epic") }
             order.insert(id, at: min(killed.at, order.count))
             apply(.epicsPatch(changed: [killed.epic], order: order))
+        case "thread.dismiss":
+            apply(.threadFollow(dismissed: Array(dismissedThreads) + [id], unread: nil))
         case "epic.rename":
             guard var epic = roomEpics.first(where: { $0.id == id }), let title = params["title"] as? String else {
                 throw SocketError.refused("unknown epic")
