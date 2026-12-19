@@ -345,15 +345,45 @@ struct CardSpec {
     }
 }
 
-/// chat.acks + chat.receipts: who is on it, who finished, who read it.
+/// chat.receipts on the row under the message (chat.under-row, web MessageFooter.svelte): up to three faces of who saw
+/// it, "+N" for the rest, at the right.
+struct SeenFaces: View {
+    let emails: [String]
+    let model: RoomModel
+
+    var body: some View {
+        let names = emails.map { model.displayName($0) }
+        let others = max(0, model.members.count - 1)
+        HStack(spacing: 4) {
+            HStack(spacing: -5) {
+                ForEach(emails.prefix(3), id: \.self) { email in
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 16)
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
+                }
+            }
+            if emails.count > 3 {
+                Text(verbatim: "+\(emails.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+            }
+            // web MessageFooter `check`: the ✓✓ on top, after the faces.
+            Text(verbatim: "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
+                .background(Capsule().fill(Theme.muted))
+        }
+        .frame(height: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(names.count < others ? Text("Visto por \(names.count) de \(others): \(names.joined(separator: ", "))")
+                                                 : Text("Visto por \(names.joined(separator: ", "))"))
+        .accessibilityIdentifier(A11y.Interactive.seen(emails.first ?? ""))
+    }
+}
+
+/// chat.acks: who is on it, who finished.
 struct MessageFooter: View {
     let message: Message
     let model: RoomModel
 
     var body: some View {
         let acks = model.acks(for: message)
-        let readers = model.readers(of: message)
-        let others = max(0, model.members.count - 1)
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(acks.enumerated()), id: \.offset) { _, ack in
                 let who = model.agentLabel(ack.name ?? ack.who, of: ack.email)
@@ -369,22 +399,6 @@ struct MessageFooter: View {
                 } else if ack.status == "done" {
                     Text("✓ \(who) fez isso")
                 }
-            }
-            if !readers.isEmpty, message.author == model.me {
-                // chat.receipts as the web phone: one face, "+N", and ✓✓, at the right.
-                HStack(spacing: 4) {
-                    Spacer(minLength: 0)
-                    let first = model.readerEmails(of: message).first ?? ""
-                    Avatar(email: first, name: model.displayName(first), photoVersion: model.avatars[first], size: 16)
-                        .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
-                    if readers.count > 1 { Text(verbatim: "+\(readers.count - 1)").font(.caption2.weight(.medium)) }
-                    Text(verbatim: "✓✓").font(.system(size: 7, weight: .bold))
-                        .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
-                        .background(Capsule().fill(Theme.muted))
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(readers.count < others ? Text("Visto por \(readers.count) de \(others): \(readers.joined(separator: ", "))")
-                                                           : Text("Visto por \(readers.joined(separator: ", "))"))
             }
         }
         .font(.caption2)
