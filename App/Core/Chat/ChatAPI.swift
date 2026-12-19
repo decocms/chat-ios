@@ -6,6 +6,8 @@ struct ChatAPI {
     let origin: URL
     let token: () async throws -> String
     var session: URLSession = ChatOAuth.makeSession()
+    /// session.expiry: a 401 of an `/api/` route goes to SessionGate. Off only for the gate's own /api/me read.
+    var gated = true
 
     // MARK: Account
 
@@ -268,8 +270,7 @@ struct ChatAPI {
         request.httpBody = data
         request.setValue(type, forHTTPHeaderField: "content-type")
         request.setValue(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (body, response) = try await session.data(for: request)
+        let (body, response) = try await authorized(request, path: request.url?.path ?? "")
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)"
             throw APIError(status: http.statusCode, message: message)
@@ -285,8 +286,7 @@ struct ChatAPI {
         request.httpBody = Data(text.utf8)
         request.setValue("text/markdown", forHTTPHeaderField: "content-type")
         request.setValue("reminders/\(name).md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (body, response) = try await session.data(for: request)
+        let (body, response) = try await authorized(request, path: request.url?.path ?? "")
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             throw APIError(status: http.statusCode, message: (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)")
         }
@@ -324,6 +324,8 @@ struct ChatAPI {
         let (bytes, response) = try await session.bytes(for: request, delegate: NoAudioRedirect())
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        // session.expiry: a streamed body is not retried, but its 401 still asks the gate.
+        if http.statusCode == 401, gated { _ = await SessionGate.shared.rejected() }
         let type = try Self.appAudioType(http)
         var data = Data()
         for try await byte in bytes {
@@ -452,9 +454,8 @@ struct ChatAPI {
 
     /// navigation.guide: your "deco.chat docs" room, made or updated by the server; `/guide` redirects to it.
     func guideRoom() async throws -> String {
-        var request = URLRequest(url: URL(string: "/guide", relativeTo: origin)!)
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (_, response) = try await session.data(for: request)
+        let request = URLRequest(url: URL(string: "/guide", relativeTo: origin)!)
+        let (_, response) = try await authorized(request, path: "/guide")
         guard let path = response.url?.path, let id = path.split(separator: "/").last, path.hasPrefix("/b/") else {
             throw APIError(status: 502, message: "sem sala do guia")
         }
@@ -557,8 +558,7 @@ struct ChatAPI {
         request.httpBody = body
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "content-type") }
         request.setValue("application/json", forHTTPHeaderField: "accept")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await authorized(request, path: path)
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             if let body = try? JSONDecoder().decode(ErrorBody.self, from: data) {
                 throw APIError(status: http.statusCode, message: body.error)
@@ -566,6 +566,18 @@ struct ChatAPI {
             throw APIError(status: http.statusCode, message: "HTTP \(http.statusCode)")
         }
         return data
+    }
+
+    /// Sends with the person's Bearer. session.expiry (web `watchSignedOut`): a 401 of an `/api/` route asks
+    /// SessionGate; when it renewed the token and /api/me still knows the person, the call goes once more.
+    private func authorized(_ request: URLRequest, path: String) async throws -> (Data, URLResponse) {
+        var request = request
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (data, response) = try await session.data(for: request)
+        guard gated, SessionGate.gated(path), (response as? HTTPURLResponse)?.statusCode == 401,
+              await SessionGate.shared.rejected() else { return (data, response) }
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        return try await session.data(for: request)
     }
 }
 

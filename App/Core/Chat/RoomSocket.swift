@@ -324,6 +324,10 @@ final class RoomSocket {
                 }
                 lastClose = task?.closeCode.rawValue ?? 1006
                 if lastClose == URLSessionWebSocketTask.CloseCode.invalid.rawValue { lastClose = 1006 }
+                // session.expiry (web personal socket `onRefused`): an upgrade refused with 401, or a close with
+                // SESSION_ENDED (4401, shared/sessionEnd.ts), only asks SessionGate; the next try takes its new token.
+                let refusedStatus = (task?.response as? HTTPURLResponse)?.statusCode
+                if Self.sessionSuspect(status: refusedStatus, close: lastClose) { _ = await SessionGate.shared.rejected() }
             }
             task = nil
             failPending("desconectado")
@@ -333,6 +337,15 @@ final class RoomSocket {
             try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
             backoff = min(backoff * 2, 30)
         }
+    }
+
+    /// web shared/sessionEnd.ts SESSION_ENDED.
+    nonisolated static let sessionEndedClose = 4401
+
+    /// A socket that ended in a way that may mean the session is gone: refused at the upgrade with 401, or closed with
+    /// 4401. Anything else (a network drop, a deploy) just reconnects.
+    nonisolated static func sessionSuspect(status: Int?, close: Int) -> Bool {
+        status == 401 || close == sessionEndedClose
     }
 
     private func resolve(_ id: String, error: String?, code: Int? = nil) {

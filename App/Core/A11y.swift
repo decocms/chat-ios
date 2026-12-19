@@ -8,6 +8,7 @@ enum A11y {
         static let title = "auth.title"
         static let signIn = "auth.signIn"
         static let error = "auth.error"
+        static let sessionEnded = "auth.sessionEnded"
     }
 
     /// Home: your rooms.
