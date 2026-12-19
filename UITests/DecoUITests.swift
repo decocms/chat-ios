@@ -801,6 +801,22 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "DM didn't open")
     }
 
+    /// "Novo comunicado" (web NewMessage's `data-new-broadcast`): the floating + opens the composer, a person from your
+    /// rooms joins the draft as a chip, and "Escrever" waits for the server's list.
+    func testNewBroadcast() {
+        let app = launch(accessToken: "test-token")
+        app.buttons["home.plus"].tap()
+        app.buttons["home.newBroadcast"].tap()
+        let search = app.textFields["home.broadcast.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "no composer")
+        XCTAssertTrue(app.staticTexts["home.broadcast.count"].exists, "no Quem recebe")
+        XCTAssertFalse(app.buttons["home.broadcast.next"].isEnabled, "Escrever with nobody picked")
+        search.tap()
+        search.typeText("rafael")
+        app.buttons["home.broadcast.add.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.broadcast.chips"].waitForExistence(timeout: 5), "no chip")
+    }
+
     /// dms.group: "+" adds people as chips; with one the button waits with a hint; with two
     /// "Criar grupo com 2 pessoas" makes the group and opens it with a DM's bar.
     func testNewGroupFromNewMessage() {

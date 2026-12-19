@@ -130,6 +130,43 @@ struct ChatAPI {
         try await send("POST", "/api/groups", json: ["emails": emails])
     }
 
+    // MARK: Broadcasts ("Novo comunicado", decocms/chat web/features/broadcasts/api.ts)
+
+    /// GET /api/broadcasts/domains: your own company's domains (the domain chips); empty on a free provider. It is also
+    /// the screen's open event on the server.
+    func broadcastDomains() async throws -> [String] {
+        struct Result: Decodable { let domains: [String] }
+        return try await (get("/api/broadcasts/domains") as Result).domains
+    }
+
+    /// GET /api/broadcasts/people?q=: people you can DM whose name, handle or email has `q`, past the 200 of /api/me.
+    func broadcastPeople(_ query: String) async throws -> [Me.Person] {
+        struct Result: Decodable { let people: [Me.Person] }
+        let q = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query
+        return try await (get("/api/broadcasts/people?q=\(q)") as Result).people
+    }
+
+    /// POST /api/broadcasts/preview: the audience resolved by the server (count, people and who is left out).
+    func broadcastPreview(_ audience: BroadcastAudience) async throws -> BroadcastPreview {
+        try await send("POST", "/api/broadcasts/preview", json: ["audience": audience.json])
+    }
+
+    /// POST /api/broadcasts. `clientID` is the draft's: a retry with it gets the first broadcast.
+    func sendBroadcast(clientID: String, title: String, body: String, mode: String, due: String?,
+                       audience: BroadcastAudience) async throws -> BroadcastCreated {
+        try await send("POST", "/api/broadcasts", json: [
+            "client_id": clientID, "title": title, "body": body, "mode": mode,
+            "due": due ?? NSNull(), "audience": audience.json,
+        ])
+    }
+
+    /// GET /api/broadcasts/:id: where its thread in your smart Inbox is (nil while it has none).
+    func broadcastTracker(_ id: String) async throws -> BroadcastTracker? {
+        struct Summary: Decodable { let tracker: BroadcastTracker? }
+        struct Result: Decodable { let broadcast: Summary }
+        return try await (get("/api/broadcasts/\(id)") as Result).broadcast.tracker
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }

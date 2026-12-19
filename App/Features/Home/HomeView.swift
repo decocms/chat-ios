@@ -14,12 +14,13 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case newRoom, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
+        case newRoom, newBroadcast, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
             case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
+            case .newBroadcast: "newBroadcast"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
             case let .folder(folder): "folder-\(folder.id)"
@@ -109,6 +110,8 @@ struct HomeView: View {
                 InboxAgentsSheet(api: model.api, roomID: room)
             case .newRoom:
                 NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
+            case .newBroadcast:
+                BroadcastComposerSheet(model: model) { link in self.sheet = nil; open(link) }
             case .newMessage:
                 NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
             case let .edit(book):
@@ -204,6 +207,9 @@ struct HomeView: View {
         StillMenu(key: []) {
             Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                 .accessibilityIdentifier(A11y.Home.newRoom)
+            // "Novo comunicado" (web NewMessage `data-new-broadcast`): one message to many, a thread each.
+            Button { sheet = .newBroadcast } label: { Label("Novo comunicado", systemImage: "bell") }
+                .accessibilityIdentifier(A11y.Home.newBroadcast)
             Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
                 .accessibilityIdentifier(A11y.Home.newMessage)
         } label: {
@@ -273,7 +279,7 @@ struct HomeView: View {
     }
 
     /// The top of the phone home is only the search field, full width and sticky (web #1484, Gimenes msg 3388), then
-    /// the filter chips. Nova sala and Nova mensagem are on the floating +; your account and the rest on Você.
+    /// the filter chips. Nova sala, Novo comunicado and Nova mensagem are on the floating +; your account and the rest on Você.
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
