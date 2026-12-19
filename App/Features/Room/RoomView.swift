@@ -55,6 +55,30 @@ struct RoomView: View {
     @Environment(\.dismiss) private var dismiss
     /// The room's agents listening now, for "3 online · 2 agentes" (web RoomScene agentsOnline).
     @State private var agentsListening = 0
+    // New messages as in WhatsApp (web chat#1498, chat-viewport/controller.ts; NewMessages.swift).
+    /// chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) as it was when the room opened,
+    /// before this open reads it; nil = not known, so a thread opens at its newest message.
+    @State private var readFrom: Int?
+    /// Per thread, the newest message you saw there in this visit (web controller.ts `seen`): a later open starts after.
+    @State private var seenIn: [String: Int] = [:]
+    /// The first unread message of the thread on screen: "N mensagens não lidas" goes over it while the thread is open.
+    @State private var divider: Int?
+    /// The thread that opened and still has to place its line and land on it (web `opening` / `toDivider`).
+    @State private var toDivider: String?
+    /// The line the view is landing on; a scroll, a jump or ↓ cancels it (don't fight the reader).
+    @State private var landing: Int?
+    /// chat.new-messages-pill: the newest message when you left the bottom (↓ counts what came after it), and whether
+    /// you are more than a chat height above the newest message (iOS 18+; iOS 17 shows ↓ only with new messages).
+    @State private var leftAt: Int?
+    @State private var far = false
+    /// The @ button: your mentions after this point count, less the ones passed (seen on screen or jumped to).
+    @State private var mentionFrom: Int?
+    @State private var passed: Set<Int> = []
+    /// Rows coming on screen pass mentions only once the thread has landed (not during its first layout).
+    @State private var watching = false
+    /// The newest message when the app went to the background: what came meanwhile goes under the line.
+    @State private var hiddenAt: Int?
+    @Environment(\.scenePhase) private var scenePhase
 
     init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:],
          notificationLevel: String = "mentions") {
@@ -71,6 +95,7 @@ struct RoomView: View {
         model.notificationLevel = notificationLevel
         self.link = link
         _model = State(initialValue: model)
+        _readFrom = State(initialValue: book.readID > 0 ? book.readID : nil)
     }
 
     var body: some View {
@@ -217,7 +242,10 @@ struct RoomView: View {
                 await follow(link)
                 // Lines that come after the skeleton was drawn (no cache, a slow socket): the bottom anchor left the
                 // room ~200pt short of its last message, under the composer. A link to a message scrolls to it instead.
-                if link.message == nil { settled += 1 }
+                if link.message == nil { settled += 1 } else {
+                    // A link to a message jumps there (no unread line); the @ still counts mentions after the read point.
+                    mentionFrom = NewMessages.readPoint(room: readFrom, seen: nil) ?? model.messages.last?.id
+                }
                 guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -642,6 +670,9 @@ struct RoomView: View {
                                                              origin: auth.origin,
                                                              sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
                     let seen = model.seenFaces(in: messages.filter { $0.thread == model.thread })
+                    // chat.unread-divider: the row the line goes over (the first one at or after the unread message).
+                    let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }?.id }
+                    let mentionIDs = Set(unreadMentions(messages))
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×".
@@ -652,6 +683,9 @@ struct RoomView: View {
                         }
                         let outgoing = model.outgoing(message)
                         VStack(alignment: .trailing, spacing: 0) {
+                        if message.id == dividerRow, let count = NewMessages.unreadCount(messages, from: message.id, me: model.me) {
+                            UnreadDivider(count: count)
+                        }
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
                             // A reply always starts its own group: its quote sits on top of its name (web model.ts).
@@ -678,6 +712,8 @@ struct RoomView: View {
                         if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
                         }
                         .id(message.id)
+                        // The @ button stops counting a mention that came on screen (web controller.ts passMentions).
+                        .onAppear { if watching, mentionIDs.contains(message.id) { passed.insert(message.id) } }
                         }
                     }
                     if model.loaded, model.thread == RoomModel.main, model.epics.isEmpty, !model.book.isConversation {
@@ -712,21 +748,59 @@ struct RoomView: View {
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
+            .onReaderScroll { landing = nil }
+            .farFromEnd($far)
             .accessibilityIdentifier(A11y.Room.timeline)
+            // chat.new-messages-pill: ↓ while you are away from the newest message, @ over it while a mention of you
+            // is unread (web JumpToLatest.svelte), bottom right over the composer.
+            .overlay(alignment: .bottomTrailing) {
+                let shown = model.timelineMessages.filter { !model.isHidden($0) }
+                let count = atBottom ? 0 : NewMessages.countBelow(shown, leftAt: leftAt, me: model.me)
+                JumpButtons(showLatest: model.loaded && NewMessages.showsLatest(atBottom: atBottom, count: count, far: far),
+                            count: count, mentions: model.loaded ? unreadMentions(shown).count : 0,
+                            latest: { toLatest(proxy) }, mention: nextMention)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: atBottom)
+            }
+            .onChange(of: atBottom) { _, now in
+                // Back at the newest message: ↓ goes and its count starts again (web controller.ts pin / unpin).
+                if now { leftAt = nil; far = false } else if leftAt == nil { leftAt = model.timelineMessages.last?.id ?? 0 }
+            }
             .onChange(of: model.timelineMessages.last?.id) { _, last in
+                // A thread that opened with no line yet: its messages are here now.
+                if toDivider == model.thread, landOnDivider(proxy) { return }
                 // Reading further up a busy room: stay there; your own line always comes into view.
                 guard last != nil, atBottom || model.timelineMessages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             .onChange(of: settled) { _, _ in
+                // chat.unread-divider: the room opens at its first unread message, else at the newest (web #1498).
+                // A notification opens the same way: no notification here names a message (web payload.ts drops #m).
+                beginThread(model.thread)
+                if landOnDivider(proxy) { return }
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
-            .onChange(of: model.thread) { _, _ in
+            .onChange(of: model.thread) { old, new in
+                // The thread you leave: what you saw there is read (web controller.ts `seen`); not a thread the open
+                // only passed through (navigation.resume-thread) before it landed.
+                if watching, let last = model.messages(in: old).last?.id { seenIn[old] = max(seenIn[old] ?? 0, last) }
+                beginThread(new)
+                if landOnDivider(proxy) { return }
                 if !model.messages.isEmpty { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // Back from the background: what came meanwhile goes under the line (web controller.ts visibility).
+                if phase == .background { hiddenAt = model.timelineMessages.last?.id; return }
+                guard phase == .active, let since = hiddenAt else { return }
+                hiddenAt = nil
+                guard divider == nil else { return }
+                divider = NewMessages.firstUnread(model.timelineMessages.filter { !model.isHidden($0) }, after: since, me: model.me)
             }
             // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
             .onChange(of: model.focus) { _, focus in
                 guard let focus else { return }
+                // The chat goes to this message: it does not land on the unread line, which stays drawn.
+                toDivider = nil
+                landing = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
             }
@@ -1000,6 +1074,70 @@ struct RoomView: View {
     private var dmStatus: String {
         guard let peer = dmPeer else { return String(localized: "suas notas") }
         return model.online.contains(peer) ? String(localized: "online") : ""
+    }
+
+    // MARK: New messages (web chat#1498, chat-viewport/controller.ts)
+
+    /// A thread opens: its line is found once its messages are here, and the ↓ and @ start again.
+    private func beginThread(_ thread: String) {
+        divider = nil
+        leftAt = atBottom ? nil : model.timelineMessages.last?.id
+        far = false
+        passed = []
+        watching = false
+        landing = nil
+        mentionFrom = NewMessages.readPoint(room: readFrom, seen: seenIn[thread]) ?? model.messages(in: thread).last?.id
+        toDivider = thread
+    }
+
+    /// Places the "N mensagens não lidas" line over the thread's first unread message and puts it near the top; false
+    /// when nothing is unread (or the read point is unknown): the thread opens at its newest message.
+    private func landOnDivider(_ proxy: ScrollViewProxy) -> Bool {
+        guard toDivider == model.thread else { return false }
+        let shown = model.timelineMessages.filter { !model.isHidden($0) }
+        let messages = shown.filter { model.outgoing($0) == nil }
+        guard !messages.isEmpty else { return false }
+        toDivider = nil
+        let point = NewMessages.readPoint(room: readFrom, seen: seenIn[model.thread])
+        mentionFrom = point ?? messages.last?.id
+        divider = NewMessages.firstUnread(messages, after: point, me: model.me)
+        guard let divider, let row = shown.first(where: { $0.id >= divider })?.id else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { watching = true }
+            return false
+        }
+        landing = row
+        proxy.scrollTo(row, anchor: .top)
+        // Rows above draw late in a lazy stack: land again once they have, unless the reader moved first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if landing == row { proxy.scrollTo(row, anchor: .top) }
+            landing = nil
+            watching = true
+        }
+        return true
+    }
+
+    /// The @ button's count: your mentions in the thread after the read point that you have not seen.
+    private func unreadMentions(_ shown: [Message]) -> [Int] {
+        guard let me = model.me else { return [] }
+        return NewMessages.mentions(shown, from: mentionFrom, passed: passed, me: me) {
+            RowAttention.mentions($0, reader: me, handle: model.handles[me], uid: model.uids[me], origin: auth.origin)
+        }
+    }
+
+    /// ↓: to the newest message (animated; at once with reduced motion), and the chat follows new messages again.
+    private func toLatest(_ proxy: ScrollViewProxy) {
+        toDivider = nil
+        landing = nil
+        leftAt = nil
+        far = false
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
+    }
+
+    /// @: to your next unread mention, lit (chat.scroll-anchor); it is then passed.
+    private func nextMention() {
+        guard let id = unreadMentions(model.timelineMessages.filter { !model.isHidden($0) }).first else { return }
+        passed.insert(id)
+        model.focus = id
     }
 
     /// One page of older lines per trip to the top. Not on the way in, and not
@@ -1490,6 +1628,28 @@ private struct WorkingCard: View {
 }
 
 extension View {
+    /// The reader's own scroll (iOS 18+): a landing on the unread line gives way to it.
+    @ViewBuilder func onReaderScroll(_ action: @escaping () -> Void) -> some View {
+        if #available(iOS 18, *) {
+            onScrollPhaseChange { _, current in if current == .interacting { action() } }
+        } else {
+            self
+        }
+    }
+
+    /// chat.new-messages-pill (web controller.ts FAR_SCREENS): more than a chat height above the newest message.
+    @ViewBuilder func farFromEnd(_ far: Binding<Bool>) -> some View {
+        if #available(iOS 18, *) {
+            onScrollGeometryChange(for: Bool.self) { geometry in
+                let below = geometry.contentSize.height + geometry.contentInsets.bottom
+                    - geometry.contentOffset.y - geometry.containerSize.height
+                return below > geometry.containerSize.height * NewMessages.farScreens
+            } action: { _, now in far.wrappedValue = now }
+        } else {
+            self
+        }
+    }
+
     /// Only a user scroll can request history. Initial layout and programmatic
     /// jumps can also put the viewport near the top on a slow device.
     @ViewBuilder func olderOnReachingTop(_ action: @escaping () -> Void) -> some View {

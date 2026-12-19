@@ -412,6 +412,11 @@ enum A11y {
 
     /// Inside one room.
     enum Room {
+        /// chat.unread-divider: "N mensagens não lidas" over the first unread message (web UnreadDivider.svelte).
+        static let unreadDivider = "room.unreadDivider"
+        /// chat.new-messages-pill: ↓ to the newest message, and @ to your next unread mention (web JumpToLatest.svelte).
+        static let latest = "room.latest"
+        static let mentionNext = "room.mentionNext"
         /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
         static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
