@@ -103,6 +103,9 @@ final class RoomModel {
     /// id so sending again can't duplicate it (the room answers a retry with the
     /// first message), and settled when that message shows up.
     var unconfirmed: (text: String, clientID: String, replyTo: Int?)?
+    /// When I last sent in each thread (ms), before the room echoes it (web room-sidebar/inbox.ts `sending`,
+    /// composer/drafts.ts): the row goes to the top of the read ones at once. Dropped when the send fails.
+    var sendingAt: [String: Double] = [:]
     /// One draft per thread (composer.drafts), so switching threads keeps it;
     /// kept on the device, so leaving the room or the app brings it back.
     private var drafts: [String: String] = [:] {
@@ -642,6 +645,8 @@ final class RoomModel {
             attachments = []
             return
         }
+        let before = sendingAt[thread]
+        sendingAt[thread] = Date().timeIntervalSince1970 * 1000
         do {
             guard let socket else { throw SocketError.offline }
             var params: [String: Any] = ["thread": thread, "text": text, "client_id": clientID]
@@ -657,8 +662,10 @@ final class RoomModel {
         } catch SocketError.unconfirmed {
             // Keep the draft: it may not have landed. Nothing claims either way.
             unconfirmed = (text, clientID, replyTo)
+            sendingAt[thread] = before
         } catch {
             sendError = error.localizedDescription
+            sendingAt[thread] = before
         }
     }
 
@@ -920,7 +927,8 @@ final class RoomModel {
             let created = epic.created < 1e12 ? epic.created * 1000 : epic.created
             let last = epic.last ?? 0
             let serverActivity = last < 1e12 ? last * 1000 : last
-            return (epic: epic, activity: max(created, serverActivity, latestMessage[epic.id] ?? 0))
+            return (epic: epic, activity: max(created, serverActivity, latestMessage[epic.id] ?? 0,
+                                              sendingAt[epic.id] ?? 0))
         }.sorted { $0.activity > $1.activity }.map(\.epic)
     }
 
