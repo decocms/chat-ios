@@ -107,6 +107,9 @@ struct ReactionOverlay {
         return start(key)
     }
 
+    /// Does toggle `seq` add your reaction (web optimisticReactions.ts `line.want` when it goes)? Asked as it is sent.
+    func adds(_ seq: Int) -> Bool { draws.first { $0.seq == seq }?.want ?? false }
+
     private mutating func start(_ key: Key) -> Int {
         sequence += 1
         lines[key]?.inflight = sequence
