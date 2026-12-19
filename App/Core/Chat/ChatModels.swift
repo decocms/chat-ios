@@ -699,6 +699,14 @@ struct RoomAgent: Decodable, Equatable, Identifiable {
     var id: String { "\(email)/\(name ?? who)" }
 }
 
+extension RoomAgent {
+    /// One of the room's agents as its shared read has it (RoomModel.agentsRoom).
+    init(_ agent: FullAgent) {
+        self.init(email: agent.email, who: agent.who, repo: agent.repo, seen_at: agent.seen_at, listening: agent.listening,
+                  context: agent.context, name: agent.name)
+    }
+}
+
 struct Choices: Codable, Equatable {
     let options: [String]
     let multi: Bool?
