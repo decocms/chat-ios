@@ -116,7 +116,7 @@ enum OfficialChat {
 struct Book: Decodable, Equatable, Identifiable, Hashable {
     let id: String
     let title: String
-    let updatedAt: Double
+    var updatedAt: Double
     let lastHumanID: Int
     let lastAgentID: Int
     var readID: Int

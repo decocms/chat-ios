@@ -852,6 +852,27 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas under ⋮ in a group")
     }
 
+    /// inbox.send-to-top: a DM you send in goes to the top of the read DMs at once (web personal.ts `sent`), before
+    /// /api/me has it. Bia's DM is the oldest of the samples; after a send it is above Rafael's.
+    func testSendingMovesTheConversationToTheTop() {
+        let pre = XCUIApplication()
+        pre.launchArguments += ["-home.tab", "dms"]
+        let app = launch(pre, accessToken: "test-token")
+        let bia = app.buttons["home.row.dmbia0000000000000000"], rafael = app.buttons["home.row.dm0123456789abcdef0123"]
+        XCTAssertTrue(rafael.waitForExistence(timeout: 10), "no Rafael DM")
+        app.scrollTo(bia)
+        XCTAssertGreaterThan(bia.frame.minY, rafael.frame.minY, "Bia's DM is not below Rafael's before the send")
+        bia.tap()
+        let composer = app.textFields["room.composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "no composer in Bia's DM")
+        composer.tap()
+        composer.typeText("chegou? ")
+        app.buttons["room.send"].tap()
+        app.goBack()
+        XCTAssertTrue(bia.waitForExistence(timeout: 5), "back didn't go home")
+        XCTAssertLessThan(bia.frame.minY, rafael.frame.minY, "the DM you sent in did not go to the top")
+    }
+
     /// dms.group: the group sits in the DMs tab with the DMs, with its group face and author in the
     /// last line, no presence dot, and never in Conversas or on the rail of your rooms.
     func testGroupIsListedWithTheDMs() {

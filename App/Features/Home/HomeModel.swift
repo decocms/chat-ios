@@ -26,10 +26,11 @@ final class HomeModel {
         didSet {
             CallHub.shared.me = me?.email
             if let me { AppBadge.set(me.unreadForYou) }
+            newestDrawn()
         }
     }
     /// The threads that are for you (inbox.threads), the pages read so far.
-    private(set) var threads: [InboxThread] = []
+    private(set) var threads: [InboxThread] = [] { didSet { newestDrawn() } }
     private(set) var inboxNext: String?
     private(set) var inboxState: State = .loading
     /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`), with the thread's
@@ -71,11 +72,17 @@ final class HomeModel {
 
     init(api: ChatAPI) { self.api = api }
 
+    /// The newest time drawn, so a send sorts above every row (SentActivity.newestDrawn).
+    private func newestDrawn() {
+        SentActivity.shared.newestDrawn = max((me?.books ?? []).map(\.updatedAt).max() ?? 0, threads.map(\.ts).max() ?? 0)
+    }
+
     // MARK: What the list shows
 
-    /// Rooms and DMs, newest activity first. Your self-DM only once it has a line.
+    /// Rooms and DMs, newest activity first. Your self-DM only once it has a line. A room you just sent in is at least
+    /// as new as that send (SentActivity, web personal.ts `sent`).
     var rooms: [Book] {
-        (me?.books ?? [])
+        SentActivity.shared.drawn(me?.books ?? [])
             .filter { $0.id != me?.dm || $0.lastText?.isEmpty == false }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
@@ -90,9 +97,10 @@ final class HomeModel {
     }
 
     /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
-    /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads).
+    /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
+    /// in is the newest of the read ones at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(threads.filter { dismissals[$0.id] == nil }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
     /// Conversas' number: the rooms with news.
