@@ -890,6 +890,16 @@ final class RoomModel {
         })
     }
 
+    /// Each thread's last line (not deleted, not a quiet notice), for the threads panel's rows.
+    func lastByThread() -> [String: Message] {
+        var last: [String: Message] = [:]
+        for message in byID.values where !message.deleted && !message.quiet {
+            if let seen = last[message.thread], seen.ts >= message.ts { continue }
+            last[message.thread] = message
+        }
+        return last
+    }
+
     func threadsByLatestActivity(_ threads: [Epic]) -> [Epic] {
         var latestMessage: [String: Double] = [:]
         for message in byID.values {

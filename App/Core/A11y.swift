@@ -406,6 +406,11 @@ enum A11y {
         static func broadcastCardDone(_ id: String) -> String { "room.broadcast.card-done.\(id)" }
         static let broadcastEnd = "room.broadcast.end"
         static let threadTabs = "room.threadTabs"
+        /// The phone's threads panel (web #1481) and its list's foot, which loads the next page.
+        static let threadsPanel = "room.threadsPanel"
+        static let threadsMore = "room.threadsMore"
+        /// The panel's ←: back to the chat.
+        static let closeThreads = "room.closeThreads"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
         static let unconfirmed = "room.unconfirmed"
