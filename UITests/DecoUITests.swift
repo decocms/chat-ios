@@ -377,7 +377,8 @@ final class DecoUITests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = XCUIApplication()
             app.launchEnvironment["DECO_SAMPLE_CHAT_CHANNEL"] = "1"
-            app.launchArguments += ["-prefs.theme", theme]
+            // chat's channel is a conversation: it is in the DMs tab (web #1489).
+            app.launchArguments += ["-prefs.theme", theme, "-home.tab", "dms"]
             _ = launch(app, accessToken: "test-token", pinTheme: false)
             let channel = app.buttons["home.row.ch0123456789abcdef0123"]
             XCTAssertTrue(channel.waitForExistence(timeout: 10))
@@ -761,13 +762,19 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["home.preview.5eb8262ac56f"].label, "Rafael: faz mais simétrico aí")
         // An agent at work here: the line says so instead of the last message (web ChatList).
         XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude está trabalhando…")
-        XCTAssertEqual(app.staticTexts["home.preview.dm0123456789abcdef0123"].label, "bora amanhã?", "a DM repeats the name")
-        XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
-        XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
         XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 conversa não lida pra você")
         XCTAssertEqual(app.staticTexts["home.centerCount"].label, "1")
+        // Conversas is your rooms (web #1489): the DMs are the DMs tab.
+        XCTAssertFalse(app.buttons["home.row.dm0123456789abcdef0123"].exists, "a DM in Conversas")
         captureScreen("home")
+        app.tabBars.buttons["DMs"].tap()
+        XCTAssertTrue(app.staticTexts["home.preview.dm0123456789abcdef0123"].waitForExistence(timeout: 5), "no DM in DMs")
+        XCTAssertEqual(app.staticTexts["home.preview.dm0123456789abcdef0123"].label, "bora amanhã?", "a DM repeats the name")
+        XCTAssertTrue(app.staticTexts["Rafael Valls"].exists, "DM not titled by the person")
+        XCTAssertTrue(app.descendants(matching: .any)["home.offline.dm0123456789abcdef0123"].exists, "no presence dot")
+        XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].exists, "a room in DMs")
+        captureScreen("home-dms")
     }
 
     /// dms.requests: Aceitar/Recusar on a request; yours show esperando resposta.
@@ -832,22 +839,26 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas under ⋮ in a group")
     }
 
-    /// dms.group: the group sits in Conversas with the DMs, with its group face and author in the
-    /// last line, no presence dot, and never on the rail of your rooms.
+    /// dms.group: the group sits in the DMs tab with the DMs, with its group face and author in the
+    /// last line, no presence dot, and never in Conversas or on the rail of your rooms.
     func testGroupIsListedWithTheDMs() {
         let app = launch(accessToken: "test-token")
         let face = app.descendants(matching: .any)["home.groupFace.grp0123456789"]
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["home.row.grp0123456789"].exists, "a group in Conversas")
+        app.tabBars.buttons["DMs"].tap()
+        XCTAssertTrue(app.buttons["home.row.grp0123456789"].waitForExistence(timeout: 5), "no group in DMs")
         app.scrollTo(face)
-        XCTAssertTrue(face.exists, "no group face in Conversas")
+        XCTAssertTrue(face.exists, "no group face in DMs")
         XCTAssertEqual(app.staticTexts["home.preview.grp0123456789"].label, "Valls: fechado, sexta então")
         XCTAssertFalse(app.descendants(matching: .any)["home.offline.grp0123456789"].exists, "a group has a presence dot")
         XCTAssertFalse(app.descendants(matching: .any)["home.online.grp0123456789"].exists, "a group has a presence dot")
-        captureScreen("group-conversas")
-        app.buttons["home.order"].tap()  // Minha ordem: the rail, then the DMs and groups
+        captureScreen("group-dms")
+        XCTAssertFalse(app.buttons["home.order"].exists, "DMs has an order of its own: no Minha ordem")
+        app.tabBars.buttons["Conversas"].tap()
+        app.buttons["home.order"].tap()  // Minha ordem: the rail of your rooms, no DMs or groups
         XCTAssertTrue(app.buttons["home.folder.fclients0001"].waitForExistence(timeout: 5))
-        app.scrollTo(face)
-        XCTAssertTrue(face.exists, "group gone from Minha ordem")
+        XCTAssertFalse(app.buttons["home.row.grp0123456789"].exists, "a group on the rail")
     }
 
     /// home.new-room: one sentence makes the room and opens it.
@@ -1347,12 +1358,16 @@ final class DecoUITests: XCTestCase {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10))
         let any = app.descendants(matching: .any)
+        app.tabBars.buttons["DMs"].tap()
+        XCTAssertTrue(app.buttons["home.row.dm0123456789abcdef0123"].waitForExistence(timeout: 5))
         app.scrollTo(app.buttons["home.row.dmbia0000000000000000"])
         XCTAssertTrue(any["home.sentMark.dmbia0000000000000000"].exists, "no ✓✓ on your own last line")
         XCTAssertFalse(any["home.sentMark.dm0123456789abcdef0123"].exists, "✓✓ on Rafael's line")
         XCTAssertEqual(app.staticTexts["home.preview.dmbia0000000000000000"].label, "te mando amanhã")
         captureScreen("home-whatsapp")
 
+        app.tabBars.buttons["Conversas"].tap()
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5))
         let folderChip = app.buttons["home.chip.folder.fclients0001"]
         if !folderChip.isHittable { app.buttons["home.order"].swipeLeft() }
         folderChip.tap()
@@ -1378,6 +1393,15 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10), "no rooms")
         let chats = bar.buttons["Conversas"]
         XCTAssertTrue(tabBadge(chats, is: 2), "Conversas doesn't count the rooms with news: \(chats.label) / \(String(describing: chats.value))")
+        // DMs (web #1489): beside Conversas, with the DMs and groups; the samples' are all read, so no number.
+        let dms = bar.buttons["DMs"]
+        XCTAssertTrue(dms.exists, "no DMs tab")
+        XCTAssertLessThan(chats.frame.minX, dms.frame.minX, "DMs before Conversas")
+        XCTAssertLessThan(dms.frame.minX, bar.buttons["Pra você"].frame.minX, "DMs after Pra você")
+        dms.tap()
+        XCTAssertTrue(app.buttons["home.row.dm0123456789abcdef0123"].waitForExistence(timeout: 5), "no DM under DMs")
+        XCTAssertTrue(app.staticTexts["DMs"].exists, "the DMs list isn't titled DMs")
+        captureScreen("tab-dms")
         bar.buttons["Você"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["account.version"].waitForExistence(timeout: 5) || app.staticTexts["Perfil"].exists,
                       "Você doesn't show your settings")
