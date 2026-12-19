@@ -66,7 +66,7 @@ struct MessageRow: View {
     let grouped: Bool
     var attention: RowAttention? = nil
     /// chat.under-row: who saw up to here (RoomModel.seenFaces), drawn at the right of the row under the message.
-    var seen: [String] = []
+    var seen: [RoomModel.SeenFace] = []
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -119,7 +119,7 @@ struct MessageRow: View {
                         if !message.reactions.isEmpty { reactions }
                         if !seen.isEmpty {
                             Spacer(minLength: 0)
-                            SeenFaces(emails: seen, model: model)
+                            SeenFaces(faces: seen, model: model)
                         }
                     }
                     .frame(minHeight: 24)

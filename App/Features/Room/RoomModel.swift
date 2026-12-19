@@ -1448,31 +1448,98 @@ final class RoomModel {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
     }
 
-    /// chat.under-row (web chat/model.ts `messageFooters`, people only): each person's face (not yours) sits once, on the
-    /// last message of the thread they read that is not theirs and not a system line, then on the last message of
-    /// that run (one "seen" per run of the same author). Emails by message id.
-    func seenFaces(in list: [Message]) -> [Int: [String]] {
+    /// One face of the row under a message (web chat/model.ts `footerFaces`): a person, or an agent of a person.
+    struct SeenFace: Hashable {
+        let email: String
+        /// web `agentOf`: the agent's @name, else its model; nil for a person.
+        let agent: String?
+        /// The agent's kind (its model), for its tile's colour.
+        let kind: String?
+        /// Read up to here (true), only delivered (false), or an agent that looked and passed or finished (nil).
+        let read: Bool?
+        var person: Bool { agent == nil }
+        var key: String { "\(agent ?? "")|\(email)" }
+    }
+
+    /// chat.under-row (web chat/model.ts `messageFooters` + `footerFaces`): each person's face (not yours) sits once,
+    /// on the last message of the thread they read or got that is not theirs and not a system line; each agent's on the
+    /// last one it read or got that is not an agent reply of its person, unless it acked that message (then the ack
+    /// says it). An agent that acked and passed or finished (the ack's latest is done, or not at work and not blocked)
+    /// is a face there too. Then all move to the last message of the run (one "seen" per run of the same author).
+    /// Read before delivered, people before agents, then the agents that passed. Faces by message id.
+    func seenFaces(in list: [Message], now: Date = Date()) -> [Int: [SeenFace]] {
         let lines = list.filter { $0.id > 0 && $0.tag != "fire" }
-        var latest: [String: Int] = [:]
-        for r in receipts where r.person == true && r.email != me { latest[r.email] = max(latest[r.email] ?? 0, r.read) }
         func system(_ m: Message) -> Bool { m.quiet || m.tag == "presence" || m.tag == "reminder" }
-        var at: [Int: [String]] = [:]
-        for (email, read) in latest.sorted(by: { $0.key < $1.key }) {
-            guard let m = lines.last(where: { $0.id <= read && !(($0.author == email && !$0.isAgent) || system($0)) })
-            else { continue }
-            at[m.id, default: []].append(email)
+        // web `ackStatuses`: the latest ack per message and agent; dismissed ones say nothing.
+        var acked = Set<String>()
+        var passed: [Int: [SeenFace]] = [:]
+        var latestAck: [String: Ack] = [:]
+        for ack in acks {
+            let key = "\(ack.msg_id)|\(ack.name ?? ack.who)|\(ack.email)"
+            if (latestAck[key]?.ts ?? -1) < ack.ts { latestAck[key] = ack }
         }
-        // web `continues`: same author, kind, tag and agent, no reply, within 5 min.
+        for (key, ack) in latestAck.sorted(by: { $0.value.ts < $1.value.ts }) where ack.status != "dismissed" {
+            acked.insert(key)
+            let working = ack.status == "blocked" || (ack.status == "doing" && isFresh(ack, now: now))
+            if !working {
+                passed[ack.msg_id, default: []].append(
+                    SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+            }
+        }
+        // One read point per person or agent: the furthest it read, the furthest it got.
+        var points: [String: Receipt] = [:]
+        for r in receipts {
+            let key = r.person == true ? "|\(r.email)" : "\(r.name ?? r.who)|\(r.email)"
+            if let p = points[key] {
+                points[key] = Receipt(email: r.email, who: r.who, read: max(p.read, r.read), delivered: max(p.delivered, r.delivered),
+                                      person: r.person, name: r.name, kind: r.kind ?? p.kind)
+            } else {
+                points[key] = r
+            }
+        }
+        var readers: [Int: [(receipt: Receipt, face: SeenFace)]] = [:]
+        for (_, r) in points.sorted(by: { $0.key < $1.key }) {
+            let person = r.person == true
+            if person && r.email == me { continue }
+            let upTo = max(r.read, r.delivered)
+            guard let m = lines.last(where: { m in
+                m.id <= upTo && !(person ? (m.author == r.email && !m.isAgent) || system(m) : m.isAgent && m.author == r.email)
+            }) else { continue }
+            let agent = person ? nil : (r.name ?? r.who)
+            if !person, acked.contains("\(m.id)|\(agent!)|\(r.email)") { continue }
+            readers[m.id, default: []].append(
+                (r, SeenFace(email: r.email, agent: agent, kind: person ? nil : (r.kind ?? r.who), read: r.read >= m.id)))
+        }
+        // web `continues`: same author, kind, tag and agent, no reply, within 5 min. Readers and the agents that passed
+        // move to the run's last message; a reader's read is measured there again.
         for (i, line) in lines.enumerated().dropLast() {
             let next = lines[i + 1]
-            guard let from = at[line.id], next.replyTo == nil, next.author == line.author, next.kind == line.kind,
-                  next.tag == line.tag, next.agentName == line.agentName, next.ts - line.ts < 5 * 60 * 1000 else { continue }
-            var to = at[next.id] ?? []
-            for email in from where !to.contains(email) { to.append(email) }
-            at[next.id] = to
-            at[line.id] = nil
+            guard readers[line.id] != nil || passed[line.id] != nil, next.replyTo == nil, next.author == line.author,
+                  next.kind == line.kind, next.tag == line.tag, next.agentName == line.agentName,
+                  next.ts - line.ts < 5 * 60 * 1000 else { continue }
+            var toReaders = readers[next.id] ?? [], toPassed = passed[next.id] ?? []
+            func has(_ key: String) -> Bool { toReaders.contains { $0.face.key == key } || toPassed.contains { $0.key == key } }
+            for (r, f) in readers[line.id] ?? [] where !has(f.key) {
+                toReaders.append((r, SeenFace(email: f.email, agent: f.agent, kind: f.kind, read: r.read >= next.id)))
+            }
+            for f in passed[line.id] ?? [] where !has(f.key) { toPassed.append(f) }
+            readers[next.id] = toReaders
+            passed[next.id] = toPassed
+            readers[line.id] = nil
+            passed[line.id] = nil
         }
-        return at
+        var out: [Int: [SeenFace]] = [:]
+        for id in Set(readers.keys).union(passed.keys) {
+            // Read before delivered; people before agents ("Visto por Ana, Bia e Claude de Ana").
+            let found: [SeenFace] = (readers[id] ?? []).map(\.face)
+            func rank(_ face: SeenFace) -> Int { (face.read == true ? 0 : 2) + (face.person ? 0 : 1) }
+            var faces: [SeenFace] = found.indices.sorted { a, b in
+                rank(found[a]) != rank(found[b]) ? rank(found[a]) < rank(found[b]) : a < b
+            }.map { found[$0] }
+            for f in passed[id] ?? [] where !faces.contains(where: { $0.key == f.key }) { faces.append(f) }
+            if !faces.isEmpty { out[id] = faces }
+        }
+        return out
     }
 
     func readers(of message: Message) -> [String] {
