@@ -848,6 +848,8 @@ struct RoomView: View {
                     .padding(.horizontal, 6).padding(.vertical, 5)
                     .frame(minHeight: 32)
                     .focused($composerFocused)
+                    // chat.typing-indicator: leaving the field is a stop (web composer/typing.ts, on blur).
+                    .onChange(of: composerFocused) { _, focused in if !focused { model.typingStopped() } }
                     .accessibilityIdentifier(A11y.Room.composer)
                 Button { showEmoji = true } label: {
                     Image(systemName: "face.smiling").font(.system(size: 17)).frame(width: 32, height: 32)
