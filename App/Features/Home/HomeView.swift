@@ -11,11 +11,11 @@ struct HomeView: View {
     @State private var organizing = false
     @State private var sheet: Sheet?
     @State private var leaving: Book?
-    /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
-    @State private var archiving: Book?
     /// The folder whose name field is open for "Renomear pasta" (a new folder's is `model.naming`).
     @State private var renaming: String?
     @State private var newFolderName = ""
+    /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
+    @State private var archiving: Book?
     @FocusState private var searching: Bool
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
