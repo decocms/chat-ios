@@ -39,6 +39,9 @@ final class HomeModel {
     private(set) var dismissals: [String: Int] = [:]
     /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
     var dismissNotice: String?
+    /// Threads marked done from the Inbox's row menu (web inbox.ts `done`): out of Pra você at once, before the next
+    /// read has them done too.
+    private(set) var markedDone: Set<String> = []
     /// Counts the reads of the first page: a page asked for before the last one is dropped.
     private var inboxRead = 0
     private var readingMore = false
@@ -100,7 +103,7 @@ final class HomeModel {
     /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
     /// in is the newest of the read ones at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
     /// Conversas' number: the rooms with news.
@@ -234,6 +237,21 @@ final class HomeModel {
                 dismissNotice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
             }
         }
+    }
+
+    /// "Marcar como feita" on a Pra você row (inbox.row-menu, web InboxNav.svelte `markDone`): done in its room, then
+    /// out of the list; a refusal keeps the row and says so.
+    func markDone(_ item: InboxThread) async {
+        do {
+            if !Self.usesSampleData { try await api.threadDone(item.book_id, item.thread) }
+        } catch is CancellationError {
+            return
+        } catch {
+            dismissNotice = String(localized: "Não deu pra marcar como feita. Tente de novo.")
+            return
+        }
+        markedDone.insert(item.id)
+        await load()
     }
 
     /// The web's page (INBOX_PAGE) and the server's most.

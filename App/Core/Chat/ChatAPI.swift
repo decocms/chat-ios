@@ -77,6 +77,12 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/waits/resolve", json: ["book_id": bookID, "ref": ref])
     }
 
+    /// "Marcar como feita" on an open thread from the Inbox (web home/api.ts `threadDone`, POST
+    /// /api/books/:id/threads/:epic/done): the thread is done, as from its own bar.
+    func threadDone(_ bookID: String, _ epic: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }

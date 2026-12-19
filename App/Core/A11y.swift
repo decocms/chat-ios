@@ -141,6 +141,8 @@ enum A11y {
         static let empty = "inbox.empty"
         static let more = "inbox.more"
         static let dismiss = "inbox.dismiss"
+        static let copyLink = "inbox.copyLink"
+        static let markDone = "inbox.markDone"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }
