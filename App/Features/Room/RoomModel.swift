@@ -777,8 +777,10 @@ final class RoomModel {
         guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
-        let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [typed])
+        // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox). A typed reply to your
+        // Claude's permission or plan goes as "Negar: …" (composer.agent-ask, web asks.ts askReplyText).
+        let answer = ComposerAsks.replyText(parent: replyingTo, text: typed, me: me)
+        let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [answer])
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         // web drafts.ts `submit`: uploads first, then the reply, then the length.
         guard uploading == 0 else {
