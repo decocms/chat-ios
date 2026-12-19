@@ -242,11 +242,8 @@ struct ChatAPI {
         return try await (get("/api/books/\(bookID)/agents") as Result).agents
     }
 
-    /// The room's agents' picture versions by agent id (the roster of GET /api/books/:id/agents, removed ones too, so
-    /// their old messages keep their face). No version: no picture.
-    func agentAvatars(_ bookID: String) async throws -> [String: Double] {
-        try await (get("/api/books/\(bookID)/agents") as AgentRoster).avatars
-    }
+    /// GET /api/books/:id/agents as it came, for RoomAgentsReads to share one read among its views.
+    func roomAgentsBody(_ bookID: String) async throws -> Data { try await raw("GET", "/api/books/\(bookID)/agents") }
 
     func invite(_ bookID: String, email: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/members", json: ["email": email])
@@ -426,8 +423,6 @@ struct ChatAPI {
     var signinBase: URL { origin }
 
     // MARK: Agents (agents.*)
-
-    func agentsRoom(_ bookID: String) async throws -> AgentsRoom { try await get("/api/books/\(bookID)/agents") }
 
     /// The Inbox (decocms/chat src/smartInbox.ts): your own room, made the first time it opens. Each open also asks your
     /// agents for the day's review (at most once a day, only when an agent of yours is on there), as the web's does.

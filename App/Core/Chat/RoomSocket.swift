@@ -46,6 +46,9 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
+    /// /ws-me: the agents of a room of yours changed (`book`, or "*" for all of them): the open one reads them again
+    /// (web web/features/home/connection.ts `agents`, personal-channel.ts `onAgents`).
+    case agents(book: String)
     /// /ws-me: something in a room you don't have open is for you (the chime). `unread`: the conversation that became
     /// unread for you with it (thread, "main" when absent; src/book.ts pingUnread), nil when the alert doesn't say so.
     case alert(book: String, unread: String?)
@@ -166,6 +169,9 @@ enum RoomEvent: Equatable {
                          name: params["name"] as? String)
         case "me":
             return .meChanged
+        case "agents":
+            guard let book = params["book"] as? String else { return nil }
+            return .agents(book: book)
         case "alert":
             guard let book = params["book"] as? String else { return nil }
             let unread = params["unread"] as? Bool == true ? (params["thread"] as? String ?? RoomModel.main) : nil

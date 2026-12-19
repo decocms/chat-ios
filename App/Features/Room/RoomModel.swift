@@ -15,6 +15,19 @@ final class RoomModel {
     private(set) var avatars: [String: Double] = [:]
     /// Agent id → its own picture's version (the room's roster); none: the agent's tile with ✻.
     var agentAvatars: [String: Double] = [:]
+    /// GET /api/books/:id/agents, once per open and shared (RoomAgentsReads): the pictures above, the "N agentes" below
+    /// and the Inbox composer's agents are all read from it.
+    @ObservationIgnored private(set) lazy var agentsReads: RoomAgentsReads = {
+        let reads = RoomAgentsReads(bookID: book.id)
+        reads.onRead = { [weak self] in self?.agentsRead($0) }
+        return reads
+    }()
+    /// The room's agents as last read (the Agents pane); nil until read.
+    var agentsRoom: AgentsRoom?
+    /// The room's agents listening ("N agentes" in the main thread's subtitle); nil until read.
+    var agentsListening: Int? { agentsRoom?.agents.filter(\.listening).count }
+    /// inbox.agent-off-composer: your agents in your Inbox ("Seus agents"), when this room is it; nil until read.
+    var inboxAgents: InboxAgents?
     private(set) var members: [String] = []
     private(set) var online: [String] = []
     /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
@@ -351,10 +364,18 @@ final class RoomModel {
         }
         self.socket = socket
         socket.start()
-        // One read per open: only agents with a version get their picture fetched.
-        Task { [weak self, api = ChatAPI(origin: auth.origin, token: auth.accessToken), id = book.id] in
-            if let avatars = try? await api.agentAvatars(id) { self?.agentAvatars = avatars }
-        }
+        // One read per open (the way back from a pane reuses it): only agents with a version get their picture fetched.
+        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        agentsReads.fetch = { try await api.roomAgentsBody($0) }
+        Task { [agentsReads] in _ = try? await agentsReads.open() }
+    }
+
+    /// One read of the room's agents, for every view of it. A part that doesn't decode keeps what was there.
+    private func agentsRead(_ data: Data) {
+        let decoder = JSONDecoder()
+        if let roster = try? decoder.decode(AgentRoster.self, from: data) { agentAvatars = roster.avatars }
+        if let room = try? decoder.decode(AgentsRoom.self, from: data) { agentsRoom = room }
+        if SmartInbox.isID(book.id), let mine = try? decoder.decode(InboxAgents.self, from: data) { inboxAgents = mine }
     }
 
     /// A room that never sits still, for the UI tests (DECO_SAMPLE_BUSY = seconds between changes): Rafael types on
@@ -609,7 +630,7 @@ final class RoomModel {
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
             loadingOlder = false
-        case .meChanged, .reply, .presence, .alert:
+        case .meChanged, .agents, .reply, .presence, .alert:
             break
         }
     }
