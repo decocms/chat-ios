@@ -79,6 +79,11 @@ enum Theme {
         return all[email.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % all.count]
     }
 
+    /// An app link's chip (web AppLinkChip.svelte `bg-brand-purple/15 text-brand-purple-text`; --vb-brand-purple is
+    /// #a595ff in both themes).
+    static let brandPurpleChip = Color(hex: 0xA595FF).opacity(0.15)
+    static let brandPurpleText = dynamic(0x6A58D6, 0xA595FF)
+
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
 
