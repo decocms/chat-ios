@@ -46,8 +46,9 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
-    /// /ws-me: something in a room you don't have open is for you (the chime).
-    case alert(book: String)
+    /// /ws-me: something in a room you don't have open is for you (the chime). `unread`: the conversation that became
+    /// unread for you with it (thread, "main" when absent; src/book.ts pingUnread), nil when the alert doesn't say so.
+    case alert(book: String, unread: String?)
     /// /ws-me: which DM contacts have the app open; `all` = the full list.
     case presence([String: Bool], all: Bool)
     /// The answer to a command sent with an id: nil = ok, else the refusal (and its JSON-RPC code, when it had one).
@@ -165,7 +166,9 @@ enum RoomEvent: Equatable {
         case "me":
             return .meChanged
         case "alert":
-            return (params["book"] as? String).map(RoomEvent.alert)
+            guard let book = params["book"] as? String else { return nil }
+            let unread = params["unread"] as? Bool == true ? (params["thread"] as? String ?? RoomModel.main) : nil
+            return .alert(book: book, unread: unread)
         case "presence":
             let people = (params["people"] as? [[String: Any]] ?? []).reduce(into: [String: Bool]()) { map, row in
                 if let email = row["email"] as? String { map[email] = row["online"] as? Bool ?? false }

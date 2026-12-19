@@ -303,7 +303,11 @@ final class HomeModel {
             guard let self else { return }
             switch event {
             case .meChanged: scheduleLoad()
-            case let .alert(book): Chime.ring(for: book)
+            case let .alert(book, unread):
+                // The red number and the chime come from the same notice (web personal-channel.ts onAlert).
+                guard book != Chime.openRoom else { break }
+                if let unread { alerted(room: book, thread: unread) }
+                Chime.ring(for: book)
             case let .ring(book, from, until, name):
                 CallHub.shared.ringing(room: book, from: from, name: name, until: until)
             case let .presence(people, all):
@@ -327,6 +331,29 @@ final class HomeModel {
                 online = tick % 2 == 0 ? ["rafael@deco.cx"] : []
                 me = me?.replacing("5eb8262ac56f") { var book = $0; book.lastText = "linha \(tick)"; return book }
             }
+        }
+    }
+
+    /// web personal.ts `alerted`: the backstop read when no "me" poke brings /api/me after an alert.
+    nonisolated static let confirmMS: Double = 10000
+    private var alertBackstop: Task<Void, Never>?
+
+    /// An alert said (room, thread) is unread for you now (web personal.ts `alerted`): it goes to the top of the DM
+    /// list and Pra você at once (SentActivity, the same 30 s as a send) and its red number shows with the chime, not
+    /// after the "me" poke and /api/me. The next /api/me read replaces it (the server writes the unread row before the
+    /// poke); without a poke, a read after CONFIRM_MS does. A server without `counts` gets no number until it reads.
+    func alerted(room: String, thread: String) {
+        SentActivity.shared.sent(room: room, thread: thread)
+        guard var current = me, var counts = current.counts, counts[room]?[thread] == nil else { return }
+        counts[room, default: [:]][thread] = 1
+        current.counts = counts
+        me = current
+        guard alertBackstop == nil else { return }
+        alertBackstop = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.confirmMS * 1_000_000))
+            guard let self, !Task.isCancelled else { return }
+            alertBackstop = nil
+            await load()
         }
     }
 
