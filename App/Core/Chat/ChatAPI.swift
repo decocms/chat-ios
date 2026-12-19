@@ -972,6 +972,19 @@ struct AgentRoster: Decodable {
     struct Seat: Decodable {
         let agent_id: String?
         let avatar: Double?
+        var email: String? = nil
+        var name: String? = nil
+        /// "channel" for a channel bot (shared/channelBot.ts CHANNEL_KIND).
+        var kind: String? = nil
+        /// The tag that names it, from the server (shared/callable.ts rosterOf, RosterAgent.handle); optional.
+        var handle: String? = nil
+    }
+
+    /// A channel bot of the @ list: the tag a pick inserts and the name it shows.
+    struct Bot: Equatable {
+        let email: String
+        let name: String
+        let handle: String
     }
 
     let roster: [Seat]?
@@ -981,6 +994,20 @@ struct AgentRoster: Decodable {
         var out: [String: Double] = [:]
         for seat in (roster_removed ?? []) + (roster ?? []) {
             if let id = seat.agent_id, let v = seat.avatar, v > 0 { out[id] = v }
+        }
+        return out
+    }
+
+    /// chat.channel-bots: the room's live channel bots for the @ list (web composer/model.ts): the server's tag
+    /// (`handle`), else the bot's own @handle made from its name (`fold(name)`). One row per tag.
+    var bots: [Bot] {
+        var out: [Bot] = []
+        for seat in roster ?? [] where seat.kind == "channel" {
+            guard let email = seat.email, let name = seat.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty
+            else { continue }
+            let handle = seat.handle ?? MentionRank.fold(name)
+            if handle.isEmpty || out.contains(where: { $0.handle == handle }) { continue }
+            out.append(Bot(email: email, name: name, handle: handle))
         }
         return out
     }

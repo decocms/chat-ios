@@ -2258,6 +2258,18 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "oi @rafael ")
     }
 
+    /// chat.channel-bots: @ lists a channel bot and inserts the roster's tag (handle), not one made from its name.
+    func testMentionChannelBotHandle() {
+        let app = openSampleRoom()
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("oi @depl")
+        let pick = app.buttons["interactive.mention.bot-0123456789abcdef@channel.invalid"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 3), "no bot suggestion")
+        pick.tap()
+        XCTAssertEqual(composer.value as? String, "oi @deploy-bot ")
+    }
+
     // MARK: Epic 5 — doc, tasks, decisions, reminders
 
     /// documents.view + mermaid + cards + embedded-apps + edit + versions + fullscreen.
