@@ -2,13 +2,12 @@ import SwiftUI
 
 /// chat.system-lines, the pure part (web chat/model.ts isSystemLine, standaloneLines, systemJoins, presenceParts,
 /// systemParts, systemSummary and foldMessages' `system`; desktop src/notices.rs): any run of system lines (presence
-/// lines, chat's reminders, deploy banners) on the same day is one row. Kept apart from the view so it reads on its own
-/// (the app has no unit-test target). Your Claude's answered asks (web composer/asks.ts askLines "group") do not fold
-/// here yet.
+/// lines, chat's reminders, deploy banners, your Claude's answered asks) on the same day is one row. Kept apart from
+/// the view so it reads on its own (the app has no unit-test target).
 enum SystemLines {
     /// What one system line says (web SystemKind), in the order a folded row counts them.
     enum Kind: Int, CaseIterable, Comparable {
-        case reminder, deploy, start, stop, join, other
+        case reminder, deploy, ask, start, stop, join, other
 
         static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
@@ -17,6 +16,7 @@ enum SystemLines {
             switch self {
             case .reminder: String(localized: "lembretes")
             case .deploy: String(localized: "no ar")
+            case .ask: String(localized: "perguntas")
             case .start: String(localized: "começaram a ouvir")
             case .stop: String(localized: "pararam de ouvir")
             case .join: String(localized: "entraram na sala")
@@ -70,8 +70,11 @@ enum SystemLines {
 
     /// web systemJoins: any two system lines in a row, from anyone and of any kind, on the same day (so a day divider
     /// still shows).
-    static func joins(_ previous: Message, _ current: Message, standalone: (Message) -> Bool) -> Bool {
-        isSystemLine(previous, standalone: standalone) && isSystemLine(current, standalone: standalone)
+    /// An answered ask of your Claude that folds (`ask` says `.group`) joins them too.
+    static func joins(_ previous: Message, _ current: Message, standalone: (Message) -> Bool,
+                      ask: (Message) -> AskLine? = { _ in nil }) -> Bool {
+        (isSystemLine(previous, standalone: standalone) || ask(previous) == .group)
+            && (isSystemLine(current, standalone: standalone) || ask(current) == .group)
             && Calendar.current.isDate(previous.date, inSameDayAs: current.date)
     }
 
@@ -84,22 +87,24 @@ enum SystemLines {
         func folded(_ id: Int) -> Bool { head[id].map { $0 != id } ?? false }
     }
 
-    static func fold(_ list: [Message], standalone: (Message) -> Bool) -> Fold {
+    /// An answered ask that keeps a line of its own (`.alone`) is a run of one too.
+    static func fold(_ list: [Message], standalone: (Message) -> Bool, ask: (Message) -> AskLine? = { _ in nil }) -> Fold {
         var out = Fold()
         var open: Int? = nil
         var last: Message? = nil
         for m in list {
-            if let h = open, let p = last, joins(p, m, standalone: standalone) {
+            if let h = open, let p = last, joins(p, m, standalone: standalone, ask: ask) {
                 out.runs[h, default: []].append(m)
                 out.head[m.id] = h
                 last = m
                 continue
             }
             open = nil
-            if isSystemLine(m, standalone: standalone) {
+            let asked = ask(m)
+            if isSystemLine(m, standalone: standalone) || asked == .group {
                 open = m.id
                 last = m
-            } else if !isSystemLine(m) {
+            } else if !isSystemLine(m) && asked != .alone {
                 continue
             }
             out.runs[m.id] = [m]
@@ -149,6 +154,8 @@ enum SystemLines {
     /// Ana"), or a presence line's person and kind.
     static func parts(_ m: Message) -> (who: String?, kind: Kind) {
         if deploy(m) != nil { return (nil, .deploy) }
+        // In a run of system lines, a message with choices is an answered ask of your Claude (web FoldAsks.line).
+        if m.isAgent, m.choices != nil { return (nil, .ask) }
         guard m.tag == "reminder" else { return presenceParts(m.text) }
         let head = reminderParts(m.text).head
         guard head.hasPrefix("·") else { return (nil, .reminder) }
@@ -163,8 +170,10 @@ enum SystemLines {
         return (nil, .reminder)
     }
 
-    /// One line's words (web SystemLine `text`): a deploy's title, a reminder's name and what it says, else the text.
-    static func text(_ m: Message) -> [Piece] {
+    /// One line's words (web SystemLine `text`): an ask's answer and what it asked, a deploy's title, a reminder's name
+    /// and what it says, else the text.
+    static func text(_ m: Message, ask: AskDone? = nil) -> [Piece] {
+        if let ask { return [(ask.answer, .name), (" · " + ask.subject, .line)] }
         if let d = deploy(m) { return [(d.title, .name)] }
         guard m.tag == "reminder" else { return [(m.text, .line)] }
         let p = reminderParts(m.text)
@@ -174,11 +183,11 @@ enum SystemLines {
 
     /// A run in brief (web systemSummary and SystemLine's button): the line itself when all say the same ("… ×3"), else
     /// the people in order of appearance and how many lines of each kind ("Ana e Bia · entraram na sala ×2").
-    static func summary(_ lines: [Message]) -> [Piece] {
+    static func summary(_ lines: [Message], ask: (Message) -> AskDone? = { _ in nil }) -> [Piece] {
         guard let first = lines.first else { return [] }
         func head(_ m: Message) -> String { deploy(m)?.title ?? String(m.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? "") }
         if lines.allSatisfy({ head($0) == head(first) }) {
-            return text(first) + (lines.count > 1 ? [(" ×\(lines.count)", .times)] : [])
+            return text(first, ask: ask(first)) + (lines.count > 1 ? [(" ×\(lines.count)", .times)] : [])
         }
         var people: [String] = []
         var counts: [Kind: Int] = [:]
@@ -203,6 +212,134 @@ enum SystemLines {
         return out
     }
 
+    // MARK: Your Claude's asks (web composer/asks.ts)
+
+    /// web askLines' kind: an answered (or closed) ask that folds with the system lines, or one that keeps its own.
+    enum AskLine { case group, alone }
+
+    /// How an ask of your Claude ended (web AskDone), and what its line says (web SystemLine `askParts`).
+    struct AskDone {
+        enum State { case approved, denied, answered, terminal, dismissed }
+        let state: State
+        /// The answer's own text ("answered"), or the reason typed with a deny.
+        let label: String
+        /// When it was answered (the ask's own time when nobody answered).
+        let date: Date
+        /// What was asked: the tool or the question's header, else the kind.
+        let subject: String
+
+        var answer: String {
+            switch state {
+            case .approved: String(localized: "Aprovado")
+            case .denied: label.isEmpty ? String(localized: "Negado") : String(localized: "Negado") + ": " + label
+            case .terminal: String(localized: "foi pro terminal")
+            case .dismissed: String(localized: "Fechado sem resposta")
+            case .answered: label
+            }
+        }
+    }
+
+    /// The asks of your Claude in a list, read once (web askDone, askAnswer and askLines): how each answered (or
+    /// closed) one ended, which keep a line of their own, and the answers their line says (left out of the timeline).
+    struct Asks {
+        var done: [Int: AskDone] = [:]
+        var alone: Set<Int> = []
+        var answers: Set<Int> = []
+
+        func line(_ m: Message) -> AskLine? { done[m.id] == nil ? nil : alone.contains(m.id) ? .alone : .group }
+    }
+
+    /// web composer/asks.ts ASK_LIFE_MS: too old to answer in the room.
+    static let askLife: TimeInterval = 15 * 60
+
+    /// web asks.ts ownAsk: a question of your own Claude (the plugin's hooks: ⏸ permission or plan, ❓ question).
+    static func ownAsk(_ m: Message, me: String?) -> Bool {
+        guard let me, m.isAgent, m.author == me, m.options != nil else { return false }
+        return ["⏸ Seu Claude pede permissão", "⏸ Seu Claude quer seguir", "❓ Seu Claude pergunta"]
+            .contains { m.text.hasPrefix($0) }
+    }
+
+    /// web askView: what an ask asked, for its line: a permission's tool (`**Bash**`), a question's header
+    /// (`· **Header**`), else its kind (Plano, Permissão, Pergunta).
+    static func askSubject(_ m: Message) -> String {
+        let first = String(m.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? "")
+        // `**x**` at the start of `s`, with no `*` inside.
+        func bold(_ s: Substring) -> String? {
+            guard s.hasPrefix("**") else { return nil }
+            let rest = s.dropFirst(2)
+            guard let close = rest.range(of: "**") else { return nil }
+            let header = rest[..<close.lowerBound]
+            return header.isEmpty || header.contains("*") ? nil : String(header)
+        }
+        if first.hasPrefix("⏸ Seu Claude quer seguir") { return String(localized: "Plano") }
+        if first.hasPrefix("⏸") {
+            var head = Substring(first)
+            if head.hasPrefix("⏸ Seu Claude pede permissão") { head = head.dropFirst("⏸ Seu Claude pede permissão".count) }
+            if head.first == ":" { head = head.dropFirst() }
+            return bold(head.drop(while: \.isWhitespace)) ?? String(localized: "Permissão")
+        }
+        var rest = Substring(first)
+        while let dot = rest.range(of: "·") {
+            if let header = bold(rest[dot.upperBound...].drop(while: \.isWhitespace)) { return header }
+            rest = rest[dot.upperBound...]
+        }
+        return String(localized: "Pergunta")
+    }
+
+    static func asks(in list: [Message], me: String?, started: Set<Int>, now: Date = Date()) -> Asks {
+        // web replyIndex: each message's replies that are not an agent's, oldest first.
+        var replies: [Int: [Message]] = [:]
+        for m in list where !m.isAgent { if let to = m.replyTo { replies[to, default: []].append(m) } }
+        var out = Asks()
+        for m in list where !m.deleted && ownAsk(m, me: me) {
+            // web answerOf: the first reply of the ask's own author.
+            let answer = replies[m.id]?.filter { $0.author == m.author }.min { $0.id < $1.id }
+            let subject = askSubject(m)
+            var done: AskDone?
+            if let answer {
+                out.answers.insert(answer.id)
+                let text = answer.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                func short(_ s: String) -> String { s.count > 80 ? String(s.prefix(79)) + "…" : s }
+                if !m.text.hasPrefix("⏸") {
+                    done = AskDone(state: .answered, label: short(text), date: answer.date, subject: subject)
+                } else if approval(text) {
+                    done = AskDone(state: .approved, label: "", date: answer.date, subject: subject)
+                } else {
+                    var reason = Substring(text)
+                    if reason.lowercased().hasPrefix("negar"), !(reason.dropFirst(5).first?.isLetter ?? false) {
+                        reason = reason.dropFirst(5)
+                        if reason.first == ":" { reason = reason.dropFirst() }
+                        reason = reason.drop(while: \.isWhitespace)
+                    }
+                    done = AskDone(state: .denied, label: short(String(reason)), date: answer.date, subject: subject)
+                }
+            } else if let choices = m.options {
+                if choices.closed == .auto {
+                    done = AskDone(state: .approved, label: "", date: m.date, subject: subject)
+                } else if choices.closed == .dismissed {
+                    done = AskDone(state: .dismissed, label: "", date: m.date, subject: subject)
+                } else if choices.closed != nil || now.timeIntervalSince(m.date) > askLife {
+                    done = AskDone(state: .terminal, label: "", date: m.date, subject: subject)
+                }
+            }
+            guard let done else { continue }
+            out.done[m.id] = done
+            // Only a reply in the same thread counts: one in another thread shows nothing here.
+            if started.contains(m.id) || (replies[m.id] ?? []).contains(where: { $0.id != answer?.id && $0.thread == m.thread }) {
+                out.alone.insert(m.id)
+            }
+        }
+        return out
+    }
+
+    /// web asks.ts APPROVAL: what `permission_wait` reads as an approval.
+    static func approval(_ text: String) -> Bool {
+        let t = text.drop(while: \.isWhitespace).lowercased()
+        return ["aprovar", "aprovo", "sim", "yes", "allow", "approve", "ok"].contains { word in
+            t.hasPrefix(word) && (t.dropFirst(word.count).first.map { !($0.isLetter || $0.isNumber || $0 == "_") } ?? true)
+        }
+    }
+
     /// The time span of a run (web SystemLine `span`): "14:02" or "14:02–14:30".
     static func span(_ lines: [Message]) -> String {
         guard let first = lines.first, let last = lines.last else { return "" }
@@ -219,6 +356,8 @@ struct SystemLineRow: View {
     let model: RoomModel
     /// The faces seen on the run's lines (RoomModel.seenFaces), deduplicated.
     var faces: [RoomModel.SeenFace] = []
+    /// How your Claude's answered asks in the run ended (SystemLines.asks).
+    var asks: [Int: SystemLines.AskDone] = [:]
     @State private var open = false
 
     private var kinds: Set<SystemLines.Kind> { Set(lines.map { SystemLines.parts($0).kind }) }
@@ -226,7 +365,7 @@ struct SystemLineRow: View {
     var body: some View {
         let first = lines[0]
         Group {
-            if lines.count == 1, !kinds.contains(.reminder), !kinds.contains(.deploy), faces.isEmpty {
+            if lines.count == 1, !kinds.contains(.reminder), !kinds.contains(.deploy), !kinds.contains(.ask), faces.isEmpty {
                 Text(verbatim: "\(String.strippingMarkdownForPreview(first.text)) \(SystemLines.span(lines))")
                     .lineLimit(2)
             } else {
@@ -249,7 +388,8 @@ struct SystemLineRow: View {
         HStack(spacing: 6) {
             if kinds.contains(.reminder) { Image(systemName: "bell").imageScale(.small) }
             if kinds.contains(.deploy) { Text(verbatim: "🚀") }
-            Self.draw(SystemLines.summary(lines)).lineLimit(1)
+            if kinds.contains(.ask) { Image(systemName: "questionmark.circle").imageScale(.small) }
+            Self.draw(SystemLines.summary(lines) { asks[$0.id] }).lineLimit(1)
             Text(verbatim: SystemLines.span(lines)).monospacedDigit().layoutPriority(1)
             if !faces.isEmpty { SeenFaces(faces: faces, model: model).layoutPriority(1) }
         }
@@ -283,16 +423,24 @@ struct SystemLineRow: View {
     private func event(_ line: Message) -> some View {
         let kind = SystemLines.parts(line).kind
         let runs = kind == .reminder ? model.acks(for: line).filter { $0.status != "dismissed" } : []
+        let asked = kind == .ask ? asks[line.id] : nil
         return HStack(spacing: 6) {
             Group {
                 switch kind {
                 case .reminder: Image(systemName: "bell").imageScale(.small)
                 case .deploy: Text(verbatim: "🚀")
+                case .ask: Image(systemName: "questionmark.circle").imageScale(.small)
                 default: Color.clear
                 }
             }
             .frame(width: 14)
-            Self.draw(SystemLines.text(line)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Self.draw(SystemLines.text(line, ask: asked)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            // web SystemLine `data-system-asker`: the face of the Claude that asked.
+            if asked != nil {
+                HStack { AgentTile(via: line.agentKind ?? line.via ?? "claude", size: 14) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text(verbatim: model.agentLabel(line.agentName ?? line.via ?? "claude", of: line.author)))
+            }
             if kind == .deploy, let link = SystemLines.deploy(line)?.link {
                 Link(link.label.isEmpty ? (link.url.host ?? link.url.absoluteString) : link.label, destination: link.url)
                     .lineLimit(1).frame(maxWidth: 96).foregroundStyle(Theme.foreground).underline()
@@ -305,7 +453,7 @@ struct SystemLineRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(verbatim: model.agentLabel(ack.name ?? ack.who, of: ack.email) + " " + Self.state(ack)))
             }
-            Text(line.date, format: .dateTime.hour().minute()).monospacedDigit()
+            Text(asked?.date ?? line.date, format: .dateTime.hour().minute()).monospacedDigit()
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)

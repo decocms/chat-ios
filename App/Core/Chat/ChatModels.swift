@@ -690,21 +690,28 @@ struct RoomAgent: Decodable, Equatable, Identifiable {
 struct Choices: Codable, Equatable {
     let options: [String]
     let multi: Bool?
-    /// true, or "terminal" when the ask went to the terminal.
+    /// true, or "terminal" when the ask went to the terminal, "auto" when "Aprovar tudo" approved it on the server,
+    /// "dismissed" when its person closed it (web chat-interactive/eligibility.ts choicesOf).
     let closed: Closed?
 
     enum Closed: Codable, Equatable {
-        case yes, terminal
+        case yes, terminal, auto, dismissed
         init(from decoder: Decoder) throws {
             let c = try decoder.singleValueContainer()
-            if let text = try? c.decode(String.self), text == "terminal" { self = .terminal; return }
-            self = .yes
+            switch try? c.decode(String.self) {
+            case "terminal": self = .terminal
+            case "auto": self = .auto
+            case "dismissed": self = .dismissed
+            default: self = .yes
+            }
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.singleValueContainer()
             switch self {
             case .yes: try c.encode(true)
             case .terminal: try c.encode("terminal")
+            case .auto: try c.encode("auto")
+            case .dismissed: try c.encode("dismissed")
             }
         }
     }
