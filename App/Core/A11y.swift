@@ -100,6 +100,7 @@ enum A11y {
         static let archive = "home.archive"
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
+        static let confirmArchive = "home.confirmArchive"
         static let userCenter = "home.userCenter"
         static func agentAsk(_ id: String) -> String { "home.agentAsk.\(id)" }
         static func askApprove(_ id: String) -> String { "home.askApprove.\(id)" }

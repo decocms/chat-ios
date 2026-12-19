@@ -14,6 +14,8 @@ struct HomeView: View {
     /// The folder whose name field is open for "Renomear pasta" (a new folder's is `model.naming`).
     @State private var renaming: String?
     @State private var newFolderName = ""
+    /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
+    @State private var archiving: Book?
     @FocusState private var searching: Bool
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
@@ -139,6 +141,15 @@ struct HomeView: View {
         } message: {
             Text("Vazio, fica o nome da sala.")
         }
+        .confirmationDialog(archiving.map(archiveTitle) ?? "", isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }),
+                            titleVisibility: .visible, presenting: archiving) { book in
+            Button(book.archiveScope == .room ? String(localized: "Arquivar sala") : String(localized: "Arquivar"), role: .destructive) {
+                Task { await model.archive(book) }
+            }
+            .accessibilityIdentifier(A11y.Home.confirmArchive)
+        } message: { book in
+            Text(archiveHelp(book))
+        }
         .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible, presenting: leaving) { book in
             Button("Sair da sala", role: .destructive) { Task { await model.leave(book) } }
@@ -163,6 +174,33 @@ struct HomeView: View {
     }
 
     private func open(_ link: RoomLink) { path.append(link) }
+
+    /// web AppNavigationDialogs "archive" title: a DM names the other person (home/copy.ts archiveDmTitle), anything
+    /// else its title (archiveTitle).
+    private func archiveTitle(_ book: Book) -> String {
+        book.isDM ? String(localized: "Arquivar a conversa com \(model.title(book))?")
+            : String(localized: "Arquivar “\(model.title(book))”?")
+    }
+
+    /// web AppNavigationDialogs "archive" description: a DM's (archiveDmHelp); a room archived for everyone
+    /// (shared/roomArchive.ts) says what that changes, before the click (archiveRoomHelp and its four points); a group,
+    /// an Inbox or a channel is archived only for you (archiveHelp).
+    private func archiveHelp(_ book: Book) -> String {
+        if book.isDM {
+            return String(localized: "Sai da sua lista de conversas e vai pro Arquivo. Nada é apagado e a outra pessoa não é avisada. Uma mensagem nova traz a conversa de volta.")
+        }
+        guard book.archiveScope == .room else {
+            return String(localized: "Sai da sua lista e do inbox do seu agent e vai pro Arquivo. Nada é apagado: quem mais está na sala continua vendo, e você restaura quando quiser.")
+        }
+        let points = [
+            String(localized: "Sai da lista de salas, da busca geral (⌘K e agents) e do Inbox."),
+            String(localized: "Agents param e lembretes ficam pausados. Webhooks recusam novos posts."),
+            String(localized: "Histórico, arquivos, apps e a busca dentro da sala continuam."),
+            String(localized: "Qualquer membro pode restaurar depois."),
+        ]
+        return ([String(localized: "A sala vai para Salas arquivadas, para todos os membros. Nada é apagado.")]
+            + points.map { "• \($0)" }).joined(separator: "\n")
+    }
 
     /// The tab bar's places (WhatsApp's, without Ligações: the app has calls in a room but no call log), after your
     /// Inbox. The raw values are the web's names (Threads, Salas), kept on this device as `home.tab`.
@@ -701,7 +739,7 @@ struct HomeView: View {
             } label: { Label("Comunicado para a sala", systemImage: "bell") }
                 .accessibilityIdentifier(A11y.Home.roomBroadcast)
         }
-        Button { Task { await model.archive(book) } } label: { Label("Arquivar", systemImage: "archivebox") }
+        Button { archiving = book } label: { Label("Arquivar", systemImage: "archivebox") }
             .accessibilityIdentifier(A11y.Home.archive)
         if !book.isDM, !book.isChatChannel {
             Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }

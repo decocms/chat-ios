@@ -1352,6 +1352,10 @@ final class DecoUITests: XCTestCase {
 
         row.press(forDuration: 1.2)
         app.buttons["home.archive"].tap()
+        // leave-archive: "Arquivar" asks first; a room (not a DM or a group) is archived for everyone (web
+        // shared/roomArchive.ts), so the button says "Arquivar sala".
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].exists, "archived before the confirmation")
+        app.buttons["home.confirmArchive"].firstMatch.tap()
         XCTAssertFalse(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 2), "archived room still listed")
 
         app.scrollTo(app.buttons["home.row.e557920a4fe6"])

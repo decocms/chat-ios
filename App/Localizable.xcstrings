@@ -7927,6 +7927,26 @@
         }
       }
     },
+    "A sala vai para Salas arquivadas, para todos os membros. Nada é apagado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room goes to Archived rooms, for all its members. Nothing is deleted."
+          }
+        }
+      }
+    },
+    "Agents param e lembretes ficam pausados. Webhooks recusam novos posts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents stop and reminders pause. Webhooks refuse new posts."
+          }
+        }
+      }
+    },
     "fez": {
       "localizations": {
         "en": {
@@ -7963,6 +7983,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "waiting"
+          }
+        }
+      }
+    },
+    "Arquivar a conversa com %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive your conversation with %@?"
+          }
+        }
+      }
+    },
+    "Arquivar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive room"
+          }
+        }
+      }
+    },
+    "Arquivar “%@”?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”?"
+          }
+        }
+      }
+    },
+    "Histórico, arquivos, apps e a busca dentro da sala continuam.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History, files, apps and the search inside the room stay."
+          }
+        }
+      }
+    },
+    "Qualquer membro pode restaurar depois.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any member can restore it later."
+          }
+        }
+      }
+    },
+    "Sai da lista de salas, da busca geral (⌘K e agents) e do Inbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It leaves the room list, the search (⌘K and agents) and the Inbox."
+          }
+        }
+      }
+    },
+    "Sai da sua lista de conversas e vai pro Arquivo. Nada é apagado e a outra pessoa não é avisada. Uma mensagem nova traz a conversa de volta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaves your conversation list and goes to Archive. Nothing is deleted and the other person is not told. A new message brings it back."
+          }
+        }
+      }
+    },
+    "Sai da sua lista e do inbox do seu agent e vai pro Arquivo. Nada é apagado: quem mais está na sala continua vendo, e você restaura quando quiser.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaves your list and your agent inbox and goes to Archive. Nothing is deleted: others in the room still see it, and you can restore it anytime."
           }
         }
       }
