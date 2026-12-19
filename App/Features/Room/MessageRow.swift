@@ -121,7 +121,11 @@ struct MessageRow: View {
         .background {
             // chat.scroll-anchor: the message a link pointed to, lit for a moment.
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
-            else if let attention { (attention == .wait ? Theme.warning : Theme.special).opacity(0.13) }
+            else if let attention {
+                // web Message.svelte: border-l-2 + a 10% tint, orange for a wait on you, purple for a mention.
+                let tint = attention == .wait ? Theme.warning : Theme.special
+                tint.opacity(0.13).overlay(alignment: .leading) { tint.frame(width: 2) }
+            }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
