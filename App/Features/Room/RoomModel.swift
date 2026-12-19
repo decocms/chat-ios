@@ -107,7 +107,10 @@ final class RoomModel {
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
-    private(set) var outbox: [Outbox.Item] = []
+    /// Kept on the device (OutboxStore, web localStorage): a restart brings them back as "Não enviada".
+    private(set) var outbox: [Outbox.Item] = [] {
+        didSet { if !HomeModel.usesSampleData, outbox != oldValue { OutboxStore.save(room: book.id, outbox) } }
+    }
     /// When I last sent in each thread (ms), before the room echoes it (web room-sidebar/inbox.ts `sending`,
     /// composer/drafts.ts): the row goes to the top of the read ones at once. Dropped when the send fails.
     var sendingAt: [String: Double] = [:]
@@ -166,7 +169,10 @@ final class RoomModel {
         self.book = book
         title = book.title
         self.thread = thread
-        if !HomeModel.usesSampleData { drafts = Drafts.load(room: book.id) }
+        if !HomeModel.usesSampleData {
+            drafts = Drafts.load(room: book.id)
+            outbox = OutboxStore.load(room: book.id)
+        }
     }
 
     // MARK: Reading
@@ -383,6 +389,9 @@ final class RoomModel {
             uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
+            // An unsent message from before a restart that the room has after all: its copy takes its place.
+            let echoed = Set(snapshot.messages.compactMap(\.clientID))
+            if outbox.contains(where: { echoed.contains($0.clientID) }) { outbox.removeAll { echoed.contains($0.clientID) } }
             loaded = true
         case .ring:
             break  // rings arrive on /ws-me (CallHub)

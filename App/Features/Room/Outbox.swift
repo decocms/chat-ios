@@ -9,7 +9,7 @@ enum Outbox {
     /// Outbox rows count down from here, clear of the samples' own negative ids.
     static let firstID = -1_000_000_000
 
-    struct Item: Equatable {
+    struct Item: Codable, Equatable {
         /// The send's client id: the same on each retry.
         let clientID: String
         let thread: String
@@ -58,4 +58,35 @@ enum Outbox {
 
     /// Is this row an unsent message of yours?
     static func isOutgoing(_ message: Message) -> Bool { message.id <= firstID && message.clientID != nil }
+
+    /// What comes back from the disk after a restart: each one "Não enviada", with Tentar de novo / Apagar (its send
+    /// may have landed; the same client id makes the retry safe).
+    static func restored(_ items: [Item]) -> [Item] {
+        items.suffix(max).map { var item = $0; item.failed = true; return item }
+    }
+}
+
+/// chat.optimistic-send on disk (web composer/outbox.ts `storageOutbox`, localStorage `vb:outbox:`): each room's unsent
+/// messages in the app's defaults, as the drafts (Drafts.swift), so closing the app brings them back. At most
+/// `Outbox.max`; cleared on sign-out, so they are the account's.
+enum OutboxStore {
+    private static let prefix = "outbox."
+
+    static func load(room: String) -> [Outbox.Item] {
+        guard let data = UserDefaults.standard.data(forKey: prefix + room),
+              let items = try? JSONDecoder().decode([Outbox.Item].self, from: data) else { return [] }
+        return Outbox.restored(items)
+    }
+
+    static func save(room: String, _ items: [Outbox.Item]) {
+        if items.isEmpty { return UserDefaults.standard.removeObject(forKey: prefix + room) }
+        guard let data = try? JSONEncoder().encode(Array(items.suffix(Outbox.max))) else { return }
+        UserDefaults.standard.set(data, forKey: prefix + room)
+    }
+
+    static func clearAll() {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
 }
