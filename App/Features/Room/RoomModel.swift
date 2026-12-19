@@ -146,6 +146,10 @@ final class RoomModel {
         thread == self.thread ? nil : Drafts.line(drafts[thread])
     }
 
+    /// room-sidebar.draft-row (web RoomBarTitle `mainDraft`): main has an unsent draft while another thread is open;
+    /// the bar's room name carries a pencil.
+    var mainDraft: Bool { draftLine(RoomModel.main) != nil }
+
     private var byID: [Int: Message] = [:] { didSet { sorted = [:] } }
     /// Each thread's messages, sorted once per change: rows read them many times per redraw.
     @ObservationIgnored private var sorted: [String: [Message]] = [:]
