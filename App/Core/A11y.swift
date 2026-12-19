@@ -219,6 +219,9 @@ enum A11y {
         static let reviewTab = "composerAsk.reviewTab"
         static let sendAll = "composerAsk.sendAll"
         static let confirm = "composerAsk.confirm"
+        static let inputCode = "composerAsk.input.code"
+        static let inputFields = "composerAsk.input.fields"
+        static func inputField(_ index: Int) -> String { "composerAsk.input.field.\(index)" }
         static func tab(_ id: Int) -> String { "composerAsk.tab.\(id)" }
         static func reviewItem(_ id: Int) -> String { "composerAsk.reviewItem.\(id)" }
         static func option(_ i: Int) -> String { "composerAsk.option.\(i)" }

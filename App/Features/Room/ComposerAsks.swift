@@ -364,8 +364,18 @@ struct ComposerAskCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !slider { close }
         }
-        if !view.body.isEmpty {
-            ScrollView { MarkdownText(text: view.body).frame(maxWidth: .infinity, alignment: .leading) }
+        // web ComposerAsk `parts`: a permission's body is what it does and its input, read as a command or fields
+        // (PermissionInput); an empty one draws no box.
+        let parts = view.kind == .permission ? PermissionInput.parts(view.body, tool: view.header)
+            : PermissionInput.Parts(about: view.body, input: .none)
+        if !parts.about.isEmpty || parts.input != .none {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !parts.about.isEmpty { MarkdownText(text: parts.about) }
+                    AskInput(input: parts.input)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
                 .frame(maxHeight: 200).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
@@ -599,6 +609,48 @@ struct ComposerAskCard: View {
         if !done.isEmpty {
             state.sent(done)
             onsent(done)
+        }
+    }
+}
+
+/// web AskInput.svelte: what your Claude's permission will do, read from its input (PermissionInput): a command or one
+/// value as code, an object as "key: value" rows. A long value shows cut; a tap shows all of it. Long words wrap, so
+/// nothing scrolls sideways. An empty input draws nothing.
+struct AskInput: View {
+    let input: PermissionInput.Input
+    @State private var open: Set<Int> = []
+
+    var body: some View {
+        switch input {
+        case .none:
+            EmptyView()
+        case .code(let text):
+            Text(text).font(.caption.monospaced())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+                .accessibilityIdentifier(A11y.ComposerAsk.inputCode)
+        case .fields(let fields):
+            Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
+                ForEach(Array(fields.enumerated()), id: \.offset) { index, field in
+                    let long = field.value.count > PermissionInput.fieldLimit
+                    let shown = open.contains(index)
+                    GridRow {
+                        Text(field.key).font(.caption.monospaced()).foregroundStyle(Theme.mutedForeground)
+                        Text(!long || shown ? field.value : PermissionInput.cut(field.value))
+                            .font(.caption.monospaced())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                guard long else { return }
+                                if shown { open.remove(index) } else { open.insert(index) }
+                            }
+                            .accessibilityAddTraits(long ? .isButton : [])
+                            .accessibilityIdentifier(A11y.ComposerAsk.inputField(index))
+                    }
+                }
+            }
+            .accessibilityIdentifier(A11y.ComposerAsk.inputFields)
+            .onChange(of: input) { open = [] }
         }
     }
 }
