@@ -6877,6 +6877,16 @@
         }
       }
     },
+    "Comunicado para a sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announcement to the room"
+          }
+        }
+      }
+    },
     "Cada pessoa recebe uma thread na DM com você e marca quando fizer.": {
       "localizations": {
         "en": {

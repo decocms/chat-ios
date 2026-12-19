@@ -136,21 +136,67 @@ enum BroadcastDraft {
     }
 }
 
+/// The create screen's draft: it stays while the sheet is closed, until it is sent (web BroadcastComposer, drawn once
+/// for the whole app, keeps it the same way). One per account, for as long as the app runs.
+struct BroadcastSavedDraft: Equatable {
+    var writing = false
+    var audience = BroadcastAudience()
+    var title = ""
+    var text = ""
+    var mode = "done"
+    var hasDue = false
+    var due = Date()
+    /// One id per draft: a retry of the same send gets the first broadcast.
+    var clientID = UUID().uuidString
+
+    @MainActor private static var byAccount: [String: BroadcastSavedDraft] = [:]
+    @MainActor static func load(_ account: String) -> BroadcastSavedDraft { byAccount[account] ?? .init() }
+    @MainActor static func save(_ draft: BroadcastSavedDraft?, _ account: String) { byAccount[account] = draft }
+}
+
 struct BroadcastComposerSheet: View {
     let model: HomeModel
+    /// "Comunicado para a sala" (a room's menu): the room it was opened from, its chip already in the draft.
+    let room: BroadcastAudience.Room?
     /// Sent: the broadcast's thread in your smart Inbox.
     let opened: (RoomLink) -> Void
 
     private enum Step { case audience, write }
-    @State private var step = Step.audience
-    @State private var audience = BroadcastAudience()
-    @State private var title = ""
-    @State private var text = ""
-    @State private var mode = "done"
-    @State private var hasDue = false
-    @State private var due = Date()
+    @State private var step: Step
+    @State private var audience: BroadcastAudience
+    @State private var title: String
+    @State private var text: String
+    @State private var mode: String
+    @State private var hasDue: Bool
+    @State private var due: Date
     /// One id per draft: a retry of the same send gets the first broadcast.
-    @State private var clientID = UUID().uuidString
+    @State private var clientID: String
+
+    init(model: HomeModel, room: BroadcastAudience.Room? = nil, opened: @escaping (RoomLink) -> Void) {
+        self.model = model
+        self.room = room
+        self.opened = opened
+        var draft = BroadcastSavedDraft.load(model.me?.email ?? "")
+        // The room's chip joins the draft, once (web broadcastComposerRoom).
+        if let room {
+            draft.writing = false
+            if !draft.audience.rooms.contains(where: { $0.id == room.id }) { draft.audience.rooms.append(room) }
+        }
+        _step = State(initialValue: draft.writing ? .write : .audience)
+        _audience = State(initialValue: draft.audience)
+        _title = State(initialValue: draft.title)
+        _text = State(initialValue: draft.text)
+        _mode = State(initialValue: draft.mode)
+        _hasDue = State(initialValue: draft.hasDue)
+        _due = State(initialValue: draft.due)
+        _clientID = State(initialValue: draft.clientID)
+    }
+
+    private var account: String { model.me?.email ?? "" }
+    private var draft: BroadcastSavedDraft {
+        .init(writing: step == .write, audience: audience, title: title, text: text, mode: mode, hasDue: hasDue, due: due,
+              clientID: clientID)
+    }
 
     @State private var query = ""
     @State private var domains: [String] = []
@@ -206,8 +252,11 @@ struct BroadcastComposerSheet: View {
         }
         .interactiveDismissDisabled(locked)
         .accessibilityIdentifier(A11y.Home.broadcastComposer)
-        // Your company's domains, once per opening.
-        .task { domains = (try? await model.api.broadcastDomains()) ?? [] }
+        // Your company's domains, once per opening (the server counts it as the screen being opened, and from where).
+        .task { domains = (try? await model.api.broadcastDomains(from: room == nil ? nil : "room")) ?? [] }
+        // The draft stays until it is sent.
+        .onAppear { BroadcastSavedDraft.save(draft, account) }
+        .onChange(of: draft) { _, value in BroadcastSavedDraft.save(value, account) }
         // The server's people search, past the 200 of /api/me: 250 ms after the last key, two characters at least.
         .task(id: typed) {
             let q = typed
@@ -519,6 +568,21 @@ struct BroadcastComposerSheet: View {
         sendAt = nil
     }
 
+    /// Sent: a new, empty draft (web reset).
+    private func reset() {
+        step = .audience
+        audience = BroadcastAudience()
+        title = ""
+        text = ""
+        query = ""
+        mode = "done"
+        hasDue = false
+        due = Date()
+        preview = nil
+        clientID = UUID().uuidString
+        BroadcastSavedDraft.save(nil, account)
+    }
+
     private func send() async {
         sending = true
         defer { sending = false }
@@ -528,7 +592,7 @@ struct BroadcastComposerSheet: View {
                 title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                 body: text.trimmingCharacters(in: .whitespacesAndNewlines),
                 mode: mode, due: hasDue ? BroadcastDraft.day(due) : nil, audience: audience)
-            clientID = UUID().uuidString
+            reset()
             // Its thread in your smart Inbox opens; nothing opens when the read fails (web openSentBroadcast).
             let tracker = try? await model.api.broadcastTracker(created.id)
             dismiss()

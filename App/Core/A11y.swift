@@ -48,6 +48,8 @@ enum A11y {
         static let newMessage = "home.newMessage"
         /// "Novo comunicado" on the floating +, and its sheet (web broadcasts/BroadcastComposer).
         static let newBroadcast = "home.newBroadcast"
+        /// "Comunicado para a sala" in a room's menu.
+        static let roomBroadcast = "home.roomBroadcast"
         static let broadcastComposer = "home.broadcast"
         static let broadcastSearch = "home.broadcast.search"
         static let broadcastChips = "home.broadcast.chips"
