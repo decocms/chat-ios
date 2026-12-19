@@ -222,7 +222,7 @@ struct RoomView: View {
             .sheet(isPresented: $switching) {
                 if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
             }
-            // Another room, or a thread opened from elsewhere (a link, the Inbox), closes the panel.
+            // Another room (the switcher, a link) closes the panel.
             .onChange(of: model.book.id) { _, _ in showThreads = false }
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
