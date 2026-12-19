@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Sala privada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private room"
+          }
+        }
+      }
+    },
+    "Chat da call": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call chat"
+          }
+        }
+      }
+    },
+    "em": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in"
+          }
+        }
+      }
+    },
     "Não deu pra reabrir a thread. Tente de novo.": {
       "localizations": {
         "en": {

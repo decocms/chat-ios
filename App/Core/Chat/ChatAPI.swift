@@ -59,6 +59,17 @@ struct ChatAPI {
     /// Where you stand with a room from its link (`/auth/room/:id`).
     func access(_ roomID: String) async throws -> RoomAccess { try await get("/auth/room/\(roomID)") }
 
+    /// rich-text.app-links: where a link to this app goes, for its chip (GET /api/books/:id/link, web
+    /// rich-text/linkResolver.ts). `private` for a room you're not in, or one that doesn't exist.
+    func link(_ link: RoomLink) async throws -> LinkResolution {
+        let id = link.roomID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? link.roomID
+        var query = URLComponents()
+        query.queryItems = [link.thread.map { URLQueryItem(name: "t", value: $0) },
+                            link.message.map { URLQueryItem(name: "m", value: String($0)) }].compactMap { $0 }
+        let search = query.queryItems?.isEmpty == false ? query.percentEncodedQuery.map { "?\($0)" } ?? "" : ""
+        return try await get("/api/books/\(id)/link" + search)
+    }
+
     func requestAccess(_ roomID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(roomID)/request", json: [:])
     }

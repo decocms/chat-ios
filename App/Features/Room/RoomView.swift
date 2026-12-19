@@ -338,7 +338,7 @@ struct RoomView: View {
                 }
             }
             .environment(\.richContext, richContext)
-            .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id }
+            .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id; AppLinkNames.shared.api = api }
             .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
@@ -1574,7 +1574,22 @@ extension RoomView {
         return RichContext(me: me,
                            files: Dictionary(model.files.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
                            threads: Dictionary(model.epics.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
-                           rooms: [model.book.id: model.title])
+                           rooms: [model.book.id: model.title],
+                           links: localLinks)
+    }
+
+    /// rich-text.app-links: what the open room's own state names without asking (web linkResolver.ts `localLink`):
+    /// its threads with their owners, and the call chat. A message link and the room itself ask the server.
+    private var localLinks: [String: LinkResolution] {
+        let room = model.book.id
+        var links: [String: LinkResolution] = [:]
+        for epic in model.epics {
+            links[LinkResolution.key(RoomLink(roomID: room, thread: epic.id))] =
+                .thread(room: room, thread: epic.id, title: epic.title, ownerName: epic.owner.map(model.displayName))
+        }
+        links[LinkResolution.key(RoomLink(roomID: room, thread: LinkResolution.callThread))] = model.book.isDM ? .private
+            : .thread(room: room, thread: LinkResolution.callThread, title: "", ownerName: nil)
+        return links
     }
 }
 
