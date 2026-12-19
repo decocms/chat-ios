@@ -368,13 +368,15 @@ final class HomeModel {
     nonisolated static let confirmMS: Double = 10000
     private var alertBackstop: Task<Void, Never>?
     /// The one conversation an alert drew while its backstop waits (web personal.ts `singleAlert`): `armed` once a "me"
-    /// poke came after it, `confirmed` once that poke's read counted it. A second alert drops it.
-    private var singleAlert: (room: String, thread: String, armed: Bool, confirmed: Bool)?
+    /// poke came after it, `confirmed` once that poke's read counted it. A second alert drops it. `readRevision`: the
+    /// local reads when it came (SentActivity.readRevision); a local read since then drops the confirmation.
+    private var singleAlert: (room: String, thread: String, readRevision: Int, armed: Bool, confirmed: Bool)?
 
     /// An alert said (room, thread) is unread for you now (web personal.ts `alerted`): it goes to the top of the DM
     /// list and Pra você at once (SentActivity, the same 30 s as a send) and its red number shows with the chime, not
     /// after the "me" poke and /api/me. The next /api/me read replaces it (the server writes the unread row before the
-    /// poke); without a poke, a read after CONFIRM_MS does, unless a poke's read already counted this one alert. A server without `counts` gets no number until it reads.
+    /// poke); without a poke, a read after CONFIRM_MS does, unless a poke's read already counted this one alert and you
+    /// read nothing here since. A server without `counts` gets no number until it reads.
     func alerted(room: String, thread: String) {
         SentActivity.shared.sent(room: room, thread: thread)
         singleAlert = nil
@@ -383,13 +385,15 @@ final class HomeModel {
         current.counts = counts
         me = current
         guard alertBackstop == nil else { return }
-        singleAlert = (room, thread, false, false)
+        singleAlert = (room, thread, SentActivity.shared.readRevision, false, false)
         alertBackstop = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.confirmMS * 1_000_000))
             guard let self, !Task.isCancelled else { return }
             alertBackstop = nil
-            // A "me" poke's read already counted it (web: `confirmed`): no extra /api/me read.
-            let confirmed = singleAlert?.confirmed == true
+            // A "me" poke's read already counted it (web: `confirmed`): no extra /api/me read. Unless you read
+            // something here since the alert (web: `singleAlert.readRevision === overlay.readRevision()`): a local read
+            // can lose its poke, so the backstop reads again.
+            let confirmed = singleAlert.map { $0.confirmed && $0.readRevision == SentActivity.shared.readRevision } ?? false
             singleAlert = nil
             if confirmed { return }
             await load()
@@ -456,6 +460,7 @@ final class HomeModel {
     }
 
     func markRead(_ book: Book) async {
+        SentActivity.shared.readLocally()
         if Self.usesSampleData {
             me = me?.replacing(book.id) { $0.withRead() }
             me?.counts?.removeValue(forKey: book.id)
