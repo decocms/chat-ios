@@ -5230,6 +5230,16 @@
         }
       }
     },
+    "Sua sessão terminou. Entre de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your session ended. Sign in again."
+          }
+        }
+      }
+    },
     "Sugestões do @vibe": {
       "localizations": {
         "en": {

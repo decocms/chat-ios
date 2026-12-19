@@ -20,6 +20,8 @@ final class AuthModel {
     /// The sign-in page itself never opened (the server was unreachable), as
     /// opposed to a sign-in that started and failed: the button says so.
     private(set) var pageFailed = false
+    /// session.expiry: signed out because the session ended, not by hand. The sign-in screen says so.
+    private(set) var sessionEnded = false
     private var session: ChatSession?
     /// One refresh at a time: refresh tokens rotate, so two concurrent refreshes
     /// would burn each other's token and sign the person out.
@@ -36,9 +38,15 @@ final class AuthModel {
         self.store = store
     }
 
+    /// Every 401 of an authenticated call reaches `confirmSession` through SessionGate.
+    private func bindGate() {
+        SessionGate.shared.check = { [weak self] in await self?.confirmSession() ?? false }
+    }
+
     /// Restores a session without a network round trip so a relaunch does not
     /// flash the login screen.
     func restore() {
+        bindGate()
         if let injected = ProcessInfo.processInfo.environment[Self.testTokenVariable], !injected.isEmpty {
             session = ChatSession(clientID: "injected", accessToken: injected, refreshToken: "",
                                   expiresAt: .greatestFiniteMagnitude)
@@ -54,24 +62,60 @@ final class AuthModel {
     func accessToken() async throws -> String {
         guard let current = session else { throw AuthError.signedOut }
         if current.isFresh() { return current.accessToken }
+        return try await renew(current)
+    }
+
+    /// One refresh at a time, shared by whoever asks. Only a refused refresh token (400/401 of the token
+    /// endpoint) ends the session; a network error or a 5xx is thrown and the session stays.
+    private func renew(_ current: ChatSession) async throws -> String {
         if let refreshing { return try await refreshing.value.accessToken }
         let task = Task { try await oauth.refresh(current) }
         refreshing = task
         defer { refreshing = nil }
         do {
             let next = try await task.value
+            // Signed out while it was in flight: keep it out of the Keychain.
+            guard session != nil else { throw AuthError.signedOut }
             try store.save(next)
             session = next
             return next.accessToken
         } catch {
-            if case let AuthError.http(_, status, _) = error, (400 ..< 500).contains(status) { signOut() }
+            if SessionGate.refused(error) { expire() }
             throw error
         }
+    }
+
+    /// session.expiry, SessionGate's check (web `createSessionCheck` `confirm`): a call got 401. Renew the token once,
+    /// then ask /api/me with it. Signs out only on a refused refresh or a 401 of /api/me; a 200 means the 401 was the
+    /// route's own (true: retry once); a network error or a 5xx changes nothing.
+    func confirmSession() async -> Bool {
+        guard state == .signedIn, let current = session else { return false }
+        var token = current.accessToken
+        if !current.refreshToken.isEmpty {
+            do { token = try await renew(current) } catch { return false }
+        }
+        do {
+            _ = try await ChatAPI(origin: origin, token: { token }, gated: false).me()
+            return true
+        } catch let failure as APIError where failure.status == 401 {
+            expire()
+            return false
+        } catch {
+            return false
+        }
+    }
+
+    /// The session ended (web `denySession`): the usual sign-out, and the sign-in screen says why.
+    func expire() {
+        guard session != nil else { return }
+        signOut()
+        sessionEnded = true
     }
 
     func signIn() async {
         state = .signingIn
         pageFailed = false
+        sessionEnded = false
         var opened = false
         do {
             // The UI tests reach the unreachable-page case with an origin that refuses.
@@ -119,6 +163,7 @@ final class AuthModel {
         OutboxStore.clearAll()
         AppBadge.set(0)
         session = nil
+        sessionEnded = false
         state = .signedOut
     }
 }
