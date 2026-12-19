@@ -247,6 +247,8 @@ struct ComposerAskCard: View {
     @State private var failed = ""
     /// One client id per ask until the room takes its answer: a retry after an unclear failure is the same send.
     @State private var sendIDs: [Int: String] = [:]
+    /// The option ↑/↓ are on (web ComposerAsk `focusAt`): Enter picks it. Back to the first on each ask.
+    @State private var focusAt = 0
 
     private var slider: Bool { ComposerAsks.Slider.isSlider(asks) }
 
@@ -275,6 +277,7 @@ struct ComposerAskCard: View {
         .accessibilityLabel(Text("Pedido do seu Claude"))
         .accessibilityIdentifier(A11y.ComposerAsk.card)
         .onChange(of: asks.map(\.id), initial: true) { _, _ in state.prune(asks) }
+        .onChange(of: state.current(asks)?.id) { _, _ in focusAt = 0 }
     }
 
     /// × (or Esc): closes the request without an answer.
@@ -377,17 +380,30 @@ struct ComposerAskCard: View {
                 .accessibilityIdentifier(A11y.ComposerAsk.option(index))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            row(choices.options.count, String(localized: "Outra coisa…"), on: false) {
-                guard !sending else { return }
-                ontype(ask, multi ? state.multiText(ask) : "")
-            }
+            row(choices.options.count, String(localized: "Outra coisa…"), on: false) { other(ask, multi) }
             .accessibilityIdentifier(A11y.ComposerAsk.other)
         }
-        if (slider && sizeClass == .regular) || multi {
+        // web ComposerAsk `keydown`: ↑/↓ move between the options ("Outra coisa…" too, round the end), Enter picks the
+        // one they are on. A hardware keyboard's; the buttons are not drawn.
+        .background {
+            let count = choices.options.count + 1
+            ZStack {
+                Button("") { focusAt = (focusAt + 1) % count }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("") { focusAt = (focusAt + count - 1) % count }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") {
+                    let at = min(focusAt, count - 1)
+                    if at == choices.options.count { other(ask, multi) } else { choose(ask, choices, at) }
+                }
+                .keyboardShortcut(.return, modifiers: [])
+            }
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        if sizeClass == .regular || multi {
             HStack(spacing: 8) {
-                if slider && sizeClass == .regular {
-                    Text("1–9 escolhe · ←/→ muda de pedido · Esc fecha").font(.caption)
-                        .foregroundStyle(Theme.mutedForeground)
+                if sizeClass == .regular {
+                    Text(slider ? String(localized: "1–9 escolhe · ←/→ muda de pedido · Esc fecha")
+                         : String(localized: "1–9 escolhe · Enter confirma · Esc fecha"))
+                        .font(.caption).foregroundStyle(Theme.mutedForeground)
                 }
                 Spacer(minLength: 0)
                 if multi {
@@ -453,10 +469,14 @@ struct ComposerAskCard: View {
         }
     }
 
-    /// A numbered option (web ComposerAsk `option` snippet); 1–9 picks it on a hardware keyboard. `on`: picked (a
-    /// multi-select's) or the answer kept in a slider.
+    /// A numbered option (web ComposerAsk `option` snippet); 1–9 picks it on a hardware keyboard, and so does Enter
+    /// when ↑/↓ are on it (outlined, web `focusAt === index && "border-border"`). `on`: picked (a multi-select's) or the
+    /// answer kept in a slider.
     @ViewBuilder private func row(_ index: Int, _ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        let button = Button(action: action) {
+        let button = Button {
+            focusAt = index
+            action()
+        } label: {
             HStack(spacing: 12) {
                 Group {
                     if on {
@@ -475,7 +495,8 @@ struct ComposerAskCard: View {
             }
             .padding(.horizontal, 12).frame(minHeight: 44)
             .background(RoundedRectangle(cornerRadius: 10).fill(on ? Theme.primary.opacity(0.1) : Theme.background))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.primary : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(on ? Theme.primary : focusAt == index ? Theme.border : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -495,6 +516,12 @@ struct ComposerAskCard: View {
     private func go(by: Int) {
         state.step(asks, by: by)
         failed = ""
+    }
+
+    /// "Outra coisa…" (web ComposerAsk `choose` of the last row): the composer takes over, with a multi-select's picks.
+    private func other(_ ask: Message, _ multi: Bool) {
+        guard !sending else { return }
+        ontype(ask, multi ? state.multiText(ask) : "")
     }
 
     /// web ComposerAsk `choose`: a multi-select's option toggles; another is the answer.

@@ -8066,6 +8066,226 @@
           }
         }
       }
+    },
+    "Seu Claude quer seguir com este plano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude wants to go ahead with this plan"
+          }
+        }
+      }
+    },
+    "Seu Claude pede permissão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude asks for permission"
+          }
+        }
+      }
+    },
+    "Seu Claude pergunta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude asks"
+          }
+        }
+      }
+    },
+    "Enviando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending…"
+          }
+        }
+      }
+    },
+    "Pedido do seu Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude's request"
+          }
+        }
+      }
+    },
+    "Fechar sem responder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close without answering"
+          }
+        }
+      }
+    },
+    "Pedido anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous request"
+          }
+        }
+      }
+    },
+    "Próximo pedido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next request"
+          }
+        }
+      }
+    },
+    "Revisar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        }
+      }
+    },
+    "Negar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "Outra coisa…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something else…"
+          }
+        }
+      }
+    },
+    "1–9 escolhe · ←/→ muda de pedido · Esc fecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–9 picks · ←/→ switches request · Esc closes"
+          }
+        }
+      }
+    },
+    "1–9 escolhe · Enter confirma · Esc fecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–9 picks · Enter confirms · Esc closes"
+          }
+        }
+      }
+    },
+    "Próxima": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
+    "Revise suas respostas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review your answers"
+          }
+        }
+      }
+    },
+    "sem resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no answer"
+          }
+        }
+      }
+    },
+    "Só as respondidas vão agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the answered ones go now."
+          }
+        }
+      }
+    },
+    "Enviar tudo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send all"
+          }
+        }
+      }
+    },
+    "Não deu pra enviar. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send. Try again."
+          }
+        }
+      }
+    },
+    "Não deu pra fechar. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not close it. Try again."
+          }
+        }
+      }
+    },
+    "voltar pro pedido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "back to the request"
+          }
+        }
+      }
+    },
+    "O texto conta como Negar (o hook só repassa a decisão).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text counts as Deny (the hook only passes the decision on)."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
