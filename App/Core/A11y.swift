@@ -140,6 +140,7 @@ enum A11y {
         static let list = "inbox.list"
         static let empty = "inbox.empty"
         static let more = "inbox.more"
+        static let dismiss = "inbox.dismiss"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }

@@ -32,6 +32,11 @@ final class HomeModel {
     private(set) var threads: [InboxThread] = []
     private(set) var inboxNext: String?
     private(set) var inboxState: State = .loading
+    /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`): gone from Pra você at once,
+    /// and kept out after the room says yes (the server drops them from its next reads).
+    private(set) var dismissed: Set<String> = []
+    /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
+    var dismissNotice: String?
     /// Counts the reads of the first page: a page asked for before the last one is dropped.
     private var inboxRead = 0
     private var readingMore = false
@@ -86,7 +91,7 @@ final class HomeModel {
     /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
     /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(threads) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        ConversationOrder.sorted(threads.filter { !dismissed.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
     /// Conversas' number: the rooms with news.
@@ -197,6 +202,28 @@ final class HomeModel {
             try await self.api.resolveWait(ask.book_id, ref: ask.ref)
         }
         if Self.usesSampleData { me?.waits?.removeAll { $0.id == ask.id } }
+    }
+
+    /// "Não tenho interesse" on a Pra você row (web ThreadMenu.svelte, ApplicationInbox.dismiss): the room's
+    /// `thread.dismiss`, with what you saw there (`seenID`, web `inboxDismissSeenId`). The row goes at once; if the room
+    /// says no it comes back, with why.
+    func dismiss(_ item: InboxThread, seenID: Int, auth: AuthModel) async {
+        guard dismissed.insert(item.id).inserted else { return }
+        do {
+            if !Self.usesSampleData {
+                let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+                try await RoomSocket.once(origin: auth.origin, roomID: item.book_id, token: auth.accessToken,
+                                          "thread.dismiss", ["id": item.thread, "client_id": clientID, "seen_id": seenID])
+            }
+            await load()
+        } catch {
+            dismissed.remove(item.id)
+            if case let SocketError.refused(reason, _) = error, reason == "thread changed" {
+                dismissNotice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+            } else {
+                dismissNotice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+            }
+        }
     }
 
     /// The web's page (INBOX_PAGE) and the server's most.

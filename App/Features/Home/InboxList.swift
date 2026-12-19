@@ -24,6 +24,20 @@ struct InboxRequest {
         return best
     }
 
+    /// The message that asks you (web threadInbox.ts `waitAsk` messageId): an `m`, `a` or `b` wait's message; a review
+    /// or a broadcast has none.
+    var messageID: Int? {
+        guard let kind = wait.ref.first, "mab".contains(kind) else { return nil }
+        return Int(wait.ref.dropFirst())
+    }
+
+    /// What you saw when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message (0 when it has
+    /// none), else the thread's last line.
+    static func seenID(_ item: InboxThread, _ request: Self?) -> Int {
+        if let request { return request.messageID ?? 0 }
+        return item.last?.id ?? 0
+    }
+
     /// The ask in words: a broadcast's wait text is machine-readable (`mode|due`), so it reads as its label
     /// ("Comunicado de Ana · prazo sex., 19/12").
     var text: String { Broadcast.waitLabel(wait) ?? wait.text ?? "" }
@@ -43,11 +57,14 @@ struct InboxRequest {
 
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
 /// then newest (`HomeModel.forYouRows`).
-/// A row has no action: opening the thread reads it, here and in its room. `header`: what waits on you outside a thread
-/// (your agent's asks, requests, invites), as over the web's list.
+/// A tap opens the thread at the message that asks you, if one does (web `inboxTarget`); opening it reads it, here and
+/// in its room. A long press has "Não tenho interesse" (web ThreadMenu.svelte): the row goes at once. `header`: what
+/// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
-    let open: (InboxThread) -> Void
+    /// The thread, and the message to scroll to and light up (nil: where you left it).
+    let open: (InboxThread, Int?) -> Void
+    let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
     var body: some View {
@@ -55,11 +72,15 @@ struct InboxList<Header: View>: View {
             header
             ForEach(model.forYouRows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
-                Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
+                Button { open(item, request?.messageID) } label: { InboxRow(item: item, model: model, request: request) }
                     .contextMenu {
                         if let request {
-                            Button(request.next) { open(item) }
+                            Button(request.next) { open(item, request.messageID) }
                         }
+                        Button { dismiss(item, InboxRequest.seenID(item, request)) } label: {
+                            Label("Não tenho interesse", systemImage: "bell.slash")
+                        }
+                        .accessibilityIdentifier(A11y.Inbox.dismiss)
                     } preview: {
                         if let request {
                             VStack(alignment: .leading, spacing: 8) {
@@ -104,6 +125,9 @@ struct InboxList<Header: View>: View {
             }
         }
         .refreshable { await model.loadInbox() }
+        .alert(model.dismissNotice ?? "", isPresented: Binding(
+            get: { model.dismissNotice != nil }, set: { if !$0 { model.dismissNotice = nil } }
+        )) {}
         .accessibilityIdentifier(A11y.Inbox.list)
     }
 }
