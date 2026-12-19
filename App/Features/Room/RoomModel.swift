@@ -190,6 +190,13 @@ final class RoomModel {
     @ObservationIgnored private var sorted: [String: [Message]] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
     private var complete: Set<String> = []
+    /// navigation.room-cache: the last state's resume point (RoomSnapshot `at`/`eh`/`rev`), saved with the copy.
+    private var resumeAt: Double?
+    private var resumeEh: String?
+    private var resumeRev: Int?
+    private var countsAt: Int?
+    /// Drawn from the device's copy and not yet confirmed by the room: a whole (not resumed) state replaces its messages.
+    private var fromCache = false
     private var socket: RoomSocket?
 
     init(book: Book, thread: String = RoomModel.main) {
@@ -325,13 +332,16 @@ final class RoomModel {
             return
         }
         guard socket == nil else { return }
-        // Draw the last state at once; the socket's snapshot replaces it (navigation.room-cache).
+        // Draw the last state at once; the socket resumes from it and the room sends only what changed (navigation.room-cache).
         if !loaded, let data = LocalCache.read("room-\(book.id).json"),
            let cached = try? JSONDecoder().decode(RoomSnapshot.self, from: data) {
             apply(.state(cached))
+            fromCache = true
         }
         let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
         socket.onEvent = { [weak self] in self?.apply($0) }
+        // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
+        socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
         socket.onConnected = { [weak self] up in
             guard let self else { return }
             let reconnected = up && !connected
@@ -375,13 +385,28 @@ final class RoomModel {
         saveCache()
     }
 
-    /// The newest 200 lines and the room's shape, for the next open.
+    /// The room's server state with its resume point and the newest 400 lines, for the next open (web
+    /// shared/replica/storage.ts `savedRoom`, REPLICA_MAX_MESSAGES). Threads sent whole are not kept: the cut may
+    /// have taken their oldest lines, and a resume checks them again against `counts` (wholeThreads).
     private func saveCache() {
         guard loaded, !HomeModel.usesSampleData else { return }
-        var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
-                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [])
+        var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(Self.cachedLines)),
+                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [],
+                                    pending: pending, requests: requests, files: files, pins: pins, decisions: decisions,
+                                    reminders: reminders, suggestions: roomSuggestions, counts: counts)
         snapshot.avatars = avatars
         snapshot.forYou = serverThreadsForYou
+        snapshot.invited = invited
+        snapshot.dismissedThreads = Array(dismissedThreads)
+        snapshot.polls = polls
+        snapshot.acks = acks
+        snapshot.receipts = receipts
+        snapshot.handles = handles
+        snapshot.uids = uids
+        snapshot.countsAt = countsAt
+        snapshot.at = resumeAt
+        snapshot.eh = resumeEh
+        snapshot.rev = resumeRev
         let name = "room-\(book.id).json"
         // Encoded and written off the main thread: it runs on every state and was a visible stall.
         Task.detached(priority: .utility) {
@@ -389,9 +414,46 @@ final class RoomModel {
         }
     }
 
+    static let cachedLines = 400
+
+    /// The upgrade's resume parameters (chat shared/replica/sync.ts `resumeOf`, src/book.ts `resumeOf`): the newest
+    /// message this copy has, when its state was built, its threads' hash and its change-log position. Empty when
+    /// there is nothing to resume from (no `rev`: the room resumes only from its log) and the room sends everything.
+    func resumeQuery() -> [(String, String)] {
+        Self.resumeQuery(since: byID.keys.max(), at: resumeAt, eh: resumeEh, rev: resumeRev)
+    }
+
+    nonisolated static func resumeQuery(since: Int?, at: Double?, eh: String?, rev: Int?) -> [(String, String)] {
+        guard let since, since > 0, let at, at > 0, let rev, rev >= 0 else { return [] }
+        var query = [("since", "\(since)"), ("at", "\(Int64(at))")]
+        if let eh, !eh.isEmpty { query.append(("eh", eh)) }
+        query.append(("rev", "\(rev)"))
+        return query
+    }
+
+    /// The threads of `full` the room really holds whole (web shared/replica/reduce.ts `wholeThreads`): as many of
+    /// the thread's lines as `counts` says, up to `countsAt`. A resume does not send the window `full` is about.
+    nonisolated static func wholeThreads(_ full: [String], messages: some Sequence<Message>, counts: [String: Int],
+                                         countsAt: Int?) -> Set<String> {
+        guard !full.isEmpty else { return [] }
+        let upTo = countsAt ?? .max
+        var held: [String: Int] = [:]
+        for message in messages where message.id <= upTo { held[message.thread, default: 0] += 1 }
+        return Set(full.filter { thread in counts[thread].map { (held[thread] ?? 0) >= $0 } ?? false })
+    }
+
     func apply(_ event: RoomEvent) {
         switch event {
         case let .state(snapshot):
+            // web shared/replica/reduce.ts reduceRoom: a resume merges into the room it has; a whole state replaces
+            // a copy from the device (the server is the truth), and only adds to a room this socket already read.
+            let resumed = snapshot.resume == true
+            if !resumed, fromCache { byID = [:] }
+            fromCache = false
+            resumeAt = snapshot.at ?? resumeAt
+            resumeEh = snapshot.eh ?? resumeEh
+            resumeRev = snapshot.rev ?? resumeRev
+            countsAt = snapshot.countsAt ?? countsAt
             if let title = snapshot.book?.title, !title.isEmpty { self.title = title }
             callsOn = snapshot.call != nil
             callPeers = snapshot.call ?? []
@@ -403,11 +465,12 @@ final class RoomModel {
             avatars = snapshot.avatars ?? avatars
             members = snapshot.members ?? members
             online = snapshot.online ?? online
-            roomEpics = snapshot.epics ?? roomEpics
+            // A resume with the same threads hash sends no threads: keep the room's.
+            if snapshot.epicsSame != true { roomEpics = snapshot.epics ?? roomEpics }
             unreadThreads = Set(snapshot.unread ?? [])
             dismissedThreads = Set(snapshot.dismissedThreads ?? [])
             serverThreadsForYou = snapshot.forYou
-            complete = Set(snapshot.full ?? [])
+            if !resumed { complete = Set(snapshot.full ?? []) }
             pending = snapshot.pending ?? pending
             invited = snapshot.invited ?? invited
             requests = snapshot.requests ?? requests
@@ -418,12 +481,21 @@ final class RoomModel {
             roomSuggestions = snapshot.suggestions ?? roomSuggestions
             counts = snapshot.counts ?? counts
             polls = snapshot.polls ?? polls
-            acks = snapshot.acks ?? acks
+            // A resume's acks are only the changed lines': they replace those lines' acks, the rest stay.
+            if resumed, let fresh = snapshot.acks {
+                let ids = Set(fresh.map(\.msg_id))
+                acks = acks.filter { !ids.contains($0.msg_id) } + fresh
+            } else {
+                acks = snapshot.acks ?? acks
+            }
             receipts = snapshot.receipts ?? receipts
             handles = snapshot.handles ?? handles
             uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
+            if resumed {
+                complete = Self.wholeThreads(snapshot.full ?? [], messages: byID.values, counts: counts, countsAt: countsAt)
+            }
             // An unsent message from before a restart that the room has after all: its copy takes its place.
             let echoed = Set(snapshot.messages.compactMap(\.clientID))
             if outbox.contains(where: { echoed.contains($0.clientID) }) { outbox.removeAll { echoed.contains($0.clientID) } }
