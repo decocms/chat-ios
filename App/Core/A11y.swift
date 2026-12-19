@@ -420,6 +420,10 @@ enum A11y {
         /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
         static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
+        /// chat.system-lines: a run of system lines' row (web SystemLine.svelte), its popover and each line in it.
+        static func systemLine(_ id: Int) -> String { "room.systemLine.\(id)" }
+        static let systemPopover = "room.systemPopover"
+        static func systemEvent(_ id: Int) -> String { "room.systemEvent.\(id)" }
         static func bubble(_ id: Int) -> String { "room.bubble.\(id)" }
         static func stamp(_ id: Int) -> String { "room.stamp.\(id)" }
         static func checksSent(_ id: Int) -> String { "room.checks.sent.\(id)" }
