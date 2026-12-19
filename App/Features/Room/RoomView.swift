@@ -58,6 +58,11 @@ struct RoomView: View {
          notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
+        // navigation.resume-thread: a room opened by itself reopens the thread you left there.
+        var link = link
+        if link.resume, link.thread == nil, link.message == nil, link.target == nil, !HomeModel.usesSampleData {
+            link.thread = LastThread.get(room: book.id)
+        }
         let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
         model.waits = waits
         model.unreadCounts = unreadCounts
@@ -931,7 +936,10 @@ struct RoomView: View {
     /// Goes where a link to this room points: its thread, then the message, the doc, the file or the app.
     private func follow(_ link: RoomLink) async {
         pane = nil
-        let thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
+        var thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
+        // navigation.resume-thread: the thread you left is gone (deleted, or no longer yours to see): main, as the web.
+        if link.resume, link.message == nil, thread != RoomModel.main, model.loaded,
+           !model.hasThread(thread) { thread = RoomModel.main }
         if thread != model.thread { model.open(thread) }
         if let message = link.message {
             await model.reach(message)
