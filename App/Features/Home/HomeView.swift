@@ -14,11 +14,10 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case settings, newRoom, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
+        case newRoom, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
-            case .settings: "settings"
             case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
             case .newMessage: "newMessage"
@@ -74,6 +73,7 @@ struct HomeView: View {
                 you
                     .tabItem { Label("Você", systemImage: "person.crop.circle") }
                     .tag(HomeTab.you)
+                    .badge(model.me?.unreadForYou ?? 0)
             }
             // The tab bar in the accent; what's inside keeps the app's tint.
             .tint(Theme.unread)
@@ -107,10 +107,6 @@ struct HomeView: View {
             switch sheet {
             case let .agents(room):
                 InboxAgentsSheet(api: model.api, roomID: room)
-            case .settings:
-                if let me = model.me {
-                    SettingsView(api: model.api, auth: auth, lock: lock, me: me) { await model.load() }
-                }
             case .newRoom:
                 NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
             case .newMessage:
@@ -195,10 +191,32 @@ struct HomeView: View {
                     header
                     content
                 }
+                .overlay(alignment: .bottomTrailing) { fab }
             }
         }
         .background(Theme.background)
         .tint(Theme.foreground)
+    }
+
+    /// The floating + (web `data-home-fab`, #1484): 56pt, round, bottom right over the tab bar, with the same menu as
+    /// the old header's +.
+    private var fab: some View {
+        StillMenu(key: []) {
+            Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
+                .accessibilityIdentifier(A11y.Home.newRoom)
+            Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
+                .accessibilityIdentifier(A11y.Home.newMessage)
+        } label: {
+            // deco's purple, not WhatsApp's green.
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Theme.unread))
+                .foregroundStyle(Theme.background)
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+        }
+        .accessibilityLabel("Novo")
+        .accessibilityIdentifier(A11y.Home.plus)
+        .padding(.trailing, 16).padding(.bottom, 16)
     }
 
     /// Pra você (inbox.threads): the threads for you, under what waits on you outside a thread.
@@ -224,7 +242,7 @@ struct HomeView: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
             if let me = model.me {
-                SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true) { await model.load() }
+                SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true, places: AnyView(places)) { await model.load() }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -233,77 +251,31 @@ struct HomeView: View {
         .tint(Theme.foreground)
     }
 
-    /// WhatsApp's home bar: ⋯ (your account and the rest) on the left, guide and + on the right, then the large
-    /// "Conversas", a full-width search field and the filter chips.
+    /// What the old header's ⋯ and 📖 opened, now on the Você tab (web #1484 moved your account to the foot bar).
+    @ViewBuilder private var places: some View {
+        Section {
+            Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
+                .accessibilityIdentifier(A11y.Home.agents)
+            // navigation.guide: the guide is a room of your own the server keeps up to date.
+            Button {
+                Task {
+                    if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
+                    do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
+                }
+            } label: { Label("Guia do deco.chat", systemImage: "book") }
+                .accessibilityIdentifier(A11y.Home.guide)
+            Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
+                .accessibilityIdentifier(A11y.Home.archived)
+            Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
+                .accessibilityIdentifier(A11y.Home.company)
+        }
+        .foregroundStyle(Theme.foreground)
+    }
+
+    /// The top of the phone home is only the search field, full width and sticky (web #1484, Gimenes msg 3388), then
+    /// the filter chips. Nova sala and Nova mensagem are on the floating +; your account and the rest on Você.
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                let me = model.me, unread = me?.unreadForYou ?? 0
-                StillMenu(key: [me?.email, me?.name, unread]) {
-                    if let me { Text(me.email) }
-                    Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
-                        .accessibilityIdentifier(A11y.Home.agents)
-                    Button { sheet = .settings } label: { Label("Configurações", systemImage: "gearshape") }
-                        .accessibilityIdentifier(A11y.Account.open)
-                    Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
-                        .accessibilityIdentifier(A11y.Home.archived)
-                    Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
-                        .accessibilityIdentifier(A11y.Home.company)
-                    Button("Sair deste aparelho", role: .destructive) { auth.signOut() }
-                        .accessibilityIdentifier(A11y.Home.signOut)
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
-                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
-                        .overlay(alignment: .topTrailing) {
-                            // user-center.count: unread conversations addressed to you.
-                            if unread > 0 {
-                                Text("\(unread)").font(.system(size: 10, weight: .bold)).monospacedDigit()
-                                    .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                    .background(Capsule().fill(Theme.destructive)).foregroundStyle(.white)
-                                    .offset(x: 4, y: -3)
-                                    .accessibilityIdentifier(A11y.Home.centerCount)
-                            }
-                        }
-                }
-                .foregroundStyle(Theme.foreground)
-                .accessibilityLabel("Conta")
-                .accessibilityIdentifier(A11y.Home.account)
-                Spacer()
-                // navigation.guide: the guide is a room of your own the server keeps up to date.
-                Button {
-                    Task {
-                        if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
-                        do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
-                    }
-                } label: {
-                    Image(systemName: "book").font(.system(size: 17, weight: .medium))
-                        .frame(width: 38, height: 38).background(Circle().fill(Theme.muted))
-                }
-                .foregroundStyle(Theme.foreground)
-                .accessibilityLabel("Guia do deco.chat")
-                .accessibilityIdentifier(A11y.Home.guide)
-                StillMenu(key: []) {
-                    Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
-                        .accessibilityIdentifier(A11y.Home.newRoom)
-                    Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
-                        .accessibilityIdentifier(A11y.Home.newMessage)
-                } label: {
-                    // WhatsApp's round + in the accent: deco's purple, not WhatsApp's green.
-                    Image(systemName: "plus").font(.system(size: 18, weight: .semibold))
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(Theme.unread))
-                        .foregroundStyle(Theme.background)
-                }
-                .accessibilityLabel("Novo")
-                .accessibilityIdentifier(A11y.Home.plus)
-            }
-            .frame(height: 44)
-
-            Text(model.kind == .dms ? "DMs" : "Conversas")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
-                .foregroundStyle(Theme.foreground)
-                .accessibilityAddTraits(.isHeader)
-
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
                 TextField("Buscar", text: $model.query)
@@ -319,6 +291,10 @@ struct HomeView: View {
             .padding(.horizontal, 10)
             .frame(height: 38)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+            // No title on screen (web: an sr-only h1); VoiceOver still finds the page's heading.
+            .background(alignment: .leading) {
+                Text(model.kind == .dms ? "DMs" : "Conversas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -361,6 +337,7 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 16)
+        .padding(.top, 8)
         .padding(.bottom, 8)
     }
 
@@ -404,26 +381,10 @@ struct HomeView: View {
             UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
                 .listRowBackground(Theme.background).listRowSeparator(.hidden)
         }
-        // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
-        ForEach(model.me?.requests ?? []) { request in
-            RequestRow(request: request, model: model) { id in open(RoomLink(roomID: id)) }
-                .listRowBackground(Theme.background).listRowSeparator(.hidden)
-        }
-        ForEach(model.me?.invites ?? []) { invite in
-            NavigationLink(value: RoomLink(roomID: invite.book_id)) {
-                HStack(spacing: 12) {
-                    Image(systemName: "envelope.badge").font(.title3).frame(width: 48, height: 48)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(invite.title).font(.body.weight(.semibold))
-                        Text("Convite de \(invite.inviter_name ?? invite.inviter)").font(.caption)
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                }
-            }
-            .accessibilityIdentifier(A11y.Home.invite(invite.book_id))
+        // Invites, message requests and company rooms as one-line cards (dms.requests, auth.invite-accept, web #1484).
+        HomeNotices(model: model) { id in open(RoomLink(roomID: id)) } openCompany: { path.append(HomeScreen.company) }
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             .listRowBackground(Theme.background).listRowSeparator(.hidden)
-        }
     }
 
     private var list: some View {
@@ -465,6 +426,8 @@ struct HomeView: View {
             if let result = model.searchResult { SearchSections(result: result) { link in open(link) } }
         }
         .listStyle(.plain)
+        // The last row scrolls clear of the floating + (56pt and its 16pt margin).
+        .contentMargins(.bottom, 88, for: .scrollContent)
         .environment(\.editMode, .constant(organizing && showsRail ? .active : .inactive))
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)

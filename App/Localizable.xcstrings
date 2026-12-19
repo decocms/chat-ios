@@ -6836,6 +6836,36 @@
           }
         }
       }
+    },
+    "Nova · %lld pessoas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New · %lld people"
+          }
+        }
+      }
+    },
+    "Salas da empresa · Ver todas (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company rooms · See all (%lld)"
+          }
+        }
+      }
+    },
+    "Ver todos (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all (%lld)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

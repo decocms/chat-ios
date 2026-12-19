@@ -9,7 +9,8 @@ final class LiveLoginProbe: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         if app.staticTexts["Conversas"].waitForExistence(timeout: 3) {
-            app.buttons["home.account"].tap()
+            app.tabBars.firstMatch.buttons["Você"].tap()
+            app.scrollTo(app.buttons["home.signOut"])
             app.buttons["home.signOut"].tap()
         }
         XCTAssertTrue(app.buttons["auth.signIn"].waitForExistence(timeout: 10))

@@ -40,6 +40,9 @@ final class HomeModel {
     private(set) var searchResult: SearchResult?
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
+    /// Rooms open to your company that you did not join (/api/org/rooms), new first: the home's notices draw the first
+    /// ones as cards, and "Salas da empresa · Ver todas (N)" opens the rest (web HomePanel `companyCards`).
+    private(set) var companyRooms: [CompanyRooms.Room] = []
     var filter: Filter = .all
     /// The tab bar's two lists (web `chatListOf`, decocms/chat#1489): Conversas (your rooms) or DMs (your DMs and groups).
     enum Kind { case rooms, dms }
@@ -132,6 +135,7 @@ final class HomeModel {
             me = me ?? .sample
             if inboxState == .loading { await loadInbox() }
             agentConnected = true
+            companyRooms = Self.newFirst(CompanyRooms.sample.rooms)
             state = .ready
             return
         }
@@ -152,6 +156,14 @@ final class HomeModel {
         }
         if filter == .waiting { await loadInbox() }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
+        // Only a company email has company rooms (no domain: none to offer).
+        if let company = try? await api.companyRooms() { companyRooms = company.domain == nil ? [] : Self.newFirst(company.rooms) }
+    }
+
+    nonisolated static func newFirst(_ rooms: [CompanyRooms.Room]) -> [CompanyRooms.Room] {
+        rooms.enumerated().sorted { a, b in
+            (a.element.new == true) != (b.element.new == true) ? a.element.new == true : a.offset < b.offset
+        }.map(\.element)
     }
 
     /// Your Inbox room, once opened (POST /api/smart-inbox).
