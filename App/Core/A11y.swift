@@ -429,6 +429,9 @@ enum A11y {
         static func silence(_ email: String) -> String { "call.silence.\(email)" }
         static func silenced(_ email: String) -> String { "call.silenced.\(email)" }
         static func line(_ id: Int) -> String { "call.line.\(id)" }
+        static func ringing(_ id: Int) -> String { "call.ringing.\(id)" }
+        static func lineDecline(_ id: Int) -> String { "call.line.decline.\(id)" }
+        static func lineAnswer(_ id: Int) -> String { "call.line.answer.\(id)" }
     }
 
     /// Inside one room.

@@ -3154,6 +3154,16 @@
         }
       }
     },
+    "Ligando para você…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calling you…"
+          }
+        }
+      }
+    },
     "Ligar": {
       "localizations": {
         "en": {
