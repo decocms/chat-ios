@@ -473,6 +473,7 @@ struct RoomView: View {
                 Text(SmartInbox.isID(model.book.id) ? "Inbox" : model.title).fontWeight(.medium)
                     .lineLimit(1).layoutPriority(1)
                     .accessibilityIdentifier(A11y.Room.crumb)
+                if model.mainDraft { mainDraftPencil }
                 if !model.connected {
                     Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text("reconectando…").lineLimit(1).foregroundStyle(Theme.destructive)
@@ -491,6 +492,12 @@ struct RoomView: View {
                 .frame(minHeight: 20)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// room-sidebar.draft-row (web RoomBarTitle `data-main-draft`): main's unsent draft, a pencil after the room's name.
+    private var mainDraftPencil: some View {
+        Image(systemName: "pencil").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.warning)
+            .accessibilityLabel(Text("Rascunho não enviado"))
     }
 
     /// The web's phone title (RoomHeader `data-phone-title`): the face, line 1 "<sala> › <thread>" in a room's thread
@@ -544,6 +551,7 @@ struct RoomView: View {
                                 .lineLimit(1).frame(maxWidth: 96, alignment: .leading)
                                 .layoutPriority(-1)
                                 .accessibilityIdentifier(A11y.Room.crumb)
+                            if model.mainDraft { mainDraftPencil }
                             Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(Theme.subtleForeground)
                         }
