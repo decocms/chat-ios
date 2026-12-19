@@ -121,6 +121,15 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
+                            // system.unconfirmed: a refused rename (or other thread change) says why under the title, as
+                            // the web's top bar does (RoomBarTitle.svelte `<MutationStatus>`), with the notice too
+                            // (threadActions.ts renameThread). The threads panel shows its own.
+                            if !showThreads, model.mutationError != nil {
+                                MutationStatus(model: model)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14).padding(.vertical, 6)
+                                    .background(.bar)
+                            }
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
                         }
