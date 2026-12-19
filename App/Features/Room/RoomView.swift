@@ -14,8 +14,18 @@ struct RoomView: View {
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
     @MainActor static var openSpan: OSSignpostIntervalState?
-    private enum TimelineAnchor { case bottom }
+    /// `divider`: the top of the "N mensagens não lidas" line, where a thread lands when it opens.
+    private enum TimelineAnchor { case bottom, divider }
     @State private var atBottom = true
+    /// How far the end of the chat is under the bottom of what you see, and the height you see (the composer and the
+    /// header out): ↓ shows, follows and glides from these (web controller.ts metrics, surface.ts `end`).
+    @State private var below: CGFloat = 0
+    @State private var viewport: CGFloat = 0
+    /// The ↓ button's glide to the newest message (web controller.ts `gliding`): a new message meanwhile retargets it.
+    @State private var gliding = false
+    @State private var glides = 0
+    /// The content's height at the last measure: a change is the chat growing, not a scroll.
+    @State private var lastContentHeight: CGFloat?
     @State private var olderArmed = true
     @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
@@ -68,7 +78,7 @@ struct RoomView: View {
     /// The line the view is landing on; a scroll, a jump or ↓ cancels it (don't fight the reader).
     @State private var landing: Int?
     /// chat.new-messages-pill: the newest message when you left the bottom (↓ counts what came after it), and whether
-    /// you are more than a chat height above the newest message (iOS 18+; iOS 17 shows ↓ only with new messages).
+    /// you are more than a chat height above the newest message.
     @State private var leftAt: Int?
     @State private var far = false
     /// The @ button: your mentions after this point count, less the ones passed (seen on screen or jumped to).
@@ -684,6 +694,7 @@ struct RoomView: View {
                         let outgoing = model.outgoing(message)
                         VStack(alignment: .trailing, spacing: 0) {
                         if message.id == dividerRow, let count = NewMessages.unreadCount(messages, from: message.id, me: model.me) {
+                            Color.clear.frame(height: 0).id(TimelineAnchor.divider)
                             UnreadDivider(count: count)
                         }
                         MessageRow(
@@ -737,19 +748,25 @@ struct RoomView: View {
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
                     if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
-                    // Whether you're at the end: only then does a new line pull the view down.
-                    Color.clear.frame(height: 1)
-                        .id(TimelineAnchor.bottom)
-                        .onAppear { atBottom = true }
-                        .onDisappear { atBottom = false }
+                    Color.clear.frame(height: 1).id(TimelineAnchor.bottom)
                 }
                 .padding(.bottom, 5)
+                // Where the end of the chat is, on screen (iOS 17 too): the content's frame, as it scrolls.
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: TimelineEnd.self, value: TimelineEnd.Value(content: geometry.frame(in: .global)))
+                })
             }
+            .background(GeometryReader { geometry in
+                // What you see of the chat: its frame less the header and the composer (safe area insets).
+                let frame = geometry.frame(in: .global)
+                Color.clear.preference(key: TimelineEnd.self, value: TimelineEnd.Value(
+                    top: frame.minY + geometry.safeAreaInsets.top, bottom: frame.maxY - geometry.safeAreaInsets.bottom))
+            })
+            .onPreferenceChange(TimelineEnd.self) { value in measured(value) }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .onReaderScroll { landing = nil }
-            .farFromEnd($far)
             .accessibilityIdentifier(A11y.Room.timeline)
             // chat.new-messages-pill: ↓ while you are away from the newest message, @ over it while a mention of you
             // is unread (web JumpToLatest.svelte), bottom right over the composer.
@@ -768,6 +785,8 @@ struct RoomView: View {
             .onChange(of: model.timelineMessages.last?.id) { _, last in
                 // A thread that opened with no line yet: its messages are here now.
                 if toDivider == model.thread, landOnDivider(proxy) { return }
+                // The chat grew under the ↓ button's glide: it aims at the new end (web controller.ts `bottom`).
+                if gliding { glide(proxy); return }
                 // Reading further up a busy room: stay there; your own line always comes into view.
                 guard last != nil, atBottom || model.timelineMessages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
@@ -1106,10 +1125,13 @@ struct RoomView: View {
             return false
         }
         landing = row
+        // The row first (the line is not drawn yet), then the line itself UNREAD_TOP down from the top (web
+        // controller.ts), not at the top edge.
         proxy.scrollTo(row, anchor: .top)
+        DispatchQueue.main.async { if landing == row { landOnLine(proxy) } }
         // Rows above draw late in a lazy stack: land again once they have, unless the reader moved first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if landing == row { proxy.scrollTo(row, anchor: .top) }
+            if landing == row { landOnLine(proxy) }
             landing = nil
             watching = true
         }
@@ -1124,13 +1146,60 @@ struct RoomView: View {
         }
     }
 
-    /// ↓: to the newest message (animated; at once with reduced motion), and the chat follows new messages again.
+    /// The "N mensagens não lidas" line, `NewMessages.dividerTop` down from the top of what you see.
+    private func landOnLine(_ proxy: ScrollViewProxy) {
+        // The anchor has no height: its top goes to this fraction of the chat's height.
+        let anchor = viewport > NewMessages.dividerTop ? UnitPoint(x: 0.5, y: NewMessages.dividerTop / viewport) : .top
+        proxy.scrollTo(TimelineAnchor.divider, anchor: anchor)
+    }
+
+    /// Where the end of the chat is now: at the bottom (within 80 pt, as the web), far (more than a chat height up).
+    private func measured(_ value: TimelineEnd.Value) {
+        guard let content = value.content, let top = value.top, let bottom = value.bottom else { return }
+        let height = bottom - top
+        if abs(height - viewport) > 0.5 { viewport = height }
+        let grew = abs(content.height - (lastContentHeight ?? content.height)) > 0.5
+        if grew || lastContentHeight == nil { lastContentHeight = content.height }
+        let now = content.maxY - bottom
+        if abs(now - below) > 0.5 { below = now }
+        let far = NewMessages.far(below: now, viewport: height)
+        if far != self.far { self.far = far }
+        // Only a scroll leaves the bottom: a new line growing the chat keeps it there, so it follows (web `pinned`).
+        let bottomNow = NewMessages.atBottom(below: now)
+        if bottomNow != atBottom, bottomNow || !grew { atBottom = bottomNow }
+    }
+
+    /// ↓: to the newest message, and the chat follows new messages again (web chat#1500, surface.ts `end`). It glides;
+    /// from more than two chat heights up it first jumps at once to one chat height above the end; with reduced motion
+    /// it jumps.
     private func toLatest(_ proxy: ScrollViewProxy) {
         toDivider = nil
         landing = nil
         leftAt = nil
         far = false
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
+        if reduceMotion {
+            proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom)
+            return
+        }
+        guard NewMessages.jumpsFirst(below: below, viewport: viewport) else { return glide(proxy) }
+        // The end one chat height under the bottom of what you see: the bottom anchor at twice the chat's height.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { proxy.scrollTo(TimelineAnchor.bottom, anchor: UnitPoint(x: 0.5, y: 2)) }
+        // The glide starts once the jump has drawn, so it is not folded into it.
+        DispatchQueue.main.async { glide(proxy) }
+    }
+
+    /// The glide itself: a new message meanwhile calls it again, so it aims at the new end, not a snap.
+    private func glide(_ proxy: ScrollViewProxy) {
+        gliding = true
+        glides += 1
+        let mine = glides
+        withAnimation(.easeOut(duration: 0.3)) {
+            proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom)
+        } completion: {
+            if glides == mine { gliding = false }
+        }
     }
 
     /// @: to your next unread mention, lit (chat.scroll-anchor); it is then passed.
@@ -1627,24 +1696,27 @@ private struct WorkingCard: View {
     }
 }
 
+/// The timeline's measures for chat.new-messages-pill: the content's frame and what you see of the chat, in the window.
+private struct TimelineEnd: PreferenceKey {
+    struct Value: Equatable {
+        var content: CGRect?
+        var top: CGFloat?
+        var bottom: CGFloat?
+    }
+    static let defaultValue = Value()
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        value.content = next.content ?? value.content
+        value.top = next.top ?? value.top
+        value.bottom = next.bottom ?? value.bottom
+    }
+}
+
 extension View {
     /// The reader's own scroll (iOS 18+): a landing on the unread line gives way to it.
     @ViewBuilder func onReaderScroll(_ action: @escaping () -> Void) -> some View {
         if #available(iOS 18, *) {
             onScrollPhaseChange { _, current in if current == .interacting { action() } }
-        } else {
-            self
-        }
-    }
-
-    /// chat.new-messages-pill (web controller.ts FAR_SCREENS): more than a chat height above the newest message.
-    @ViewBuilder func farFromEnd(_ far: Binding<Bool>) -> some View {
-        if #available(iOS 18, *) {
-            onScrollGeometryChange(for: Bool.self) { geometry in
-                let below = geometry.contentSize.height + geometry.contentInsets.bottom
-                    - geometry.contentOffset.y - geometry.containerSize.height
-                return below > geometry.containerSize.height * NewMessages.farScreens
-            } action: { _, now in far.wrappedValue = now }
         } else {
             self
         }

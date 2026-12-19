@@ -256,8 +256,8 @@ struct HomeView: View {
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
-            InboxList(model: model) { item, message in
-                open(RoomLink(roomID: item.book_id, thread: item.thread, message: message))
+            InboxList(model: model) { item in
+                open(RoomLink(roomID: item.book_id, thread: item.thread))
             } dismiss: { item, seen in
                 Task { await model.dismiss(item, seenID: seen, auth: auth) }
             } header: { waiting }

@@ -122,14 +122,14 @@ struct InboxRequest {
 
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
 /// then newest (`HomeModel.forYouRows`).
-/// A tap opens the thread at the message that asks you, if one does (web `inboxTarget`); opening it reads it, here and
-/// in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
+/// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
+/// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
-    /// The thread, and the message to scroll to and light up (nil: where you left it).
-    let open: (InboxThread, Int?) -> Void
+    /// The thread to open (at its last read point).
+    let open: (InboxThread) -> Void
     let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
@@ -138,7 +138,7 @@ struct InboxList<Header: View>: View {
             header
             ForEach(model.forYouRows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
-                Button { open(item, request?.messageID) } label: { InboxRow(item: item, model: model, request: request) }
+                Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
                     // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
                     // link, "Não tenho interesse", "Marcar como feita" (done in its room, then out of the list).
                     .contextMenu {
