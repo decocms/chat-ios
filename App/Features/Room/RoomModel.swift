@@ -147,7 +147,8 @@ final class RoomModel {
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
-    /// Kept on the device (OutboxStore, web localStorage): a restart brings them back as "Não enviada".
+    /// Kept on the device (OutboxStore, web localStorage): a restart brings them back, and what was sending goes
+    /// once more by itself when the room is live (`resendOnce`).
     private(set) var outbox: [Outbox.Item] = [] {
         didSet { if !HomeModel.usesSampleData, outbox != oldValue { OutboxStore.save(room: book.id, outbox) } }
     }
@@ -521,6 +522,8 @@ final class RoomModel {
             let echoed = Set(snapshot.messages.compactMap(\.clientID))
             if outbox.contains(where: { echoed.contains($0.clientID) }) { outbox.removeAll { echoed.contains($0.clientID) } }
             loaded = true
+            // The room's copy from the socket (not the device's): the room is live.
+            if socket != nil { resendOnce() }
         case .ring:
             break  // rings arrive on /ws-me (CallHub)
         case let .call(peers, thread, ring):
@@ -859,6 +862,21 @@ final class RoomModel {
 
     private func drop(_ clientID: String) { outbox.removeAll { $0.clientID == clientID } }
 
+    /// The sends in flight (web drafts.ts `sends`): the automatic resend skips them.
+    private var delivering: Set<String> = []
+
+    /// Live again (a relaunch, a reconnect): what was sending, or failed on the connection, goes once more by itself
+    /// (web drafts.ts `observeRoom`, one automatic retry per message: `retried`).
+    private func resendOnce() {
+        for item in Outbox.resendable(outbox, inFlight: delivering) {
+            var again = item
+            again.retried = true
+            again.failed = false
+            outbox = Outbox.replace(outbox, again)
+            Task { await deliver(again) }
+        }
+    }
+
     /// The outbox row a timeline row is, if it is one.
     func outgoing(_ message: Message) -> Outbox.Item? {
         guard Outbox.isOutgoing(message), let id = message.clientID else { return nil }
@@ -874,6 +892,8 @@ final class RoomModel {
     /// Sends an outbox item. Confirmed: the room's copy replaces it. No answer, a dropped socket or offline: "Não
     /// enviada". Refused: the text goes back to the composer with the reason (web outbox.ts `retryable`).
     private func deliver(_ item: Outbox.Item) async {
+        delivering.insert(item.clientID)
+        defer { delivering.remove(item.clientID) }
         typingStopped()
         let before = sendingAt[item.thread]
         sendingAt[item.thread] = Date().timeIntervalSince1970 * 1000
