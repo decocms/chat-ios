@@ -799,6 +799,12 @@ struct PinsPane: View {
     var body: some View {
         List {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
+            // web PinnedItems.svelte: the change in flight, then what one that did not go says.
+            if model.pinsPending {
+                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+            } else if let issue = model.pinIssue {
+                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+            }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id)
                     .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }
