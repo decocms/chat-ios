@@ -90,7 +90,10 @@ final class RoomModel {
         didSet { if thread != oldValue, !HomeModel.usesSampleData { LastThread.set(room: book.id, thread) } }
     }
     private(set) var loadingOlder = false
-    var replyingTo: Message?
+    var replyingTo: Message? {
+        // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
+        didSet { if replyingTo == nil, sendError == ComposerError.text("reply-missing") { sendError = nil } }
+    }
     /// Your message being edited in the composer (chat.edit).
     var editing: Message?
     /// Files uploaded for the next message (composer.attachments).
@@ -673,7 +676,22 @@ final class RoomModel {
         // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
         let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [typed])
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        // web drafts.ts `submit`: uploads first, then the reply, then the length.
+        guard uploading == 0 else {
+            sendError = ComposerError.text("attachments-pending")
+            return
+        }
         guard !text.isEmpty || !attachments.isEmpty else { return }
+        guard attachments.count <= Self.maxFiles else {
+            sendError = ComposerError.text("attachments-limit")
+            return
+        }
+        // The replied message is gone (deleted since): the draft stays until the reply is cancelled. One not loaded
+        // here (an older page) is the room's to judge, as on chat-desktop.
+        if let reply = replyingTo, message(reply.id)?.deleted ?? reply.deleted {
+            sendError = ComposerError.text("reply-missing")
+            return
+        }
         guard text.count <= 4000 else {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
@@ -1442,17 +1460,18 @@ final class RoomModel {
 
     // MARK: Attachments (composer.attachments)
 
-    static let maxFiles = 10
+    static let maxFiles = ComposerError.maxFiles
 
-    /// Uploads one file to the room now; it rides on the next message.
+    /// Uploads one file to the room now; it rides on the next message. The web's checks (drafts.ts `addFiles`):
+    /// 10 files per message, then the file's size (10MB, 50MB for audio) and an empty file, each said under the
+    /// composer with web model.ts `composerError`'s words.
     func attach(data: Data, name: String, type: String, api: ChatAPI) async {
-        let limit = type.hasPrefix("audio/") ? 50_000_000 : 10_000_000
         guard attachments.count + uploading < Self.maxFiles else {
-            notice = String(localized: "Até 10 arquivos por mensagem.")
+            sendError = ComposerError.text("attachments-limit")
             return
         }
-        guard data.count <= limit else {
-            notice = String(localized: "\(name) passa de \(limit / 1_000_000) MB.")
+        if let issue = ComposerError.fileIssue(name: name, type: type, size: data.count) {
+            sendError = ComposerError.text(issue)
             return
         }
         uploading += 1
@@ -1462,9 +1481,18 @@ final class RoomModel {
                 ? Attachment(id: "up\(attachments.count + 1)", name: name, type: type, size: Double(data.count), author: me ?? "", ts: 0)
                 : try await api.upload(book.id, data: data, name: name, type: type)
             attachments.append(file)
+            sendError = nil
+        } catch let error as URLError where Self.isOffline(error) {
+            // web drafts.ts: an upload with no connection is "offline"; what was typed stays in the composer.
+            sendError = ComposerError.text("offline")
         } catch {
             notice = error.localizedDescription
         }
+    }
+
+    private static func isOffline(_ error: URLError) -> Bool {
+        [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cannotConnectToHost, .cannotFindHost]
+            .contains(error.code)
     }
 
     func detach(_ file: Attachment) { attachments.removeAll { $0.id == file.id } }
