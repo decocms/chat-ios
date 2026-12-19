@@ -852,8 +852,6 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pane.open.people"].waitForExistence(timeout: 5), "no Pessoas under ⋮ in a group")
     }
 
-    /// dms.group: the group sits in the DMs tab with the DMs, with its group face and author in the
-    /// last line, no presence dot, and never in Conversas or on the rail of your rooms.
     /// inbox.send-to-top: a DM you send in goes to the top of the read DMs at once (web personal.ts `sent`), before
     /// /api/me has it. Bia's DM is the oldest of the samples; after a send it is above Rafael's.
     func testSendingMovesTheConversationToTheTop() {
@@ -875,6 +873,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertLessThan(bia.frame.minY, rafael.frame.minY, "the DM you sent in did not go to the top")
     }
 
+    /// dms.group: the group sits in the DMs tab with the DMs, with its group face and author in the
+    /// last line, no presence dot, and never in Conversas or on the rail of your rooms.
     func testGroupIsListedWithTheDMs() {
         let app = launch(accessToken: "test-token")
         let face = app.descendants(matching: .any)["home.groupFace.grp0123456789"]
