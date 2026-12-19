@@ -38,6 +38,12 @@ final class SentActivity {
     }
 
     func thread(_ id: String) -> Double? { at[id] }
+
+    /// Bumped by each local read (web waits/optimistic.ts `readRevision`, from `hideUnread`): a thread opened in a room,
+    /// a room marked as read. An alert's backstop that a local read crossed reads /api/me again (HomeModel.alerted).
+    @ObservationIgnored private(set) var readRevision = 0
+
+    func readLocally() { readRevision += 1 }
 }
 
 extension SentActivity {

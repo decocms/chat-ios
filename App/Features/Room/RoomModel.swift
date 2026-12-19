@@ -588,6 +588,8 @@ final class RoomModel {
         unreadThreads.remove(thread)
         unreadCounts.removeValue(forKey: thread)
         replyingTo = nil
+        // web root-room/session.ts: opening a thread reads it here (optimisticWaits.hideUnread).
+        SentActivity.shared.readLocally()
         guard let socket else { return }
         Task {
             try? await socket.send("thread.open", ["thread": thread])
