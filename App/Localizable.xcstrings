@@ -617,16 +617,6 @@
         }
       }
     },
-    "%@ passa de %lld MB.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ is over %2$lld MB."
-          }
-        }
-      }
-    },
     "%@ te chamou pra %@.": {
       "localizations": {
         "en": {
@@ -1447,16 +1437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Updated %1$@ · %2$@"
-          }
-        }
-      }
-    },
-    "Até 10 arquivos por mensagem.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Up to 10 files per message."
           }
         }
       }
@@ -7513,6 +7493,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Left empty, it keeps the room's name."
+          }
+        }
+      }
+    },
+    "Sem conexão. Seu rascunho foi mantido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection. Your draft was kept."
+          }
+        }
+      }
+    },
+    "Anexe no máximo 10 arquivos por mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach at most 10 files per message."
+          }
+        }
+      }
+    },
+    "Espere os anexos terminarem ou remova-os.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the attachments to finish or remove them."
+          }
+        }
+      }
+    },
+    "A mensagem não está mais disponível. Cancele a resposta para continuar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message is no longer available. Cancel the reply to continue."
+          }
+        }
+      }
+    },
+    "Arquivo maior que o limite: 10MB, ou 50MB para áudio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File over the limit: 10MB, or 50MB for audio."
+          }
+        }
+      }
+    },
+    "Arquivo vazio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty file."
           }
         }
       }
