@@ -114,6 +114,7 @@ final class AuthModel {
         store.clear()
         LocalCache.clear()
         Drafts.clearAll()
+        LastThread.clearAll()
         AppBadge.set(0)
         session = nil
         state = .signedOut
