@@ -206,6 +206,10 @@ private struct InboxRow: View {
             // A DM's room name is empty: the label alone.
             return item.room.isEmpty ? Text(verbatim: broadcast) : room + Text(verbatim: " · ") + Text(verbatim: broadcast)
         }
+        // room-sidebar.draft-row: an unsent draft of this thread on this device takes the preview's place.
+        if let draft = Drafts.line(Drafts.load(room: item.book_id)[item.thread]) {
+            return item.room.isEmpty ? .draft(draft) : room + Text(verbatim: " · ") + .draft(draft)
+        }
         guard let last = item.last else { return room }
         let text = Text(" ") + Text(verbatim: .strippingMarkdownForPreview(last.text))
         return room + Text(verbatim: " · ") + Text(verbatim: "\(name(last)):").fontWeight(.medium) + text

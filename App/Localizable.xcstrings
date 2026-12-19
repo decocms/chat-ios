@@ -4370,6 +4370,16 @@
         }
       }
     },
+    "Rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft"
+          }
+        }
+      }
+    },
     "Rascunhos de conversas removidas": {
       "localizations": {
         "en": {
