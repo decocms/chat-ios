@@ -100,6 +100,16 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
     }
 
+    /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
+    /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
+    /// 75 s, but the room reads nothing for you.
+    func roomHere(_ bookID: String, thread: String, visible: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.here",
+            "params": ["room": bookID, "thread": thread, "here": true, "visible": visible],
+        ])
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
