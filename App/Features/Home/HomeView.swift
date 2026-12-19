@@ -14,6 +14,10 @@ struct HomeView: View {
     /// The folder whose name field is open for "Renomear pasta" (a new folder's is `model.naming`).
     @State private var renaming: String?
     @State private var newFolderName = ""
+    @FocusState private var searching: Bool
+    /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
+    /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
+    @State private var recent: [RecentPlaces.Place] = []
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -311,6 +315,14 @@ struct HomeView: View {
                     .font(.system(size: 17))
                     .autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Home.search)
+                    .focused($searching)
+                    .submitLabel(.search)
+                    // web SearchPalette.svelte: Enter opens the first row, a recent place while nothing is typed.
+                    .onSubmit { if model.query.trimmingCharacters(in: .whitespaces).isEmpty, let first = recent.first { openPlace(first) } }
+                    .onChange(of: searching) { _, now in
+                        guard now, let me = model.me?.email else { return }
+                        recent = Array(RecentPlaces.places(account: me).prefix(RecentPlaces.shown))
+                    }
                 if !model.query.isEmpty {
                     Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .foregroundStyle(Theme.mutedForeground)
@@ -419,6 +431,7 @@ struct HomeView: View {
     private var list: some View {
         List {
             if let link = model.pastedLink { pastedLinkRow(link) }
+            if searching, model.query.trimmingCharacters(in: .whitespaces).isEmpty, !recent.isEmpty { recentSection }
             waiting
             if model.kind == .rooms, model.filter == .all, model.folder == nil, model.query.isEmpty, !organizing {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
@@ -492,6 +505,34 @@ struct HomeView: View {
             .accessibilityIdentifier(A11y.Home.searchLink)
         }
         .listRowBackground(Theme.background)
+    }
+
+    /// navigation.search-recent (web SearchPalette.svelte `recentRow`): a place you had on screen, the room named as you
+    /// know it now (a DM after the person, "Você" for your own) and the thread as it was when you were there.
+    private var recentSection: some View {
+        Section("Recentes") {
+            ForEach(recent, id: \.self) { place in
+                let book = model.me?.books.first { $0.id == place.roomID }
+                let title = book.map(model.title).flatMap { $0.isEmpty ? nil : $0 } ?? (place.room.isEmpty ? "deco.chat" : place.room)
+                let detail = place.thread == RoomModel.main ? (book?.isDM == true ? "" : String(localized: "sala principal"))
+                    : place.title.isEmpty ? String(localized: "Thread") : place.title
+                Button { openPlace(place) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: title).font(.body).foregroundStyle(Theme.foreground).lineLimit(1)
+                        if !detail.isEmpty {
+                            Text(verbatim: detail).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        }
+                    }
+                }
+                .accessibilityIdentifier(A11y.Home.searchRecent(place.roomID, place.thread))
+            }
+        }
+        .listRowBackground(Theme.background)
+    }
+
+    private func openPlace(_ place: RecentPlaces.Place) {
+        searching = false
+        open(RoomLink(roomID: place.roomID, thread: place.thread))
     }
 
     /// Long press on a room (navigation.room-menu).

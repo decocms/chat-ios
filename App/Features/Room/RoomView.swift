@@ -193,6 +193,13 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
+            // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
+            // with the room's and the thread's titles as they are now (a rename updates it).
+            .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
+                guard let me = model.me else { return }
+                RecentPlaces.enter(account: me, .init(roomID: model.book.id, thread: model.thread, room: model.title,
+                                                      title: model.epic?.title ?? ""))
+            }
             // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
             .task(id: model.book.id) {
                 guard !model.book.isConversation, !HomeModel.usesSampleData,
