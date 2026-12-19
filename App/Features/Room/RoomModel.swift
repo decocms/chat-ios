@@ -2038,11 +2038,21 @@ final class RoomModel {
     }
 
     private func sendReaction(_ key: ReactionOverlay.Key, seq: Int, me: String) {
+        // Adding your reaction answers what waits on you for it (web optimisticReactions.ts `send`, waits.hide(answers),
+        // src/book.ts reactedHere): it goes at once, in the same transaction as the chip, and counts as a local read.
+        let hidden = reactionOverlay.adds(seq) ? hideWaits(Self.answers(room: book.id, id: key.id,
+                                                                        thread: byID[key.id]?.thread)) : []
         Task { [weak self] in
             guard let self else { return }
             var failure: Error?
             do { try await self.request("react", ["id": key.id, "emoji": key.emoji]) } catch { failure = error }
-            let answer = self.reactionOverlay.answer(key, seq: seq, outcome: Optimistic.classify(failure), me: me)
+            let outcome = Optimistic.classify(failure)
+            // A refused toggle rolls back both: the chip and the waits it answered.
+            if outcome == .refused, !hidden.isEmpty {
+                let back = hidden.filter { wait in !self.waits.contains { $0.id == wait.id } }
+                self.waits.append(contentsOf: back)
+            }
+            let answer = self.reactionOverlay.answer(key, seq: seq, outcome: outcome, me: me)
             if let draw = answer.draw { self.byID[key.id]?.reactions = draw }
             if let resend = answer.resend { self.sendReaction(key, seq: resend, me: me) }
             if answer.shake {
@@ -2057,6 +2067,28 @@ final class RoomModel {
                 }
             }
         }
+    }
+}
+
+extension RoomModel {
+    /// What a reaction to message `id` in `thread` answers on the server (web waits/optimistic.ts `answers`, src/book.ts
+    /// reactedHere): its own ask (`m<id>`) and the thread's ready-to-close (`e<thread>`, a `review|…` wait).
+    static func answers(room: String, id: Int, thread: String?) -> (Me.Wait) -> Bool {
+        { wait in
+            wait.book_id == room
+                && (wait.ref == "m\(id)" || (wait.ref == "e\(thread ?? main)" && (wait.text ?? "").hasPrefix("review|")))
+        }
+    }
+
+    /// web waits/optimistic.ts `hide`: the waits that match now go from this room's copy of /api/me until the next
+    /// read, and it is a local read (`readRevision`, SentActivity.readLocally) whether any matched or not. Returns
+    /// what it took out, for a rollback.
+    @discardableResult
+    func hideWaits(_ match: (Me.Wait) -> Bool) -> [Me.Wait] {
+        SentActivity.shared.readLocally()
+        let hidden = waits.filter(match)
+        if !hidden.isEmpty { waits.removeAll(where: match) }
+        return hidden
     }
 }
 
