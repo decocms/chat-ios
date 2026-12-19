@@ -282,6 +282,11 @@ private struct ThreadRow: View {
     @ViewBuilder private var face: some View {
         if room {
             RoomIcon(book: model.book, size: 48)
+        } else if muted, let owner, !owner.isEmpty {
+            // room-sidebar.thread-row: a done thread shows who opened it, at 45% (web InboxRow.svelte `done`,
+            // opacity-45; room f94aedb83899).
+            Avatar(email: owner, name: model.displayName(owner), photoVersion: model.avatars[owner], size: 48)
+                .opacity(0.45)
         } else if let last, last.isAgent {
             AgentTile(via: last.via, size: 48)
         } else {
