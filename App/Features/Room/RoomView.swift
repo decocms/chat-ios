@@ -90,6 +90,20 @@ struct RoomView: View {
                             if footBar && !composerFocused { threadBarView(open: nil) }
                         }
                     }
+                    // The threads panel (web #1481, msg 3364): in the chat's place under the top bar, as Doc and the
+                    // ⋮ panes, over the timeline (which keeps its place); the foot bar stays, with Threads open. A row
+                    // opens its thread and closes the panel.
+                    .overlay {
+                        if showThreads {
+                            ThreadsPanel(model: model) { thread in
+                                model.open(thread)
+                                pane = nil
+                                showThreads = false
+                            }
+                            .safeAreaInset(edge: .bottom, spacing: 0) { threadBarView(open: nil) }
+                            .background(Theme.background.ignoresSafeArea(edges: .bottom))
+                        }
+                    }
             }
         }
             .background(Theme.background)
@@ -103,7 +117,9 @@ struct RoomView: View {
                     if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
                 }
             }
-            .onChange(of: pane) { _, now in if now == nil { linkedApp = nil } }
+            .onChange(of: pane) { _, now in
+                if now == nil { linkedApp = nil } else { showThreads = false }
+            }
             .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id) }
             // A link to this room moves inside it, as on the web; any other is the home's.
             .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
@@ -206,15 +222,8 @@ struct RoomView: View {
             .sheet(isPresented: $switching) {
                 if let roomSwitching { RoomSwitcherSheet(switching: roomSwitching, current: model.book.id) }
             }
-            .sheet(isPresented: $showThreads) {
-                ThreadsSheet(model: model) { thread in
-                    model.open(thread)
-                    pane = nil
-                    showThreads = false
-                }
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
+            // Another room (the switcher, a link) closes the panel.
+            .onChange(of: model.book.id) { _, _ in showThreads = false }
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
             }
@@ -288,7 +297,8 @@ struct RoomView: View {
     private var backButton: some View {
         let inThread = model.thread != RoomModel.main
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
-        let label = inThread ? String(localized: "Voltar pra sala principal") : String(localized: "Suas salas")
+        let label = showThreads ? String(localized: "Voltar para o chat")
+            : inThread ? String(localized: "Voltar pra sala principal") : String(localized: "Suas salas")
         return Button(action: goBack) {
             Image(systemName: "arrow.left").font(.system(size: 20))
                 .frame(width: 40, height: 40)
@@ -306,10 +316,12 @@ struct RoomView: View {
         .foregroundStyle(Theme.mutedForeground)
         .accessibilityLabel(waiting > 0 ? label + " · " + (waiting == 1 ? String(localized: "1 aviso pra você")
                                                             : String(localized: "\(waiting) avisos pra você")) : label)
-        .accessibilityIdentifier(inThread ? A11y.Room.backToMain : A11y.Room.back)
+        .accessibilityIdentifier(showThreads ? A11y.Room.closeThreads : inThread ? A11y.Room.backToMain : A11y.Room.back)
     }
 
     private func goBack() {
+        // The threads panel open: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
+        if showThreads { showThreads = false; return }
         if model.thread != RoomModel.main { model.open(RoomModel.main) } else { dismiss() }
     }
 
@@ -370,7 +382,7 @@ struct RoomView: View {
         }
     }
 
-    /// The room's thread list (web `roomThreads`, ThreadsSheet): a room's; not the smart Inbox, whose thread list is
+    /// The room's thread list (web `roomThreads`, ThreadsPanel): a room's; not the smart Inbox, whose thread list is
     /// the Inbox itself, a DM, a group or the chat channel.
     private var roomThreads: Bool { !model.book.isConversation && !model.book.isChatChannel && !SmartInbox.isID(model.book.id) }
 
@@ -399,13 +411,20 @@ struct RoomView: View {
         let epic = model.epic
         let inMain = model.thread == RoomModel.main
         return PhoneBar {
-            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) { pane = .doc }
+            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) {
+                showThreads = false
+                pane = .doc
+            }
                 .accessibilityIdentifier(A11y.Pane.doc)
+            // A second tap goes back to the chat, as Doc's (msg 3364: a panel like the others).
             PhoneBarItem(title: "Threads", image: "TabThreads", active: showThreads) {
-                if roomThreads { showThreads = true } else { dismiss() }
+                if showThreads { showThreads = false } else if roomThreads { showThreads = true } else { dismiss() }
             }
             .accessibilityIdentifier(A11y.ThreadBar.threads)
-            PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil && !showThreads) { pane = nil }
+            PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil && !showThreads) {
+                pane = nil
+                showThreads = false
+            }
                 .accessibilityIdentifier(A11y.ThreadBar.chat)
             PhoneBarItem(title: "Link", image: "ThreadLink", disabled: !inMain && epic == nil,
                          spokenLabel: inMain ? "Copiar link da sala" : "Copiar link da thread") {
@@ -501,7 +520,16 @@ struct RoomView: View {
                 } else {
                     RoomIcon(book: model.book, size: 36)
                 }
-                if threadBar {
+                if showThreads {
+                    // The panel's bar (web RoomHeader `sheetTitle`, msg 3364): "Threads", the room under it.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Threads").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                            .frame(minHeight: 20)
+                        Text(model.title).font(.system(size: 12)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                            .frame(minHeight: 16)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if threadBar {
                     threadCrumb
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1428,7 +1456,7 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
 
 /// The room's notice, on top: gone after the model's noticeLife (3 s); after "Deletar thread" it carries "Desfazer"
 /// and stays the model's undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead
-/// (ThreadsSheet).
+/// (ThreadsPanel).
 private struct RoomNotice: ViewModifier {
     let model: RoomModel
     let underSheet: Bool

@@ -549,7 +549,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5), "no room title")
         XCTAssertFalse(app.buttons["room.title"].exists, "the room title is still a button")
         title.tap()
-        XCTAssertFalse(app.segmentedControls["room.threadTabs"].waitForExistence(timeout: 2), "the title opened the threads")
+        XCTAssertFalse(app.otherElements["room.threadTabs"].waitForExistence(timeout: 2), "the title opened the threads")
         app.buttons["threadBar.threads"].tap()
         let thread = app.buttons["room.thread.a5671a52"]
         XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
@@ -1591,14 +1591,18 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["room.status"].label.contains("Feito"), "status didn't change")
     }
 
-    /// room-sidebar.nested + thread-row + thread-menu + suggestions + pins in the drawer.
+    /// room-sidebar thread-row + thread-menu + suggestions in the phone's threads panel (web #1481).
     func testDrawer() {
         let app = openSampleRoom()
         app.buttons["threadBar.threads"].tap()
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
         // decocms/chat#1402: only Pra você and Todas; no Done chip.
-        XCTAssertEqual(app.segmentedControls["room.threadTabs"].buttons.count, 2, "the drawer's chips aren't Pra você | Todas")
+        XCTAssertEqual(app.otherElements["room.threadTabs"].buttons.count, 2, "the panel's filter isn't Pra você | Todas")
+        // web #1481: a panel in the chat's place, with the foot bar and Threads open; no "Não lidas".
+        XCTAssertTrue(app.otherElements["room.threadsPanel"].exists, "Threads isn't a panel")
+        XCTAssertTrue(app.buttons["threadBar.threads"].isSelected, "Threads isn't the open item")
+        XCTAssertFalse(app.buttons["Não lidas"].exists, "the panel has Não lidas")
         captureScreen("drawer")
         app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
         app.buttons["room.threadDone.b1b1b1b1"].tap()
@@ -1615,8 +1619,10 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["room.suggestionAccept"].exists)
         dismiss.tap()
         XCTAssertFalse(app.buttons["room.suggestion.0"].waitForExistence(timeout: 2), "dismissed suggestion still there")
-        app.scrollTo(app.buttons["pane.pin.p1"])
-        XCTAssertTrue(app.buttons["pane.pin.p1"].exists, "no Fixados in the drawer")
+        // No Fixados on a phone (msg 3381).
+        XCTAssertFalse(app.buttons["pane.pin.p1"].exists, "Fixados in the threads panel")
+        app.buttons["room.closeThreads"].tap()
+        XCTAssertFalse(app.otherElements["room.threadsPanel"].waitForExistence(timeout: 1), "← didn't close the panel")
     }
 
     /// room-shell.skeleton while it loads; onboarding.room-start in a room without threads.
