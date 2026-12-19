@@ -15,6 +15,8 @@ final class RoomModel {
     private(set) var avatars: [String: Double] = [:]
     /// Agent id → its own picture's version (the room's roster); none: the agent's tile with ✻.
     var agentAvatars: [String: Double] = [:]
+    /// chat.channel-bots: the room's channel bots the @ list offers, by the roster's tag.
+    var mentionBots: [AgentRoster.Bot] = []
     /// GET /api/books/:id/agents, once per open and shared (RoomAgentsReads): the pictures above, the "N agentes" below
     /// and the Inbox composer's agents are all read from it.
     @ObservationIgnored private(set) lazy var agentsReads: RoomAgentsReads = {
@@ -326,6 +328,12 @@ final class RoomModel {
                 snapshot.members = [snapshot.me ?? ""]
                 snapshot.files = snapshot.files?.filter { $0.id == file.id }
             }
+            // chat.channel-bots: a channel bot in the roster, whose server tag differs from its name (the UI test).
+            if !book.isGroup, !book.isChatChannel {
+                mentionBots = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
+                                                          name: "Deploy", kind: "channel", handle: "deploy-bot")],
+                                          roster_removed: nil).bots
+            }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
                 snapshot.members = people.split(separator: ",").map(String.init)
@@ -373,7 +381,10 @@ final class RoomModel {
     /// One read of the room's agents, for every view of it. A part that doesn't decode keeps what was there.
     private func agentsRead(_ data: Data) {
         let decoder = JSONDecoder()
-        if let roster = try? decoder.decode(AgentRoster.self, from: data) { agentAvatars = roster.avatars }
+        if let roster = try? decoder.decode(AgentRoster.self, from: data) {
+            agentAvatars = roster.avatars
+            mentionBots = roster.bots
+        }
         if let room = try? decoder.decode(AgentsRoom.self, from: data) { agentsRoom = room }
         if SmartInbox.isID(book.id), let mine = try? decoder.decode(InboxAgents.self, from: data) { inboxAgents = mine }
     }

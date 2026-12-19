@@ -554,9 +554,15 @@ struct MentionSuggestions: View {
             let people = token.hasPrefix("@")
                 ? MentionRank.people(String(q), members: model.members, me: model.me, handle: handle(of:), name: model.displayName)
                 : []
+            // chat.channel-bots: a channel bot by the roster's tag (web composer/model.ts), found by its tag and name.
+            let bots = token.hasPrefix("@")
+                ? model.mentionBots.enumerated()
+                    .compactMap { i, bot in MentionRank.rank(String(q), handle: bot.handle, names: [bot.name], email: bot.email).map { ($0, i, bot) } }
+                    .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+                : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             let suggestsChat = token.hasPrefix("@") && !q.isEmpty && OfficialChat.name.hasPrefix(String(q))
-            if suggestsChat || !people.isEmpty || !threads.isEmpty {
+            if suggestsChat || !people.isEmpty || !bots.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if suggestsChat {
@@ -582,6 +588,18 @@ struct MentionSuggestions: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Interactive.mention(email))
+                        }
+                        ForEach(bots.prefix(8), id: \.handle) { bot in
+                            Button { insert("@\(bot.handle) ") } label: {
+                                HStack(spacing: 6) {
+                                    Text(bot.name).font(.caption.weight(.medium))
+                                    Text("@\(bot.handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention(bot.email))
                         }
                         ForEach(threads.prefix(8)) { epic in
                             Button { insert("https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id) ") } label: {
