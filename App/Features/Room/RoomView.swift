@@ -15,6 +15,10 @@ struct RoomView: View {
     @State private var askAway = false
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
+    /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
+    @State private var askState = ComposerAsks.Slider()
+    /// The picked options that the last "Outra coisa…" put at the top of the draft (web drafts.ts `choice`).
+    @State private var askChoice = ""
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
@@ -153,7 +157,11 @@ struct RoomView: View {
                             }
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
-                        .onChange(of: model.thread) { _, _ in askAway = false }
+                        .onChange(of: model.thread) { _, _ in
+                            askAway = false
+                            askState = ComposerAsks.Slider()
+                            askChoice = ""
+                        }
                     }
                     // The threads panel (web #1481, msg 3364): in the chat's place under the top bar, as Doc and the
                     // ⋮ panes, over the timeline (which keeps its place); the foot bar stays, with Threads open. A row
@@ -883,8 +891,14 @@ struct RoomView: View {
             agentOffBar
         } else if !waitingAsks.isEmpty, !askAway, model.editing == nil {
             // composer.agent-ask (web Composer.svelte `holding`): your Claude's ask in the composer's place.
-            ComposerAskCard(asks: waitingAsks, model: model, ontype: { ask in
+            ComposerAskCard(asks: waitingAsks, model: model, state: $askState, ontype: { ask, prefill in
+                // web Composer.svelte `type` → drafts.ts reply(ask, prefill): a multi-select's picked options lead
+                // the draft; in Revisar it is a normal message.
                 model.replyingTo = ask
+                if ask != nil, !prefill.isEmpty {
+                    model.draft = ComposerAsks.withChoice(model.draft, previous: askChoice, next: prefill)
+                    askChoice = prefill
+                }
                 askAway = true
                 composerFocused = true
             }, onsent: { ids in askSent.formUnion(ids) })
@@ -901,7 +915,7 @@ struct RoomView: View {
         }
     }
 
-    /// composer.agent-ask (web asks.ts composerAsks): your Claude's single-select asks that wait on you in this thread,
+    /// composer.agent-ask (web asks.ts composerAsks): your Claude's asks that wait on you in this thread,
     /// the oldest first, less those the card already sent.
     private var waitingAsks: [Message] {
         ComposerAsks.waiting(model.messages, thread: model.thread, me: model.me, members: model.members,
