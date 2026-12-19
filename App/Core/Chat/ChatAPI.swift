@@ -134,9 +134,10 @@ struct ChatAPI {
 
     /// GET /api/broadcasts/domains: your own company's domains (the domain chips); empty on a free provider. It is also
     /// the screen's open event on the server.
-    func broadcastDomains() async throws -> [String] {
+    /// Also the screen's open event on the server; `from` says which entry opened it ("room": a room's menu).
+    func broadcastDomains(from: String? = nil) async throws -> [String] {
         struct Result: Decodable { let domains: [String] }
-        return try await (get("/api/broadcasts/domains") as Result).domains
+        return try await (get("/api/broadcasts/domains" + (from.map { "?from=\($0)" } ?? "")) as Result).domains
     }
 
     /// GET /api/broadcasts/people?q=: people you can DM whose name, handle or email has `q`, past the 200 of /api/me.

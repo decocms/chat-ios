@@ -14,13 +14,13 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case newRoom, newBroadcast, newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
+        case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, edit(Book), folder(Me.Folder), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
             case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
-            case .newBroadcast: "newBroadcast"
+            case let .newBroadcast(room): "newBroadcast-\(room?.id ?? "")"
             case .newMessage: "newMessage"
             case let .edit(book): "edit-\(book.id)"
             case let .folder(folder): "folder-\(folder.id)"
@@ -110,8 +110,8 @@ struct HomeView: View {
                 InboxAgentsSheet(api: model.api, roomID: room)
             case .newRoom:
                 NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
-            case .newBroadcast:
-                BroadcastComposerSheet(model: model) { link in self.sheet = nil; open(link) }
+            case let .newBroadcast(room):
+                BroadcastComposerSheet(model: model, room: room) { link in self.sheet = nil; open(link) }
             case .newMessage:
                 NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
             case let .edit(book):
@@ -208,7 +208,7 @@ struct HomeView: View {
             Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                 .accessibilityIdentifier(A11y.Home.newRoom)
             // "Novo comunicado" (web NewMessage `data-new-broadcast`): one message to many, a thread each.
-            Button { sheet = .newBroadcast } label: { Label("Novo comunicado", systemImage: "bell") }
+            Button { sheet = .newBroadcast(nil) } label: { Label("Novo comunicado", systemImage: "bell") }
                 .accessibilityIdentifier(A11y.Home.newBroadcast)
             Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
                 .accessibilityIdentifier(A11y.Home.newMessage)
@@ -566,6 +566,15 @@ struct HomeView: View {
         if !book.isConversation {
             Button { sheet = .edit(book) } label: { Label("Editar sala…", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Home.edit)
+        }
+        // web RoomMenu: "Novo comunicado" with this room's members, in any room that is not a DM, a smart Inbox or a
+        // chat channel.
+        if !book.isDM, !book.isOfficialChat {
+            Button {
+                let name = book.title.trimmingCharacters(in: .whitespaces)
+                sheet = .newBroadcast(.init(id: book.id, title: name.isEmpty ? book.id : name))
+            } label: { Label("Comunicado para a sala", systemImage: "bell") }
+                .accessibilityIdentifier(A11y.Home.roomBroadcast)
         }
         Button { Task { await model.archive(book) } } label: { Label("Arquivar", systemImage: "archivebox") }
             .accessibilityIdentifier(A11y.Home.archive)
