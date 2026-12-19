@@ -1035,6 +1035,19 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(doc.waitForExistence(timeout: 10), "the Inbox room didn't open, or has no doc")
             XCTAssertFalse(app.buttons["pane.open.people"].exists, "Pessoas (Equipe) in a room of one")
             XCTAssertFalse(bar.isHittable, "the tab bar shows over the Inbox room")
+            // inbox.chat-room (web #1379): the Inbox is the conversation "chat"; chat's notice is an "Aviso oficial"
+            // and its summary "só você vê", each with its own header (not one run).
+            let title = app.descendants(matching: .any)["room.title"]
+            XCTAssertTrue(title.label.hasPrefix("chat"), title.label)
+            XCTAssertTrue(title.label.contains("Seu Inbox · resumo só seu"), title.label)
+            XCTAssertTrue(app.descendants(matching: .any)["room.chatNotice.1"].waitForExistence(timeout: 5), "no Aviso oficial")
+            XCTAssertTrue(app.descendants(matching: .any)["room.chatPrivate.2"].exists, "no só você vê on the summary")
+            XCTAssertFalse(app.descendants(matching: .any)["room.chatPrivate.1"].exists, "the notice is marked só você vê")
+            // inbox.agent-off-composer: Claude is on in the sample, so the composer talks to it.
+            let field = app.textViews["room.composer"].exists ? app.textViews["room.composer"] : app.textFields["room.composer"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "no composer with an agent on")
+            XCTAssertEqual(field.placeholderValue, "Fale com @claude…")
+            XCTAssertFalse(app.descendants(matching: .any)["room.agentOff"].exists, "Ligue seu agent with an agent on")
             captureScreen("smart-inbox-\(theme)")
 
             app.buttons["inboxAgents.open"].tap()

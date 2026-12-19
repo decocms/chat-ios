@@ -438,6 +438,12 @@ enum A11y {
         static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
+        /// inbox.agent-off-composer: the bar in the Inbox composer's place, and its Ligar.
+        static let agentOff = "room.agentOff"
+        static let agentOn = "room.agentOn"
+        /// inbox.chat-room: chat's marks in the Inbox, "Aviso oficial" and "só você vê".
+        static func chatNotice(_ id: Int) -> String { "room.chatNotice.\(id)" }
+        static func chatPrivate(_ id: Int) -> String { "room.chatPrivate.\(id)" }
         static let send = "room.send"
         static let sendError = "room.sendError"
         static let offline = "room.offline"
