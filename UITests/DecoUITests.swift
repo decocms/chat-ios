@@ -298,6 +298,27 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 5))
     }
 
+    /// navigation.history (web router.ts): ← in a thread opened from another thread goes back to that thread, then to
+    /// main (where it came from), then home.
+    func testBackFromAThreadReturnsToTheThreadBefore() {
+        let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")
+        let threads = app.descendants(matching: .any)["threadBar"].buttons["threadBar.threads"].firstMatch
+        XCTAssertTrue(threads.waitForExistence(timeout: 10), "no Threads in the foot bar")
+        threads.tap()
+        let other = app.buttons["room.thread.d3d3d3d3"]
+        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        other.tap()
+        let back = app.buttons["room.backToMain"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(back.label.hasPrefix("Voltar à thread anterior"), "← doesn't name the thread before")
+        back.tap()
+        XCTAssertTrue(app.staticTexts["Implementar o app iOS"].waitForExistence(timeout: 5), "← didn't return to the thread before")
+        XCTAssertTrue(back.label.hasPrefix("Voltar pra sala principal"), "the thread before isn't from main")
+        back.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 5), "didn't open main")
+        XCTAssertFalse(back.exists, "back-to-main still shown on main")
+    }
+
     /// A vertical drag on a message scrolls the timeline.
     func testTimelineScrollsUpAfterReplying() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=d3d3d3d3")

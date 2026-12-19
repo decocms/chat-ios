@@ -193,6 +193,13 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
+            // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
+            // with the room's and the thread's titles as they are now (a rename updates it).
+            .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
+                guard let me = model.me else { return }
+                RecentPlaces.enter(account: me, .init(roomID: model.book.id, thread: model.thread, room: model.title,
+                                                      title: model.epic?.title ?? ""))
+            }
             // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
             .task(id: model.book.id) {
                 guard !model.book.isConversation, !HomeModel.usesSampleData,
@@ -299,13 +306,16 @@ struct RoomView: View {
         return 20
     }
 
-    /// ←: home from the main thread ("Suas salas"), the main thread from a thread (web RoomHeader `data-phone-back`), with
-    /// the number of what waits for you at its top right (user-center.count).
+    /// ←: home from the main thread ("Suas salas"), from a thread the thread you came from or else the main thread (web
+    /// RoomHeader `data-phone-back`, navigation.history), with the number of what waits for you at its top right
+    /// (user-center.count).
     private var backButton: some View {
         let inThread = model.thread != RoomModel.main
+        let toThread = model.threadHistory.previous.map { $0 != RoomModel.main } ?? false
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
         let label = showThreads ? String(localized: "Voltar para o chat")
-            : inThread ? String(localized: "Voltar pra sala principal") : String(localized: "Suas salas")
+            : !inThread ? String(localized: "Suas salas")
+            : toThread ? String(localized: "Voltar à thread anterior") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
             Image(systemName: "arrow.left").font(.system(size: 20))
                 .frame(width: 40, height: 40)
@@ -329,7 +339,10 @@ struct RoomView: View {
     private func goBack() {
         // The threads panel open: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
         if showThreads { showThreads = false; return }
-        if model.thread != RoomModel.main { model.open(RoomModel.main) } else { dismiss() }
+        // navigation.history (web router.ts): a thread goes back to the thread it was opened from, else to main;
+        // main leaves the room.
+        guard model.thread != RoomModel.main else { dismiss(); return }
+        if !model.back() { model.open(RoomModel.main, record: false) }
     }
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
@@ -1435,7 +1448,7 @@ extension View {
 }
 
 
-/// The left edge goes back as ← does: a thread to the room's main conversation, the main conversation home. The bar's
+/// The left edge goes back as ← does: a thread to the thread it was opened from (else main), the main conversation home. The bar's
 /// own ← hides the system's back button, and with it the navigation stack's edge gesture.
 private struct ThreadEdgeBack: ViewModifier {
     let back: () -> Void
