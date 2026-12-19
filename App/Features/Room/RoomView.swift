@@ -690,12 +690,17 @@ struct RoomView: View {
                                                              sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
                     let seen = model.seenFaces(in: messages.filter { $0.thread == model.thread })
                     // chat.unread-divider: the row the line goes over (the first one at or after the unread message).
-                    let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }?.id }
+                    // chat.system-lines (web foldMessages `system`): system lines in a row are one row, drawn by the first.
+                    let system = SystemLines.fold(messages, standalone: SystemLines.standalone(
+                        in: messages, started: Set(model.epics.compactMap(\.fromMsg))))
+                    let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }.map { system.head[$0.id] ?? $0.id } }
                     let mentionIDs = Set(unreadMentions(messages))
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
-                        // chat.notices: a run of the same reminder shows once, "rodou N×".
-                        if !(message.tag == "reminder" && previous?.tag == "reminder"
+                        // chat.notices: a run of the same reminder shows once, "rodou N×" (a person's reminders; chat's
+                        // fold with the system lines).
+                        if !system.folded(message.id), system.runs[message.id] != nil || previous.map({ system.head[$0.id] != nil }) == true
+                            || !(message.tag == "reminder" && previous?.tag == "reminder"
                              && previous?.text.split(separator: "\n").first == message.text.split(separator: "\n").first) {
                         if previous.map({ !Calendar.current.isDate($0.date, inSameDayAs: message.date) }) ?? true {
                             DaySeparator(date: message.date)
@@ -706,6 +711,11 @@ struct RoomView: View {
                             Color.clear.frame(height: 0).id(TimelineAnchor.divider)
                             UnreadDivider(count: count)
                         }
+                        if let run = system.runs[message.id] {
+                            SystemLineRow(lines: run, model: model, faces: run.reduce(into: [RoomModel.SeenFace]()) { faces, line in
+                                for face in seen[line.id] ?? [] where !faces.contains(where: { $0.key == face.key }) { faces.append(face) }
+                            })
+                        } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
                             // A reply always starts its own group: its quote sits on top of its name (web model.ts).
@@ -730,6 +740,7 @@ struct RoomView: View {
                         .opacity(outgoing == nil ? 1 : 0.55)
                         .allowsHitTesting(outgoing == nil)
                         if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
+                        }
                         }
                         .id(message.id)
                         // The @ button stops counting a mention that came on screen (web controller.ts passMentions).
