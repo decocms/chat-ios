@@ -520,21 +520,44 @@ final class RoomModel {
         }
     }
 
-    /// The composer's text changed: typing.start at most every 3 s; an empty text is a stop.
-    // ponytail: no 1.5 s quiet wait after a typing.end (web composer/typing.ts); a start that soon is only dropped by the others.
+    /// After a typing.end, the next typing.start in that thread waits this long: the others drop a start that soon
+    /// (web root-room/typers.ts TYPING_QUIET_MS, composer/typing.ts).
+    static let typingQuiet: TimeInterval = 1.5
+    @ObservationIgnored private var typingEnded: (thread: String, at: Date)?
+    @ObservationIgnored private var typingWait: Task<Void, Never>?
+
+    /// The composer's text changed: typing.start at most every 3 s, and not within 1.5 s of a typing.end (it waits
+    /// for that time to end); an empty text is a stop.
     func typingEdited(_ text: String) {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return typingStopped() }
         let now = Date()
+        if typingWait != nil { return }
         if let sent = typingSent, sent.thread == thread, now.timeIntervalSince(sent.at) < Self.typingRefresh { return }
-        typingSent = (thread, now)
+        let thread = thread
+        let wait = typingEnded.map { $0.thread == thread ? Self.typingQuiet - now.timeIntervalSince($0.at) : 0 } ?? 0
+        guard wait > 0 else { return typingStart(thread) }
+        typingWait = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            typingWait = nil
+            typingStart(thread)
+        }
+    }
+
+    private func typingStart(_ thread: String) {
+        typingSent = (thread, Date())
         sendTyping("typing.start", thread)
     }
 
-    /// Sent, emptied, left the thread or the room: typing.end, unless the others already forgot the start.
+    /// Sent, emptied, left the field, the thread or the room: typing.end, unless the others already forgot the start.
     func typingStopped() {
+        typingWait?.cancel()
+        typingWait = nil
         guard let sent = typingSent else { return }
         typingSent = nil
-        if Date().timeIntervalSince(sent.at) < Self.typingTTL { sendTyping("typing.end", sent.thread) }
+        guard Date().timeIntervalSince(sent.at) < Self.typingTTL else { return }
+        typingEnded = (sent.thread, Date())
+        sendTyping("typing.end", sent.thread)
     }
 
     // MARK: Actions
