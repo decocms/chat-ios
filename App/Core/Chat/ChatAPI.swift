@@ -237,11 +237,6 @@ struct ChatAPI {
 
     // MARK: People (room panes)
 
-    func roomAgents(_ bookID: String) async throws -> [RoomAgent] {
-        struct Result: Decodable { let agents: [RoomAgent] }
-        return try await (get("/api/books/\(bookID)/agents") as Result).agents
-    }
-
     /// GET /api/books/:id/agents as it came, for RoomAgentsReads to share one read among its views.
     func roomAgentsBody(_ bookID: String) async throws -> Data { try await raw("GET", "/api/books/\(bookID)/agents") }
 

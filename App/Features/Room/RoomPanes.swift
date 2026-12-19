@@ -498,8 +498,14 @@ struct PeoplePane: View {
                                     name: "claude-2")]
                 return
             }
-            agents = (try? await api.roomAgents(model.book.id)) ?? []
+            // The room's one agents read of this open (RoomModel.agentsReads; web agents/room.ts: the panes read the
+            // room's store, no read of their own); a failed one is tried again here.
+            _ = try? await model.agentsReads.open()
             org = try? await api.org(model.book.id)
+        }
+        // That read, and each one the room gets after (the /ws-me `agents` notice, your own agent actions).
+        .onChange(of: model.agentsRoom, initial: true) { _, read in
+            if let read, !HomeModel.usesSampleData { agents = read.agents.map(RoomAgent.init) }
         }
     }
 

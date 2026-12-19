@@ -206,15 +206,19 @@ struct InboxAgentsSheet: View {
 
     let api: ChatAPI
     let roomID: String
+    /// The open Inbox's one agents read (RoomModel.agentsReads, web agents/room.ts: the room's store, no read of its
+    /// own); nil when it opens from the home, with no room open: then it reads GET /api/books/:id/agents itself.
+    let room: RoomModel?
     @State private var tab: Tab
     @State private var data: InboxAgents?
     @State private var error: String?
     @State private var busy: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(api: ChatAPI, roomID: String, tab: Tab = .agents) {
+    init(api: ChatAPI, roomID: String, room: RoomModel? = nil, tab: Tab = .agents) {
         self.api = api
         self.roomID = roomID
+        self.room = room
         _tab = State(initialValue: tab)
     }
 
@@ -251,7 +255,9 @@ struct InboxAgentsSheet: View {
             }
         }
         .task { await load() }
-        .refreshable { await load() }
+        .refreshable { await load(again: true) }
+        // A read the room got meanwhile (the /ws-me `agents` notice).
+        .onChange(of: room?.inboxAgents) { _, read in if let read, !HomeModel.usesSampleData { data = read } }
     }
 
     // MARK: Agents
@@ -344,12 +350,22 @@ struct InboxAgentsSheet: View {
 
     // MARK: Loading and switches
 
-    private func load() async {
+    /// `again`: after your own agent actions or a pull, a new read (for the whole room when it is open, web agents/room.ts
+    /// `refresh(true)`); else the room's read of this open.
+    private func load(again: Bool = false) async {
         if HomeModel.usesSampleData {
             data = data ?? .sample
             return
         }
-        do { data = try await api.inboxAgents(roomID); error = nil } catch { self.error = error.localizedDescription }
+        do {
+            if let reads = room?.agentsReads {
+                let body = again ? try await reads.refresh() : try await reads.open()
+                data = try JSONDecoder().decode(InboxAgents.self, from: body)
+            } else {
+                data = try await api.inboxAgents(roomID)
+            }
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     private func switchAgent(_ agent: InboxAgents.Agent, on: Bool) async {
@@ -360,10 +376,10 @@ struct InboxAgentsSheet: View {
         guard !HomeModel.usesSampleData else { return }
         do {
             try await api.setDelivery(roomID, on: on, agent: agent.id)
-            await load()
+            await load(again: true)
         } catch {
             self.error = error.localizedDescription
-            await load()
+            await load(again: true)
         }
     }
 
@@ -379,7 +395,7 @@ struct InboxAgentsSheet: View {
         do {
             try await api.addRoomAgent(roomID, machine: option.machine.id, kind: option.kind, name: option.name)
             error = nil
-            await load()
+            await load(again: true)
         } catch { self.error = String(localized: "Não ligou. Tente de novo.") }
     }
 }

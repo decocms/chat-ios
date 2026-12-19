@@ -189,7 +189,8 @@ struct RoomView: View {
             .onChange(of: pane) { _, now in
                 if now == nil { linkedApp = nil } else { showThreads = false }
             }
-            .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id) }
+            // inbox.agent-off-composer: "Seus agents" reads the room's one agents read (RoomModel.agentsReads).
+            .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id, room: model) }
             // A link to this room moves inside it, as on the web; any other is the home's.
             .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
             .onChange(of: tapped) { _, link in
@@ -257,14 +258,6 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
-            // inbox.agent-off-composer: the Inbox's agents come with the room's one agents read per open
-            // (RoomModel.agentsReads), and again when "Seus agents" closes (one may be on now; web: after your own
-            // agent actions). Not on its opening, nor on the way back from a pane.
-            .onChange(of: inboxAgents) { _, open in
-                if !open, SmartInbox.isID(model.book.id), !HomeModel.usesSampleData {
-                    Task { _ = try? await model.agentsReads.refresh() }
-                }
-            }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
             // with the room's and the thread's titles as they are now (a rename updates it).
             .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
