@@ -6866,6 +6866,326 @@
           }
         }
       }
+    },
+    "Novo comunicado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New announcement"
+          }
+        }
+      }
+    },
+    "Cada pessoa recebe uma thread na DM com você e marca quando fizer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each person gets a thread in their DM with you and marks it when done."
+          }
+        }
+      }
+    },
+    "Para": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To"
+          }
+        }
+      }
+    },
+    "Buscar pessoas, salas ou @domínio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search people, rooms or @domain"
+          }
+        }
+      }
+    },
+    "Todos de @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone at @%@"
+          }
+        }
+      }
+    },
+    "Sala: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room: %@"
+          }
+        }
+      }
+    },
+    "Tirar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "Ninguém escolhido ainda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody picked yet"
+          }
+        }
+      }
+    },
+    "1 pessoa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 person"
+          }
+        }
+      }
+    },
+    "No máximo %lld pessoas por comunicado e %lld comunicados por dia. Só quem você já pode chamar na DM.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At most %lld people per announcement and %lld announcements a day. Only people you can already DM."
+          }
+        }
+      }
+    },
+    "São %lld pessoas: o máximo é %lld. Tire uma regra ou algumas pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That is %lld people: the most is %lld. Take out a rule or some people."
+          }
+        }
+      }
+    },
+    "Tirar %@ da lista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take %@ out of the list"
+          }
+        }
+      }
+    },
+    "e mais %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
+    "Excluídos (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out (%lld)"
+          }
+        }
+      }
+    },
+    "escolhido por você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "picked by you"
+          }
+        }
+      }
+    },
+    "uma sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a room"
+          }
+        }
+      }
+    },
+    "bot ou agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bot or agent"
+          }
+        }
+      }
+    },
+    "removido por você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed by you"
+          }
+        }
+      }
+    },
+    "sem conta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no account"
+          }
+        }
+      }
+    },
+    "fora do seu alcance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "out of your reach"
+          }
+        }
+      }
+    },
+    "Escrever": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
+          }
+        }
+      }
+    },
+    "Ex.: Ligar o 2FA até sexta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E.g. Turn on 2FA by Friday"
+          }
+        }
+      }
+    },
+    "O que cada pessoa precisa saber ou fazer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What each person needs to know or do"
+          }
+        }
+      }
+    },
+    "O que cada pessoa marca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What each person marks"
+          }
+        }
+      }
+    },
+    "Prazo (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due date (optional)"
+          }
+        }
+      }
+    },
+    "Prazo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due date"
+          }
+        }
+      }
+    },
+    "Cada pessoa confirma com Ciente que leu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each person confirms with Got it that they read it."
+          }
+        }
+      }
+    },
+    "Cada pessoa marca Feito quando terminar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each person marks Done when they finish."
+          }
+        }
+      }
+    },
+    "Cada uma recebe na DM com você e é avisada uma vez. As respostas ficam só entre vocês dois.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each one gets it in their DM with you and is notified once. Replies stay between the two of you."
+          }
+        }
+      }
+    },
+    "Enviando para %lld pessoas em %lld s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending to %lld people in %lld s"
+          }
+        }
+      }
+    },
+    "Enviar para 1 pessoa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to 1 person"
+          }
+        }
+      }
+    },
+    "Enviar para %lld pessoas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to %lld people"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
