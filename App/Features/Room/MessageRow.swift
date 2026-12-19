@@ -327,6 +327,28 @@ struct MessageRow: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
             .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
+        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
+        // divider. No status nor Webhooks on the card. Over the row's own menu.
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+            } label: { Label("Copiar link da thread", systemImage: "link") }
+            .accessibilityIdentifier(A11y.Room.threadCardCopyLink(epic.id))
+            if model.canDismiss(epic) {
+                Button { Task { await model.dismissThread(epic.id) } } label: {
+                    Label("Não tenho interesse", systemImage: "bell.slash")
+                }
+                .accessibilityIdentifier(A11y.Room.threadCardDismiss(epic.id))
+            }
+            if model.canKill(epic) {
+                Divider()
+                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "card") } } label: {
+                    Label("Matar thread", systemImage: "trash")
+                }
+                .accessibilityIdentifier(A11y.Room.threadCardKill(epic.id))
+            }
+        }
     }
 
     /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
