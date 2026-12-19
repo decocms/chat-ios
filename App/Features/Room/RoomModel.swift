@@ -591,9 +591,25 @@ final class RoomModel {
 
     // MARK: Actions
 
+    /// navigation.history: the threads opened before this one in this room (web router.ts, Android RoomModel `history`).
+    private(set) var threadHistory = ThreadHistory()
+
     /// Opens a thread: the server reads it for you, and its newest page comes in
-    /// when the room's first frame only had a few of its lines.
-    func open(_ thread: String) {
+    /// when the room's first frame only had a few of its lines. `record` = it enters the history, so ← returns to the
+    /// thread on screen now; false forgets the history (Android `open(record = false)`).
+    func open(_ thread: String, record: Bool = true) {
+        if record { threadHistory.push(from: self.thread, to: thread) } else { threadHistory = ThreadHistory() }
+        show(thread)
+    }
+
+    /// navigation.history: back to the thread before; false when there is none.
+    func back() -> Bool {
+        guard let thread = threadHistory.pop() else { return false }
+        show(thread)
+        return true
+    }
+
+    private func show(_ thread: String) {
         typingStopped()
         self.thread = thread
         unreadThreads.remove(thread)
@@ -1216,6 +1232,7 @@ final class RoomModel {
         guard let id = madeThread else { return }
         madeThread = nil
         open(RoomModel.main)
+        threadHistory.forget(id)
         if HomeModel.usesSampleData { roomEpics.removeAll { $0.id == id }; return }
         await command("epic.del", ["id": id])
     }
@@ -1285,6 +1302,7 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }), canKill(epic) else { return }
         killing.insert(id)
         if thread == id { open(Self.main) }
+        threadHistory.forget(id)
         sayKill(String(localized: "Thread deletada"), undo: id)
         if await !taken("epic.kill", ["id": id, "via": via]) {
             killing.remove(id)
