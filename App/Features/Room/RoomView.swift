@@ -15,6 +15,10 @@ struct RoomView: View {
     @State private var askAway = false
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
+    /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
+    @State private var askState = ComposerAsks.Slider()
+    /// The picked options that the last "Outra coisa…" put at the top of the draft (web drafts.ts `choice`).
+    @State private var askChoice = ""
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
@@ -70,6 +74,10 @@ struct RoomView: View {
     @Environment(\.dismiss) private var dismiss
     /// The room's agents listening now, for "3 online · 2 agentes" (web RoomScene agentsOnline).
     @State private var agentsListening = 0
+    /// The room whose agents (GET /api/books/:id/agents) this screen already read: once per room open, as the web
+    /// (agents/room.ts `sync`). `.task` runs again each time the room comes back from a pane; that is not a new open.
+    @State private var agentsReadFor: String?
+    @State private var smartAgentsReadFor: String?
     // New messages as in WhatsApp (web chat#1498, chat-viewport/controller.ts; NewMessages.swift).
     /// chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) as it was when the room opened,
     /// before this open reads it; nil = not known, so a thread opens at its newest message.
@@ -153,7 +161,11 @@ struct RoomView: View {
                             }
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
-                        .onChange(of: model.thread) { _, _ in askAway = false }
+                        .onChange(of: model.thread) { _, _ in
+                            askAway = false
+                            askState = ComposerAsks.Slider()
+                            askChoice = ""
+                        }
                     }
                     // The threads panel (web #1481, msg 3364): in the chat's place under the top bar, as Doc and the
                     // ⋮ panes, over the timeline (which keeps its place); the foot bar stays, with Threads open. A row
@@ -253,8 +265,14 @@ struct RoomView: View {
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
-            // inbox.agent-off-composer: the Inbox's agents, again when "Seus agents" closes (one may be on now).
-            .task(id: "smartAgents-\(model.book.id)-\(inboxAgents)") { await readSmartAgents() }
+            // inbox.agent-off-composer: the Inbox's agents, once per open and again when "Seus agents" closes (one may
+            // be on now; web: after your own agent actions). Not on its opening, nor on the way back from a pane.
+            .task(id: model.book.id) {
+                guard smartAgentsReadFor != model.book.id else { return }
+                smartAgentsReadFor = model.book.id
+                await readSmartAgents()
+            }
+            .onChange(of: inboxAgents) { _, open in if !open { Task { await readSmartAgents() } } }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
             // with the room's and the thread's titles as they are now (a rename updates it).
             .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
@@ -264,8 +282,9 @@ struct RoomView: View {
             }
             // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
             .task(id: model.book.id) {
-                guard !model.book.isConversation, !HomeModel.usesSampleData,
-                      let room = try? await api.agentsRoom(model.book.id) else { return }
+                guard !model.book.isConversation, !HomeModel.usesSampleData, agentsReadFor != model.book.id else { return }
+                agentsReadFor = model.book.id
+                guard let room = try? await api.agentsRoom(model.book.id) else { agentsReadFor = nil; return }
                 agentsListening = room.agents.filter(\.listening).count
             }
             .task(id: model.loaded) {
@@ -883,8 +902,14 @@ struct RoomView: View {
             agentOffBar
         } else if !waitingAsks.isEmpty, !askAway, model.editing == nil {
             // composer.agent-ask (web Composer.svelte `holding`): your Claude's ask in the composer's place.
-            ComposerAskCard(asks: waitingAsks, model: model, ontype: { ask in
+            ComposerAskCard(asks: waitingAsks, model: model, state: $askState, ontype: { ask, prefill in
+                // web Composer.svelte `type` → drafts.ts reply(ask, prefill): a multi-select's picked options lead
+                // the draft; in Revisar it is a normal message.
                 model.replyingTo = ask
+                if ask != nil, !prefill.isEmpty {
+                    model.draft = ComposerAsks.withChoice(model.draft, previous: askChoice, next: prefill)
+                    askChoice = prefill
+                }
                 askAway = true
                 composerFocused = true
             }, onsent: { ids in askSent.formUnion(ids) })
@@ -901,7 +926,7 @@ struct RoomView: View {
         }
     }
 
-    /// composer.agent-ask (web asks.ts composerAsks): your Claude's single-select asks that wait on you in this thread,
+    /// composer.agent-ask (web asks.ts composerAsks): your Claude's asks that wait on you in this thread,
     /// the oldest first, less those the card already sent.
     private var waitingAsks: [Message] {
         ComposerAsks.waiting(model.messages, thread: model.thread, me: model.me, members: model.members,

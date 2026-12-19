@@ -214,6 +214,13 @@ enum A11y {
         static let other = "composerAsk.other"
         static let count = "composerAsk.count"
         static let pill = "composerAsk.pill"
+        static let previous = "composerAsk.previous"
+        static let next = "composerAsk.next"
+        static let reviewTab = "composerAsk.reviewTab"
+        static let sendAll = "composerAsk.sendAll"
+        static let confirm = "composerAsk.confirm"
+        static func tab(_ id: Int) -> String { "composerAsk.tab.\(id)" }
+        static func reviewItem(_ id: Int) -> String { "composerAsk.reviewItem.\(id)" }
         static func option(_ i: Int) -> String { "composerAsk.option.\(i)" }
     }
 
