@@ -1064,7 +1064,8 @@ final class RoomModel {
 
     /// "Deletar thread" (web threadActions.ts `killThread`): no confirmation. The row goes at once and `epic.kill`
     /// goes to the room; the open thread leaves for main; "Thread deletada · Desfazer" for `undoWindow`. A refused one
-    /// comes back and says so. `via`: "menu" (the row's long press) or "header" (the open thread's ⋮).
+    /// comes back and says so. `via`: "menu" (the row's long press), "card" (the
+    /// thread card's, web ThreadCards) or "header" (the open thread's ⋮).
     func killThread(_ id: String, via: String) async {
         guard let epic = epics.first(where: { $0.id == id }), canKill(epic) else { return }
         killing.insert(id)
