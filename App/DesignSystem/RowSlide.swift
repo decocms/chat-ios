@@ -17,12 +17,13 @@ struct RowSlide: ViewModifier {
     }
 
     /// "Changed" (so animated) only for a new order of the same list: `.animation(_:value:)` plays when the value
-    /// differs from the last one, so another scope or rows only added at the end compare equal.
+    /// differs from the last one, so another scope or rows only added at (or dropped from) the end compare equal.
+    /// Symmetric, whichever side SwiftUI puts the old value on.
     private struct Order: Equatable {
         let ids: [String]
         let scope: String
         static func == (a: Self, b: Self) -> Bool {
-            a.scope != b.scope || b.ids.starts(with: a.ids)
+            a.scope != b.scope || a.ids.starts(with: b.ids) || b.ids.starts(with: a.ids)
         }
     }
 }
