@@ -5,9 +5,38 @@ enum RowAttention: Equatable {
     case mention, wait
 
     private static let tag = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#)
+    /// shared/inline/mention.ts LINK: `[@label](http…)`.
+    private static let link = try? NSRegularExpression(pattern: #"\[(@(?:[^\]\\\n]|\\.){1,64})\]\((https?://[^\s)]+)\)"#)
+
+    /// web shared/threadForYou.ts `mentionedIn`: who the message's refs name (as the server resolved them); with no refs
+    /// stored, a person link to the reader's uid (`[@label](https://chat.decocms.com/u/<uid>)`, whatever its label), or
+    /// an older message's @tags (the reader's @handle or email's local part).
+    static func mentions(_ line: Message, reader: String, handle: String?, uid: String?, origin: URL? = nil) -> Bool {
+        if let people = line.mentions { return people.contains(reader) }
+        let text = line.text
+        guard text.contains("@") else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        if let uid, !uid.isEmpty, text.contains("[@"), let link {
+            let ours = Set(["https://chat.decocms.com", origin.flatMap { u in u.host.map { "\(u.scheme ?? "https")://\($0)" + (u.port.map { ":\($0)" } ?? "") } }].compactMap { $0 })
+            for match in link.matches(in: text, range: range) {
+                guard let r = Range(match.range(at: 2), in: text), let url = URL(string: String(text[r])),
+                      let host = url.host, let scheme = url.scheme else { continue }
+                let at = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
+                if ours.contains(at), url.path == "/u/\(uid)" { return true }
+            }
+        }
+        let names = Set([handle, reader.split(separator: "@").first.map(String.init)].compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
+        guard let tag else { return false }
+        return tag.matches(in: text, range: range).contains { match in
+            guard let r = Range(match.range, in: text) else { return false }
+            let name = text[r].dropFirst().lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return names.contains(name)
+        }
+    }
 
     static func unanswered(_ messages: [Message], reader: String?, thread: String, room: String,
-                           waits: [Me.Wait], names: Set<String>, sendingThread: String?) -> [Int: Self] {
+                           waits: [Me.Wait], handle: String?, uid: String?, origin: URL? = nil,
+                           sendingThread: String?) -> [Int: Self] {
         guard let reader, !reader.isEmpty, sendingThread != thread else { return [:] }
         let pending = Set(waits.filter { $0.book_id == room }.map(\.ref))
         var marks: [Int: Self] = [:]
@@ -20,14 +49,8 @@ enum RowAttention: Equatable {
                   !line.reactions.values.contains(where: { $0.contains(reader) }) else { continue }
             if pending.contains("m\(line.id)") {
                 marks[line.id] = .wait
-            } else if line.text.contains("@"), let tag {
-                let text = line.text
-                let matches = tag.matches(in: text, range: NSRange(text.startIndex..., in: text))
-                if matches.contains(where: { match in
-                    guard let range = Range(match.range, in: text) else { return false }
-                    let name = text[range].dropFirst().lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-                    return names.contains(name)
-                }) { marks[line.id] = .mention }
+            } else if mentions(line, reader: reader, handle: handle, uid: uid, origin: origin) {
+                marks[line.id] = .mention
             }
         }
         return marks

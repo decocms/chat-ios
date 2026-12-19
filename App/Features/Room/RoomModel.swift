@@ -46,6 +46,8 @@ final class RoomModel {
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
     private(set) var receipts: [Receipt] = []
     private(set) var handles: [String: String] = [:]
+    /// email → users.uid (shared/room.ts `uids`): a person mention link (`/u/<uid>`) names the member with it.
+    private(set) var uids: [String: String] = [:]
     /// Agent placeholders still thinking: message id → note.
     private(set) var typing: [Int: String] = [:]
     /// A message's earlier versions, once asked for (chat.history).
@@ -378,6 +380,7 @@ final class RoomModel {
             acks = snapshot.acks ?? acks
             receipts = snapshot.receipts ?? receipts
             handles = snapshot.handles ?? handles
+            uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
             loaded = true
@@ -416,7 +419,7 @@ final class RoomModel {
             roomEpics = Self.patched(roomEpics, changed: changed, order: order)
         case let .online(online):
             self.online = online
-        case let .members(members, names, avatars, pending, invited, requests):
+        case let .members(members, names, avatars, pending, invited, requests, uids):
             // room-shell.access-lost: the member list no longer has you.
             if let me, loaded, !members.isEmpty, !members.contains(me) {
                 lost = true
@@ -425,6 +428,7 @@ final class RoomModel {
             self.members = members
             self.names.merge(names) { _, new in new }
             self.avatars.merge(avatars) { _, new in new }
+            if let uids { self.uids.merge(uids) { _, new in new } }
             self.pending = pending
             self.invited = invited
             self.requests = requests

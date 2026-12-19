@@ -612,7 +612,9 @@ struct RoomView: View {
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     let attention = RowAttention.unanswered(messages, reader: model.me, thread: model.thread,
                                                              room: model.book.id, waits: model.waits,
-                                                             names: richContext.me,
+                                                             handle: model.me.flatMap { model.handles[$0] },
+                                                             uid: model.me.flatMap { model.uids[$0] },
+                                                             origin: auth.origin,
                                                              sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil

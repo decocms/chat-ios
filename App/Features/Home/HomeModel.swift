@@ -160,8 +160,16 @@ final class HomeModel {
             state = .ready
         }
         if me == nil { state = .loading }
+        let armed = singleAlert?.armed == true
         do {
             let (fresh, raw) = try await api.meWithData()
+            // web personal.ts: a read that a "me" poke brought after the alert and that counts it confirms the alert,
+            // so the backstop does not read again; any other read drops the guess (an unrelated poke can remove it).
+            if let alert = singleAlert, armed, fresh.counts?[alert.room]?[alert.thread] == 1 {
+                singleAlert?.confirmed = true
+            } else {
+                singleAlert = nil
+            }
             me = fresh
             LocalCache.write("me.json", raw)
             state = .ready
@@ -302,7 +310,11 @@ final class HomeModel {
         socket.onEvent = { [weak self] event in
             guard let self else { return }
             switch event {
-            case .meChanged: scheduleLoad()
+            case .meChanged:
+                // web personal.ts `invalidated` / `observe`: a poke after the alert arms the next read to confirm it;
+                // one more poke after a confirmation brings the backstop back.
+                if singleAlert?.confirmed == true { singleAlert = nil } else { singleAlert?.armed = true }
+                scheduleLoad()
             case let .alert(book, unread):
                 // The red number and the chime come from the same notice (web personal-channel.ts onAlert).
                 guard book != Chime.openRoom else { break }
@@ -337,22 +349,31 @@ final class HomeModel {
     /// web personal.ts `alerted`: the backstop read when no "me" poke brings /api/me after an alert.
     nonisolated static let confirmMS: Double = 10000
     private var alertBackstop: Task<Void, Never>?
+    /// The one conversation an alert drew while its backstop waits (web personal.ts `singleAlert`): `armed` once a "me"
+    /// poke came after it, `confirmed` once that poke's read counted it. A second alert drops it.
+    private var singleAlert: (room: String, thread: String, armed: Bool, confirmed: Bool)?
 
     /// An alert said (room, thread) is unread for you now (web personal.ts `alerted`): it goes to the top of the DM
     /// list and Pra você at once (SentActivity, the same 30 s as a send) and its red number shows with the chime, not
     /// after the "me" poke and /api/me. The next /api/me read replaces it (the server writes the unread row before the
-    /// poke); without a poke, a read after CONFIRM_MS does. A server without `counts` gets no number until it reads.
+    /// poke); without a poke, a read after CONFIRM_MS does, unless a poke's read already counted this one alert. A server without `counts` gets no number until it reads.
     func alerted(room: String, thread: String) {
         SentActivity.shared.sent(room: room, thread: thread)
+        singleAlert = nil
         guard var current = me, var counts = current.counts, counts[room]?[thread] == nil else { return }
         counts[room, default: [:]][thread] = 1
         current.counts = counts
         me = current
         guard alertBackstop == nil else { return }
+        singleAlert = (room, thread, false, false)
         alertBackstop = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.confirmMS * 1_000_000))
             guard let self, !Task.isCancelled else { return }
             alertBackstop = nil
+            // A "me" poke's read already counted it (web: `confirmed`): no extra /api/me read.
+            let confirmed = singleAlert?.confirmed == true
+            singleAlert = nil
+            if confirmed { return }
             await load()
         }
     }

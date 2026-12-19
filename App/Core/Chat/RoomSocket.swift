@@ -17,7 +17,7 @@ enum RoomEvent: Equatable {
     /// brought back as unread.
     case threadFollow(dismissed: [String], unread: String?)
     case members(members: [String], names: [String: String], avatars: [String: Double],
-                 pending: [String], invited: [String], requests: [AccessRequest])
+                 pending: [String], invited: [String], requests: [AccessRequest], uids: [String: String]?)
     case doc(text: String, epic: String?)
     case docStale(epic: String?)
     case files([Attachment])
@@ -102,7 +102,8 @@ enum RoomEvent: Equatable {
                             avatars: decode([String: Double].self, params["avatars"]) ?? [:],
                             pending: decode([String].self, params["pending"]) ?? [],
                             invited: decode([String].self, params["invited"]) ?? [],
-                            requests: decode([AccessRequest].self, params["requests"]) ?? [])
+                            requests: decode([AccessRequest].self, params["requests"]) ?? [],
+                            uids: decode([String: String].self, params["uids"]))
         case "doc":
             let epic = params["epic"] as? String
             if params["stale"] as? Bool == true { return .docStale(epic: epic) }
