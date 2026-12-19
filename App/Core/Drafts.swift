@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// composer.drafts on disk: each room's drafts, thread → text, in the app's
 /// defaults, so leaving the room or closing the app brings them back. Cleared
@@ -17,9 +18,28 @@ enum Drafts {
         else { UserDefaults.standard.set(kept, forKey: prefix + room) }
     }
 
+    /// room-sidebar.draft-row: the thread's unsent draft on this device, on one line (web InboxRow `oneLine`), or nil.
+    static func line(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.isEmpty ? nil : line
+    }
+
     static func clearAll() {
         for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
             UserDefaults.standard.removeObject(forKey: key)
         }
+    }
+}
+
+extension Text {
+    /// room-sidebar.draft-row (web InboxRow.svelte `data-inbox-draft`): a pencil and "Rascunho:" in the warning color,
+    /// then the draft's line, in the place of the row's preview.
+    static func draft(_ line: String) -> Text {
+        Text(Image(systemName: "pencil")).foregroundColor(Theme.warning)
+            + Text(verbatim: " ")
+            + Text("Rascunho").fontWeight(.medium).foregroundColor(Theme.warning)
+            + Text(verbatim: ": ").fontWeight(.medium).foregroundColor(Theme.warning)
+            + Text(verbatim: line)
     }
 }

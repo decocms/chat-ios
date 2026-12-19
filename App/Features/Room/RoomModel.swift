@@ -141,6 +141,11 @@ final class RoomModel {
 
     func discardDraft(_ thread: String) { drafts[thread] = nil }
 
+    /// room-sidebar.draft-row: a thread's unsent draft as its row shows it; none for the open thread (web InboxList).
+    func draftLine(_ thread: String) -> String? {
+        thread == self.thread ? nil : Drafts.line(drafts[thread])
+    }
+
     private var byID: [Int: Message] = [:] { didSet { sorted = [:] } }
     /// Each thread's messages, sorted once per change: rows read them many times per redraw.
     @ObservationIgnored private var sorted: [String: [Message]] = [:]

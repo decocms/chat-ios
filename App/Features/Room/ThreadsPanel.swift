@@ -267,6 +267,7 @@ private struct ThreadRow: View {
     }
 
     private var preview: Text {
+        if let draft = model.draftLine(id) { return .draft(draft) }
         guard let last else { return Text(verbatim: fallback ?? "") }
         let text = Text(verbatim: " " + .strippingMarkdownForPreview(last.text))
         return Text(verbatim: "\(name(last)):").fontWeight(.medium) + text
