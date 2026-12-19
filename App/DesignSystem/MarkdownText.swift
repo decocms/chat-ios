@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 /// Markdown as blocks: paragraphs, headings by level, bullets and numbered
@@ -139,16 +140,44 @@ enum MarkdownBlock: Equatable {
         }
         for (range, label, url) in replacements.reversed() {
             var chip = AttributedString(" \(label) ")
-            // "Sala privada" is no link (web AppLinkChip.svelte: a span, muted, with a lock).
-            if let link = appLink(url), context.links[LinkResolution.key(link)] == .private {
+            let answer = appLink(url).flatMap { context.links[LinkResolution.key($0)] }
+            if answer == .private {
+                // "Sala privada" is no link (web AppLinkChip.svelte: a span, muted, with a lock).
                 chip.foregroundColor = Theme.mutedForeground
+                chip.backgroundColor = Theme.muted
+            } else if appLink(url) != nil {
+                // rich-text.app-links: the brand purple chip (web AppLinkChip.svelte bg-brand-purple/15
+                // text-brand-purple-text), with the author's photo or the room's mark in front (ChipMarks).
+                chip.link = url
+                chip.foregroundColor = Theme.brandPurpleText
+                chip.backgroundColor = Theme.brandPurpleChip
+                if let mark = answer?.mark {
+                    var lead = AttributedString(ChipMarks.placeholder)
+                    lead[ChipMarkKey.self] = mark
+                    chip = lead + chip
+                }
             } else {
                 chip.link = url
+                chip.backgroundColor = Theme.muted
             }
             chip.font = .body.weight(.medium)
-            chip.backgroundColor = Theme.muted
             out.replaceSubrange(range, with: chip)
         }
+    }
+
+    /// Rich text as one Text: a chip's mark (ChipMarkKey) becomes an inline picture, the rest stays as it is.
+    /// SwiftUI's Text can't hold a view in an AttributedString, but it can join a Text(Image) in the line.
+    @MainActor static func text(_ attributed: AttributedString) -> Text {
+        guard attributed.runs.contains(where: { $0[ChipMarkKey.self] != nil }) else { return Text(attributed) }
+        var text = Text(verbatim: "")
+        for run in attributed.runs {
+            if let mark = run[ChipMarkKey.self] {
+                text = text + ChipMarks.shared.text(mark)
+            } else {
+                text = text + Text(AttributedString(attributed[run.range]))
+            }
+        }
+        return text
     }
 
     static func chipLabel(_ url: URL, _ context: RichContext) -> String? {
@@ -168,7 +197,7 @@ enum MarkdownBlock: Equatable {
             return "📎 " + (context.files[file] ?? String(localized: "arquivo"))
         }
         // rich-text.app-links: where it goes, by name, once known (web AppLinkChip.svelte); the plain words meanwhile.
-        if let answer = appLink(url).flatMap({ context.links[LinkResolution.key($0)] }) { return answer.label }
+        if let answer = appLink(url).flatMap({ context.links[LinkResolution.key($0)] }) { return answer.words }
         if url.fragment?.hasPrefix("m") == true { return "↪ " + String(localized: "mensagem") }
         if let thread = link.thread { return "# " + (context.threads[thread] ?? String(localized: "thread")) }
         if link.roomID.hasPrefix("dm") { return "@ " + String(localized: "conversa") }
@@ -284,25 +313,25 @@ struct MarkdownText: View {
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .paragraph(text):
-                    Text(MarkdownBlock.inline(text, context: context))
+                    MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                 case let .bullet(text, marker, depth, task):
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(marker).foregroundStyle(Theme.mutedForeground)
                         if let task {
                             Image(systemName: task ? "checkmark.square.fill" : "square").foregroundStyle(task ? Theme.foreground : Theme.mutedForeground)
                         }
-                        Text(MarkdownBlock.inline(text, context: context))
+                        MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                             .strikethrough(task == true, color: Theme.mutedForeground)
                             .foregroundStyle(task == true ? Theme.mutedForeground : Theme.foreground)
                     }
                     .padding(.leading, CGFloat(depth) * 20)
                 case let .heading(text, level):
                     // Web: h1 20/28, h2 17/24, h3 15/24, weight 500, 12 above and below.
-                    Text(MarkdownBlock.inline(text, context: context))
+                    MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                         .font(.system(size: doc ? [20, 17, 15][level - 1] : 17, weight: .semibold))
                         .padding(.top, doc ? 6 : 0)
                 case let .quote(text):
-                    Text(MarkdownBlock.inline(text, context: context))
+                    MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                         .foregroundStyle(Theme.mutedForeground)
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2) }
@@ -319,6 +348,69 @@ struct MarkdownText: View {
         .lineSpacing(doc ? 6 : 3)  // web: chat 17/24; doc 15 on 24
         .foregroundStyle(Theme.foreground)
         .tint(Theme.link)
+    }
+}
+
+/// A chip's mark in rich text (rich-text.app-links), on the one character it stands for.
+enum ChipMarkKey: AttributedStringKey {
+    typealias Value = ChipMark
+    static let name = "decoChipMark"
+}
+
+/// The chips' marks as small pictures for a line of text: the photo once it loads (observed, so the line redraws), the
+/// face, initial or chat mark meanwhile, as Avatar and RoomIcon draw them. On the chip's purple, so the chip runs on.
+@MainActor @Observable
+final class ChipMarks {
+    static let shared = ChipMarks()
+    /// Stands for the mark in the text until `MarkdownBlock.text` puts the picture there.
+    nonisolated static let placeholder = "\u{FFFC}"
+
+    private var photos: [String: UIImage] = [:]
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var drawn: [String: CGImage] = [:]
+
+    func text(_ mark: ChipMark) -> Text {
+        let path = mark.path
+        var photo: UIImage?
+        if let path {
+            photo = photos[path] ?? RemoteImages.shared.cached(path)
+            if photo == nil, !asked.contains(path) {
+                asked.insert(path)
+                Task { if let image = await RemoteImages.shared.load(path) { photos[path] = image } }
+            }
+        }
+        let font = UIFont.preferredFont(forTextStyle: .body)
+        let key = "\(mark)|\(photo != nil)|\(font.lineHeight)"
+        let image = drawn[key] ?? draw(mark, photo: photo, height: font.lineHeight)
+        drawn[key] = image
+        guard let image else { return Text(verbatim: "") }
+        return Text(Image(decorative: image, scale: 3)).baselineOffset(font.descender)
+    }
+
+    /// Web AppLinkChip: a 16 pt avatar (size 2xs) with the chip's 6 pt padding before it, as tall as the line.
+    private func draw(_ mark: ChipMark, photo: UIImage?, height: CGFloat) -> CGImage? {
+        let size: CGFloat = 16
+        let face = Group {
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                switch mark {
+                case .chat: Image("Mark").resizable().scaledToFit()
+                case let .person(email, _):
+                    let face = Generated.Face(email)
+                    Canvas { context, size in face.draw(&context, size: size) }
+                case let .room(_, title, _):
+                    let marble = Generated.Marble(title)
+                    Canvas { context, size in marble.draw(&context, size: size) }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: mark.round ? size / 2 : size * 0.3))
+        let view = face.padding(.leading, 6).frame(height: height).background(Theme.brandPurpleChip)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 3
+        return renderer.cgImage
     }
 }
 
@@ -379,7 +471,7 @@ private struct TableBlock: View {
     }
 
     private func cell(_ text: String, head: Bool) -> some View {
-        Text(MarkdownBlock.inline(text, context: context))
+        MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
             .fontWeight(head ? .semibold : .regular)
             .frame(minWidth: 60, maxWidth: 260, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 8)
