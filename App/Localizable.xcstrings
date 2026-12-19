@@ -3367,6 +3367,16 @@
         }
       }
     },
+    "Nenhuma DM ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No DMs yet."
+          }
+        }
+      }
+    },
     "Nenhuma conversa com “%@”.": {
       "localizations": {
         "en": {

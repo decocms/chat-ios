@@ -53,6 +53,20 @@ struct HomeView: View {
                     .tabItem { Label("Conversas", image: tab == .chats ? "TabRoomsFill" : "TabRooms") }
                     .tag(HomeTab.chats)
                     .badge(model.unreadCount)
+                // DMs: your DMs and groups, apart from the rooms (web #1489, Dex). A chat bubble, an outline when the tab
+                // is not open and filled when it is, as the web's; the bar would fill it, so its variant is pinned. Its
+                // number is the DMs and groups with news.
+                chats
+                    .tabItem {
+                        Label {
+                            Text("DMs")
+                        } icon: {
+                            Image(systemName: tab == .dms ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+                                .environment(\.symbolVariants, .none)
+                        }
+                    }
+                    .tag(HomeTab.dms)
+                    .badge(model.unreadConversations)
                 forYou
                     .tabItem { Label("Pra você", image: tab == .forYou ? "TabThreadsFill" : "TabThreads") }
                     .tag(HomeTab.forYou)
@@ -136,7 +150,7 @@ struct HomeView: View {
 
     /// The tab bar's places (WhatsApp's, without Ligações: the app has calls in a room but no call log), after your
     /// Inbox. The raw values are the web's names (Threads, Salas), kept on this device as `home.tab`.
-    enum HomeTab: String, Hashable { case inbox, chats = "rooms", forYou = "threads", you }
+    enum HomeTab: String, Hashable { case inbox, chats = "rooms", dms, forYou = "threads", you }
     @State private var tab = HomeTab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "")
         .flatMap { $0 == .inbox ? nil : $0 } ?? .chats
 
@@ -153,6 +167,9 @@ struct HomeView: View {
 
     private func syncFilter() {
         model.filter = tab == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+        model.kind = tab == .dms ? .dms : .rooms
+        // Folders are your rooms': none narrows the DMs.
+        if tab == .dms { model.folder = nil }
     }
 
     /// Opens your Inbox room (POST /api/smart-inbox, which also asks your agents for the day's review), or its
@@ -282,7 +299,7 @@ struct HomeView: View {
             }
             .frame(height: 44)
 
-            Text("Conversas")
+            Text(model.kind == .dms ? "DMs" : "Conversas")
                 .font(.system(size: 34, weight: .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
@@ -307,11 +324,14 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     chip(Text("Todas"), count: nil, on: model.filter == .all && model.folder == nil) { model.filter = .all; model.folder = nil }
                         .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.all.rawValue))
-                    chip(Text("Não lidas"), count: model.unreadCount > 0 ? model.unreadCount : nil, on: model.filter == .unread) {
+                    let unread = model.kind == .dms ? model.unreadConversations : model.unreadCount
+                    chip(Text("Não lidas"), count: unread > 0 ? unread : nil, on: model.filter == .unread) {
                         model.filter = .unread; model.folder = nil
                     }
                     .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.unread.rawValue))
-                    // navigation.reorder: newest first, or your own order with folders.
+                    // navigation.reorder: newest first, or your own order with folders. Your rooms only: the DMs have
+                    // their own order (unread first) and no folders.
+                    if model.kind == .rooms {
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
                             .font(.system(size: 15, weight: .medium))
@@ -335,6 +355,7 @@ struct HomeView: View {
                             model.filter = .all; model.folder = folder.id
                         }
                         .accessibilityIdentifier(A11y.Home.folderChip(folder.id))
+                    }
                     }
                 }
             }
@@ -408,7 +429,7 @@ struct HomeView: View {
     private var list: some View {
         List {
             waiting
-            if model.filter == .all, model.folder == nil, model.query.isEmpty, !organizing {
+            if model.kind == .rooms, model.filter == .all, model.folder == nil, model.query.isEmpty, !organizing {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
                 NavigationLink(value: HomeScreen.archived) {
                     HStack(spacing: 12) {
@@ -449,7 +470,9 @@ struct HomeView: View {
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if model.shown.isEmpty, model.searchResult == nil, model.me?.invites?.isEmpty ?? true {
-                Text(model.query.isEmpty ? String(localized: "Tudo lido.") : String(localized: "Nenhuma conversa com “\(model.query)”."))
+                Text(!model.query.isEmpty ? String(localized: "Nenhuma conversa com “\(model.query)”.")
+                     : model.kind == .dms && model.conversations.isEmpty ? String(localized: "Nenhuma DM ainda.")
+                     : String(localized: "Tudo lido."))
                     .font(.subheadline).foregroundStyle(Theme.mutedForeground)
             }
         }
@@ -459,7 +482,7 @@ struct HomeView: View {
 
     /// Long press on a room (navigation.room-menu).
     /// Your order with folders shows when nothing narrows the list.
-    private var showsRail: Bool { model.order == .mine && model.filter == .all && model.folder == nil && model.query.isEmpty }
+    private var showsRail: Bool { model.kind == .rooms && model.order == .mine && model.filter == .all && model.folder == nil && model.query.isEmpty }
 
     private func roomLink(_ book: Book, inFolder: Bool = false) -> some View {
         NavigationLink(value: RoomLink(roomID: book.id)) {
@@ -482,7 +505,7 @@ struct HomeView: View {
     }
 
     /// navigation.reorder + navigation.folders: rooms and folders in your
-    /// order (drag a row, or Mover…), then your DMs, newest first.
+    /// order (drag a row, or Mover…). DMs and groups are the DMs tab.
     @ViewBuilder private var rail: some View {
         ForEach(Rail.entries(model.me)) { entry in
             switch entry {
@@ -513,8 +536,6 @@ struct HomeView: View {
             shape.move(fromOffsets: from, toOffset: to)
             Task { await model.saveRail(shape) }
         } : nil)
-        // dms.group: group conversations go with the DMs, never on the rail.
-        ForEach(model.rooms.filter(\.isConversation)) { book in roomLink(book) }
     }
 
     @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {

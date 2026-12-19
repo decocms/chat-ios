@@ -41,6 +41,9 @@ final class HomeModel {
     /// Whether one of your Claudes is connected ("Seu agent", user-center.box).
     private(set) var agentConnected: Bool?
     var filter: Filter = .all
+    /// The tab bar's two lists (web `chatListOf`, decocms/chat#1489): Conversas (your rooms) or DMs (your DMs and groups).
+    enum Kind { case rooms, dms }
+    var kind: Kind = .rooms
     /// A folder's chip: only that folder's rooms.
     var folder: String?
     var order = Order(rawValue: UserDefaults.standard.string(forKey: "home.order") ?? "") ?? .recent {
@@ -68,7 +71,24 @@ final class HomeModel {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    var unreadCount: Int { rooms.filter { $0.unread != .none }.count }
+    /// Conversas: your rooms. DMs, groups and chat's channel are the DMs tab; your Inbox is the bar's Inbox, in neither.
+    var roomsOnly: [Book] { rooms.filter { !$0.isConversation && !SmartInbox.isID($0.id) } }
+
+    /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), unread first, then newest
+    /// (web `conversationOrder`).
+    var conversations: [Book] {
+        rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }
+            .sorted { a, b in
+                let ua = a.unread != .none, ub = b.unread != .none
+                return ua != ub ? ua : a.updatedAt > b.updatedAt
+            }
+    }
+
+    /// Conversas' number: the rooms with news.
+    var unreadCount: Int { roomsOnly.filter { $0.unread != .none }.count }
+
+    /// The DMs tab's number: how many DMs and groups have something unread (web `unreadConversations`).
+    var unreadConversations: Int { conversations.filter { $0.unread != .none }.count }
 
     /// Pra você's number.
     var waitingCount: Int { me?.unreadThreads ?? 0 }
@@ -76,7 +96,7 @@ final class HomeModel {
     /// The search narrows by title (accents and case ignored, as the web's `fold`).
     var shown: [Book] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return rooms.filter { book in
+        return (kind == .dms ? conversations : roomsOnly).filter { book in
             (filter != .unread || book.unread != .none)
                 && (folder == nil || book.railFolder == folder)
                 && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
