@@ -760,7 +760,8 @@ struct RoomView: View {
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
-                            onJoinCall: startCall
+                            onJoinCall: startCall,
+                            onDeclineCall: declineCall
                         )
                         // chat.optimistic-send: dimmed until the room's copy takes its place; nothing to act on yet.
                         .opacity(outgoing == nil ? 1 : 0.55)
@@ -1346,6 +1347,14 @@ struct RoomView: View {
     }
 
     private func startCall() { joinCall(record: true) }
+    /// chat.call-lines: Recusar on the ringing line — RingCard's decline when the ring came on /ws-me, else the same
+    /// call (web createCallApi().decline(room)).
+    private func declineCall() {
+        Task {
+            if CallHub.shared.ring?.room == model.book.id { await CallHub.shared.decline(auth: auth) }
+            else { try? await api.callDecline(model.book.id) }
+        }
+    }
 
     private func joinCall(record: Bool) {
         Task {

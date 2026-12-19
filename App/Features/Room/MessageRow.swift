@@ -75,7 +75,11 @@ struct MessageRow: View {
     var onEmoji: () -> Void = {}
     var onForward: () -> Void = {}
     var onJoinCall: () -> Void = {}
+    /// chat.call-lines: "Recusar" on the line of a DM's call that rings you.
+    var onDeclineCall: () -> Void = {}
     @State private var confirmDelete = false
+    /// The ring ends at its time even when no word comes (web CallLine.svelte `now`).
+    @State private var ringNow = Date().timeIntervalSince1970 * 1000
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -83,7 +87,7 @@ struct MessageRow: View {
 
     var body: some View {
         if message.tag == "call" {
-            callLine
+            if let ring = callRinging { ringingLine(ring) } else { callLine }
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
             // Reminders and notices from chat: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
@@ -648,6 +652,58 @@ struct FileChip: View {
 }
 
 extension MessageRow {
+    /// The call is on: its line still says "iniciou" and someone (not the recorder) is in it (web CallLine.svelte `on`).
+    private var callOn: Bool {
+        CallPlan.isOngoing(message.text) && model.callPeers.contains { !$0.isRecorder }
+    }
+
+    /// web CallLine.svelte `ring`: the room's ring is to me, from this line's author, not over yet, and the call is on.
+    private var callRinging: CallRing? {
+        guard let ring = model.callRing, let me = model.me, ring.to == me, ring.from == message.author,
+              ring.until > ringNow, callOn else { return nil }
+        return ring
+    }
+
+    /// chat.call-lines (web CallLine.svelte data-call-ringing): while a DM's call rings you, its line is the ringing
+    /// block: the caller's face pulsing, the name, "Ligando para você…", then Recusar and Atender (Atender joins, as
+    /// "Entrar na call" does).
+    private func ringingLine(_ ring: CallRing) -> some View {
+        HStack(spacing: 12) {
+            Avatar(email: ring.from, name: model.displayName(ring.from), photoVersion: model.avatars[ring.from], size: 40)
+                .phaseAnimator(reduceMotion ? [1.0] : [1.0, 0.5]) { face, opacity in face.opacity(opacity) } animation: { _ in
+                    .easeInOut(duration: 1)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.displayName(ring.from)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                Text("Ligando para você…").font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onDeclineCall) {
+                Image(systemName: "phone.down.fill").font(.system(size: 16)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(Theme.destructive))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Recusar").accessibilityIdentifier(A11y.Call.lineDecline(message.id))
+            Button(action: onJoinCall) {
+                Image(systemName: "phone.fill").font(.system(size: 16)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(Theme.success))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Atender").accessibilityIdentifier(A11y.Call.lineAnswer(message.id))
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+        .padding(.horizontal, 12).padding(.top, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Call.ringing(message.id))
+        .task(id: ring.until) {
+            let wait = ring.until - Date().timeIntervalSince1970 * 1000 + 50
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000)) }
+            if !Task.isCancelled { ringNow = Date().timeIntervalSince1970 * 1000 }
+        }
+    }
+
     /// chat.call-lines (web CallLine.svelte): a phone on green (grey when nobody answered), who and what, the time; and
     /// Entrar while the call is on and you're not in it.
     private var callLine: some View {
@@ -684,7 +740,9 @@ extension MessageRow {
             return mine ? Text("\(name(model.members.first { $0 != message.author } ?? "")) não atendeu.")
                 : Text("Você perdeu uma call de \(name(message.author)).")
         }
-        let started = mine ? Text("Você iniciou uma call.") : Text("\(name(message.author)) iniciou uma call.")
+        // "Você" in bold too, as web bolds whoever started it.
+        let starter = mine ? Text("Você").fontWeight(.medium).foregroundStyle(Theme.foreground) : name(message.author)
+        let started = Text("\(starter) iniciou uma call.")
         guard !CallPlan.isOngoing(message.text) else { return started }
         guard let range = message.text.range(of: #"\d+ min"#, options: .regularExpression) else { return Text(verbatim: message.text) }
         return started + Text(verbatim: " · ") + Text("Call de \(String(message.text[range]))")
