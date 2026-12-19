@@ -104,6 +104,8 @@ enum A11y {
         static func join(_ id: String) -> String { "home.join.\(id)" }
         static func searchThread(_ id: String) -> String { "home.searchThread.\(id)" }
         static func searchMessage(_ id: Int) -> String { "home.searchMessage.\(id)" }
+        /// A pasted link's row on top of the search (navigation.search-paste-link).
+        static let searchLink = "home.searchLink"
         static func invite(_ id: String) -> String { "home.invite.\(id)" }
         /// The home's notices under the search (web #1484): Entrar and ✕ on an invite, a company room's card and Entrar,
         /// "Ver todos (N)" and "Salas da empresa · Ver todas (N)".

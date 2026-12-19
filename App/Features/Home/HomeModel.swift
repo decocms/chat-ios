@@ -118,6 +118,8 @@ final class HomeModel {
     /// The search narrows by title (accents and case ignored, as the web's `fold`).
     var shown: [Book] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        // A pasted link is the search's one row (pastedLink): its text narrows nothing.
+        if pastedLink != nil { return [] }
         return (kind == .dms ? conversations : roomsOnly).filter { book in
             (filter != .unread || book.unread != .none)
                 && (folder == nil || book.railFolder == folder)
@@ -411,10 +413,23 @@ final class HomeModel {
 
     // MARK: Search (navigation.search)
 
+    /// A pasted link to a room of this app (navigation.search-paste-link): the search's one row, over everything, that
+    /// opens the room, thread, message, doc, file or app it points to. Its text is not searched.
+    var pastedLink: RoomLink? { Self.linkTarget(query) }
+
+    /// web app-navigation/search.ts `linkTarget`: text with no spaces that is a link to a room of this app (RoomLink's
+    /// origins), with or without the scheme. nil for other text: that is a search.
+    nonisolated static func linkTarget(_ query: String) -> RoomLink? {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        let href = text.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil ? text : "https://" + text
+        return URL(string: href).flatMap(RoomLink.init)
+    }
+
     private func scheduleSearch() {
         searchTask?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { searchResult = nil; return }
+        guard q.count >= 2, pastedLink == nil else { searchResult = nil; return }
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }

@@ -1011,6 +1011,16 @@
         }
       }
     },
+    "Abrir este link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this link"
+          }
+        }
+      }
+    },
     "Aceitar": {
       "localizations": {
         "en": {

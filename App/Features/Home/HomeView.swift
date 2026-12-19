@@ -399,6 +399,7 @@ struct HomeView: View {
 
     private var list: some View {
         List {
+            if let link = model.pastedLink { pastedLinkRow(link) }
             waiting
             if model.kind == .rooms, model.filter == .all, model.folder == nil, model.query.isEmpty, !organizing {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
@@ -442,7 +443,7 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
-            if model.shown.isEmpty, model.searchResult == nil, model.me?.invites?.isEmpty ?? true {
+            if model.shown.isEmpty, model.searchResult == nil, model.pastedLink == nil, model.me?.invites?.isEmpty ?? true {
                 Text(!model.query.isEmpty ? String(localized: "Nenhuma conversa com “\(model.query)”.")
                      : model.kind == .dms && model.conversations.isEmpty ? String(localized: "Nenhuma DM ainda.")
                      : String(localized: "Tudo lido."))
@@ -451,6 +452,27 @@ struct HomeView: View {
         }
         .refreshable { await model.load() }
         .accessibilityIdentifier(A11y.Home.list)
+    }
+
+    /// A pasted link's one row (navigation.search-paste-link, web SearchPalette.svelte `linkRow`): the room's name when
+    /// you know it, else "Abrir este link" and the link.
+    private func pastedLinkRow(_ link: RoomLink) -> some View {
+        let book = model.me?.books.first { $0.id == link.roomID }
+        return Section("Link") {
+            Button { open(link) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "link").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.body)
+                            .foregroundStyle(Theme.foreground).lineLimit(1)
+                        Text(book != nil ? String(localized: "Abrir este link") : model.query.trimmingCharacters(in: .whitespacesAndNewlines))
+                            .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            }
+            .accessibilityIdentifier(A11y.Home.searchLink)
+        }
+        .listRowBackground(Theme.background)
     }
 
     /// Long press on a room (navigation.room-menu).
