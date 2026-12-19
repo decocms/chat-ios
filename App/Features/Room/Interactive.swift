@@ -8,7 +8,6 @@ struct ChoicesView: View {
     let message: Message
     let choices: Choices
     let model: RoomModel
-    @State private var confirming: String?
 
     var body: some View {
         let answer = model.answer(to: message)
@@ -17,7 +16,9 @@ struct ChoicesView: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(choices.options, id: \.self) { option in
                 Button {
-                    if message.isPermissionAsk { confirming = option } else { model.pick(option, on: message) }
+                    // One click, no confirmation (web PermissionAsk.svelte select(), Gimenes #7427, #7430):
+                    // Aprovar and Negar answer at once.
+                    if message.isPermissionAsk { Task { await model.answerNow(option, to: message) } } else { model.pick(option, on: message) }
                 } label: {
                     HStack {
                         Text(option).font(.subheadline.weight(.medium))
@@ -44,12 +45,6 @@ struct ChoicesView: View {
             } else if !canAnswer, answer == nil {
                 Text("esperando \(model.displayName(message.author))").font(.caption).foregroundStyle(Theme.mutedForeground)
             }
-        }
-        .confirmationDialog(confirming == "Aprovar" ? "Aprovar o pedido?" : "Negar o pedido?",
-                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            titleVisibility: .visible, presenting: confirming) { option in
-            Button(option, role: option == "Negar" ? .destructive : nil) { Task { await model.answerNow(option, to: message) } }
-                .accessibilityIdentifier(A11y.Interactive.confirm)
         }
     }
 }

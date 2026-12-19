@@ -228,7 +228,6 @@ enum A11y {
     }
 
     enum Interactive {
-        static let confirm = "interactive.confirm"
         static let history = "interactive.history"
         static let pollQuestion = "interactive.pollQuestion"
         static let pollPost = "interactive.pollPost"
