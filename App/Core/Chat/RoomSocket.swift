@@ -201,6 +201,9 @@ final class RoomSocket {
     /// Every event, and `connected(false)` while the socket is down.
     var onEvent: (RoomEvent) -> Void = { _ in }
     var onConnected: (Bool) -> Void = { _ in }
+    /// navigation.room-cache: the resume point of the room this socket already has (a reconnect, a copy from the
+    /// device), sent on each upgrade (since/at/eh/rev, chat shared/replica/sync.ts `resumeOf`); empty = read it whole.
+    var resume: (() -> [(String, String)])?
 
     /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
     /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
@@ -286,7 +289,9 @@ final class RoomSocket {
         var backoff: UInt64 = 1
         while !Task.isCancelled {
             do {
-                var request = URLRequest(url: lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)"))
+                var target = lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)")
+                for (name, value) in resume?() ?? [] { target = target.appendingQuery(name, value) }
+                var request = URLRequest(url: target)
                 request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
                 let task = session.webSocketTask(with: request)
                 self.task = task

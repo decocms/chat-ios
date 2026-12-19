@@ -588,6 +588,18 @@ struct RoomSnapshot: Codable, Equatable {
     var receipts: [Receipt]?
     var handles: [String: String]?
     var uids: [String: String]?
+    /// The newest message `counts` knows (shared/room.ts `countsAt`): `full` is checked against it on a resume.
+    var countsAt: Int?
+    /// The resume point (navigation.room-cache, chat src/book.ts `resumeOf`): when this state was built, the hash of
+    /// its threads and the room's change-log position. Sent back on the next open so the room sends only what changed.
+    /// A copy saved before these existed has none of them and reads the room whole.
+    var at: Double?
+    var eh: String?
+    var rev: Int?
+    /// This state is a resume: only what changed since the app's rev (merged, not replaced).
+    var resume: Bool?
+    /// A resume whose threads did not change: `epics` came empty, keep the room's.
+    var epicsSame: Bool?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
          epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
