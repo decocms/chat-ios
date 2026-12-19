@@ -301,6 +301,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// The kind of agent that posted it ("webhook" for a thread's webhook), and its `a_` id (the hook's picture).
     var agentKind: String? = nil
     var agentID: String? = nil
+    /// Who it mentions, as the server resolved them (shared/room.ts MessageRefs `people`, emails). Nil: an older message
+    /// with no refs stored. Cached on disk as the plain list under the same key.
+    var mentions: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -311,6 +314,12 @@ struct Message: Codable, Equatable, Identifiable {
         case sentVia = "sent_via"
         case agentKind = "agent_kind"
         case agentID = "agent_id"
+        case mentions = "refs"
+    }
+
+    private struct Refs: Decodable {
+        struct Person: Decodable { let email: String }
+        let people: [Person]
     }
 
     /// This app, as `sent_via` on each message it sends.
@@ -390,6 +399,8 @@ struct Message: Codable, Equatable, Identifiable {
         sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
         agentKind = (try? c.decodeIfPresent(String.self, forKey: .agentKind)) ?? nil
         agentID = (try? c.decodeIfPresent(String.self, forKey: .agentID)) ?? nil
+        mentions = ((try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil).map { $0.people.map(\.email) }
+            ?? ((try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? nil)
     }
 
     /// The options of an agent's question (chat-interactive.choices).
@@ -575,6 +586,7 @@ struct RoomSnapshot: Codable, Equatable {
     var acks: [Ack]?
     var receipts: [Receipt]?
     var handles: [String: String]?
+    var uids: [String: String]?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
          epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
