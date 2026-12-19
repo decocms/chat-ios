@@ -7212,7 +7212,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The thread has new messages. Open the thread and try again."
+            "value": "There are new messages. Open the thread and try again."
           }
         }
       }
@@ -7222,7 +7222,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't dismiss the notifications. Try again."
+            "value": "Couldn't dismiss notifications. Try again."
+          }
+        }
+      }
+    },
+    "Notificações dispensadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications dismissed"
           }
         }
       }

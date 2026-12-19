@@ -669,6 +669,9 @@ struct InboxThread: Decodable, Equatable, Identifiable {
     var creator_agent: Agent? = nil
     var last: Last? = nil
     let ts: Double
+    /// Your follow's revision (src/forYou.ts `follow_revision`): a dismissal and its undoing (a new mention) each
+    /// raise it. Nil: never dismissed.
+    var follow_revision: Int? = nil
     var id: String { "\(book_id)/\(thread)" }
 }
 

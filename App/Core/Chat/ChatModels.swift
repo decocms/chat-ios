@@ -554,6 +554,8 @@ struct RoomSnapshot: Codable, Equatable {
     var avatars: [String: Double]?
     /// Threads with a line you haven't seen.
     var unread: [String]?
+    /// Threads you said "Não tenho interesse" to (Book.dismissedThreads): no unread, and no "Não tenho interesse".
+    var dismissedThreads: [String]?
     /// Why open threads are relevant to the viewer, including unloaded messages.
     var forYou: [String: [String]]?
     /// Threads sent whole: no older page to ask for.

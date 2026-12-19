@@ -476,6 +476,8 @@ enum A11y {
         static let renameSave = "room.renameSave"
         static let reorder = "room.reorder"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
+        /// The thread list's long-press "Não tenho interesse" (web ThreadMenu `data-thread-menu-dismiss`).
+        static func threadDismiss(_ epic: String) -> String { "room.threadDismiss.\(epic)" }
         static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }
         static func threadDone(_ epic: String) -> String { "room.threadDone.\(epic)" }
         /// The thread list's long-press "Copiar link da thread" (the room's 🔗 chip, `threadLink`, has the same label).

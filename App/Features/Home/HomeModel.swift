@@ -32,9 +32,10 @@ final class HomeModel {
     private(set) var threads: [InboxThread] = []
     private(set) var inboxNext: String?
     private(set) var inboxState: State = .loading
-    /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`): gone from Pra você at once,
-    /// and kept out after the room says yes (the server drops them from its next reads).
-    private(set) var dismissed: Set<String> = []
+    /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`), with the thread's
+    /// `follow_revision` when you did: gone from Pra você at once, and kept out after the room says yes until a read
+    /// brings the thread back with a newer revision (a new mention restores it on the server, web `confirmFollowing`).
+    private(set) var dismissals: [String: Int] = [:]
     /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
     var dismissNotice: String?
     /// Counts the reads of the first page: a page asked for before the last one is dropped.
@@ -91,7 +92,7 @@ final class HomeModel {
     /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
     /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(threads.filter { !dismissed.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        ConversationOrder.sorted(threads.filter { dismissals[$0.id] == nil }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
     /// Conversas' number: the rooms with news.
@@ -208,7 +209,8 @@ final class HomeModel {
     /// `thread.dismiss`, with what you saw there (`seenID`, web `inboxDismissSeenId`). The row goes at once; if the room
     /// says no it comes back, with why.
     func dismiss(_ item: InboxThread, seenID: Int, auth: AuthModel) async {
-        guard dismissed.insert(item.id).inserted else { return }
+        guard dismissals[item.id] == nil else { return }
+        dismissals[item.id] = item.follow_revision ?? 0
         do {
             if !Self.usesSampleData {
                 let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -217,7 +219,7 @@ final class HomeModel {
             }
             await load()
         } catch {
-            dismissed.remove(item.id)
+            dismissals[item.id] = nil
             if case let SocketError.refused(reason, _) = error, reason == "thread changed" {
                 dismissNotice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
             } else {
@@ -237,6 +239,7 @@ final class HomeModel {
             let page = try await inboxPage(limit: min(Self.pageMax, max(Self.pageSize, threads.count)), cursor: nil)
             guard read == inboxRead else { return }
             threads = InboxThread.joined([], page.threads)
+            following(page.threads)
             inboxNext = page.next
             inboxState = .ready
         } catch is CancellationError {
@@ -255,6 +258,7 @@ final class HomeModel {
             let page = try await inboxPage(limit: Self.pageSize, cursor: cursor)
             guard read == inboxRead else { return }
             threads = InboxThread.joined(threads, page.threads)
+            following(page.threads)
             inboxNext = page.next
         } catch is CancellationError {
         } catch {
@@ -262,6 +266,16 @@ final class HomeModel {
             guard !Task.isCancelled, read == inboxRead, threads.isEmpty else { return }
             inboxNext = nil
             inboxState = .failed(error.localizedDescription)
+        }
+    }
+
+    /// A thread you dismissed here that a read lists again with a newer `follow_revision` was brought back (someone
+    /// mentioned you again; the server restores it, src/book.ts): it shows again (web ApplicationInbox
+    /// `confirmFollowing`). The server lists only the threads you follow, so the same revision is the dismissal not
+    /// yet synced, and stays hidden.
+    private func following(_ rows: [InboxThread]) {
+        for row in rows {
+            if let at = dismissals[row.id], (row.follow_revision ?? 0) > at { dismissals[row.id] = nil }
         }
     }
 

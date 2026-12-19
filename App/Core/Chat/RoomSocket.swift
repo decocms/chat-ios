@@ -13,6 +13,9 @@ enum RoomEvent: Equatable {
     /// `order` is the whole list's order; a thread not in it is gone (deleted, or killed).
     case epicsPatch(changed: [Epic], order: [String])
     case online([String])
+    /// Your follows changed (shared/events.ts threadFollow): the threads you dismissed, and one a new mention
+    /// brought back as unread.
+    case threadFollow(dismissed: [String], unread: String?)
     case members(members: [String], names: [String: String], avatars: [String: Double],
                  pending: [String], invited: [String], requests: [AccessRequest])
     case doc(text: String, epic: String?)
@@ -89,6 +92,9 @@ enum RoomEvent: Equatable {
             return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order)
         case "online":
             return decode([String].self, params["online"]).map(RoomEvent.online)
+        case "threadFollow":
+            return .threadFollow(dismissed: decode([String].self, params["dismissed"]) ?? [],
+                                 unread: params["unread"] as? String)
         case "members":
             return .members(members: decode([String].self, params["members"]) ?? [],
                             names: decode([String: String].self, params["names"]) ?? [:],

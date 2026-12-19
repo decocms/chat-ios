@@ -32,10 +32,22 @@ struct InboxRequest {
     }
 
     /// What you saw when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message (0 when it has
-    /// none), else the thread's last line.
-    static func seenID(_ item: InboxThread, _ request: Self?) -> Int {
+    /// none), else the thread's last line. A thread of yours that only waits to be closed or stood still (web waitAsk's
+    /// "close" and "stale" asks) has an ask with no message: 0, as on the web.
+    static func seenID(_ item: InboxThread, _ request: Self?, waits: [Me.Wait]) -> Int {
         if let request { return request.messageID ?? 0 }
+        if waits.contains(where: { $0.book_id == item.book_id && $0.thread == item.thread && urgentThreadWait($0) }) {
+            return 0
+        }
         return item.last?.id ?? 0
+    }
+
+    /// shared/threadWait.ts `urgentThreadWait`: an `e` wait (a thread you own, text `status|done/total`) that is ready
+    /// to close (status review) or that @vibe called stale (author "ai").
+    static func urgentThreadWait(_ wait: Me.Wait) -> Bool {
+        guard wait.ref.hasPrefix("e"), let text = wait.text,
+              let match = text.wholeMatch(of: /(todo|doing|review)\|\d+\/\d+/) else { return false }
+        return match.1 == "review" || wait.author == "ai"
     }
 
     /// The ask in words: a broadcast's wait text is machine-readable (`mode|due`), so it reads as its label
@@ -77,7 +89,7 @@ struct InboxList<Header: View>: View {
                         if let request {
                             Button(request.next) { open(item, request.messageID) }
                         }
-                        Button { dismiss(item, InboxRequest.seenID(item, request)) } label: {
+                        Button { dismiss(item, InboxRequest.seenID(item, request, waits: model.me?.waits ?? [])) } label: {
                             Label("Não tenho interesse", systemImage: "bell.slash")
                         }
                         .accessibilityIdentifier(A11y.Inbox.dismiss)
