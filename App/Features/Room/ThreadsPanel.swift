@@ -47,6 +47,9 @@ struct ThreadsPanel: View {
             Segmented(tab: $tab, count: { rows($0).count })
                 .padding(.horizontal, 16).padding(.vertical, 8)
             List {
+                if model.mutationError != nil {
+                    MutationStatus(model: model).listRowBackground(Theme.background).listRowSeparator(.hidden)
+                }
                 Button { open(RoomModel.main) } label: {
                     ThreadRow(model: model, title: model.title, last: last[RoomModel.main], at: nil,
                               fallback: String(localized: "Conversa principal"), unread: unread(RoomModel.main),
@@ -323,18 +326,33 @@ struct SuggestionPreview: View {
             Text(suggestion.title).font(.title3.weight(.bold))
             if let why = suggestion.why { Text(why).foregroundStyle(Theme.mutedForeground) }
             ForEach(suggestion.tasks, id: \.self) { Label($0, systemImage: "circle") }
+            MutationStatus(model: model)
             Spacer()
             HStack {
-                Button("Descartar") { Task { await model.answer(suggestion, accept: false); close() } }
+                Button("Descartar") { Task { if await model.answer(suggestion, accept: false) { close() } } }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier(A11y.Room.suggestionDismiss)
                 Spacer()
-                Button("Pedir pro meu agent") { Task { await model.answer(suggestion, accept: true); close() } }
+                Button("Pedir pro meu agent") { Task { if await model.answer(suggestion, accept: true) { close() } } }
                     .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
                     .accessibilityIdentifier(A11y.Room.suggestionAccept)
             }
         }
         .padding(24)
         .presentationDetents([.medium])
+    }
+}
+
+/// A refused thread or suggestion change's error (web room-sidebar/MutationStatus.svelte): the change itself already
+/// rolled back; this stays until the next change.
+struct MutationStatus: View {
+    let model: RoomModel
+
+    var body: some View {
+        if let error = model.mutationError {
+            Text(verbatim: String(localized: "Não deu pra enviar agora. Tente de novo.") + " " + error)
+                .font(.caption).foregroundStyle(Theme.destructive)
+                .accessibilityIdentifier(A11y.Room.mutationStatus)
+        }
     }
 }

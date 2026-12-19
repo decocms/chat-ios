@@ -447,8 +447,9 @@ struct Epic: Codable, Equatable, Identifiable {
     var title: String
     let tasks: [Task]
     let owner: String?
-    let status: String?
-    let done: Bool
+    /// `var`: a state change is drawn at once, over the room's copy (RoomModel `statusing`).
+    var status: String?
+    var done: Bool
     let created: Double
     var last: Double? = nil
     /// The message it was made from (its card shows under that message).

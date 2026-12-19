@@ -30,6 +30,17 @@ enum Optimistic {
         }
     }
 
+    /// One action at a time with a phase on screen (web `createAction`): `pending` while it goes; refused is `error`;
+    /// lost, or answered without the room's copy showing it in `confirmSeconds`, is `unconfirmed`, which keeps it busy
+    /// until the person says they reviewed the current state (`review = true`).
+    enum Phase: Equatable { case idle, pending, error, unconfirmed }
+
+    /// A refused change's error as the room gave it (web MutationStatus.svelte `$status.error`).
+    static func reason(_ error: Error) -> String {
+        if case let .refused(reason, _) = error as? SocketError { return reason }
+        return error.localizedDescription
+    }
+
     /// Fixados (web pins/session.ts + PinnedItems.svelte `issueTitle`): what a pin change that did not go says.
     static func pinIssue(_ error: Error) -> String {
         switch error as? SocketError {
