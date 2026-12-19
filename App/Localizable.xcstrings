@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Voltar à thread anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the previous thread"
+          }
+        }
+      }
+    },
     "Agents que olharam": {
       "localizations": {
         "en": {
