@@ -319,9 +319,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// The name of the app a `sent_via` names (decocms/chat's list). Any other value shows nothing.
     static let clientNames = [
         "web": "Decochat Web", "pwa": "Decochat Web", "ios": "Decochat for iOS",
-        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
+        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "carplay": "Decochat for CarPlay", "mac": "Decochat for Mac",
         "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
-        "mcp": "Decochat MCP", "studio": "Decochat Studio",
+        "mcp": "Decochat MCP", "studio": "Decochat Studio", "pager": "Decochat Pager",
     ]
 
     /// decocms/chat shared/sentVia.ts `sentViaText`: the app, and an agent's model when given ("Decochat CLI · Claude
