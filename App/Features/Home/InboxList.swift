@@ -1,27 +1,96 @@
 import SwiftUI
 
-/// Match web waitAsk: only questions, blockers, requests, reviews and broadcasts show a pill. A broadcast (a `c` wait,
-/// Broadcast.swift) is a person's ask: medium, its next step "Marcar como feito" or "Marcar como ciente".
+/// web threadInbox.ts `waitAsk` / `inboxAsk`: what a thread's waits ask of you. The kind is the wait's ref (b, a, m, t,
+/// c), else a thread of yours that waits to be closed or stood still (an urgent `e` wait: close, stale); `u` (unread
+/// only) and a calm `e` ask nothing. Questions and blockers are high, requests, reviews and broadcasts medium, close
+/// and stale low; the most urgent one shows (then the newest), with how many more (`more`). No pill: the priority only
+/// orders (web ThreadInbox.svelte askView, chat#1355).
 struct InboxRequest {
+    enum Kind { case blocked, question, ask, review, broadcast, stale, close }
+
     let wait: Me.Wait
-    let high: Bool
+    let kind: Kind
+    var more = 0
+
+    var rank: Int {
+        switch kind {
+        case .blocked, .question: 0
+        case .ask, .review, .broadcast: 1
+        case .stale, .close: 2
+        }
+    }
+
+    init?(_ wait: Me.Wait) {
+        switch wait.ref.prefix(1) {
+        case "b": kind = .blocked
+        case "a": kind = .question
+        case "m": kind = .ask
+        case "t": kind = .review
+        case "c": kind = .broadcast
+        default:
+            guard Self.urgentThreadWait(wait) else { return nil }
+            kind = wait.author == "ai" ? .stale : .close
+        }
+        self.wait = wait
+    }
 
     static func best(for item: InboxThread, in waits: [Me.Wait]) -> Self? {
-        var best: Self?
-        for wait in waits where wait.book_id == item.book_id && wait.thread == item.thread {
-            let high: Bool
-            switch wait.ref.prefix(1) {
-            case "a", "b": high = true
-            case "m", "t", "c": high = false
-            default: continue
-            }
-            if let previous = best {
-                if previous.high && !high { continue }
-                if previous.high == high && previous.wait.ts >= wait.ts { continue }
-            }
-            best = Self(wait: wait, high: high)
+        let asks = waits.filter { $0.book_id == item.book_id && $0.thread == item.thread }.compactMap(Self.init)
+            .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.wait.ts > $1.wait.ts }
+        guard var first = asks.first else { return nil }
+        first.more = asks.count - 1
+        return first
+    }
+
+    /// Who asks, by name (web `asker`): a request's or a broadcast's person, never the AI.
+    var who: String? {
+        guard kind == .ask || kind == .broadcast, let author = wait.author, !author.isEmpty, author != "ai" else { return nil }
+        if let name = wait.author_name, !name.isEmpty { return name }
+        return author.split(separator: "@").first.map(String.init) ?? author
+    }
+
+    /// Why the row is here, in place of its preview ("Ana pede algo a você", "Pronta pra fechar").
+    var reason: String {
+        switch kind {
+        case .blocked: String(localized: "Seu agent está parado no terminal")
+        case .question: String(localized: "Seu agent pergunta")
+        case .ask: who.map { String(localized: "\($0) pede algo a você") } ?? String(localized: "Pedem algo a você")
+        case .review: String(localized: "Sua tarefa está em revisão")
+        case .broadcast: Broadcast.waitLabel(wait) ?? String(localized: "Comunicado de \(who ?? "")")
+        case .stale: String(localized: "Parada há 3 dias")
+        case .close: String(localized: "Pronta pra fechar")
         }
-        return best
+    }
+
+    /// What you do next, with " · e mais N" when other asks wait in the thread.
+    var next: String {
+        let next: String = switch kind {
+        case .blocked: String(localized: "Responder ao agent no terminal")
+        case .question: String(localized: "Responder ao agent")
+        case .ask: who.map { String(localized: "Responder a \($0)") } ?? String(localized: "Responder")
+        case .review: String(localized: "Revisar a tarefa")
+        case .broadcast:
+            Broadcast.wait(wait)?.mode == .ack ? String(localized: "Marcar como ciente") : String(localized: "Marcar como feito")
+        case .stale: String(localized: "Decidir o próximo passo")
+        case .close: String(localized: "Marcar como feita")
+        }
+        return more > 0 ? next + " · " + String(localized: "e mais \(more)") : next
+    }
+
+    /// The ask in words (web waitAsk `text`): a thread or broadcast wait's text is machine-readable, so none; an agent's
+    /// opener ("Seu agent espera você no terminal: …") goes, the reason says it.
+    var text: String {
+        switch kind {
+        case .close, .stale, .broadcast: return ""
+        default:
+            let text = (wait.text ?? "").replacing(/^(?:Seu|Your) (?:agent|Claude)[^:]{0,60}:\s*/, with: "")
+            return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+    }
+
+    /// web ThreadInbox.svelte `tip`: the title, the reason, the request and the next step.
+    func tip(_ title: String) -> [String] {
+        [title, reason] + (text.isEmpty ? [] : ["“\(text)”"]) + [String(localized: "Próxima ação: \(next)")]
     }
 
     /// The message that asks you (web threadInbox.ts `waitAsk` messageId): an `m`, `a` or `b` wait's message; a review
@@ -49,28 +118,13 @@ struct InboxRequest {
               let match = text.wholeMatch(of: /(todo|doing|review)\|\d+\/\d+/) else { return false }
         return match.1 == "review" || wait.author == "ai"
     }
-
-    /// The ask in words: a broadcast's wait text is machine-readable (`mode|due`), so it reads as its label
-    /// ("Comunicado de Ana · prazo sex., 19/12").
-    var text: String { Broadcast.waitLabel(wait) ?? wait.text ?? "" }
-
-    var next: String {
-        switch wait.ref.prefix(1) {
-        case "b": return String(localized: "Responder ao agent no terminal")
-        case "a": return String(localized: "Responder ao agent")
-        case "t": return String(localized: "Revisar a tarefa")
-        case "c":
-            return Broadcast.wait(wait)?.mode == .ack
-                ? String(localized: "Marcar como ciente") : String(localized: "Marcar como feito")
-        default: return String(localized: "Responder")
-        }
-    }
 }
 
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
 /// then newest (`HomeModel.forYouRows`).
 /// A tap opens the thread at the message that asks you, if one does (web `inboxTarget`); opening it reads it, here and
-/// in its room. A long press has "Não tenho interesse" (web ThreadMenu.svelte): the row goes at once. `header`: what
+/// in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
+/// interesse" (the row goes at once) and "Marcar como feita". `header`: what
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
@@ -85,19 +139,30 @@ struct InboxList<Header: View>: View {
             ForEach(model.forYouRows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
                 Button { open(item, request?.messageID) } label: { InboxRow(item: item, model: model, request: request) }
+                    // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
+                    // link, "Não tenho interesse", "Marcar como feita" (done in its room, then out of the list).
                     .contextMenu {
-                        if let request {
-                            Button(request.next) { open(item, request.messageID) }
-                        }
+                        Button {
+                            UIPasteboard.general.string = "https://chat.decocms.com/b/\(item.book_id)?t=\(item.thread)"
+                        } label: { Label("Copiar link da thread", systemImage: "link") }
+                        .accessibilityIdentifier(A11y.Inbox.copyLink)
                         Button { dismiss(item, InboxRequest.seenID(item, request, waits: model.me?.waits ?? [])) } label: {
                             Label("Não tenho interesse", systemImage: "bell.slash")
                         }
                         .accessibilityIdentifier(A11y.Inbox.dismiss)
+                        Button { Task { await model.markDone(item) } } label: {
+                            Label("Marcar como feita", systemImage: "checkmark.circle")
+                        }
+                        .accessibilityIdentifier(A11y.Inbox.markDone)
                     } preview: {
+                        // inbox.priority: the web row's tooltip (title, why, the request, the next step).
                         if let request {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(item.title).font(.headline)
-                                Text(verbatim: request.text).lineLimit(8)
+                                let tip = request.tip(item.title)
+                                Text(verbatim: tip[0]).font(.headline)
+                                ForEach(Array(tip.dropFirst().enumerated()), id: \.offset) { _, line in
+                                    Text(verbatim: line).lineLimit(8)
+                                }
                             }
                             .padding()
                         }
@@ -168,13 +233,6 @@ private struct InboxRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
-                    if let request {
-                        Text(request.high ? String(localized: "Alta") : String(localized: "Média"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background((request.high ? Theme.destructive : Theme.warning).opacity(0.18), in: Capsule())
-                            .fixedSize()
-                    }
                     Text(RoomRow.when(Date(timeIntervalSince1970: item.ts / 1000)))
                         .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
@@ -192,19 +250,17 @@ private struct InboxRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-    }
-
-    /// A broadcast for you in this thread (a `c` wait): its line says who sent it and when it is due, not the last line.
-    private var broadcast: String? {
-        (model.me?.waits ?? []).first { $0.book_id == item.book_id && $0.thread == item.thread && $0.ref.hasPrefix("c") }
-            .flatMap { Broadcast.waitLabel($0) }
+        .accessibilityHint(request.map { $0.tip(item.title).dropFirst().joined(separator: ". ") } ?? "")
     }
 
     private var preview: Text {
         let room = Text(item.room).fontWeight(.medium).foregroundStyle(Theme.foreground.opacity(0.7))
-        if let broadcast {
-            // A DM's room name is empty: the label alone.
-            return item.room.isEmpty ? Text(verbatim: broadcast) : room + Text(verbatim: " · ") + Text(verbatim: broadcast)
+        // inbox.priority: a row that waits on you says why in place of the preview (web InboxRow `ask.reason`),
+        // before the draft; a broadcast's reason is its label ("Comunicado de Ana · prazo sex., 19/12").
+        if let request {
+            let reason = Text(verbatim: request.reason).fontWeight(.medium).foregroundStyle(Theme.foreground.opacity(0.8))
+            // A DM's room name is empty: the reason alone.
+            return item.room.isEmpty ? reason : room + Text(verbatim: " · ") + reason
         }
         // room-sidebar.draft-row: an unsent draft of this thread on this device takes the preview's place.
         if let draft = Drafts.line(room: item.book_id, thread: item.thread) {

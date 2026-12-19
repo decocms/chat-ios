@@ -1,6 +1,116 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Seu agent está parado no terminal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent is stuck in the terminal"
+          }
+        }
+      }
+    },
+    "Seu agent pergunta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent asks"
+          }
+        }
+      }
+    },
+    "%@ pede algo a você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asks you something"
+          }
+        }
+      }
+    },
+    "Pedem algo a você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Someone asks you something"
+          }
+        }
+      }
+    },
+    "Sua tarefa está em revisão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your task is in review"
+          }
+        }
+      }
+    },
+    "Parada há 3 dias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stalled for 3 days"
+          }
+        }
+      }
+    },
+    "Pronta pra fechar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to close"
+          }
+        }
+      }
+    },
+    "Responder a %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to %@"
+          }
+        }
+      }
+    },
+    "Decidir o próximo passo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide the next step"
+          }
+        }
+      }
+    },
+    "Próxima ação: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next action: %@"
+          }
+        }
+      }
+    },
+    "Não deu pra marcar como feita. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark it done. Try again."
+          }
+        }
+      }
+    },
     "Barra da thread": {
       "localizations": {
         "en": {
@@ -6553,26 +6663,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "That did not work. Try again."
-          }
-        }
-      }
-    },
-    "Alta": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "High"
-          }
-        }
-      }
-    },
-    "Média": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medium"
           }
         }
       }
