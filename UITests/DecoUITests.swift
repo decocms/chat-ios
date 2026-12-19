@@ -2137,10 +2137,9 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(option.waitForExistence(timeout: 10), "no options on the agent's question")
         let approve = app.buttons["interactive.option.-4.Aprovar"].firstMatch
         revealEarlier(approve)
+        // One tap answers at once: no confirmation dialog (web PermissionAsk.svelte select()).
         approve.tap()
-        let confirm = app.buttons["interactive.confirm"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation dialog")
-        confirm.tap()
+        XCTAssertFalse(app.staticTexts["Aprovar o pedido?"].exists, "permission asked for a confirmation")
         revealEarlier(option)
         XCTAssertTrue(approve.exists)
         XCTAssertFalse(approve.waitForEnabled(timeout: 3), "permission still open")
