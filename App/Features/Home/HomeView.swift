@@ -469,6 +469,8 @@ struct HomeView: View {
             if let result = model.searchResult { SearchSections(result: result) { link in open(link) } }
         }
         .listStyle(.plain)
+        // inbox.send-to-top: a room with a new message slides to the top (web ChatList.svelte, flipList.ts).
+        .rowSlide(model.shown.map(\.id), scope: "\(model.kind)|\(model.filter)|\(model.folder ?? "")|\(model.order)|\(model.query)")
         // The last row scrolls clear of the floating + (56pt and its 16pt margin).
         .contentMargins(.bottom, 88, for: .scrollContent)
         .environment(\.editMode, .constant(organizing && showsRail ? .active : .inactive))

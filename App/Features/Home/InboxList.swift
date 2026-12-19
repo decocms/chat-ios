@@ -181,6 +181,8 @@ struct InboxList<Header: View>: View {
             }
         }
         .listStyle(.plain)
+        // inbox.send-to-top: a thread with a new message slides to its place (web InboxList.svelte, flipList.ts).
+        .rowSlide(model.forYouRows.map(\.id))
         .scrollContentBackground(.hidden)
         .overlay {
             if model.threads.isEmpty && model.inboxNext == nil {
