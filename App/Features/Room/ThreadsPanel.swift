@@ -4,9 +4,10 @@ import SwiftUI
 /// place under the top bar, as Doc and the ⋮ panes, and the foot bar stays with Threads open. The room's main, then its
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
 /// number), under a full-width "Pra você | Todas" (44pt; no "Não lidas": unread already sorts first, web
-/// conversationOrder). A done thread stays in Todas, muted. No Fixados on a phone (msg 3381). The list loads as it
-/// scrolls: the foot grows it by a page from the room's local copy, which holds every thread, so there is no click and
-/// no server cursor; with nothing left the foot is gone. A long press marks a thread done or reopens it, copies its
+/// conversationOrder). A done thread stays in Todas, muted. No Fixados on a phone (msg 3381). No manual order (web
+/// chat#961, #1090: room-sidebar.reorder is gone): the rows follow conversationOrder. Pra você is the server's list
+/// for this room (RoomModel `threadsForYou`, web RoomScene's room inbox). The list loads as it scrolls: the foot grows
+/// it by a page from the room's local copy, then Pra você's next server page; with nothing left the foot is gone. A long press marks a thread done or reopens it, copies its
 /// link and, for who may, deletes it. Then @vibe's suggestions and the drafts of removed threads.
 struct ThreadsPanel: View {
     let model: RoomModel
@@ -30,9 +31,7 @@ struct ThreadsPanel: View {
         }
     }
 
-    private func unread(_ thread: String) -> Bool {
-        model.unreadThreads.contains(thread) || model.unreadForYou(in: thread) > 0
-    }
+    private func unread(_ thread: String) -> Bool { model.isUnread(thread) }
 
     /// web conversationOrder: unread first, then the newest activity.
     private func rows(_ tab: Tab) -> [Epic] {
@@ -62,12 +61,15 @@ struct ThreadsPanel: View {
                         .listRowBackground(Theme.background).listRowSeparator(.hidden)
                 }
                 ForEach(shown, id: \.id) { threadRow($0, last: last[$0.id]) }
-                if shown.count < all.count {
-                    // The list's foot: in view, the next page (no "Mostrar mais", msg 3381). It looks again as each
-                    // page lands, so a short list fills the screen; with nothing left it is gone and never loops.
+                if shown.count < all.count || (tab == .mine && model.forYouHasMore) {
+                    // The list's foot: in view, the next page (no "Mostrar mais", msg 3381): the rows already here,
+                    // then Pra você's preview or server page (web InboxList). It looks again as each page lands, so a
+                    // short list fills the screen; with nothing left it is gone and never loops.
                     ProgressView().frame(maxWidth: .infinity)
                         .listRowBackground(Theme.background).listRowSeparator(.hidden)
-                        .task(id: limit) { limit += Self.page }
+                        .task(id: "\(limit)-\(all.count)") {
+                            if shown.count < all.count { limit += Self.page } else { await model.moreForYou() }
+                        }
                         .accessibilityIdentifier(A11y.Room.threadsMore)
                 }
 
@@ -113,6 +115,8 @@ struct ThreadsPanel: View {
         }
         .background(Theme.background)
         .onChange(of: tab) { _, _ in limit = Self.page }
+        // Pra você shown: read the server's list again (web application/inbox.ts `refresh`).
+        .task(id: tab) { if tab == .mine { await model.readForYou() } }
         .onChange(of: model.book.id) { _, _ in limit = Self.page }
         // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list.
         .overlay(alignment: .bottom) {

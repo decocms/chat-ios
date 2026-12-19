@@ -4027,26 +4027,6 @@
         }
       }
     },
-    "Ordem das threads atualizada": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thread order updated"
-          }
-        }
-      }
-    },
-    "Ordenar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reorder"
-          }
-        }
-      }
-    },
     "Organizar": {
       "localizations": {
         "en": {

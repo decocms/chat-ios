@@ -414,6 +414,8 @@ final class RoomModel {
             dismissedThreads = Set(dismissed)
             unreadThreads.subtract(dismissedThreads)
             if let unread, unread != thread { unreadThreads.insert(unread) }
+            // web application/inbox.ts `followingProjected`: a follow here changed, the server's list may have too.
+            readForYouSoon()
         case let .edited(id, text, deleted):
             byID[id]?.text = deleted ? "" : text
             byID[id]?.deleted = deleted
@@ -929,17 +931,6 @@ final class RoomModel {
         }
     }
 
-    /// room-sidebar.reorder: the room's thread order.
-    func reorder(_ ids: [String]) async {
-        if HomeModel.usesSampleData {
-            roomEpics = ids.compactMap { id in roomEpics.first { $0.id == id } } + roomEpics.filter { !ids.contains($0.id) }
-            notice = String(localized: "Ordem das threads atualizada")
-            return
-        }
-        await command("epic.order", ["ids": ids])
-        if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
-    }
-
     /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
     func answer(_ suggestion: Suggestion, accept: Bool) async {
         guard let index = suggestions.firstIndex(of: suggestion) else { return }
@@ -981,21 +972,147 @@ final class RoomModel {
         await command("reminder.delete", ["id": reminder.id])
     }
 
-    /// Threads as the drawer shows them: parents, each followed by its sub-threads.
-    var threadsForYou: [Epic] {
-        guard let me else { return [] }
+    // MARK: Pra você from the server (web room-shell/RoomScene.svelte `createApplicationInbox(services, undefined,
+    // roomId)`, application/inbox.ts, room-sidebar/inbox.ts `scopedForYou`)
+
+    /// The room's "Pra você" as the server reads it (`GET /api/inbox/threads?room=`, src/forYou.ts): the thread ids in
+    /// the pages read so far, whether they hold every one (`scope_complete`) and the next page's cursor.
+    struct ForYouScope: Equatable {
+        var ids: Set<String> = []
+        var complete = false
+        var next: String?
+        /// Pages of the local preview drawn past the first (web InboxList `localPages`).
+        var previewPages = 0
+        var paging = false
+    }
+
+    /// nil: no server read (sample data, a conversation): the local rule alone, as the web's list without a scope.
+    private(set) var forYouScope: ForYouScope?
+    @ObservationIgnored private var forYouAPI: ChatAPI?
+    @ObservationIgnored private var forYouTicket = 0
+    @ObservationIgnored private var forYouAgain: Task<Void, Never>?
+    /// web application/inbox.ts INBOX_PAGE: a page of the server's list, and of the local preview.
+    static let forYouPage = 10
+    /// web application/inbox.ts THREADS_AGAIN_MS: a change that may move a thread in or out reads the list again
+    /// this long after, once per burst.
+    static let forYouAgainNanos: UInt64 = 2_000_000_000
+
+    /// A thread with something unread for you (the panel's dot and web conversationOrder's `unread`).
+    func isUnread(_ thread: String) -> Bool { unreadThreads.contains(thread) || unreadForYou(in: thread) > 0 }
+
+    /// The threads this phone sees as for you (web room-sidebar/inbox.ts row `forYou`): you wrote in it or your agent
+    /// was asked there, or the room's snapshot says it follows you (else you own it or a task in it). Open and not
+    /// dismissed. What waits on you (`need`) is apart: `waitingForYou`.
+    private func locallyForYou(_ me: String) -> Set<String> {
         let agent = "\(me)#agent"
-        let activeThreads = Set(byID.values.lazy.filter { message in
+        let active = Set(byID.values.lazy.filter { message in
             !message.deleted && (message.author == me || message.reactions.values.contains { $0.contains(agent) })
         }.map(\.thread))
-        let waitingThreads = Set(waits.map { $0.thread ?? Self.main })
-
-        return threadsByLatestActivity(epics.filter { epic in
-            guard !epic.isDone else { return false }
-            if activeThreads.contains(epic.id) || waitingThreads.contains(epic.id) { return true }
+        return Set(epics.filter { epic in
+            if active.contains(epic.id) { return true }
             if let serverThreadsForYou { return serverThreadsForYou[epic.id]?.isEmpty == false }
             return epic.owner == me || epic.tasks.contains { !$0.done && $0.owner == me }
+        }.map(\.id))
+    }
+
+    private var waitingForYou: Set<String> { Set(waits.map { $0.thread ?? Self.main }) }
+
+    /// web room-sidebar/inbox.ts `scopedForYouPreview`: while the server's pages may miss some (scope not complete,
+    /// its first read not back, a failed read), the newest threads for you here, a page (or as many as scrolled to)
+    /// in the list's order; nothing once the scope is complete.
+    private func forYouPreview(_ open: [Epic], local: Set<String>, waiting: Set<String>,
+                               scope: ForYouScope) -> (ids: Set<String>, more: Bool) {
+        guard !scope.complete else { return ([], false) }
+        let candidates = ConversationOrder.sorted(threadsByLatestActivity(open.filter {
+            local.contains($0.id) && !waiting.contains($0.id)
+        })) { isUnread($0.id) }
+        let limit = Self.forYouPage * (1 + scope.previewPages)
+        return (Set(candidates.prefix(limit).map(\.id)), candidates.count > limit)
+    }
+
+    /// The room's "Pra você" (web room-sidebar/inbox.ts `scopedForYou`): open, not dismissed (a "Não tenho interesse"
+    /// hides it at once, before the server agrees), and the server lists it, or it waits on you, or it is in the
+    /// local preview. Without a server scope, the local rule alone.
+    var threadsForYou: [Epic] {
+        guard let me else { return [] }
+        let waiting = waitingForYou
+        let local = locallyForYou(me)
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        guard let scope = forYouScope else {
+            return threadsByLatestActivity(open.filter { waiting.contains($0.id) || local.contains($0.id) })
+        }
+        let preview = forYouPreview(open, local: local, waiting: waiting, scope: scope).ids
+        return threadsByLatestActivity(open.filter {
+            scope.ids.contains($0.id) || waiting.contains($0.id) || preview.contains($0.id)
         })
+    }
+
+    /// The list's foot can bring more: the local preview has more rows to draw, or the server another page.
+    var forYouHasMore: Bool {
+        guard let me, let scope = forYouScope, !scope.paging else { return false }
+        if scope.next != nil { return true }
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        return forYouPreview(open, local: locallyForYou(me), waiting: waitingForYou, scope: scope).more
+    }
+
+    /// Reads the room's "Pra você" from the server (web application/inbox.ts `refresh`): as many as already read (a
+    /// page at least, 50 at most), so a read after a change keeps the pages you scrolled to. A failed read keeps what
+    /// was there, and the preview fills in.
+    func readForYou(_ api: ChatAPI? = nil) async {
+        if let api { forYouAPI = api }
+        guard !HomeModel.usesSampleData, !book.isConversation, let api = forYouAPI else { return }
+        forYouAgain?.cancel()
+        forYouAgain = nil
+        forYouTicket += 1
+        let ticket = forYouTicket
+        if forYouScope == nil { forYouScope = ForYouScope() }
+        let shown = forYouScope?.ids.count ?? 0
+        guard let page = try? await api.inboxThreads(limit: min(50, max(Self.forYouPage, shown)), room: book.id),
+              ticket == forYouTicket else {
+            if ticket == forYouTicket { forYouScope?.paging = false }
+            return
+        }
+        let rows = page.threads.filter { $0.book_id == book.id }
+        let matches = rows.count == page.threads.count
+        forYouScope?.ids = Set(rows.map(\.thread))
+        forYouScope?.next = matches ? page.next : nil
+        forYouScope?.complete = matches && page.scope_complete == true
+        forYouScope?.paging = false
+    }
+
+    /// web application/inbox.ts `refreshSoon`: what waits on you changed, or your follow of a thread here did.
+    func readForYouSoon() {
+        guard forYouScope != nil else { return }
+        forYouAgain?.cancel()
+        forYouAgain = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.forYouAgainNanos)
+            guard !Task.isCancelled, let self else { return }
+            forYouAgain = nil // readForYou cancels a pending read: not this one
+            await readForYou()
+        }
+    }
+
+    /// The list's foot came into view (web InboxList: first more of the local preview, then the server's next page,
+    /// application/inbox.ts `loadMore`, whose rows join the list once each).
+    func moreForYou() async {
+        guard let me, let scope = forYouScope, !scope.paging else { return }
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        if forYouPreview(open, local: locallyForYou(me), waiting: waitingForYou, scope: scope).more {
+            forYouScope?.previewPages += 1
+            return
+        }
+        guard let cursor = scope.next, let api = forYouAPI else { return }
+        let ticket = forYouTicket
+        forYouScope?.paging = true
+        let page = try? await api.inboxThreads(limit: Self.forYouPage, cursor: cursor, room: book.id)
+        guard ticket == forYouTicket else { return }
+        forYouScope?.paging = false
+        guard let page else { return }
+        let rows = page.threads.filter { $0.book_id == book.id }
+        let matches = rows.count == page.threads.count
+        forYouScope?.ids.formUnion(rows.map(\.thread))
+        forYouScope?.next = matches ? page.next : nil
+        forYouScope?.complete = matches && page.scope_complete == true
     }
 
     /// Each thread's last line (not deleted, not a quiet notice), for the threads panel's rows.
