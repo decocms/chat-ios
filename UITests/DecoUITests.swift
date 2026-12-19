@@ -1519,6 +1519,20 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10))
     }
 
+    /// navigation.search-paste-link: a link to a room pasted in the search (no scheme) is one row that opens it there.
+    func testSearchOpensPastedLink() {
+        let app = launch(accessToken: "test-token")
+        let search = app.textFields["home.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("chat.decocms.com/b/5eb8262ac56f?t=a5671a52#m5")
+        let row = app.buttons["home.searchLink"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no link row")
+        XCTAssertFalse(app.buttons["home.searchThread.a5671a52"].exists, "a link is not searched")
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10))
+    }
+
     /// onboarding.steps + agent-wait: Passo n de 3 to the first room.
     func testOnboarding() {
         let app = XCUIApplication()
