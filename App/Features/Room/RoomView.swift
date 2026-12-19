@@ -191,6 +191,8 @@ struct RoomView: View {
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
+            // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
+            .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
             // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
             .task(id: model.book.id) {
                 guard !model.book.isConversation, !HomeModel.usesSampleData,
@@ -1068,7 +1070,10 @@ struct RoomView: View {
     private func refreshWaits() async {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
-        model.waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        // web application/inbox.ts: what waits on you changed, so Pra você reads the server's list again.
+        if waits != model.waits { model.readForYouSoon() }
+        model.waits = waits
         model.unreadCounts = me.unreadCounts(in: model.book.id)
         model.notificationLevel = me.notificationLevel
     }

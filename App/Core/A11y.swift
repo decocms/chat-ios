@@ -478,7 +478,6 @@ enum A11y {
         static let renameThread = "room.renameThread"
         static let renameField = "room.renameField"
         static let renameSave = "room.renameSave"
-        static let reorder = "room.reorder"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
         /// A thread card's long press (web ThreadCards ThreadMenu): the link, "Não tenho interesse", "Matar thread".
         static func threadCardCopyLink(_ epic: String) -> String { "room.threadCardCopyLink.\(epic)" }

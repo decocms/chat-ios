@@ -68,8 +68,12 @@ struct ChatAPI {
     // MARK: Home, inbox, rooms
 
     /// The open threads that are for you, newest first, a page at a time (shared/schemas.ts InboxThreadsResult).
-    func inboxThreads(limit: Int, cursor: String? = nil) async throws -> InboxPage {
-        try await get("/api/inbox/threads?limit=\(limit)" + (cursor.map { "&cursor=\($0)" } ?? ""))
+    /// `room`: one room's threads only (web home/api.ts `inboxThreads` `room`, src/api.ts), its "Pra você" tab.
+    func inboxThreads(limit: Int, cursor: String? = nil, room: String? = nil) async throws -> InboxPage {
+        var path = "/api/inbox/threads?limit=\(limit)"
+        if let cursor { path += "&cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor)" }
+        if let room { path += "&room=\(room.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? room)" }
+        return try await get(path)
     }
 
     /// `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention).
@@ -649,6 +653,9 @@ struct InboxPage: Decodable, Equatable {
     let threads: [InboxThread]
     /// The next page's cursor; nil at the end.
     var next: String? = nil
+    /// With `room`: every thread for you in that room is in the pages (src/forYou.ts), so the room's local preview
+    /// is no longer needed (web room-sidebar/inbox.ts `scopedForYouPreview`).
+    var scope_complete: Bool? = nil
 }
 
 /// A thread that is for you (shared/schemas.ts InboxThread).
