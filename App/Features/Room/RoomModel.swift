@@ -608,6 +608,8 @@ final class RoomModel {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
         }
+        // The conversation goes to the top of the DM list and Pra você at once (web RoomShell `onsent` → personal `sent`).
+        SentActivity.shared.sent(room: book.id, thread: thread)
         if HomeModel.usesSampleData { return await post(text, clientID: UUID().uuidString, replyTo: replyingTo?.id, typed: typed) }
         let item = Outbox.Item(clientID: UUID().uuidString, thread: thread, text: text, replyTo: replyingTo?.id,
                                files: attachments.map { Message.File(id: $0.id, name: $0.name, type: $0.type) },
