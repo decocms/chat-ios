@@ -133,8 +133,10 @@ struct MessageRow: View {
             if !mine { Spacer(minLength: 40) }
         }
         .padding(.horizontal, 10)
-        // 10 between people, 3 within a group (WhatsApp's tight runs).
-        .padding(.top, grouped ? 1 : 8)
+        // chat.under-row (web Message.svelte): a new group starts 24pt under the previous message's last line, its text
+        // or its under-row (web mt-5 + pt-1, with this row's 2pt foot); a follow-up of the same author has no gap of
+        // its own (web pt-0), only that 2pt foot, so two bubbles never fuse.
+        .padding(.top, grouped ? 0 : 22)
         .padding(.bottom, 2)
         .offset(x: -dragX)
         .overlay(alignment: .trailing) {

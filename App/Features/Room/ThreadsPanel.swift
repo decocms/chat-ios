@@ -136,7 +136,8 @@ struct ThreadsPanel: View {
                       fallback: epic.tasks.isEmpty ? nil : String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
                       unread: unread(epic.id), waits: model.unreadForYou(in: epic.id),
                       mention: model.mentioned(in: epic.id), level: model.notificationLevel, muted: epic.isDone,
-                      room: false, id: epic.id, owner: epic.owner)
+                      room: false, id: epic.id, owner: epic.owner,
+                      first: epic.fromMsg.flatMap(model.message) ?? model.messages(in: epic.id).first)
         }
         .modifier(PanelRow(selected: model.thread == epic.id))
         .accessibilityIdentifier(A11y.Room.thread(epic.id))
@@ -231,6 +232,9 @@ private struct ThreadRow: View {
     let room: Bool
     let id: String
     var owner: String? = nil
+    /// The thread's first message (web inbox.ts `origin ?? messages[0]`): its author when there is no owner, and an
+    /// agent's tile when an agent opened it.
+    var first: Message? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -282,16 +286,19 @@ private struct ThreadRow: View {
     @ViewBuilder private var face: some View {
         if room {
             RoomIcon(book: model.book, size: 48)
-        } else if muted, let owner, !owner.isEmpty {
-            // room-sidebar.thread-row: a done thread shows who opened it, at 45% (web InboxRow.svelte `done`,
-            // opacity-45; room f94aedb83899).
-            Avatar(email: owner, name: model.displayName(owner), photoVersion: model.avatars[owner], size: 48)
-                .opacity(0.45)
-        } else if let last, last.isAgent {
-            AgentTile(via: last.via, size: 48)
         } else {
-            let email = last?.author ?? owner ?? ""
-            Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 48)
+            // room-sidebar.thread-row: the face is who opened the thread, stable, never who spoke last (web inbox.ts
+            // `creator`: the owner, else the first message's author; an agent's first message is its tile). A done
+            // thread shows it at 45% (web InboxRow.svelte `done`, opacity-45).
+            Group {
+                if let first, first.isAgent {
+                    AgentTile(via: first.via, size: 48)
+                } else {
+                    let email = owner.flatMap { $0.isEmpty ? nil : $0 } ?? first?.author ?? ""
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 48)
+                }
+            }
+            .opacity(muted ? 0.45 : 1)
         }
     }
 }
