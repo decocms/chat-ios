@@ -160,6 +160,8 @@ struct BroadcastComposerSheet: View {
     @State private var previewBusy = false
 
     @State private var sendAt: Date?
+    /// The 5 s wait, then the request: its own task, so the countdown's end does not cancel the send.
+    @State private var pending: Task<Void, Never>?
     @State private var sending = false
     @State private var sendError: String?
     @Environment(\.dismiss) private var dismiss
@@ -232,14 +234,8 @@ struct BroadcastComposerSheet: View {
             }
             previewBusy = false
         }
-        // "Enviar": 5 s of "Desfazer" first; only then the request. Closing the sheet or "Desfazer" cancels it.
-        .task(id: sendAt) {
-            guard let sendAt else { return }
-            try? await Task.sleep(for: .seconds(max(0, sendAt.timeIntervalSinceNow)))
-            guard !Task.isCancelled, self.sendAt == sendAt else { return }
-            self.sendAt = nil
-            await send()
-        }
+        // Closing the sheet during the 5 s is "Desfazer".
+        .onDisappear { undo() }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -459,7 +455,7 @@ struct BroadcastComposerSheet: View {
                             let left = max(1, Int(ceil(sendAt.timeIntervalSince(context.date))))
                             Text("Enviando para \(count) pessoas em \(left) s")
                             Spacer()
-                            Button("Desfazer") { self.sendAt = nil }
+                            Button("Desfazer") { undo() }
                                 .buttonStyle(.borderless)
                                 .accessibilityIdentifier(A11y.Home.broadcastUndo)
                         }
@@ -507,6 +503,20 @@ struct BroadcastComposerSheet: View {
         guard ready, sendAt == nil, !sending else { return }
         sendError = nil
         sendAt = Date().addingTimeInterval(BroadcastDraft.undoSeconds)
+        pending = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(BroadcastDraft.undoSeconds))
+            guard !Task.isCancelled else { return }
+            sendAt = nil
+            await send()
+        }
+    }
+
+    /// "Desfazer": nothing is sent.
+    private func undo() {
+        guard sendAt != nil else { return }
+        pending?.cancel()
+        pending = nil
+        sendAt = nil
     }
 
     private func send() async {
