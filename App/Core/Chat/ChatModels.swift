@@ -88,9 +88,32 @@ struct Me: Decodable, Equatable {
 
     var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
 
-    /// Pra você's number: the threads unread for you. A room's main and a DM aren't in that list (web inboxNeedsYou).
-    var unreadThreads: Int {
-        roomsWithCounts.reduce(0) { $0 + unreadCounts(in: $1).filter { $0.key != RoomModel.main }.values.reduce(0, +) }
+    /// The numbers of the home's bar, from the one count (decocms/chat#1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
+    /// df22340d msgs 3748 and 3798): what is unread for you there, to-dos and mentions left out. Threads (Pra você), the
+    /// threads unread outside a room's main; Salas (Conversas), the mains of your rooms; DMs, the mains of your DMs and
+    /// groups; Inbox, the three summed. Your Inbox's own main is in none: it is no row of Conversas or DMs.
+    struct TabCounts: Equatable {
+        var threads = 0, rooms = 0, dms = 0
+        var inbox: Int { threads + rooms + dms }
+    }
+
+    var tabCounts: TabCounts {
+        var tabs = TabCounts()
+        for room in roomsWithCounts {
+            for (thread, n) in unreadCounts(in: room) {
+                if thread != RoomModel.main { tabs.threads += n }
+                else if SmartInbox.isID(room) { continue }
+                else if isConversation(room) { tabs.dms += n }
+                else { tabs.rooms += n }
+            }
+        }
+        return tabs
+    }
+
+    /// A DM, a group or chat's old channel: a row of the DMs tab (web home/model.ts `isConversationRoom`).
+    func isConversation(_ room: String) -> Bool {
+        room.wholeMatch(of: /dm[0-9a-f]{20}/) != nil || OfficialChat.isChannel(room)
+            || books.contains { $0.id == room && $0.isConversation }
     }
 
     struct Invite: Decodable, Equatable, Identifiable {
