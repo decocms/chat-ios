@@ -823,6 +823,7 @@ struct RoomView: View {
                 if now { leftAt = nil; far = false } else if leftAt == nil { leftAt = model.timelineMessages.last?.id ?? 0 }
             }
             .onChange(of: model.timelineMessages.last?.id) { _, last in
+                lineSinceHidden()
                 // A thread that opened with no line yet: its messages are here now.
                 if toDivider == model.thread, landOnDivider(proxy) { return }
                 // The chat grew under the ↓ button's glide: it aims at the new end (web controller.ts `bottom`).
@@ -847,12 +848,21 @@ struct RoomView: View {
                 if !model.messages.isEmpty { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             .onChange(of: scenePhase) { _, phase in
-                // Back from the background: what came meanwhile goes under the line (web controller.ts visibility).
-                if phase == .background { hiddenAt = model.timelineMessages.last?.id; return }
-                guard phase == .active, let since = hiddenAt else { return }
-                hiddenAt = nil
-                guard divider == nil else { return }
-                divider = NewMessages.firstUnread(model.timelineMessages.filter { !model.isHidden($0) }, after: since, me: model.me)
+                // One open rule (decocms/chat#1502): out of view (inactive too, as an unfocused web tab) the room reads
+                // nothing; back in view is an open, and what came meanwhile goes under the line (web controller.ts
+                // visibility).
+                guard phase == .active else {
+                    if hiddenAt == nil { hiddenAt = model.timelineMessages.last?.id }
+                    model.setVisible(false, auth: auth)
+                    return
+                }
+                model.setVisible(true, auth: auth)
+                guard let since = hiddenAt else { return }
+                lineSinceHidden()
+                // The socket was closed while away: what came then arrives with its open, a moment from now.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    if scenePhase == .active, hiddenAt == since { hiddenAt = nil }
+                }
             }
             // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
             .onChange(of: model.focus) { _, focus in
@@ -1176,6 +1186,14 @@ struct RoomView: View {
 
     /// Places the "N mensagens não lidas" line over the thread's first unread message and puts it near the top; false
     /// when nothing is unread (or the read point is unknown): the thread opens at its newest message.
+    /// Back in view: the line goes over the first message that came while away, once it is here.
+    private func lineSinceHidden() {
+        guard scenePhase == .active, let since = hiddenAt else { return }
+        guard divider == nil else { hiddenAt = nil; return }
+        divider = NewMessages.firstUnread(model.timelineMessages.filter { !model.isHidden($0) }, after: since, me: model.me)
+        if divider != nil { hiddenAt = nil }
+    }
+
     private func landOnDivider(_ proxy: ScrollViewProxy) -> Bool {
         guard toDivider == model.thread else { return false }
         let shown = model.timelineMessages.filter { !model.isHidden($0) }

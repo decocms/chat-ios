@@ -214,6 +214,13 @@ final class RoomModel {
     /// Drawn from the device's copy and not yet confirmed by the room: a whole (not resumed) state replaces its messages.
     private var fromCache = false
     private var socket: RoomSocket?
+    /// The app is out of view (decocms/chat#1502): the room's socket is closed and `room.here visible:false` keeps you
+    /// online every 30 s. Nil while in view.
+    private var hiddenBeat: Task<Void, Never>?
+    /// The socket was closed while out of view: its next open tells the room the thread you are in.
+    private var reopening = false
+    /// The moment iOS lends to say `visible:false` and close the socket before it suspends the app.
+    private var grace = UIBackgroundTaskIdentifier.invalid
 
     init(book: Book, thread: String = RoomModel.main) {
         self.book = book
@@ -366,8 +373,9 @@ final class RoomModel {
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
         socket.onConnected = { [weak self] up in
             guard let self else { return }
-            let reconnected = up && !connected
+            let reconnected = up && (!connected || reopening)
             connected = up
+            if up { reopening = false }
             // After a reconnect the server opens on main again: tell it where we are.
             if reconnected, thread != Self.main { Task { try? await self.socket?.send("thread.open", ["thread": self.thread]) } }
         }
@@ -412,10 +420,56 @@ final class RoomModel {
     }
 
     func stop() {
+        hiddenBeat?.cancel()
+        hiddenBeat = nil
+        endGrace()
         typingStopped()
         socket?.stop()
         socket = nil
         saveCache()
+    }
+
+    /// One open rule (decocms/chat#1502, Gimenes msg 3748): an app out of view reads nothing. The server reads the room
+    /// for every open room socket, so out of view (scene not active) the app first says `room.here visible:false` over
+    /// HTTP (you stay online, the room reads nothing), then closes the socket, and says it again every 30 s while it
+    /// runs. Back in view the socket opens again: that open reads the room, as any open does.
+    func setVisible(_ visible: Bool, auth: AuthModel) {
+        if visible {
+            guard let beat = hiddenBeat else { return }
+            beat.cancel()
+            hiddenBeat = nil
+            start(auth: auth)
+            return
+        }
+        guard hiddenBeat == nil, socket != nil else { return }
+        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        let room = book.id, thread = self.thread
+        // iOS may suspend the app right after it leaves the screen: the hidden beat and the close go first.
+        endGrace()
+        grace = UIApplication.shared.beginBackgroundTask(withName: "room.here") { [weak self] in
+            MainActor.assumeIsolated { self?.endGrace() }
+        }
+        hiddenBeat = Task { [weak self] in
+            try? await api.roomHere(room, thread: thread, visible: false)
+            if !Task.isCancelled, let self {
+                typingStopped()
+                socket?.stop()
+                socket = nil
+                reopening = true
+            }
+            self?.endGrace()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                if Task.isCancelled { return }
+                try? await api.roomHere(room, thread: thread, visible: false)
+            }
+        }
+    }
+
+    private func endGrace() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
     }
 
     /// The room's server state with its resume point and the newest 400 lines, for the next open (web
