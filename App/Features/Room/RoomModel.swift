@@ -802,6 +802,9 @@ final class RoomModel {
 
     private func show(_ thread: String) {
         typingStopped()
+        // decocms/chat#1515: the thread on screen is read, its mentions of you with it (web intents.ts `read`); the
+        // next /api/me agrees (the room's thread read deletes them).
+        waits.removeAll { $0.ref.hasPrefix("m") && [self.thread, thread].contains($0.thread ?? Self.main) }
         self.thread = thread
         unreadThreads.remove(thread)
         unreadCounts.removeValue(forKey: thread)
