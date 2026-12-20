@@ -107,7 +107,25 @@ final class HomeModel {
     /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
     /// in is the newest of the read ones at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        let sorted = ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        return heldOrder.map { Self.hold(sorted, $0) } ?? sorted
+    }
+
+    /// The order Pra você drew last, kept while its page is on its way (web ThreadInbox `holding`, decocms/chat#1516):
+    /// /api/me comes first and would move a row by the page's old time, then the page would move it again. The list
+    /// moves once, when the page comes. A read here (`readNow`) moves its row at once.
+    private var heldOrder: [String: Int]?
+
+    private func holdOrder() {
+        guard heldOrder == nil else { return }
+        heldOrder = Dictionary(forYouRows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The rows drawn last (`held`, id → place) keep their order among themselves; a row not drawn goes to its sorted
+    /// place (web ThreadInbox `lines`).
+    nonisolated static func hold(_ sorted: [InboxThread], _ held: [String: Int]) -> [InboxThread] {
+        var kept = sorted.filter { held[$0.id] != nil }.sorted { held[$0.id]! < held[$1.id]! }.makeIterator()
+        return sorted.map { held[$0.id] != nil ? kept.next()! : $0 }
     }
 
     /// The "Não lidas" chip's number in Conversas: the rooms it lists. The bar's numbers are `Me.tabCounts`.
@@ -179,6 +197,8 @@ final class HomeModel {
             } else {
                 singleAlert = nil
             }
+            // Pra você reads its page right after (below): it keeps its order until the page comes.
+            if filter == .waiting { holdOrder() }
             me = fresh
             LocalCache.write("me.json", raw)
             state = .ready
@@ -187,7 +207,7 @@ final class HomeModel {
             // Keep showing the last good list; say so only when there is none.
             if me == nil { state = .failed(error.localizedDescription) }
         }
-        if filter == .waiting { await loadInbox() }
+        if filter == .waiting { await loadInbox() } else { heldOrder = nil }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
         // Only a company email has company rooms (no domain: none to offer).
         if let company = try? await api.companyRooms() { companyRooms = company.domain == nil ? [] : Self.newFirst(company.rooms) }
@@ -275,6 +295,9 @@ final class HomeModel {
     func loadInbox() async {
         inboxRead += 1
         let read = inboxRead
+        holdOrder()
+        // The page came, failed or was dropped: the list sorts once (a later read keeps holding).
+        defer { if read == inboxRead { heldOrder = nil } }
         do {
             let page = try await inboxPage(limit: min(Self.pageMax, max(Self.pageSize, threads.count)), cursor: nil)
             guard read == inboxRead else { return }
@@ -672,13 +695,16 @@ extension Book {
 }
 
 extension Me {
-    /// Without the number of (room, thread) and its news (`u<thread>`, web waits/optimistic.ts `hideUnread`); the next
-    /// /api/me read replaces it.
+    /// Without the number of (room, thread) and its news (`u<thread>`, web waits/optimistic.ts `hideUnread`), and
+    /// without its mentions and asks of you (`m<id>`): the room's thread read takes them (web intents.ts `read`,
+    /// decocms/chat#1515). The next /api/me read replaces it.
     func readingNow(room: String, thread: String) -> Me {
         var copy = self
         copy.counts?[room]?.removeValue(forKey: thread)
         if copy.counts?[room]?.isEmpty == true { copy.counts?.removeValue(forKey: room) }
-        copy.waits?.removeAll { $0.book_id == room && $0.ref == "u\(thread)" }
+        copy.waits?.removeAll {
+            $0.book_id == room && ($0.ref == "u\(thread)" || ($0.ref.hasPrefix("m") && ($0.thread ?? RoomModel.main) == thread))
+        }
         return copy
     }
 }
