@@ -259,7 +259,7 @@ private struct ThreadRow: View {
                         .foregroundStyle(muted ? Theme.mutedForeground : Theme.foreground)
                     Spacer(minLength: 6)
                     if let when {
-                        Text(RoomRow.when(Date(timeIntervalSince1970: when / 1000)))
+                        Text(RoomRow.ago(when))
                             .font(.footnote.weight(unread ? .semibold : .regular)).monospacedDigit()
                             .foregroundStyle(unread ? Theme.foreground : Theme.mutedForeground)
                     }
