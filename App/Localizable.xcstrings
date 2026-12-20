@@ -6937,12 +6937,22 @@
         }
       }
     },
-    "Abrir a sala principal de %@": {
+    "Abrir os threads de %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open the main thread of %@"
+            "value": "Open the threads of %@"
+          }
+        }
+      }
+    },
+    "Voltar para os threads da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the room's threads"
           }
         }
       }

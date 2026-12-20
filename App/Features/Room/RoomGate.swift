@@ -10,6 +10,10 @@ struct RoomLink: Hashable {
     /// `#m<id>`: the message to scroll to and light up.
     var message: Int?
     var target: Target?
+    /// A room opened by itself (the home's lists, search, the switcher) opens on its threads list (web `roomHome`,
+    /// `?threads=1`, decocms/chat#1522); a link naming a thread, a message or a pane goes there. A URL opens the list
+    /// only when it says `?threads=1`, as the web's router reads it.
+    var threads = true
 
     enum Target: Hashable {
         /// `#doc`, or a thread's doc: `#doc:<thread>`.
@@ -36,6 +40,7 @@ struct RoomLink: Hashable {
         else { id = nil }
         guard let id, !id.isEmpty else { return nil }
         roomID = id
+        threads = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "threads" } == true
         let fragment = url.fragment ?? ""
         var fragmentThread: String?
         if let match = fragment.wholeMatch(of: /m(\d+)/) {

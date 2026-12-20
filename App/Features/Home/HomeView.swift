@@ -119,7 +119,8 @@ struct HomeView: View {
             case let .agents(room):
                 InboxAgentsSheet(api: model.api, roomID: room)
             case .newRoom:
-                NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
+                // A new room has no threads yet: it opens on its main chat, where you write first (web session.ts).
+                NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id, thread: RoomModel.main)) }
             case let .newBroadcast(room):
                 BroadcastComposerSheet(model: model, room: room) { link in self.sheet = nil; open(link) }
             case .newMessage:
@@ -244,7 +245,7 @@ struct HomeView: View {
     private var chats: some View {
         Group {
             if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
-                OnboardingView(model: model) { id in open(RoomLink(roomID: id)) }
+                OnboardingView(model: model) { id in open(RoomLink(roomID: id, thread: RoomModel.main)) }
             } else {
                 VStack(spacing: 0) {
                     header
@@ -386,7 +387,7 @@ struct HomeView: View {
                     }
                     .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.unread.rawValue))
                     // navigation.reorder: newest first, or your own order with folders. Your rooms only: the DMs have
-                    // their own order (unread first) and no folders.
+                    // their own order (newest first) and no folders.
                     if model.kind == .rooms {
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")

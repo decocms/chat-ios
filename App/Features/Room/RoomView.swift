@@ -99,9 +99,12 @@ struct RoomView: View {
          notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
-        // A room opened by itself opens on its main thread, not on the thread you left there (web #1514 removed
-        // `resumeRoom`, Gimenes deco.chat msg 4047); a link to a thread opens that thread.
+        // A room opened by itself opens on its threads list over its main chat (web `roomHome`, `?threads=1`,
+        // decocms/chat#1522; Gimenes deco.chat msg 4096), not on the thread you left there; a link to a thread, a
+        // message or a pane goes there. A DM, a group, the chat channel and the smart Inbox have no list.
         let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
+        _showThreads = State(initialValue: link.threads && link.thread == nil && link.message == nil && link.target == nil
+                             && Self.hasThreadsList(book))
         model.waits = waits
         model.unreadCounts = unreadCounts
         model.notificationLevel = notificationLevel
@@ -161,8 +164,12 @@ struct RoomView: View {
                     // opens its thread and closes the panel.
                     .overlay {
                         if showThreads {
-                            ThreadsPanel(model: model) { thread in
-                                model.open(thread)
+                            ThreadsPanel(model: model) { thread, index in
+                                // From the list on main (the room's page), ← comes back to the list (decocms/chat#1522);
+                                // the row keeps its place while it is open (decocms/chat#1523, web heldPlace).
+                                let fromList = model.thread == RoomModel.main
+                                model.heldRow = HeldRow.place(model.heldRow, open: thread, index: index)
+                                model.open(thread, fromList: fromList)
                                 pane = nil
                                 showThreads = false
                             }
@@ -375,9 +382,11 @@ struct RoomView: View {
         let inThread = model.thread != RoomModel.main
         let toThread = model.threadHistory.previous.map { $0 != RoomModel.main } ?? false
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
-        let label = showThreads ? String(localized: "Voltar para o chat")
+        // The threads list on main is the room's page: ← leaves it as Back leaves a page (web `threadsPage`).
+        let label = showThreads && inThread ? String(localized: "Voltar para o chat")
             : toThread ? String(localized: "Voltar à thread anterior")
-            : !inThread ? String(localized: "Suas salas") : String(localized: "Voltar pra sala principal")
+            : !inThread ? String(localized: "Suas salas")
+            : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
             Image(systemName: "arrow.left").font(.system(size: 20))
                 .frame(width: 40, height: 40)
@@ -395,27 +404,30 @@ struct RoomView: View {
         .foregroundStyle(Theme.mutedForeground)
         .accessibilityLabel(waiting > 0 ? label + " · " + (waiting == 1 ? String(localized: "1 aviso pra você")
                                                             : String(localized: "\(waiting) avisos pra você")) : label)
-        .accessibilityIdentifier(showThreads ? A11y.Room.closeThreads : inThread ? A11y.Room.backToMain : A11y.Room.back)
+        .accessibilityIdentifier(showThreads && inThread ? A11y.Room.closeThreads : inThread ? A11y.Room.backToMain : A11y.Room.back)
     }
 
     private func goBack() {
-        // The threads panel open: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
-        if showThreads { showThreads = false; return }
+        // The threads panel over a thread: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
+        // Over main it is the room's page (decocms/chat#1522): ← leaves it as from the main chat.
+        if showThreads, model.thread != RoomModel.main { showThreads = false; return }
         // navigation.history (web router.ts): back to the thread opened before, main too (after the room's icon opened
-        // main, ← returns to the thread; decocms/chat#1514, Android RoomShell.back); else a thread goes to main and
-        // main leaves the room.
-        if model.back() { return }
-        if model.thread == RoomModel.main { dismiss() } else { model.open(RoomModel.main, record: false) }
+        // the room, ← returns to the thread; Android RoomShell.back), the threads list it was opened from as the list;
+        // else a thread goes to the room's threads list (its main, where it has none) and main leaves the room.
+        let toList = model.threadHistory.toList
+        if model.back() { showThreads = toList; return }
+        if model.thread == RoomModel.main { dismiss() } else { model.open(RoomModel.main, record: false); showThreads = roomThreads }
     }
 
-    /// A room's thread: the room's icon is the link to its main thread (web RoomCrumbLink, the computer's room crumb;
-    /// decocms/chat#1514, Gimenes deco.chat msg 4039). Not with the threads panel's title.
+    /// A room's thread: the room's icon opens the room on its threads list, as a tap on a room does (web
+    /// RoomCrumbLink, the computer's room crumb; decocms/chat#1522, Gimenes deco.chat msgs 4039, 4096). Not with the
+    /// threads panel's title.
     private var roomLink: Bool { roomCrumb && !showThreads }
 
-    /// The crumb's rule (web backLink): main is a new step back can undo, so ← returns to the thread; when the thread
-    /// before is main, it is that step back.
-    private func openRoomMain() {
-        if model.threadHistory.previous == RoomModel.main { _ = model.back() } else { model.open(RoomModel.main) }
+    /// The crumb is a link: a new step, so ← returns to the thread (web: always a history push).
+    private func openRoomThreads() {
+        model.open(RoomModel.main)
+        showThreads = true
     }
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
@@ -477,7 +489,9 @@ struct RoomView: View {
 
     /// The room's thread list (web `roomThreads`, ThreadsPanel): a room's; not the smart Inbox, whose thread list is
     /// the Inbox itself, a DM, a group or the chat channel.
-    private var roomThreads: Bool { !model.book.isConversation && !model.book.isChatChannel && !SmartInbox.isID(model.book.id) }
+    private var roomThreads: Bool { Self.hasThreadsList(model.book) }
+
+    static func hasThreadsList(_ book: Book) -> Bool { !book.isConversation && !book.isChatChannel && !SmartInbox.isID(book.id) }
 
     /// A room's thread, from a room or the Inbox (web RoomHeader `threadBar`, decocms/chat #1452): the title is the
     /// room over the thread.
@@ -623,11 +637,11 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.groupFace)
                 } else if roomLink {
                     // A 44 pt hit area around the 36 pt icon (web `after:-inset-1`).
-                    Button(action: openRoomMain) { RoomIcon(book: model.book, size: 36) }
+                    Button(action: openRoomThreads) { RoomIcon(book: model.book, size: 36) }
                         .buttonStyle(.plain)
                         .contentShape(Rectangle().inset(by: -4))
-                        .accessibilityLabel(String(localized: "Abrir a sala principal de \(model.title)"))
-                        .accessibilityIdentifier(A11y.Room.mainLink)
+                        .accessibilityLabel(String(localized: "Abrir os threads de \(model.title)"))
+                        .accessibilityIdentifier(A11y.Room.threadsLink)
                 } else {
                     RoomIcon(book: model.book, size: 36)
                 }

@@ -101,11 +101,11 @@ final class HomeModel {
     /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
     var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
-    /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
-    /// in is the newest of the read ones at once (SentActivity, web threadInbox.ts `activity`).
+    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, the newest first, unread or not (web
+    /// `conversationOrder`, decocms/chat#1523: the same order as every other list). A thread you just sent in is the
+    /// newest at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
-        let sorted = ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        let sorted = SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }
         return heldOrder.map { Self.hold(sorted, $0) } ?? sorted
     }
 

@@ -4,8 +4,8 @@ import Observation
 /// A message you send moves its conversation to the top of the DM list and Pra você at once (web home/personal.ts
 /// `sent` → `bump`, called from RoomShell.svelte's composer `onsent`, decocms/chat#1262): before the room answers and
 /// before /api/me or the Inbox's next read have it. The thread counts as at least this new for `holdMS`; a read that
-/// has it by then keeps it there, and a send that fails keeps the place until then too, as the web. Unread rows stay
-/// above (ConversationOrder); no red number, it is yours.
+/// has it by then keeps it there, and a send that fails keeps the place until then too, as the web. No red number, it
+/// is yours.
 @MainActor
 @Observable
 final class SentActivity {

@@ -831,11 +831,3 @@ struct MessageVersion: Codable, Equatable {
     let ts: Double
 }
 
-/// web `conversationOrder` (lib/conversationOrder.ts): what is unread first, then the newest. One rule for every list of
-/// threads and conversations: Pra você, a room's threads, the DMs (decocms/chat #1493). `newestFirst` comes newest
-/// first already; each part keeps that order.
-enum ConversationOrder {
-    static func sorted<T>(_ newestFirst: [T], unread: (T) -> Bool) -> [T] {
-        newestFirst.filter(unread) + newestFirst.filter { !unread($0) }
-    }
-}
