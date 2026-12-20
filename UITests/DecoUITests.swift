@@ -806,9 +806,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["home.preview.e557920a4fe6"].label, "Claude está trabalhando…")
         XCTAssertTrue(app.staticTexts["home.busy.e557920a4fe6"].exists, "no agent-working mark")
         XCTAssertEqual(app.staticTexts["home.waits.5eb8262ac56f"].label, "1 conversa não lida pra você")
-        // user-center.count: on Você, the foot bar's last item, as the web's face (#1484); it was on the header's ⋯.
-        let you = app.tabBars.firstMatch.buttons["Você"]
-        XCTAssertTrue(tabBadge(you, is: 1), "Você doesn't count what is for you: \(you.label) / \(String(describing: you.value))")
+        // One count for every tab (decocms/chat#1503): the sample's one thread unread for you is on Pra você and on
+        // Inbox (the sum); Conversas and DMs have no unread main. Você is your face, with no number, as the web's.
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBadge(bar.buttons["Inbox"], is: 1), "Inbox isn't the tabs summed: \(bar.buttons["Inbox"].label)")
+        XCTAssertTrue(tabBadge(bar.buttons["Pra você"], is: 1), "Pra você doesn't count its thread: \(bar.buttons["Pra você"].label)")
+        XCTAssertFalse(tabBadge(bar.buttons["Você"], is: 1), "Você has a number: \(bar.buttons["Você"].label)")
         // Conversas is your rooms (web #1489): the DMs are the DMs tab.
         XCTAssertFalse(app.buttons["home.row.dm0123456789abcdef0123"].exists, "a DM in Conversas")
         captureScreen("home")

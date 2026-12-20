@@ -106,14 +106,14 @@ final class HomeModel {
         ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
     }
 
-    /// Conversas' number: the rooms with news.
+    /// The "Não lidas" chip's number in Conversas: the rooms it lists. The bar's numbers are `Me.tabCounts`.
     var unreadCount: Int { roomsOnly.filter { $0.unread != .none }.count }
 
-    /// The DMs tab's number: how many DMs and groups have something unread (web `unreadConversations`).
+    /// The "Não lidas" chip's number in DMs: the DMs and groups it lists.
     var unreadConversations: Int { conversations.filter { $0.unread != .none }.count }
 
-    /// Pra você's number.
-    var waitingCount: Int { me?.unreadThreads ?? 0 }
+    /// The bar's numbers: one count for every tab (decocms/chat#1503).
+    var tabCounts: Me.TabCounts { me?.tabCounts ?? Me.TabCounts() }
 
     /// The search narrows by title (accents and case ignored, as the web's `fold`).
     var shown: [Book] {

@@ -56,15 +56,17 @@ struct HomeView: View {
                 Color.clear
                     .tabItem { Label { Text("Inbox") } icon: { Image("TabCube").renderingMode(.original) } }
                     .tag(HomeTab.inbox)
+                    // Every tab's number comes from the one count (Me.tabCounts, decocms/chat#1503): what is unread
+                    // for you there; Inbox is the other three summed.
+                    .badge(model.tabCounts.inbox)
                 // Salas and Threads take the web's Untitled UI icons (grid-01, layers-two-01): an outline when the
                 // tab is not open, filled when it is (#1441). The system bar marks the open tab itself: no foot bar.
                 chats
                     .tabItem { Label("Conversas", image: tab == .chats ? "TabRoomsFill" : "TabRooms") }
                     .tag(HomeTab.chats)
-                    .badge(model.unreadCount)
+                    .badge(model.tabCounts.rooms)
                 // DMs: your DMs and groups, apart from the rooms (web #1489, Dex). A chat bubble, an outline when the tab
-                // is not open and filled when it is, as the web's; the bar would fill it, so its variant is pinned. Its
-                // number is the DMs and groups with news.
+                // is not open and filled when it is, as the web's; the bar would fill it, so its variant is pinned.
                 chats
                     .tabItem {
                         Label {
@@ -75,15 +77,14 @@ struct HomeView: View {
                         }
                     }
                     .tag(HomeTab.dms)
-                    .badge(model.unreadConversations)
+                    .badge(model.tabCounts.dms)
                 forYou
                     .tabItem { Label("Pra você", image: tab == .forYou ? "TabThreadsFill" : "TabThreads") }
                     .tag(HomeTab.forYou)
-                    .badge(model.waitingCount)
+                    .badge(model.tabCounts.threads)
                 you
                     .tabItem { Label("Você", systemImage: "person.crop.circle") }
                     .tag(HomeTab.you)
-                    .badge(model.me?.unreadForYou ?? 0)
             }
             // The tab bar in the accent; what's inside keeps the app's tint.
             .tint(Theme.unread)
