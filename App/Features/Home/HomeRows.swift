@@ -22,8 +22,9 @@ struct RoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts).
-                        .font(.body.weight(hasNews || waits > 0 ? .semibold : .regular))
+                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts): the row's
+                        // red number or news, never a wait alone (HomeModel.roomUnread, decocms/chat#1517).
+                        .font(.body.weight(model.roomUnread(book) ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)

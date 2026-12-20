@@ -97,11 +97,9 @@ final class HomeModel {
     /// Conversas: your rooms. DMs, groups and chat's channel are the DMs tab; your Inbox is the bar's Inbox, in neither.
     var roomsOnly: [Book] { rooms.filter { !$0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), unread first, then newest
-    /// (web `conversationOrder`).
-    var conversations: [Book] {
-        ConversationOrder.sorted(rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }) { $0.unread != .none }
-    }
+    /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), newest first, as `rooms`: unread
+    /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
+    var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }
 
     /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
     /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
