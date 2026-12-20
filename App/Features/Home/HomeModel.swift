@@ -98,9 +98,9 @@ final class HomeModel {
     var roomsOnly: [Book] { rooms.filter { !$0.isConversation && !SmartInbox.isID($0.id) } }
 
     /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), unread first, then newest
-    /// (web `conversationOrder`).
+    /// (web `conversationOrder`). Unread is the row's bold (`roomUnread`, web roomRows `unread`, decocms/chat#1517).
     var conversations: [Book] {
-        ConversationOrder.sorted(rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }) { $0.unread != .none }
+        ConversationOrder.sorted(rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }) { roomUnread($0) }
     }
 
     /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web

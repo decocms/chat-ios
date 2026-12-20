@@ -161,6 +161,8 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     let lastHumanID: Int
     let lastAgentID: Int
     var readID: Int
+    /// Your agents' news in your own DM (`last_news_id`: a done post, a reply to your message), decocms/chat#1517.
+    var lastNewsID: Int = 0
     let isDM: Bool
     /// A private group conversation (dms.group, decocms/chat#1094): `group: 1` in /api/me, only on its row.
     /// An ordinary room on the wire, listed and drawn with the DMs.
@@ -198,6 +200,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case lastHumanID = "last_human_id"
         case lastAgentID = "last_agent_id"
         case readID = "read_id"
+        case lastNewsID = "last_news_id"
         case busyUntil = "busy_until"
     }
 
@@ -222,6 +225,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         lastHumanID = try c.decodeIfPresent(Int.self, forKey: .lastHumanID) ?? 0
         lastAgentID = try c.decodeIfPresent(Int.self, forKey: .lastAgentID) ?? 0
         readID = try c.decodeIfPresent(Int.self, forKey: .readID) ?? 0
+        lastNewsID = ((try? c.decodeIfPresent(Int.self, forKey: .lastNewsID)) ?? nil) ?? 0
         // 0/1 from SQLite; tolerate a bool too.
         isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
@@ -292,8 +296,13 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case agent
     }
 
-    /// The web's `unread()` (web/features/home/model.ts).
+    /// Your own DM ("Você", web shared/state/facts.ts `ownDm`): a DM with you alone in it.
+    var isOwnDM: Bool { isDM && Set((members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).count <= 1 }
+
+    /// The web's row news (shared/state/facts.ts `bold`, select.ts `news`). Your own DM: only your agents write there, so
+    /// only their news (`lastNewsID`) is new for you, not every routine line of theirs (decocms/chat#1517).
     var unread: Unread {
+        if isOwnDM { return lastNewsID > readID ? .agent : .none }
         if lastHumanID > readID { return .human(max(lastHumanID, lastAgentID) - readID) }
         if lastAgentID > readID { return .agent }
         return .none
