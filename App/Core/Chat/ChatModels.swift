@@ -13,6 +13,9 @@ struct Me: Decodable, Equatable {
     var waits: [Wait]? = nil
     /// Unread conversations addressed to you, by room and thread.
     var counts: [String: [String: Int]]? = nil
+    /// Threads the app hid a moment ago ("room/thread": dismissed or marked done here, HomeModel), before /api/me says
+    /// so. Never sent by the server.
+    var hidden: Set<String>? = nil
     /// Message requests waiting on you, and yours to others.
     var requests: [FriendRequest]? = nil
     var sent: [SentRequest]? = nil
@@ -42,6 +45,8 @@ struct Me: Decodable, Equatable {
         let author_name: String?
         let text: String?
         let ts: Double
+        /// You said "Não tenho interesse" to its thread (src/rooms.ts `thread_dismissed`).
+        var thread_dismissed: Int? = nil
         var id: String { "\(book_id):\(ref)" }
     }
 
@@ -77,7 +82,18 @@ struct Me: Decodable, Equatable {
         return unread
     }
 
-    func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+    /// A thread that no list shows: dismissed or done (web shared/state/select.ts `counted`, decocms/chat#1509). It is in
+    /// no number, not even its room's. A room's main always counts.
+    func isHidden(_ room: String, thread: String) -> Bool {
+        thread != RoomModel.main
+            && (hidden?.contains("\(room)/\(thread)") == true
+                || (waits ?? []).contains { $0.book_id == room && $0.thread == thread && $0.thread_dismissed == 1 })
+    }
+
+    /// A room's number (its row, tile and folder): its main and the threads a list shows (web `badge(facts, {room})`).
+    func unreadForYou(in room: String) -> Int {
+        unreadCounts(in: room).reduce(0) { $0 + (isHidden(room, thread: $1.key) ? 0 : $1.value) }
+    }
 
     /// An unread mention of you in a room's thread: an `m<message>` wait (web waits/badge.ts stateBadge).
     func mentioned(in room: String, thread: String) -> Bool {
@@ -86,12 +102,13 @@ struct Me: Decodable, Equatable {
 
     private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
 
-    var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
+    /// The total (the Inbox tab, the app's icon, the switcher's Início, the back button): the tabs summed (web `"all"`).
+    var unreadForYou: Int { tabCounts.inbox }
 
     /// The numbers of the home's bar, from the one count (decocms/chat#1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
-    /// df22340d msgs 3748 and 3798): what is unread for you there, to-dos and mentions left out. Threads (Pra você), the
-    /// threads unread outside a room's main; Salas (Conversas), the mains of your rooms; DMs, the mains of your DMs and
-    /// groups; Inbox, the three summed. Your Inbox's own main is in none: it is no row of Conversas or DMs.
+    /// df22340d msgs 3748 and 3798; #1509): what is unread for you there, to-dos and mentions left out. Threads (Pra você),
+    /// the threads unread outside a room's main that the Inbox lists (not dismissed, not done, not your Inbox's own);
+    /// Salas (Conversas), the mains of your rooms; DMs, the mains of your DMs and groups; Inbox, the three summed. Your Inbox's own main is in none: it is no row of Conversas or DMs.
     struct TabCounts: Equatable {
         var threads = 0, rooms = 0, dms = 0
         var inbox: Int { threads + rooms + dms }
@@ -100,8 +117,9 @@ struct Me: Decodable, Equatable {
     var tabCounts: TabCounts {
         var tabs = TabCounts()
         for room in roomsWithCounts {
-            for (thread, n) in unreadCounts(in: room) {
-                if thread != RoomModel.main { tabs.threads += n }
+            for (thread, n) in unreadCounts(in: room) where !isHidden(room, thread: thread) {
+                // Threads: the threads the Inbox lists, not your Inbox's own.
+                if thread != RoomModel.main { if !SmartInbox.isID(room) { tabs.threads += n } }
                 else if SmartInbox.isID(room) { continue }
                 else if isConversation(room) { tabs.dms += n }
                 else { tabs.rooms += n }

@@ -592,7 +592,7 @@ struct HomeView: View {
         .listRowSeparator(.visible)
         .listRowSeparatorTint(Theme.border)
         .swipeActions(edge: .leading) {
-            if book.unread != .none {
+            if model.roomUnread(book) {
                 Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
                     .tint(Color(hex: 0x216BF2))
             }
@@ -677,8 +677,10 @@ struct HomeView: View {
         } label: { Label("Cor da pasta", systemImage: "paintpalette") }
         .pickerStyle(.menu)
         .accessibilityIdentifier(A11y.Home.folderSettings)
-        Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
-            .accessibilityIdentifier(A11y.Home.folderRead)
+        if rooms.contains(where: model.roomUnread) {
+            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+                .accessibilityIdentifier(A11y.Home.folderRead)
+        }
         reorder(folder.id)
         Divider()
         Button(role: .destructive) { withAnimation(.snappy) { model.deleteFolder(folder.id) } } label: {
@@ -720,7 +722,7 @@ struct HomeView: View {
             .accessibilityIdentifier(A11y.Home.move)
         }
         if showsRail, !book.isConversation { reorder(book.id) }
-        if book.unread != .none {
+        if model.roomUnread(book) {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
         }
