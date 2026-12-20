@@ -10,9 +10,6 @@ struct RoomLink: Hashable {
     /// `#m<id>`: the message to scroll to and light up.
     var message: Int?
     var target: Target?
-    /// navigation.resume-thread: opened by itself (the home, its lists, search), the room goes back to the thread you
-    /// left there (LastThread). A URL goes where it says, as on the web (`resumeRoom` skips a link).
-    var resume = true
 
     enum Target: Hashable {
         /// `#doc`, or a thread's doc: `#doc:<thread>`.
@@ -39,7 +36,6 @@ struct RoomLink: Hashable {
         else { id = nil }
         guard let id, !id.isEmpty else { return nil }
         roomID = id
-        resume = false
         let fragment = url.fragment ?? ""
         var fragmentThread: String?
         if let match = fragment.wholeMatch(of: /m(\d+)/) {

@@ -124,10 +124,7 @@ final class RoomModel {
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
-    private(set) var thread = RoomModel.main {
-        // navigation.resume-thread: the room reopens here next time (LastThread).
-        didSet { if thread != oldValue, !HomeModel.usesSampleData { LastThread.set(room: book.id, thread) } }
-    }
+    private(set) var thread = RoomModel.main
     private(set) var loadingOlder = false
     var replyingTo: Message? {
         // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
@@ -249,8 +246,6 @@ final class RoomModel {
     func message(_ id: Int) -> Message? { byID[id] }
 
     var epic: Epic? { epics.first { $0.id == thread } }
-    /// The room still has this thread (any, renamed or dismissed included): navigation.resume-thread's check.
-    func hasThread(_ id: String) -> Bool { roomEpics.contains { $0.id == id } }
     var threadTitle: String { epic?.title ?? title }
     var hasOlder: Bool { !complete.contains(thread) }
 

@@ -6937,6 +6937,16 @@
         }
       }
     },
+    "Abrir a sala principal de %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the main thread of %@"
+          }
+        }
+      }
+    },
     "Voltar pra sala principal": {
       "localizations": {
         "en": {

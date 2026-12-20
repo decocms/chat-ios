@@ -99,11 +99,8 @@ struct RoomView: View {
          notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
-        // navigation.resume-thread: a room opened by itself reopens the thread you left there.
-        var link = link
-        if link.resume, link.thread == nil, link.message == nil, link.target == nil, !HomeModel.usesSampleData {
-            link.thread = LastThread.get(room: book.id)
-        }
+        // A room opened by itself opens on its main thread, not on the thread you left there (web #1514 removed
+        // `resumeRoom`, Gimenes deco.chat msg 4047); a link to a thread opens that thread.
         let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
         model.waits = waits
         model.unreadCounts = unreadCounts
@@ -379,8 +376,8 @@ struct RoomView: View {
         let toThread = model.threadHistory.previous.map { $0 != RoomModel.main } ?? false
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
         let label = showThreads ? String(localized: "Voltar para o chat")
-            : !inThread ? String(localized: "Suas salas")
-            : toThread ? String(localized: "Voltar à thread anterior") : String(localized: "Voltar pra sala principal")
+            : toThread ? String(localized: "Voltar à thread anterior")
+            : !inThread ? String(localized: "Suas salas") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
             Image(systemName: "arrow.left").font(.system(size: 20))
                 .frame(width: 40, height: 40)
@@ -404,10 +401,21 @@ struct RoomView: View {
     private func goBack() {
         // The threads panel open: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
         if showThreads { showThreads = false; return }
-        // navigation.history (web router.ts): a thread goes back to the thread it was opened from, else to main;
+        // navigation.history (web router.ts): back to the thread opened before, main too (after the room's icon opened
+        // main, ← returns to the thread; decocms/chat#1514, Android RoomShell.back); else a thread goes to main and
         // main leaves the room.
-        guard model.thread != RoomModel.main else { dismiss(); return }
-        if !model.back() { model.open(RoomModel.main, record: false) }
+        if model.back() { return }
+        if model.thread == RoomModel.main { dismiss() } else { model.open(RoomModel.main, record: false) }
+    }
+
+    /// A room's thread: the room's icon is the link to its main thread (web RoomCrumbLink, the computer's room crumb;
+    /// decocms/chat#1514, Gimenes deco.chat msg 4039). Not with the threads panel's title.
+    private var roomLink: Bool { roomCrumb && !showThreads }
+
+    /// The crumb's rule (web backLink): main is a new step back can undo, so ← returns to the thread; when the thread
+    /// before is main, it is that step back.
+    private func openRoomMain() {
+        if model.threadHistory.previous == RoomModel.main { _ = model.back() } else { model.open(RoomModel.main) }
     }
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
@@ -590,6 +598,9 @@ struct RoomView: View {
             Button { person = OfficialChat.author } label: { headerFace }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(A11y.Room.title)
+        } else if roomLink {
+            // The room's icon is a button of its own; the thread's crumb is the title (threadCrumb's element).
+            headerFace.accessibilityElement(children: .contain)
         } else {
             headerFace
                 .accessibilityElement(children: .combine)
@@ -610,6 +621,13 @@ struct RoomView: View {
                         GroupAvatar.Face(email: $0, name: model.displayName($0), photoVersion: model.avatars[$0])
                     }, size: 32, ring: Theme.background)
                     .accessibilityIdentifier(A11y.Room.groupFace)
+                } else if roomLink {
+                    // A 44 pt hit area around the 36 pt icon (web `after:-inset-1`).
+                    Button(action: openRoomMain) { RoomIcon(book: model.book, size: 36) }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle().inset(by: -4))
+                        .accessibilityLabel(String(localized: "Abrir a sala principal de \(model.title)"))
+                        .accessibilityIdentifier(A11y.Room.mainLink)
                 } else {
                     RoomIcon(book: model.book, size: 36)
                 }
@@ -624,6 +642,9 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if threadBar {
                     threadCrumb
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier(A11y.Room.title)
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
@@ -843,8 +864,7 @@ struct RoomView: View {
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
             .onChange(of: model.thread) { old, new in
-                // The thread you leave: what you saw there is read (web controller.ts `seen`); not a thread the open
-                // only passed through (navigation.resume-thread) before it landed.
+                // The thread you leave: what you saw there is read (web controller.ts `seen`).
                 if watching, let last = model.messages(in: old).last?.id { seenIn[old] = max(seenIn[old] ?? 0, last) }
                 beginThread(new)
                 if landOnDivider(proxy) { return }
@@ -1314,10 +1334,7 @@ struct RoomView: View {
     /// Goes where a link to this room points: its thread, then the message, the doc, the file or the app.
     private func follow(_ link: RoomLink) async {
         pane = nil
-        var thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
-        // navigation.resume-thread: the thread you left is gone (deleted, or no longer yours to see): main, as the web.
-        if link.resume, link.message == nil, thread != RoomModel.main, model.loaded,
-           !model.hasThread(thread) { thread = RoomModel.main }
+        let thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
         if thread != model.thread { model.open(thread) }
         if let message = link.message {
             await model.reach(message)
