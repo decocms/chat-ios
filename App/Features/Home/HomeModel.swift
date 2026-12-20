@@ -369,6 +369,17 @@ final class HomeModel {
         }
     }
 
+    /// The conversation (room, thread) is read now (web root-room/session.ts `readNow`, decocms/chat#1504): opening a
+    /// room at it, or picking it in the open room, reads it on the server, so its number goes at once, before /api/me
+    /// says so. Back to the list draws it read in its place on the first frame: no re-sort when /api/me comes back.
+    func readNow(room: String, thread: String) {
+        guard !thread.hasPrefix("pre:") else { return }  // a suggestion is no thread
+        SentActivity.shared.readLocally()
+        guard let current = me else { return }
+        let next = current.readingNow(room: room, thread: thread)
+        if next != current { me = next }
+    }
+
     /// web personal.ts `alerted`: the backstop read when no "me" poke brings /api/me after an alert.
     nonisolated static let confirmMS: Double = 10000
     private var alertBackstop: Task<Void, Never>?
@@ -648,6 +659,18 @@ extension Book {
     func withRead() -> Book {
         var copy = self
         copy.readID = max(lastHumanID, lastAgentID)
+        return copy
+    }
+}
+
+extension Me {
+    /// Without the number of (room, thread) and its news (`u<thread>`, web waits/optimistic.ts `hideUnread`); the next
+    /// /api/me read replaces it.
+    func readingNow(room: String, thread: String) -> Me {
+        var copy = self
+        copy.counts?[room]?.removeValue(forKey: thread)
+        if copy.counts?[room]?.isEmpty == true { copy.counts?.removeValue(forKey: room) }
+        copy.waits?.removeAll { $0.book_id == room && $0.ref == "u\(thread)" }
         return copy
     }
 }
