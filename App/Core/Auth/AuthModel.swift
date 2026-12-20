@@ -158,7 +158,6 @@ final class AuthModel {
         store.clear()
         LocalCache.clear()
         Drafts.clearAll()
-        LastThread.clearAll()
         RecentPlaces.clearAll()
         OutboxStore.clearAll()
         AppBadge.set(0)
