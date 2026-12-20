@@ -481,8 +481,8 @@ enum A11y {
         static let offline = "room.offline"
         static let presence = "room.presence"
         static let title = "room.title"
-        /// A room's thread: the room's icon in the top bar, the link to its main thread (web RoomCrumbLink).
-        static let mainLink = "room.mainLink"
+        /// A room's thread: the room's icon in the top bar, the link to its threads list (web RoomCrumbLink).
+        static let threadsLink = "room.threadsLink"
         static let threads = "room.threads"
         static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"

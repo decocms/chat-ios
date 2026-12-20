@@ -784,12 +784,15 @@ final class RoomModel {
 
     /// navigation.history: the threads opened before this one in this room (web router.ts, Android RoomModel `history`).
     private(set) var threadHistory = ThreadHistory()
+    /// The threads panel's open row and its place (HeldRow, decocms/chat#1523).
+    var heldRow: HeldRow?
 
     /// Opens a thread: the server reads it for you, and its newest page comes in
     /// when the room's first frame only had a few of its lines. `record` = it enters the history, so ← returns to the
     /// thread on screen now; false forgets the history (Android `open(record = false)`).
-    func open(_ thread: String, record: Bool = true) {
-        if record { threadHistory.push(from: self.thread, to: thread) } else { threadHistory = ThreadHistory() }
+    /// `fromList`: opened from the room's threads list on main, where ← comes back to (decocms/chat#1522).
+    func open(_ thread: String, record: Bool = true, fromList: Bool = false) {
+        if record { threadHistory.push(from: self.thread, to: thread, fromList: fromList) } else { threadHistory = ThreadHistory() }
         show(thread)
     }
 
@@ -1316,9 +1319,9 @@ final class RoomModel {
     private func forYouPreview(_ open: [Epic], local: Set<String>, waiting: Set<String>,
                                scope: ForYouScope) -> (ids: Set<String>, more: Bool) {
         guard !scope.complete else { return ([], false) }
-        let candidates = ConversationOrder.sorted(threadsByLatestActivity(open.filter {
+        let candidates = threadsByLatestActivity(open.filter {
             local.contains($0.id) && !waiting.contains($0.id)
-        })) { isUnread($0.id) }
+        })
         let limit = Self.forYouPage * (1 + scope.previewPages)
         return (Set(candidates.prefix(limit).map(\.id)), candidates.count > limit)
     }

@@ -120,8 +120,8 @@ struct InboxRequest {
     }
 }
 
-/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
-/// then newest (`HomeModel.forYouRows`).
+/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, the newest
+/// first, unread or not (`HomeModel.forYouRows`, decocms/chat#1523).
 /// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
 /// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what

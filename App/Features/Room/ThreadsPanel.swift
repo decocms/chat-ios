@@ -3,15 +3,17 @@ import SwiftUI
 /// The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens it in the chat's
 /// place under the top bar, as Doc and the ⋮ panes, and the foot bar stays with Threads open. The room's main, then its
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
-/// number), under a full-width "Pra você | Todas" (44pt; no "Não lidas": unread already sorts first, web
-/// conversationOrder). A done thread stays in Todas, muted. No Fixados on a phone (msg 3381). No manual order (web
-/// chat#961, #1090: room-sidebar.reorder is gone): the rows follow conversationOrder. Pra você is the server's list
+/// number), under a full-width "Pra você | Todas" (44pt; no "Não lidas"). A done thread stays in Todas, muted. No
+/// Fixados on a phone (msg 3381). No manual order (web chat#961, #1090: room-sidebar.reorder is gone): the rows follow
+/// web conversationOrder, the newest first, unread or not (decocms/chat#1523); the open thread keeps its place
+/// (HeldRow). Pra você is the server's list
 /// for this room (RoomModel `threadsForYou`, web RoomScene's room inbox). The list loads as it scrolls: the foot grows
 /// it by a page from the room's local copy, then Pra você's next server page; with nothing left the foot is gone. A long press marks a thread done or reopens it, copies its
 /// link and, for who may, deletes it. Then @vibe's suggestions and the drafts of removed threads.
 struct ThreadsPanel: View {
     let model: RoomModel
-    let open: (String) -> Void
+    /// The thread to open, and its place in the rows on screen (nil: main, or not a row).
+    let open: (String, Int?) -> Void
     @State private var tab: Tab = .all
     @State private var preview: Int?
     @State private var limit = ThreadsPanel.page
@@ -33,10 +35,12 @@ struct ThreadsPanel: View {
 
     private func unread(_ thread: String) -> Bool { model.isUnread(thread) }
 
-    /// web conversationOrder: unread first, then the newest activity.
+    /// web conversationOrder: the newest activity first, unread or not (decocms/chat#1523, "igual WhatsApp"); the open
+    /// thread at the place it had when it opened, also when Pra você would leave it out now (web InboxList `heldRow`).
     private func rows(_ tab: Tab) -> [Epic] {
         let list = model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)
-        return ConversationOrder.sorted(list) { unread($0.id) }
+        let held = model.heldRow?.id == model.thread ? model.heldRow : nil
+        return HeldRow.apply(list, all: model.epics, held: held)
     }
 
     var body: some View {
@@ -50,7 +54,7 @@ struct ThreadsPanel: View {
                 if model.mutationError != nil {
                     MutationStatus(model: model).listRowBackground(Theme.background).listRowSeparator(.hidden)
                 }
-                Button { open(RoomModel.main) } label: {
+                Button { open(RoomModel.main, nil) } label: {
                     ThreadRow(model: model, title: model.title, last: last[RoomModel.main], at: nil,
                               fallback: String(localized: "Conversa principal"), unread: unread(RoomModel.main),
                               waits: model.unreadForYou(in: RoomModel.main), mention: false, level: nil, muted: false,
@@ -99,7 +103,7 @@ struct ThreadsPanel: View {
                                         let current = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
                                         model.draft = current.isEmpty ? orphan.text : current + "\n\n" + orphan.text
                                         model.discardDraft(orphan.thread)
-                                        open(model.thread)
+                                        open(model.thread, nil)
                                     }
                                     Button("Copiar") { UIPasteboard.general.string = orphan.text }
                                     Button("Descartar", role: .destructive) { model.discardDraft(orphan.thread) }
@@ -141,7 +145,7 @@ struct ThreadsPanel: View {
     }
 
     private func threadRow(_ epic: Epic, last: Message?) -> some View {
-        Button { open(epic.id) } label: {
+        Button { open(epic.id, rows(tab).firstIndex { $0.id == epic.id }) } label: {
             ThreadRow(model: model, title: epic.title, last: last, at: epic.last ?? epic.created,
                       fallback: epic.tasks.isEmpty ? nil : String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas"),
                       unread: unread(epic.id), waits: model.unreadForYou(in: epic.id),
@@ -362,5 +366,28 @@ struct MutationStatus: View {
                 .font(.caption).foregroundStyle(Theme.destructive)
                 .accessibilityIdentifier(A11y.Room.mutationStatus)
         }
+    }
+}
+
+/// The open thread keeps its place in the room's list (web room-sidebar/inbox.ts `heldPlace`, `heldRow`;
+/// decocms/chat#1523, Gui thread 000df478: a clicked thread never leaves the list): the place it had in the rows on
+/// screen when it opened, read or not, in Pra você or not, until another thread (or main) opens.
+struct HeldRow: Equatable {
+    let id: String
+    let index: Int
+
+    /// web `heldPlace`: main holds nothing; the thread already held keeps its place; else its place in the rows.
+    static func place(_ held: HeldRow?, open: String, index: Int?) -> HeldRow? {
+        if open.isEmpty || open == RoomModel.main { return nil }
+        if held?.id == open { return held }
+        return index.map { HeldRow(id: open, index: $0) }
+    }
+
+    /// web `heldRow`: the rows with the held one at its place; `all` is every thread of the room.
+    static func apply(_ rows: [Epic], all: [Epic], held: HeldRow?) -> [Epic] {
+        guard let held, let row = all.first(where: { $0.id == held.id }) else { return rows }
+        var out = rows.filter { $0.id != held.id }
+        out.insert(row, at: min(held.index, out.count))
+        return out
     }
 }
