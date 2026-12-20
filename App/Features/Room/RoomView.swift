@@ -359,6 +359,9 @@ struct RoomView: View {
             }
             .environment(\.richContext, richContext)
             .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id; AppLinkNames.shared.api = api }
+            // The room's socket reads the thread it opens at, and each one picked here: the home's lists draw it read at
+            // once (web session.ts `readNow`, decocms/chat#1504), so Back does not re-sort them when /api/me comes.
+            .onChange(of: model.thread, initial: true) { _, thread in roomSwitching?.model.readNow(room: model.book.id, thread: thread) }
             .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
     }
 
