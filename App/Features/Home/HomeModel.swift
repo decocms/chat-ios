@@ -24,6 +24,8 @@ final class HomeModel {
     private(set) var state: State = .loading
     private(set) var me: Me? {
         didSet {
+            // What the app hid a moment ago is in no number before /api/me says so (decocms/chat#1509).
+            if me != nil, me?.hidden != hiddenHere { me?.hidden = hiddenHere }
             CallHub.shared.me = me?.email
             if let me { AppBadge.set(me.unreadForYou) }
             newestDrawn()
@@ -36,12 +38,14 @@ final class HomeModel {
     /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`), with the thread's
     /// `follow_revision` when you did: gone from Pra você at once, and kept out after the room says yes until a read
     /// brings the thread back with a newer revision (a new mention restores it on the server, web `confirmFollowing`).
-    private(set) var dismissals: [String: Int] = [:]
+    private(set) var dismissals: [String: Int] = [:] { didSet { me?.hidden = hiddenHere } }
     /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
     var dismissNotice: String?
     /// Threads marked done from the Inbox's row menu (web inbox.ts `done`): out of Pra você at once, before the next
     /// read has them done too.
-    private(set) var markedDone: Set<String> = []
+    private(set) var markedDone: Set<String> = [] { didSet { me?.hidden = hiddenHere } }
+    /// The threads dismissed or marked done here ("room/thread"): `Me.hidden`.
+    private var hiddenHere: Set<String> { markedDone.union(dismissals.keys) }
     /// Counts the reads of the first page: a page asked for before the last one is dropped.
     private var inboxRead = 0
     private var readingMore = false
@@ -605,8 +609,12 @@ final class HomeModel {
         }
     }
 
+    /// "Marcar como lida" is on for a room with a number or new messages in its main (web select.ts `roomUnread`,
+    /// decocms/chat#1509): never with nothing to read.
+    func roomUnread(_ book: Book) -> Bool { book.unread != .none || (me?.unreadForYou(in: book.id) ?? 0) > 0 }
+
     func markRead(_ books: [Book]) async {
-        for book in books where book.unread != .none { await markRead(book) }
+        for book in books where roomUnread(book) { await markRead(book) }
     }
 
     func markRead(_ book: Book) async {
