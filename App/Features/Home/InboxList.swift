@@ -235,7 +235,7 @@ private struct InboxRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(RoomRow.when(Date(timeIntervalSince1970: item.ts / 1000)))
+                    Text(RoomRow.ago(item.ts))
                         .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
                 }

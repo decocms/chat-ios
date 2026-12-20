@@ -123,6 +123,16 @@ struct RoomRow: View {
         }
     }
 
+    /// A thread row's time, the same in every list of threads (web room-sidebar/inbox.ts `rowAgo`, decocms/chat#1524):
+    /// "agora", "5 min", "3 h", "2 d", rounded; no clock, no "Ontem", no date. `ms` is the wire's milliseconds.
+    static func ago(_ ms: Double, now: Date = Date()) -> String {
+        let minutes = ((now.timeIntervalSince1970 * 1000 - ms) / 60_000).rounded()
+        if minutes < 1 { return String(localized: "agora") }
+        if minutes < 60 { return "\(Int(minutes)) min" }
+        if minutes < 1440 { return "\(Int((minutes / 60).rounded())) h" }
+        return "\(Int((minutes / 1440).rounded())) d"
+    }
+
     /// WhatsApp-style: the hour today, "Ontem", the weekday this week, else the date.
     static func when(_ date: Date) -> String {
         let calendar = Calendar.current
