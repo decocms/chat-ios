@@ -401,6 +401,37 @@ struct ChatAPI {
         }
     }
 
+    /// The Location of a redirect, read and not followed (Android ChatApi.redirect), asked as you (Bearer).
+    private func redirect(_ url: URL) async throws -> URL? {
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (_, response) = try await session.data(for: request, delegate: NoAudioRedirect())
+        guard let http = response as? HTTPURLResponse, (300 ..< 400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location") else { return nil }
+        return URL(string: location, relativeTo: url)?.absoluteURL
+    }
+
+    /// apps.signin, step 1 (Android ChatApi.connectionSignin): the server answers its connection's sign-in page as a
+    /// redirect, read as you; the sheet opens that page.
+    func connectionSignin(_ book: String, id: String) async throws -> URL {
+        guard let url = try await redirect(origin.appending(path: "/api/books/\(book)/connections/\(id)/signin")) else {
+            throw APIError(status: 0, message: "sem redirecionamento")
+        }
+        return url
+    }
+
+    /// The server's OAuth comes back to this, on our origin.
+    func isSigninCallback(_ url: URL) -> Bool {
+        url.scheme == origin.scheme && url.host == origin.host && url.path == "/api/mcp-oauth/callback"
+    }
+
+    /// apps.signin, step 2 (Android finishConnectionSignin): finishing the callback with the Bearer stores your grant.
+    /// True when the server took it (it redirects back to the room); false on its error page.
+    func finishConnectionSignin(_ callback: URL) async -> Bool {
+        guard isSigninCallback(callback) else { return false }
+        return ((try? await redirect(callback)) ?? nil) != nil
+    }
+
     func roomAudio(_ room: String, id: String) async throws -> (String, Data) {
         guard Self.validAppFileID(id) else { throw APIError(status: 400, message: "invalid file_id") }
         var request = URLRequest(url: origin.appending(path: "/api/books/\(room)/files/\(id)"), timeoutInterval: 60)
@@ -500,8 +531,6 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/connections/\(connection)/context",
                                         json: ["tool": tool, "text": String(text.prefix(4000))])
     }
-
-    var signinBase: URL { origin }
 
     // MARK: Agents (agents.*)
 
