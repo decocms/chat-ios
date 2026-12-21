@@ -311,6 +311,7 @@ struct MessageRow: View {
             HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(note) }
                 .font(.subheadline).foregroundStyle(Theme.mutedForeground)
         } else {
+            MessageFold(enabled: model.editing?.id != message.id && !model.selecting) {
             VStack(alignment: .leading, spacing: 4) {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
@@ -343,6 +344,7 @@ struct MessageRow: View {
                 if message.edited {
                     Text("(editada)").font(.caption2).foregroundStyle(Theme.mutedForeground)
                 }
+            }
             }
         }
     }
