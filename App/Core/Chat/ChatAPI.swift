@@ -218,6 +218,30 @@ struct ChatAPI {
         return try await (get("/api/broadcasts/\(id)") as Result).broadcast.tracker
     }
 
+    /// One broadcast and its people ("Ver todos"); `fromPanel`: the panel opened (its event on the server).
+    func broadcastDetail(_ id: String, fromPanel: Bool = false) async throws -> BroadcastDetail {
+        try await get("/api/broadcasts/\(id)\(fromPanel ? "?from=panel" : "")")
+    }
+
+    /// "Lembrar pendentes"; a 429 means too soon.
+    func broadcastNudge(_ id: String) async throws -> (nudged: Int, next_at: Double?) {
+        struct Result: Decodable { let nudged: Int; let next_at: Double? }
+        let out: Result = try await send("POST", "/api/broadcasts/\(id)/nudge", json: [:])
+        return (out.nudged, out.next_at)
+    }
+
+    /// "Encerrar".
+    func broadcastClose(_ id: String) async throws {
+        let _: Ignored = try await send("POST", "/api/broadcasts/\(id)/close", json: [:])
+    }
+
+    /// "Dispensar" one person; `undo` brings them back.
+    func broadcastDismiss(_ id: String, email: String, undo: Bool) async throws {
+        var body: [String: Any] = ["email": email]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/broadcasts/\(id)/dismiss", json: body)
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }

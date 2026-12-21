@@ -326,8 +326,11 @@ final class RoomModel {
                 var notice = Message(id: 1, author: OfficialChat.author, ts: now - 3_600_000,
                                      text: "O deco.chat agora tem Inbox = chat: avisos e resumo num lugar só.")
                 notice.clientID = SmartInbox.noticePrefix + "k-sample"
+                // dms.broadcasts: a broadcast you sent, its tracking card.
+                var track = Message(id: 3, author: OfficialChat.author, ts: now - 2_000_000, text: "")
+                track.card = #"{"root":"r","elements":{"r":{"type":"Text","props":{"text":"Comunicado"}}},"state":{"broadcast_track":{"v":1,"id":"bsample","title":"Atualizar o cadastro","mode":"done","due":null,"total":3,"created_at":\#(Int(now - 2_000_000)),"sent_at":null,"closed_at":null,"nudged_at":null,"counts":{"queued":0,"failed":0,"pending":2,"done":1,"read":2,"replied":1,"dismissed":0},"pending":[{"email":"rafael@deco.cx","name":"Rafael","avatar":null}],"rev":1}}}"#
                 snapshot.messages = [notice, Message(id: 2, author: OfficialChat.author, ts: now - 3_000_000,
-                                                     text: "Bom dia! 2 threads esperam você hoje.")]
+                                                     text: "Bom dia! 2 threads esperam você hoje."), track]
             }
             if book.isChatChannel {
                 let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")

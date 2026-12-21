@@ -8756,6 +8756,446 @@
           }
         }
       }
+    },
+    "1 ciente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 got it"
+          }
+        }
+      }
+    },
+    "%lld cientes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld got it"
+          }
+        }
+      }
+    },
+    "1 feito": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 done"
+          }
+        }
+      }
+    },
+    "%lld feitos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld done"
+          }
+        }
+      }
+    },
+    "1 pendente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pending"
+          }
+        }
+      }
+    },
+    "%lld pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pending"
+          }
+        }
+      }
+    },
+    "ciente %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "got it %@"
+          }
+        }
+      }
+    },
+    "feito %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done %@"
+          }
+        }
+      }
+    },
+    "leu %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "read %@"
+          }
+        }
+      }
+    },
+    "não leu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not read"
+          }
+        }
+      }
+    },
+    "enviando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending"
+          }
+        }
+      }
+    },
+    "dispensado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed"
+          }
+        }
+      }
+    },
+    "não enviado: encerrado antes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not sent: closed before"
+          }
+        }
+      }
+    },
+    "não entregue: fora do seu alcance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered: out of your reach"
+          }
+        }
+      }
+    },
+    "não entregue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered"
+          }
+        }
+      }
+    },
+    "Faltam": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still to do"
+          }
+        }
+      }
+    },
+    "Comunicado: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announcement: %@"
+          }
+        }
+      }
+    },
+    "Encerrar o comunicado?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the announcement?"
+          }
+        }
+      }
+    },
+    "Encerrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Ninguém mais recebe nem é lembrado, e os pendentes saem de “Esperam por você”. As threads continuam.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody else gets it or is reminded, and the pending people leave “Waiting on you”. The threads stay."
+          }
+        }
+      }
+    },
+    "enviado %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sent %@"
+          }
+        }
+      }
+    },
+    "leram %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "read %lld"
+          }
+        }
+      }
+    },
+    "responderam %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replied %lld"
+          }
+        }
+      }
+    },
+    "enviando %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending %lld"
+          }
+        }
+      }
+    },
+    "não entregue %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered %lld"
+          }
+        }
+      }
+    },
+    "dispensados %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed %lld"
+          }
+        }
+      }
+    },
+    "Ver todos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all"
+          }
+        }
+      }
+    },
+    "Encerrado %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed %@"
+          }
+        }
+      }
+    },
+    "Lembrar 1 pendente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind 1 pending"
+          }
+        }
+      }
+    },
+    "Lembrar %lld pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind %lld pending"
+          }
+        }
+      }
+    },
+    "Lembrete enviado. De novo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder sent. Again %@"
+          }
+        }
+      }
+    },
+    "Lembrar de novo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind again %@"
+          }
+        }
+      }
+    },
+    "%@ saiu da conta: sem lembrete e sem pendência.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is out of the count: no reminder and nothing pending."
+          }
+        }
+      }
+    },
+    "Pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        }
+      }
+    },
+    "Cientes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        }
+      }
+    },
+    "Feitos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Com resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replied"
+          }
+        }
+      }
+    },
+    "Fora da conta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of the count"
+          }
+        }
+      }
+    },
+    "Ninguém pendente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody pending."
+          }
+        }
+      }
+    },
+    "Ninguém marcou ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody marked it yet."
+          }
+        }
+      }
+    },
+    "Ninguém respondeu ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody replied yet."
+          }
+        }
+      }
+    },
+    "Ninguém fora da conta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody out of the count."
+          }
+        }
+      }
+    },
+    "Dispensar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss %@"
+          }
+        }
+      }
+    },
+    "Trazer de volta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
