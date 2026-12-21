@@ -24,6 +24,8 @@ final class HomeModel {
     private(set) var state: State = .loading
     private(set) var me: Me? {
         didSet {
+            // What the app hid a moment ago is in no number before /api/me says so (decocms/chat#1509).
+            if me != nil, me?.hidden != hiddenHere { me?.hidden = hiddenHere }
             CallHub.shared.me = me?.email
             if let me { AppBadge.set(me.unreadForYou) }
             newestDrawn()
@@ -36,12 +38,14 @@ final class HomeModel {
     /// Threads you said "Não tenho interesse" to here (web ApplicationInbox `dismissals`), with the thread's
     /// `follow_revision` when you did: gone from Pra você at once, and kept out after the room says yes until a read
     /// brings the thread back with a newer revision (a new mention restores it on the server, web `confirmFollowing`).
-    private(set) var dismissals: [String: Int] = [:]
+    private(set) var dismissals: [String: Int] = [:] { didSet { me?.hidden = hiddenHere } }
     /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
     var dismissNotice: String?
     /// Threads marked done from the Inbox's row menu (web inbox.ts `done`): out of Pra você at once, before the next
     /// read has them done too.
-    private(set) var markedDone: Set<String> = []
+    private(set) var markedDone: Set<String> = [] { didSet { me?.hidden = hiddenHere } }
+    /// The threads dismissed or marked done here ("room/thread"): `Me.hidden`.
+    private var hiddenHere: Set<String> { markedDone.union(dismissals.keys) }
     /// Counts the reads of the first page: a page asked for before the last one is dropped.
     private var inboxRead = 0
     private var readingMore = false
@@ -93,31 +97,49 @@ final class HomeModel {
     /// Conversas: your rooms. DMs, groups and chat's channel are the DMs tab; your Inbox is the bar's Inbox, in neither.
     var roomsOnly: [Book] { rooms.filter { !$0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), unread first, then newest
-    /// (web `conversationOrder`).
-    var conversations: [Book] {
-        ConversationOrder.sorted(rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) }) { $0.unread != .none }
-    }
+    /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), newest first, as `rooms`: unread
+    /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
+    var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, unread first, then newest (web
-    /// `conversationOrder`, decocms/chat #1493: the same order as every other list of threads). A thread you just sent
-    /// in is the newest of the read ones at once (SentActivity, web threadInbox.ts `activity`).
+    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, the newest first, unread or not (web
+    /// `conversationOrder`, decocms/chat#1523: the same order as every other list). A thread you just sent in is the
+    /// newest at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
-        ConversationOrder.sorted(SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }) { (me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0) > 0 }
+        let sorted = SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }
+        return heldOrder.map { Self.hold(sorted, $0) } ?? sorted
     }
 
-    /// Conversas' number: the rooms with news.
+    /// The order Pra você drew last, kept while its page is on its way (web ThreadInbox `holding`, decocms/chat#1516):
+    /// /api/me comes first and would move a row by the page's old time, then the page would move it again. The list
+    /// moves once, when the page comes. A read here (`readNow`) moves its row at once.
+    private var heldOrder: [String: Int]?
+
+    private func holdOrder() {
+        guard heldOrder == nil else { return }
+        heldOrder = Dictionary(forYouRows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The rows drawn last (`held`, id → place) keep their order among themselves; a row not drawn goes to its sorted
+    /// place (web ThreadInbox `lines`).
+    nonisolated static func hold(_ sorted: [InboxThread], _ held: [String: Int]) -> [InboxThread] {
+        var kept = sorted.filter { held[$0.id] != nil }.sorted { held[$0.id]! < held[$1.id]! }.makeIterator()
+        return sorted.map { held[$0.id] != nil ? kept.next()! : $0 }
+    }
+
+    /// The "Não lidas" chip's number in Conversas: the rooms it lists. The bar's numbers are `Me.tabCounts`.
     var unreadCount: Int { roomsOnly.filter { $0.unread != .none }.count }
 
-    /// The DMs tab's number: how many DMs and groups have something unread (web `unreadConversations`).
+    /// The "Não lidas" chip's number in DMs: the DMs and groups it lists.
     var unreadConversations: Int { conversations.filter { $0.unread != .none }.count }
 
-    /// Pra você's number.
-    var waitingCount: Int { me?.unreadThreads ?? 0 }
+    /// The bar's numbers: one count for every tab (decocms/chat#1503).
+    var tabCounts: Me.TabCounts { me?.tabCounts ?? Me.TabCounts() }
 
     /// The search narrows by title (accents and case ignored, as the web's `fold`).
     var shown: [Book] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        // A pasted link is the search's one row (pastedLink): its text narrows nothing.
+        if pastedLink != nil { return [] }
         return (kind == .dms ? conversations : roomsOnly).filter { book in
             (filter != .unread || book.unread != .none)
                 && (folder == nil || book.railFolder == folder)
@@ -158,10 +180,7 @@ final class HomeModel {
             state = .ready
             return
         }
-        if me == nil, let cached = LocalCache.read("me.json"), let decoded = try? JSONDecoder().decode(Me.self, from: cached) {
-            me = decoded
-            state = .ready
-        }
+        if me == nil { drawCopy() }
         if me == nil { state = .loading }
         let armed = singleAlert?.armed == true
         do {
@@ -173,18 +192,61 @@ final class HomeModel {
             } else {
                 singleAlert = nil
             }
+            // Pra você reads its page right after (below): it keeps its order until the page comes.
+            if filter == .waiting { holdOrder() }
+            if meFromCopy, fresh.email.lowercased() != copy?.account {
+                // Another account than the saved one's: its copy and its threads go (web resetIdentity).
+                LocalCache.remove(Copy.file)
+                copy = nil
+                threads = []
+                inboxNext = nil
+                inboxState = .loading
+            }
             me = fresh
-            LocalCache.write("me.json", raw)
+            meFromCopy = false
+            saveCopy(me: raw)
             state = .ready
         } catch is CancellationError {
         } catch {
             // Keep showing the last good list; say so only when there is none.
             if me == nil { state = .failed(error.localizedDescription) }
         }
-        if filter == .waiting { await loadInbox() }
+        if filter == .waiting { await loadInbox() } else { heldOrder = nil }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
         // Only a company email has company rooms (no domain: none to offer).
         if let company = try? await api.companyRooms() { companyRooms = company.domain == nil ? [] : Self.newFirst(company.rooms) }
+    }
+
+    // MARK: The account's copy on the device (AccountCopy, web state/accountCache.ts)
+
+    typealias Copy = AccountCopy<InboxThread>
+    /// What is saved now: the last /api/me bytes and Inbox threads the server sent.
+    private var copy: Copy?
+    /// `me` is the saved copy, not an /api/me answer yet (web personal `fromCopy`): its read points are older than the
+    /// room's, so the unread line takes none from it (HomeView's `readPoint`).
+    private(set) var meFromCopy = false
+
+    /// Cold start: the saved /api/me and Inbox threads draw at once, with no loading state. Pra você keeps this order
+    /// until its page comes (`holdOrder`).
+    private func drawCopy() {
+        LocalCache.remove("me.json")  // the copy before decocms/chat#1538: no account, version or age
+        guard let saved = Copy.read(), let decoded = try? JSONDecoder().decode(Me.self, from: saved.me) else { return }
+        copy = saved
+        me = decoded
+        meFromCopy = true
+        state = .ready
+        if let inbox = saved.inbox {
+            threads = inbox
+            inboxState = .ready
+        }
+    }
+
+    /// Saves the server's copies: /api/me as it came (`me`) and the Inbox's threads as its pages listed them (`inbox`).
+    private func saveCopy(me raw: Data? = nil, inbox: [InboxThread]? = nil) {
+        guard let raw = raw ?? copy?.me, let account = me?.email else { return }
+        let next = Copy(account: account, me: raw, inbox: inbox ?? copy?.inbox, now: Date().timeIntervalSince1970 * 1000)
+        copy = next
+        next.write()
     }
 
     nonisolated static func newFirst(_ rooms: [CompanyRooms.Room]) -> [CompanyRooms.Room] {
@@ -269,6 +331,9 @@ final class HomeModel {
     func loadInbox() async {
         inboxRead += 1
         let read = inboxRead
+        holdOrder()
+        // The page came, failed or was dropped: the list sorts once (a later read keeps holding).
+        defer { if read == inboxRead { heldOrder = nil } }
         do {
             let page = try await inboxPage(limit: min(Self.pageMax, max(Self.pageSize, threads.count)), cursor: nil)
             guard read == inboxRead else { return }
@@ -276,6 +341,7 @@ final class HomeModel {
             following(page.threads)
             inboxNext = page.next
             inboxState = .ready
+            saveCopy(inbox: threads)
         } catch is CancellationError {
         } catch {
             // Keep showing the last good list; say so only when there is none.
@@ -294,6 +360,7 @@ final class HomeModel {
             threads = InboxThread.joined(threads, page.threads)
             following(page.threads)
             inboxNext = page.next
+            saveCopy(inbox: threads)
         } catch is CancellationError {
         } catch {
             // Only Inbox-room threads so far: show the first-page retry instead of a spinner with no rows.
@@ -338,6 +405,9 @@ final class HomeModel {
                 guard book != Chime.openRoom else { break }
                 if let unread { alerted(room: book, thread: unread) }
                 Chime.ring(for: book)
+            case let .agents(book):
+                // web personal-channel.ts `onAgents`: the open room reads its agents again, 600 ms after the last one.
+                RoomAgentsReads.notice(book: book)
             case let .ring(book, from, until, name):
                 CallHub.shared.ringing(room: book, from: from, name: name, until: until)
             case let .presence(people, all):
@@ -362,6 +432,41 @@ final class HomeModel {
                 me = me?.replacing("5eb8262ac56f") { var book = $0; book.lastText = "linha \(tick)"; return book }
             }
         }
+    }
+
+    /// The conversation (room, thread) is read now (web root-room/session.ts `readNow`, decocms/chat#1504): opening a
+    /// room at it, or picking it in the open room, reads it on the server, so its number goes at once, before /api/me
+    /// says so. Back to the list draws it read in its place on the first frame: no re-sort when /api/me comes back.
+    func readNow(room: String, thread: String) {
+        guard !thread.hasPrefix("pre:") else { return }  // a suggestion is no thread
+        SentActivity.shared.readLocally()
+        // decocms/chat#1535: plain at once in Pra você too, until the page's read_id reaches it (web intents.ts `read`).
+        if let last = threads.first(where: { $0.book_id == room && $0.thread == thread })?.last?.id {
+            readUpTo["\(room)/\(thread)"] = max(readUpTo["\(room)/\(thread)"] ?? 0, last)
+        }
+        guard let current = me else { return }
+        let next = current.readingNow(room: room, thread: thread)
+        if next != current { me = next }
+    }
+
+    /// The threads read here ("room/thread" → the last id read), over the page's `read_id` until it catches up.
+    private var readUpTo: [String: Int] = [:]
+
+    /// The rooms read here, over /api/me's `read_id` until it catches up (ReadPoints, decocms/chat#1537).
+    @ObservationIgnored private var roomReads = ReadPoints()
+
+    /// Your read point in a room (ReadPoints): where its unread line goes when it opens. `server`: its row's
+    /// `read_id` from /api/me (nil: the account does not know the room yet).
+    func readPoint(room: String, server: Int?) -> Int? { roomReads.point(room: room, server: server) }
+
+    /// You read the room here up to `id` (the room's view as it closes).
+    func read(room: String, upTo id: Int) { roomReads.read(room: room, upTo: id) }
+
+    /// A Pra você row's bold (ThreadBold, the one rule of every list of threads, decocms/chat#1535).
+    func isBold(_ item: InboxThread, red: Int) -> Bool {
+        ThreadBold.bold(red: red, lastID: item.last?.id ?? 0,
+                        readID: max(item.readID(account: me?.email), readUpTo[item.id] ?? 0),
+                        dismissed: dismissals[item.id] != nil)
     }
 
     /// web personal.ts `alerted`: the backstop read when no "me" poke brings /api/me after an alert.
@@ -411,10 +516,23 @@ final class HomeModel {
 
     // MARK: Search (navigation.search)
 
+    /// A pasted link to a room of this app (navigation.search-paste-link): the search's one row, over everything, that
+    /// opens the room, thread, message, doc, file or app it points to. Its text is not searched.
+    var pastedLink: RoomLink? { Self.linkTarget(query) }
+
+    /// web app-navigation/search.ts `linkTarget`: text with no spaces that is a link to a room of this app (RoomLink's
+    /// origins), with or without the scheme. nil for other text: that is a search.
+    nonisolated static func linkTarget(_ query: String) -> RoomLink? {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        let href = text.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil ? text : "https://" + text
+        return URL(string: href).flatMap(RoomLink.init)
+    }
+
     private func scheduleSearch() {
         searchTask?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { searchResult = nil; return }
+        guard q.count >= 2, pastedLink == nil else { searchResult = nil; return }
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
@@ -444,19 +562,144 @@ final class HomeModel {
     func saveRail(_ shape: [Rail.Item]) async {
         guard let current = me, shape != railShape else { return }
         me = Rail.applied(current, shape)
-        await run { try await self.api.saveRail(Rail.body(shape)) }
+        await railWrite { try await self.api.saveRail(Rail.body(shape)) }
     }
 
     func setFolder(_ id: String, name: String?, tint: String?) async {
+        let clean = Rail.folderName(name)
         if var current = me {
-            current.folders = current.folders?.map { $0.id == id ? Me.Folder(id: id, name: name, tint: tint, position: $0.position) : $0 }
+            current.folders = current.folders?.map { $0.id == id ? Me.Folder(id: id, name: clean, tint: tint, position: $0.position) : $0 }
             me = current
         }
-        await run { try await self.api.setFolder(id, name: name, tint: tint) }
+        await railWrite { try await self.api.setFolder(id, name: clean, tint: tint) }
     }
 
+    /// Rail writes go one at a time, in the order they were asked, each with its reload: a new folder's create and
+    /// its cancel, or a delete and its undo, never cross on the way to the server.
+    @ObservationIgnored private var railQueue: Task<Void, Never>?
+
+    private func railWrite(_ action: @escaping () async throws -> Void) async {
+        let before = railQueue
+        let task = Task { @MainActor in
+            await before?.value
+            await self.run(action)
+        }
+        railQueue = task
+        await task.value
+    }
+
+    private func knownFolder(_ id: String) -> Me.Folder? { me?.folders?.first { $0.id == id } }
+
+    private func withFolder(_ me: Me, _ folder: Me.Folder) -> Me {
+        var next = me
+        next.folders = me.folders?.map { $0.id == folder.id ? Me.Folder(id: folder.id, name: folder.name, tint: folder.tint, position: $0.position) : $0 }
+        return next
+    }
+
+    /// A folder just made by "Nova pasta…": its name field is open, and "cancel" puts the rail back as `before`.
+    struct NewFolder: Equatable {
+        let id: String
+        let room: String
+        let roomName: String
+        let before: [Rail.Item]
+    }
+
+    /// The new folder whose name is being typed (its row shows the field, empty, the room's name as the hint).
+    private(set) var naming: NewFolder?
+
+    /// "Mover para pasta › Nova pasta…": a folder with this room, open, in the next colour, named after the room
+    /// from the start (never an unnamed "Pasta", even if the app goes before the name is typed); its name field
+    /// opens (`naming`). Returns the folder's id.
+    @discardableResult
+    func newFolder(room: String) -> String {
+        if naming != nil { finishNewFolder("") }
+        let before = railShape
+        let id = Rail.newFolderID()
+        let roomName = Rail.folderName(me?.books.first { $0.id == room }?.title) ?? Rail.folderName(room) ?? room
+        let tint = Rail.nextTint(me?.folders ?? [])
+        let shape = Rail.newFolder(before, room: room, id: id)
+        closedFolders.remove(id)
+        if let current = me { me = withFolder(Rail.applied(current, shape), Me.Folder(id: id, name: roomName, tint: tint)) }
+        naming = NewFolder(id: id, room: room, roomName: roomName, before: before)
+        Task {
+            await railWrite {
+                try await self.api.saveRail(Rail.body(shape))
+                try await self.api.setFolder(id, name: roomName, tint: tint)
+            }
+        }
+        return id
+    }
+
+    /// The new folder's name typed: blank keeps the room's name.
+    func finishNewFolder(_ typed: String) {
+        guard let made = naming else { return }
+        naming = nil
+        guard let name = Rail.folderName(typed), name != made.roomName else { return }
+        renameFolder(made.id, to: name)
+    }
+
+    /// The new folder's name cancelled: the folder goes, its room back where it was.
+    func cancelNewFolder() {
+        guard let made = naming else { return }
+        naming = nil
+        if let current = me { me = Rail.applied(current, made.before) }
+        Task { await railWrite { try await self.api.saveRail(Rail.body(made.before)) } }
+    }
+
+    /// "Renomear pasta": a blank name changes nothing (the field just closes). Its colour stays.
+    func renameFolder(_ id: String, to raw: String) {
+        guard let name = Rail.folderName(raw), let folder = knownFolder(id), name != folder.name else { return }
+        Task { await setFolder(id, name: name, tint: folder.tint) }
+    }
+
+    /// "Cor da pasta": its name stays.
+    func setFolderTint(_ id: String, _ tint: String?) {
+        guard let folder = knownFolder(id), tint != folder.tint else { return }
+        Task { await setFolder(id, name: folder.name, tint: tint) }
+    }
+
+    /// A folder deleted by "Excluir pasta", while its "Desfazer" shows: what it was, and its rooms in order.
+    struct DeletedFolder: Equatable, Identifiable {
+        let folder: Me.Folder
+        let rooms: [String]
+        var id: String { folder.id }
+    }
+
+    /// "<Nome> excluída · Desfazer": the last folder deleted, while the toast shows.
+    var deletedFolder: DeletedFolder?
+
+    /// "Excluir pasta": its rooms go back on the list where it was, in the same order, and the folder goes (the
+    /// server deletes a folder left out of `POST /api/rail`). No room is touched otherwise. No confirm: the toast's
+    /// Desfazer (`undoDeleteFolder`).
+    func deleteFolder(_ id: String) {
+        guard let folder = knownFolder(id), let rooms = railShape.first(where: { $0.folder == id })?.rooms else { return }
+        let shape = Rail.dissolve(railShape, folder: id)
+        if let current = me { me = Rail.applied(current, shape) }
+        deletedFolder = DeletedFolder(folder: folder, rooms: rooms)
+        Task { await railWrite { try await self.api.saveRail(Rail.body(shape)) } }
+    }
+
+    /// "Desfazer": the folder comes back with its id, name, colour and rooms, where its first room stands now.
+    func undoDeleteFolder(_ deleted: DeletedFolder) {
+        if deletedFolder == deleted { deletedFolder = nil }
+        let id = deleted.folder.id
+        let shape = Rail.regroup(railShape, folder: id, rooms: deleted.rooms)
+        guard shape.contains(where: { $0.folder == id }), let current = me else { return }
+        me = withFolder(Rail.applied(current, shape), deleted.folder)
+        Task {
+            await railWrite {
+                try await self.api.saveRail(Rail.body(shape))
+                try await self.api.setFolder(id, name: deleted.folder.name, tint: deleted.folder.tint)
+            }
+        }
+    }
+
+    /// "Marcar como lida" is on for a room with a number or new messages in its main (web select.ts `roomUnread`,
+    /// decocms/chat#1509): never with nothing to read.
+    func roomUnread(_ book: Book) -> Bool { book.unread != .none || (me?.unreadForYou(in: book.id) ?? 0) > 0 }
+
     func markRead(_ books: [Book]) async {
-        for book in books where book.unread != .none { await markRead(book) }
+        for book in books where roomUnread(book) { await markRead(book) }
     }
 
     func markRead(_ book: Book) async {
@@ -470,7 +713,8 @@ final class HomeModel {
 
     func archive(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
-        await run { try await self.api.setArchived(book.id, true) }
+        // web rooms/session.ts `archive`: the scope of archiveScopeOf (for everyone, or only for you).
+        await run { try await self.api.setArchived(book.id, true, scope: book.archiveScope) }
     }
 
     func leave(_ book: Book) async {
@@ -508,6 +752,21 @@ extension Book {
     func withRead() -> Book {
         var copy = self
         copy.readID = max(lastHumanID, lastAgentID)
+        return copy
+    }
+}
+
+extension Me {
+    /// Without the number of (room, thread) and its news (`u<thread>`, web waits/optimistic.ts `hideUnread`), and
+    /// without its mentions and asks of you (`m<id>`): the room's thread read takes them (web intents.ts `read`,
+    /// decocms/chat#1515). The next /api/me read replaces it.
+    func readingNow(room: String, thread: String) -> Me {
+        var copy = self
+        copy.counts?[room]?.removeValue(forKey: thread)
+        if copy.counts?[room]?.isEmpty == true { copy.counts?.removeValue(forKey: room) }
+        copy.waits?.removeAll {
+            $0.book_id == room && ($0.ref == "u\(thread)" || ($0.ref.hasPrefix("m") && ($0.thread ?? RoomModel.main) == thread))
+        }
         return copy
     }
 }

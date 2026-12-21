@@ -120,16 +120,16 @@ struct InboxRequest {
     }
 }
 
-/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, unread first,
-/// then newest (`HomeModel.forYouRows`).
-/// A tap opens the thread at the message that asks you, if one does (web `inboxTarget`); opening it reads it, here and
-/// in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
+/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, the newest
+/// first, unread or not (`HomeModel.forYouRows`, decocms/chat#1523).
+/// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
+/// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
-    /// The thread, and the message to scroll to and light up (nil: where you left it).
-    let open: (InboxThread, Int?) -> Void
+    /// The thread to open (at its last read point).
+    let open: (InboxThread) -> Void
     let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
@@ -138,7 +138,7 @@ struct InboxList<Header: View>: View {
             header
             ForEach(model.forYouRows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
-                Button { open(item, request?.messageID) } label: { InboxRow(item: item, model: model, request: request) }
+                Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
                     // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
                     // link, "Não tenho interesse", "Marcar como feita" (done in its room, then out of the list).
                     .contextMenu {
@@ -181,6 +181,8 @@ struct InboxList<Header: View>: View {
             }
         }
         .listStyle(.plain)
+        // inbox.send-to-top: a thread with a new message slides to its place (web InboxList.svelte, flipList.ts).
+        .rowSlide(model.forYouRows.map(\.id))
         .scrollContentBackground(.hidden)
         .overlay {
             if model.threads.isEmpty && model.inboxNext == nil {
@@ -218,7 +220,7 @@ private struct InboxRow: View {
     let request: InboxRequest?
 
     private var unread: Int { model.me?.unreadCounts(in: item.book_id)[item.thread] ?? 0 }
-    private var strong: Bool { unread > 0 }
+    private var strong: Bool { model.isBold(item, red: unread) }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -233,7 +235,7 @@ private struct InboxRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(RoomRow.when(Date(timeIntervalSince1970: item.ts / 1000)))
+                    Text(RoomRow.ago(item.ts))
                         .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
                 }

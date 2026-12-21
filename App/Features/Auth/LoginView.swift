@@ -36,6 +36,13 @@ struct LoginView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier(A11y.Auth.error)
+                } else if auth.sessionEnded, auth.state == .signedOut {
+                    // session.expiry (decocms/chat#1495): signed out because the session ended, not by hand.
+                    Text("Sua sessão terminou. Entre de novo.")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.foreground)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier(A11y.Auth.sessionEnded)
                 }
                 Button {
                     Task { await auth.signIn() }

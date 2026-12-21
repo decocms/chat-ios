@@ -10,12 +10,31 @@ struct RoomView: View {
     @State private var sending = false
     @State private var sendingThread: String?
     @State private var showThreads = false
+    /// composer.agent-ask: the composer has the turn from your Claude's ask ("Outra coisa…"), the asks the room took
+    /// from the card (they leave it before the room's update), and the clock of their 15 min (re-read every 30 s).
+    @State private var askAway = false
+    @State private var askSent: Set<Int> = []
+    @State private var askClock = Date()
+    /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
+    @State private var askState = ComposerAsks.Slider()
+    /// The picked options that the last "Outra coisa…" put at the top of the draft (web drafts.ts `choice`).
+    @State private var askChoice = ""
     @State private var switching = false
     @State private var welcoming = false
     static let signposter = OSSignposter(subsystem: "cx.deco.ios", category: "perf")
     @MainActor static var openSpan: OSSignpostIntervalState?
-    private enum TimelineAnchor { case bottom }
+    /// `divider`: the top of the "N mensagens não lidas" line, where a thread lands when it opens.
+    private enum TimelineAnchor { case bottom, divider }
     @State private var atBottom = true
+    /// How far the end of the chat is under the bottom of what you see, and the height you see (the composer and the
+    /// header out): ↓ shows, follows and glides from these (web controller.ts metrics, surface.ts `end`).
+    @State private var below: CGFloat = 0
+    @State private var viewport: CGFloat = 0
+    /// The ↓ button's glide to the newest message (web controller.ts `gliding`): a new message meanwhile retargets it.
+    @State private var gliding = false
+    @State private var glides = 0
+    /// The content's height at the last measure: a change is the chat growing, not a scroll.
+    @State private var lastContentHeight: CGFloat?
     @State private var olderArmed = true
     @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
@@ -51,24 +70,48 @@ struct RoomView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
-    /// The room's agents listening now, for "3 online · 2 agentes" (web RoomScene agentsOnline).
-    @State private var agentsListening = 0
+    // New messages as in WhatsApp (web chat#1498, chat-viewport/controller.ts; NewMessages.swift).
+    /// chat.unread-divider: your read point in the room (ReadPoints: /api/me's `read_id`, or a read here a moment ago)
+    /// as it was when the room opened, before this open reads it; nil = not known, so a thread opens at its newest
+    /// message (decocms/chat#1537).
+    @State private var readFrom: Int?
+    /// Per thread, the newest message you saw there in this visit (web controller.ts `seen`): a later open starts after.
+    @State private var seenIn: [String: Int] = [:]
+    /// The first unread message of the thread on screen: "N mensagens não lidas" goes over it while the thread is open.
+    @State private var divider: Int?
+    /// The thread that opened and still has to place its line and land on it (web `opening` / `toDivider`).
+    @State private var toDivider: String?
+    /// The line the view is landing on; a scroll, a jump or ↓ cancels it (don't fight the reader).
+    @State private var landing: Int?
+    /// chat.new-messages-pill: the newest message when you left the bottom (↓ counts what came after it), and whether
+    /// you are more than a chat height above the newest message.
+    @State private var leftAt: Int?
+    @State private var far = false
+    /// The @ button: your mentions after this point count, less the ones passed (seen on screen or jumped to).
+    @State private var mentionFrom: Int?
+    @State private var passed: Set<Int> = []
+    /// Rows coming on screen pass mentions only once the thread has landed (not during its first layout).
+    @State private var watching = false
+    /// The newest message when the app went to the background: what came meanwhile goes under the line.
+    @State private var hiddenAt: Int?
+    @Environment(\.scenePhase) private var scenePhase
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:],
-         notificationLevel: String = "mentions") {
+    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, readFrom: Int?, waits: [Me.Wait] = [],
+         unreadCounts: [String: Int] = [:], notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
-        // navigation.resume-thread: a room opened by itself reopens the thread you left there.
-        var link = link
-        if link.resume, link.thread == nil, link.message == nil, link.target == nil, !HomeModel.usesSampleData {
-            link.thread = LastThread.get(room: book.id)
-        }
+        // A room opened by itself opens on its threads list over its main chat (web `roomHome`, `?threads=1`,
+        // decocms/chat#1522; Gimenes deco.chat msg 4096), not on the thread you left there; a link to a thread, a
+        // message or a pane goes there. A DM, a group, the chat channel and the smart Inbox have no list.
         let model = RoomModel(book: book, thread: link.thread ?? RoomModel.main)
+        _showThreads = State(initialValue: link.threads && link.thread == nil && link.message == nil && link.target == nil
+                             && Self.hasThreadsList(book))
         model.waits = waits
         model.unreadCounts = unreadCounts
         model.notificationLevel = notificationLevel
         self.link = link
         _model = State(initialValue: model)
+        _readFrom = State(initialValue: readFrom)
     }
 
     var body: some View {
@@ -84,6 +127,15 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
+                            // system.unconfirmed: a refused rename (or other thread change) says why under the title, as
+                            // the web's top bar does (RoomBarTitle.svelte `<MutationStatus>`), with the notice too
+                            // (threadActions.ts renameThread). The threads panel shows its own.
+                            if !showThreads, model.mutationError != nil {
+                                MutationStatus(model: model)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 14).padding(.vertical, 6)
+                                    .background(.bar)
+                            }
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
                         }
@@ -94,14 +146,31 @@ struct RoomView: View {
                             composer
                             if footBar && !composerFocused { threadBarView(open: nil) }
                         }
+                        // composer.agent-ask (web asks.ts askExpired): an ask older than 15 min leaves by itself.
+                        .task(id: waitingAsks.map(\.id)) {
+                            while !waitingAsks.isEmpty, !Task.isCancelled {
+                                try? await Task.sleep(for: .seconds(30))
+                                askClock = Date()
+                            }
+                        }
+                        .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
+                        .onChange(of: model.thread) { _, _ in
+                            askAway = false
+                            askState = ComposerAsks.Slider()
+                            askChoice = ""
+                        }
                     }
                     // The threads panel (web #1481, msg 3364): in the chat's place under the top bar, as Doc and the
                     // ⋮ panes, over the timeline (which keeps its place); the foot bar stays, with Threads open. A row
                     // opens its thread and closes the panel.
                     .overlay {
                         if showThreads {
-                            ThreadsPanel(model: model) { thread in
-                                model.open(thread)
+                            ThreadsPanel(model: model) { thread, index in
+                                // From the list on main (the room's page), ← comes back to the list (decocms/chat#1522);
+                                // the row keeps its place while it is open (decocms/chat#1523, web heldPlace).
+                                let fromList = model.thread == RoomModel.main
+                                model.heldRow = HeldRow.place(model.heldRow, open: thread, index: index)
+                                model.open(thread, fromList: fromList)
                                 pane = nil
                                 showThreads = false
                             }
@@ -125,7 +194,8 @@ struct RoomView: View {
             .onChange(of: pane) { _, now in
                 if now == nil { linkedApp = nil } else { showThreads = false }
             }
-            .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id) }
+            // inbox.agent-off-composer: "Seus agents" reads the room's one agents read (RoomModel.agentsReads).
+            .sheet(isPresented: $inboxAgents) { InboxAgentsSheet(api: api, roomID: model.book.id, room: model) }
             // A link to this room moves inside it, as on the web; any other is the home's.
             .modifier(OwnLinks(room: model.book.id, tapped: $tapped))
             .onChange(of: tapped) { _, link in
@@ -191,11 +261,14 @@ struct RoomView: View {
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
-            // "N agentes" in the main thread's subtitle: the room's agents listening, read once per open.
-            .task(id: model.book.id) {
-                guard !model.book.isConversation, !HomeModel.usesSampleData,
-                      let room = try? await api.agentsRoom(model.book.id) else { return }
-                agentsListening = room.agents.filter(\.listening).count
+            // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
+            .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
+            // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
+            // with the room's and the thread's titles as they are now (a rename updates it).
+            .onChange(of: "\(model.me ?? "")\n\(model.thread)\n\(model.title)\n\(model.epic?.title ?? "")", initial: true) {
+                guard let me = model.me else { return }
+                RecentPlaces.enter(account: me, .init(roomID: model.book.id, thread: model.thread, room: model.title,
+                                                      title: model.epic?.title ?? ""))
             }
             .task(id: model.loaded) {
                 // Once: this runs again each time the room comes back from a pane.
@@ -204,7 +277,10 @@ struct RoomView: View {
                 await follow(link)
                 // Lines that come after the skeleton was drawn (no cache, a slow socket): the bottom anchor left the
                 // room ~200pt short of its last message, under the composer. A link to a message scrolls to it instead.
-                if link.message == nil { settled += 1 }
+                if link.message == nil { settled += 1 } else {
+                    // A link to a message jumps there (no unread line); the @ still counts mentions after the read point.
+                    mentionFrom = NewMessages.readPoint(room: readFrom, seen: nil) ?? model.messages.last?.id
+                }
                 guard let message = link.message, model.message(message) != nil, artifact == nil else { return }
                 await model.fetchFiles()
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -287,8 +363,15 @@ struct RoomView: View {
                 }
             }
             .environment(\.richContext, richContext)
-            .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id }
-            .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
+            .onAppear { model.start(auth: auth); Chime.openRoom = model.book.id; AppLinkNames.shared.api = api }
+            // The room's socket reads the thread it opens at, and each one picked here: the home's lists draw it read at
+            // once (web session.ts `readNow`, decocms/chat#1504), so Back does not re-sort them when /api/me comes.
+            .onChange(of: model.thread, initial: true) { _, thread in roomSwitching?.model.readNow(room: model.book.id, thread: thread) }
+            .onDisappear {
+                // decocms/chat#1537: what you read here is your read point at the next open, until /api/me has it.
+                if let upTo = readUpTo { roomSwitching?.model.read(room: model.book.id, upTo: upTo) }
+                model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil }
+            }
     }
 
     // ponytail: measured, not derived from the bar's layout; re-measure if a new iOS folds the buttons again.
@@ -297,13 +380,18 @@ struct RoomView: View {
         return 20
     }
 
-    /// ←: home from the main thread ("Suas salas"), the main thread from a thread (web RoomHeader `data-phone-back`), with
-    /// the number of what waits for you at its top right (user-center.count).
+    /// ←: home from the main thread ("Suas salas"), from a thread the thread you came from or else the main thread (web
+    /// RoomHeader `data-phone-back`, navigation.history), with the number of what waits for you at its top right
+    /// (user-center.count).
     private var backButton: some View {
         let inThread = model.thread != RoomModel.main
+        let toThread = model.threadHistory.previous.map { $0 != RoomModel.main } ?? false
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
-        let label = showThreads ? String(localized: "Voltar para o chat")
-            : inThread ? String(localized: "Voltar pra sala principal") : String(localized: "Suas salas")
+        // The threads list on main is the room's page: ← leaves it as Back leaves a page (web `threadsPage`).
+        let label = showThreads && inThread ? String(localized: "Voltar para o chat")
+            : toThread ? String(localized: "Voltar à thread anterior")
+            : !inThread ? String(localized: "Suas salas")
+            : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
             Image(systemName: "arrow.left").font(.system(size: 20))
                 .frame(width: 40, height: 40)
@@ -321,13 +409,30 @@ struct RoomView: View {
         .foregroundStyle(Theme.mutedForeground)
         .accessibilityLabel(waiting > 0 ? label + " · " + (waiting == 1 ? String(localized: "1 aviso pra você")
                                                             : String(localized: "\(waiting) avisos pra você")) : label)
-        .accessibilityIdentifier(showThreads ? A11y.Room.closeThreads : inThread ? A11y.Room.backToMain : A11y.Room.back)
+        .accessibilityIdentifier(showThreads && inThread ? A11y.Room.closeThreads : inThread ? A11y.Room.backToMain : A11y.Room.back)
     }
 
     private func goBack() {
-        // The threads panel open: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
-        if showThreads { showThreads = false; return }
-        if model.thread != RoomModel.main { model.open(RoomModel.main) } else { dismiss() }
+        // The threads panel over a thread: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
+        // Over main it is the room's page (decocms/chat#1522): ← leaves it as from the main chat.
+        if showThreads, model.thread != RoomModel.main { showThreads = false; return }
+        // navigation.history (web router.ts): back to the thread opened before, main too (after the room's icon opened
+        // the room, ← returns to the thread; Android RoomShell.back), the threads list it was opened from as the list;
+        // else a thread goes to the room's threads list (its main, where it has none) and main leaves the room.
+        let toList = model.threadHistory.toList
+        if model.back() { showThreads = toList; return }
+        if model.thread == RoomModel.main { dismiss() } else { model.open(RoomModel.main, record: false); showThreads = roomThreads }
+    }
+
+    /// A room's thread: the room's icon opens the room on its threads list, as a tap on a room does (web
+    /// RoomCrumbLink, the computer's room crumb; decocms/chat#1522, Gimenes deco.chat msgs 4039, 4096). Not with the
+    /// threads panel's title.
+    private var roomLink: Bool { roomCrumb && !showThreads }
+
+    /// The crumb is a link: a new step, so ← returns to the thread (web: always a history push).
+    private func openRoomThreads() {
+        model.open(RoomModel.main)
+        showThreads = true
     }
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
@@ -389,7 +494,9 @@ struct RoomView: View {
 
     /// The room's thread list (web `roomThreads`, ThreadsPanel): a room's; not the smart Inbox, whose thread list is
     /// the Inbox itself, a DM, a group or the chat channel.
-    private var roomThreads: Bool { !model.book.isConversation && !model.book.isChatChannel && !SmartInbox.isID(model.book.id) }
+    private var roomThreads: Bool { Self.hasThreadsList(model.book) }
+
+    static func hasThreadsList(_ book: Book) -> Bool { !book.isConversation && !book.isChatChannel && !SmartInbox.isID(book.id) }
 
     /// A room's thread, from a room or the Inbox (web RoomHeader `threadBar`, decocms/chat #1452): the title is the
     /// room over the thread.
@@ -453,14 +560,15 @@ struct RoomView: View {
     /// The thread of a room (not a DM's or a group's): its line 1 is "<sala> › <thread>" (web `roomCrumb`).
     private var roomCrumb: Bool { !model.book.isConversation && model.thread != RoomModel.main }
 
-    /// The smart Inbox's main thread: "Inbox", seen only by you and your agents.
+    /// The smart Inbox's main thread: the conversation "chat" (web RoomHeader `soloMain`, decocms/chat #1379): chat's
+    /// picture, "chat", and "(lock) Seu Inbox · resumo só seu" under it.
     private var soloMain: Bool { SmartInbox.isID(model.book.id) && model.thread == RoomModel.main }
 
     /// Line 2 (web `phoneSubtitle`): the main thread's who-is-here, a thread's "2 de 4 tarefas", a DM's "online".
     private var subtitle: String {
-        if soloMain { return String(localized: "Só você e seus agents veem") }
+        if soloMain { return String(localized: "Seu Inbox · resumo só seu") }
         if model.book.isDM { return dmStatus }
-        if model.thread == RoomModel.main { return model.mainSubtitle(agents: agentsListening) }
+        if model.thread == RoomModel.main { return model.mainSubtitle(agents: model.book.isConversation ? 0 : model.agentsListening ?? 0) }
         guard let epic = model.epic, !epic.tasks.isEmpty else { return "" }
         return String(localized: "\(epic.tasksDone) de \(epic.tasks.count) tarefas")
     }
@@ -509,6 +617,9 @@ struct RoomView: View {
             Button { person = OfficialChat.author } label: { headerFace }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(A11y.Room.title)
+        } else if roomLink {
+            // The room's icon is a button of its own; the thread's crumb is the title (threadCrumb's element).
+            headerFace.accessibilityElement(children: .contain)
         } else {
             headerFace
                 .accessibilityElement(children: .combine)
@@ -519,7 +630,7 @@ struct RoomView: View {
 
     private var headerFace: some View {
             HStack(spacing: 8) {
-                if model.book.isChatChannel {
+                if model.book.isChatChannel || soloMain {
                     OfficialChatFace(size: 36)
                 } else if model.book.isDM, let peer = dmPeer {
                     Avatar(email: peer, name: model.displayName(peer), photoVersion: model.avatars[peer] ?? model.book.peerAvatar, size: 36)
@@ -529,6 +640,13 @@ struct RoomView: View {
                         GroupAvatar.Face(email: $0, name: model.displayName($0), photoVersion: model.avatars[$0])
                     }, size: 32, ring: Theme.background)
                     .accessibilityIdentifier(A11y.Room.groupFace)
+                } else if roomLink {
+                    // A 44 pt hit area around the 36 pt icon (web `after:-inset-1`).
+                    Button(action: openRoomThreads) { RoomIcon(book: model.book, size: 36) }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle().inset(by: -4))
+                        .accessibilityLabel(String(localized: "Abrir os threads de \(model.title)"))
+                        .accessibilityIdentifier(A11y.Room.threadsLink)
                 } else {
                     RoomIcon(book: model.book, size: 36)
                 }
@@ -543,6 +661,9 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if threadBar {
                     threadCrumb
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier(A11y.Room.title)
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
@@ -555,7 +676,7 @@ struct RoomView: View {
                             Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(Theme.subtleForeground)
                         }
-                        Text(soloMain ? "Inbox" : model.threadTitle).lineLimit(1)
+                        Text(soloMain ? OfficialChat.name : model.threadTitle).lineLimit(1)
                     }
                     .font(.system(size: 15, weight: .medium))
                     .frame(minHeight: 20)
@@ -570,9 +691,14 @@ struct RoomView: View {
                             .foregroundStyle(Theme.destructive)
                             .accessibilityIdentifier(A11y.Room.offline)
                     } else if !subtitle.isEmpty {
-                        Text(subtitle).font(.system(size: 12)).lineLimit(1).frame(minHeight: 16)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .accessibilityIdentifier(A11y.Room.presence)
+                        HStack(spacing: 4) {
+                            if soloMain { Image(systemName: "lock").font(.system(size: 10, weight: .medium)) }
+                            Text(subtitle).lineLimit(1)
+                        }
+                        .font(.system(size: 12)).frame(minHeight: 16)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(A11y.Room.presence)
                     }
                 }
                 }
@@ -608,7 +734,15 @@ struct RoomView: View {
                     if model.loaded, model.thread != RoomModel.main, let epic = model.epic, epic.broadcast != nil {
                         BroadcastCardView(epic: epic, model: model)
                     }
-                    let all = model.timelineMessages.filter { !model.isHidden($0) }
+                    // composer.agent-ask (web asks.ts heldByComposer): an ask that the composer holds is not in the body.
+                    let held = Set(ComposerAsks.waiting(model.timelineMessages, thread: model.thread, me: model.me,
+                                                        members: model.members, now: max(askClock, Date())).map(\.id))
+                    let visible = model.timelineMessages.filter { !model.isHidden($0) && !held.contains($0.id) }
+                    let started = Set(model.epics.compactMap(\.fromMsg))
+                    // chat.system-lines (web composer/asks.ts askDone/askLines/askAnswer): your Claude's answered asks
+                    // are system lines; the answer their line says leaves the timeline.
+                    let asks = SystemLines.asks(in: visible, me: model.me, started: started)
+                    let all = asks.answers.isEmpty ? visible : visible.filter { !asks.answers.contains($0.id) }
                     let messages = ProcessInfo.processInfo.environment["DECO_EXP_WINDOW"] != nil ? Array(all.suffix(60)) : all
                     let attention = RowAttention.unanswered(messages, reader: model.me, thread: model.thread,
                                                              room: model.book.id, waits: model.waits,
@@ -617,21 +751,41 @@ struct RoomView: View {
                                                              origin: auth.origin,
                                                              sendingThread: model.outbox.last { !$0.failed }?.thread ?? sendingThread)
                     let seen = model.seenFaces(in: messages.filter { $0.thread == model.thread })
+                    // chat.unread-divider: the row the line goes over (the first one at or after the unread message).
+                    // chat.system-lines (web foldMessages `system`): system lines in a row are one row, drawn by the first.
+                    let system = SystemLines.fold(messages, standalone: SystemLines.standalone(
+                        in: messages, started: started), ask: asks.line)
+                    let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }.map { system.head[$0.id] ?? $0.id } }
+                    let mentionIDs = Set(unreadMentions(messages))
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
-                        // chat.notices: a run of the same reminder shows once, "rodou N×".
-                        if !(message.tag == "reminder" && previous?.tag == "reminder"
+                        // chat.notices: a run of the same reminder shows once, "rodou N×" (a person's reminders; chat's
+                        // fold with the system lines).
+                        if !system.folded(message.id), system.runs[message.id] != nil || previous.map({ system.head[$0.id] != nil }) == true
+                            || !(message.tag == "reminder" && previous?.tag == "reminder"
                              && previous?.text.split(separator: "\n").first == message.text.split(separator: "\n").first) {
                         if previous.map({ !Calendar.current.isDate($0.date, inSameDayAs: message.date) }) ?? true {
                             DaySeparator(date: message.date)
                         }
                         let outgoing = model.outgoing(message)
                         VStack(alignment: .trailing, spacing: 0) {
+                        if message.id == dividerRow, let count = NewMessages.unreadCount(messages, from: message.id, me: model.me) {
+                            Color.clear.frame(height: 0).id(TimelineAnchor.divider)
+                            UnreadDivider(count: count)
+                        }
+                        if let run = system.runs[message.id] {
+                            SystemLineRow(lines: run, model: model, faces: run.reduce(into: [RoomModel.SeenFace]()) { faces, line in
+                                for face in seen[line.id] ?? [] where !faces.contains(where: { $0.key == face.key }) { faces.append(face) }
+                            }, asks: asks.done)
+                        } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
                             // A reply always starts its own group: its quote sits on top of its name (web model.ts).
                             grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
                                 && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
+                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
+                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
+                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
@@ -642,14 +796,18 @@ struct RoomView: View {
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
-                            onJoinCall: startCall
+                            onJoinCall: startCall,
+                            onDeclineCall: declineCall
                         )
                         // chat.optimistic-send: dimmed until the room's copy takes its place; nothing to act on yet.
                         .opacity(outgoing == nil ? 1 : 0.55)
                         .allowsHitTesting(outgoing == nil)
                         if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
                         }
+                        }
                         .id(message.id)
+                        // The @ button stops counting a mention that came on screen (web controller.ts passMentions).
+                        .onAppear { if watching, mentionIDs.contains(message.id) { passed.insert(message.id) } }
                         }
                     }
                     if model.loaded, model.thread == RoomModel.main, model.epics.isEmpty, !model.book.isConversation {
@@ -673,32 +831,87 @@ struct RoomView: View {
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
                     if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
-                    // Whether you're at the end: only then does a new line pull the view down.
-                    Color.clear.frame(height: 1)
-                        .id(TimelineAnchor.bottom)
-                        .onAppear { atBottom = true }
-                        .onDisappear { atBottom = false }
+                    Color.clear.frame(height: 1).id(TimelineAnchor.bottom)
                 }
                 .padding(.bottom, 5)
+                // Where the end of the chat is, on screen (iOS 17 too): the content's frame, as it scrolls.
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: TimelineEnd.self, value: TimelineEnd.Value(content: geometry.frame(in: .global)))
+                })
             }
+            .background(GeometryReader { geometry in
+                // What you see of the chat: its frame less the header and the composer (safe area insets).
+                let frame = geometry.frame(in: .global)
+                Color.clear.preference(key: TimelineEnd.self, value: TimelineEnd.Value(
+                    top: frame.minY + geometry.safeAreaInsets.top, bottom: frame.maxY - geometry.safeAreaInsets.bottom))
+            })
+            .onPreferenceChange(TimelineEnd.self) { value in measured(value) }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
+            .onReaderScroll { landing = nil }
             .accessibilityIdentifier(A11y.Room.timeline)
+            // chat.new-messages-pill: ↓ while you are away from the newest message, @ over it while a mention of you
+            // is unread (web JumpToLatest.svelte), bottom right over the composer.
+            .overlay(alignment: .bottomTrailing) {
+                let shown = model.timelineMessages.filter { !model.isHidden($0) }
+                let count = atBottom ? 0 : NewMessages.countBelow(shown, leftAt: leftAt, me: model.me)
+                JumpButtons(showLatest: model.loaded && NewMessages.showsLatest(atBottom: atBottom, count: count, far: far),
+                            count: count, mentions: model.loaded ? unreadMentions(shown).count : 0,
+                            latest: { toLatest(proxy) }, mention: nextMention)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: atBottom)
+            }
+            .onChange(of: atBottom) { _, now in
+                // Back at the newest message: ↓ goes and its count starts again (web controller.ts pin / unpin).
+                if now { leftAt = nil; far = false } else if leftAt == nil { leftAt = model.timelineMessages.last?.id ?? 0 }
+            }
             .onChange(of: model.timelineMessages.last?.id) { _, last in
+                lineSinceHidden()
+                // A thread that opened with no line yet: its messages are here now.
+                if toDivider == model.thread, landOnDivider(proxy) { return }
+                // The chat grew under the ↓ button's glide: it aims at the new end (web controller.ts `bottom`).
+                if gliding { glide(proxy); return }
                 // Reading further up a busy room: stay there; your own line always comes into view.
                 guard last != nil, atBottom || model.timelineMessages.last?.author == model.me else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
             }
             .onChange(of: settled) { _, _ in
+                // chat.unread-divider: the room opens at its first unread message, else at the newest (web #1498).
+                // A notification opens the same way: no notification here names a message (web payload.ts drops #m).
+                beginThread(model.thread)
+                if landOnDivider(proxy) { return }
                 if let last = model.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
             }
-            .onChange(of: model.thread) { _, _ in
+            .onChange(of: model.thread) { old, new in
+                // The thread you leave: what you saw there is read (web controller.ts `seen`).
+                if watching, let last = model.messages(in: old).last?.id { seenIn[old] = max(seenIn[old] ?? 0, last) }
+                beginThread(new)
+                if landOnDivider(proxy) { return }
                 if !model.messages.isEmpty { proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // One open rule (decocms/chat#1502): out of view (inactive too, as an unfocused web tab) the room reads
+                // nothing; back in view is an open, and what came meanwhile goes under the line (web controller.ts
+                // visibility).
+                guard phase == .active else {
+                    if hiddenAt == nil { hiddenAt = model.timelineMessages.last?.id }
+                    model.setVisible(false, auth: auth)
+                    return
+                }
+                model.setVisible(true, auth: auth)
+                guard let since = hiddenAt else { return }
+                lineSinceHidden()
+                // The socket was closed while away: what came then arrives with its open, a moment from now.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    if scenePhase == .active, hiddenAt == since { hiddenAt = nil }
+                }
             }
             // chat.scroll-anchor: a link to a message scrolls to it and lights it up.
             .onChange(of: model.focus) { _, focus in
                 guard let focus else { return }
+                // The chat goes to this message: it does not land on the unread line, which stays drawn.
+                toDivider = nil
+                landing = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { proxy.scrollTo(focus, anchor: .center) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation { model.focus = nil } }
             }
@@ -716,9 +929,79 @@ struct RoomView: View {
                 .padding(.vertical, 12).frame(maxWidth: .infinity)
                 .background(.bar)
                 .accessibilityIdentifier(A11y.Room.receiveOnly)
+        } else if smartComposer == .off {
+            agentOffBar
+        } else if !waitingAsks.isEmpty, !askAway, model.editing == nil {
+            // composer.agent-ask (web Composer.svelte `holding`): your Claude's ask in the composer's place.
+            ComposerAskCard(asks: waitingAsks, model: model, state: $askState, ontype: { ask, prefill in
+                // web Composer.svelte `type` → drafts.ts reply(ask, prefill): a multi-select's picked options lead
+                // the draft; in Revisar it is a normal message.
+                model.replyingTo = ask
+                if ask != nil, !prefill.isEmpty {
+                    model.draft = ComposerAsks.withChoice(model.draft, previous: askChoice, next: prefill)
+                    askChoice = prefill
+                }
+                askAway = true
+                composerFocused = true
+            }, onsent: { ids in askSent.formUnion(ids) })
+        } else if !waitingAsks.isEmpty, askAway {
+            VStack(spacing: 0) {
+                ComposerAskPill(asks: waitingAsks) {
+                    if let reply = model.replyingTo, waitingAsks.contains(where: { $0.id == reply.id }) { model.replyingTo = nil }
+                    askAway = false
+                }
+                composerBody
+            }
         } else {
             composerBody
         }
+    }
+
+    /// composer.agent-ask (web asks.ts composerAsks): your Claude's asks that wait on you in this thread,
+    /// the oldest first, less those the card already sent.
+    private var waitingAsks: [Message] {
+        ComposerAsks.waiting(model.messages, thread: model.thread, me: model.me, members: model.members,
+                             now: max(askClock, Date()))
+            .filter { !askSent.contains($0.id) }
+    }
+
+    /// inbox.agent-off-composer (web SmartComposer): in your Inbox, what its composer is; elsewhere `.unknown`, the
+    /// plain composer.
+    private var smartComposer: SmartInbox.Composer {
+        // The room's agents read (RoomModel.agentsReads); a failed read keeps what was read, or the plain composer
+        // (web: the composer when they can't be read).
+        guard SmartInbox.isID(model.book.id) else { return .unknown }
+        return SmartInbox.composer(HomeModel.usesSampleData ? .sample : model.inboxAgents)
+    }
+
+    /// With no agent of yours on in the Inbox, a quiet bar in the composer's place: the notices and the summary arrive
+    /// anyway, and Ligar opens "Seus agents", where one is switched on or added (web "Seu agent · Conectar").
+    private var agentOffBar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ligue seu agent para conversar aqui").font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.foreground)
+                Text("Os avisos e o seu resumo chegam mesmo sem agent").font(.system(size: 12))
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Ligar") { inboxAgents = true }
+                .font(.system(size: 14, weight: .medium))
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(A11y.Room.agentOn)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.agentOff)
+    }
+
+    /// The field's placeholder; in the Inbox with an agent of yours on, "Fale com @<agent>…" (web SmartComposer).
+    private var composerPlaceholder: String {
+        if case let .on(name) = smartComposer { return String(localized: "Fale com @\(name)…") }
+        return model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem")
     }
 
     /// forward.select / forward.copy: the bar that replaces the composer.
@@ -859,7 +1142,7 @@ struct RoomView: View {
                 .accessibilityLabel("Anexar")
                 .accessibilityIdentifier(A11y.Room.attach)
                 HStack(alignment: .bottom, spacing: 0) {
-                TextField(model.epic.map { String(localized: "Escrever em \($0.title)") } ?? String(localized: "Mensagem"), text: $model.draft, axis: .vertical)
+                TextField(composerPlaceholder, text: $model.draft, axis: .vertical)
                     .font(.system(size: 17))
                     .lineLimit(1 ... 6)
                     .padding(.horizontal, 6).padding(.vertical, 5)
@@ -929,6 +1212,136 @@ struct RoomView: View {
         return model.online.contains(peer) ? String(localized: "online") : ""
     }
 
+    // MARK: New messages (web chat#1498, chat-viewport/controller.ts)
+
+    /// The newest line you read in this visit (web controller.ts `seen`): the threads you left and the one on screen,
+    /// or only up to where the app went to the background (what came after is still unread).
+    private var readUpTo: Int? {
+        if let hiddenAt { return hiddenAt }
+        let here = model.messages.last { model.outgoing($0) == nil }?.id
+        return [here, seenIn.values.max()].compactMap { $0 }.max()
+    }
+
+    /// A thread opens: its line is found once its messages are here, and the ↓ and @ start again.
+    private func beginThread(_ thread: String) {
+        divider = nil
+        leftAt = atBottom ? nil : model.timelineMessages.last?.id
+        far = false
+        passed = []
+        watching = false
+        landing = nil
+        mentionFrom = NewMessages.readPoint(room: readFrom, seen: seenIn[thread]) ?? model.messages(in: thread).last?.id
+        toDivider = thread
+    }
+
+    /// Places the "N mensagens não lidas" line over the thread's first unread message and puts it near the top; false
+    /// when nothing is unread (or the read point is unknown): the thread opens at its newest message.
+    /// Back in view: the line goes over the first message that came while away, once it is here.
+    private func lineSinceHidden() {
+        guard scenePhase == .active, let since = hiddenAt else { return }
+        guard divider == nil else { hiddenAt = nil; return }
+        divider = NewMessages.firstUnread(model.timelineMessages.filter { !model.isHidden($0) }, after: since, me: model.me)
+        if divider != nil { hiddenAt = nil }
+    }
+
+    private func landOnDivider(_ proxy: ScrollViewProxy) -> Bool {
+        guard toDivider == model.thread else { return false }
+        let shown = model.timelineMessages.filter { !model.isHidden($0) }
+        let messages = shown.filter { model.outgoing($0) == nil }
+        guard !messages.isEmpty else { return false }
+        toDivider = nil
+        let point = NewMessages.readPoint(room: readFrom, seen: seenIn[model.thread])
+        mentionFrom = point ?? messages.last?.id
+        divider = NewMessages.firstUnread(messages, after: point, me: model.me)
+        guard let divider, let row = shown.first(where: { $0.id >= divider })?.id else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { watching = true }
+            return false
+        }
+        landing = row
+        // The row first (the line is not drawn yet), then the line itself UNREAD_TOP down from the top (web
+        // controller.ts), not at the top edge.
+        proxy.scrollTo(row, anchor: .top)
+        DispatchQueue.main.async { if landing == row { landOnLine(proxy) } }
+        // Rows above draw late in a lazy stack: land again once they have, unless the reader moved first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if landing == row { landOnLine(proxy) }
+            landing = nil
+            watching = true
+        }
+        return true
+    }
+
+    /// The @ button's count: your mentions in the thread after the read point that you have not seen.
+    private func unreadMentions(_ shown: [Message]) -> [Int] {
+        guard let me = model.me else { return [] }
+        return NewMessages.mentions(shown, from: mentionFrom, passed: passed, me: me) {
+            RowAttention.mentions($0, reader: me, handle: model.handles[me], uid: model.uids[me], origin: auth.origin)
+        }
+    }
+
+    /// The "N mensagens não lidas" line, `NewMessages.dividerTop` down from the top of what you see.
+    private func landOnLine(_ proxy: ScrollViewProxy) {
+        // The anchor has no height: its top goes to this fraction of the chat's height.
+        let anchor = viewport > NewMessages.dividerTop ? UnitPoint(x: 0.5, y: NewMessages.dividerTop / viewport) : .top
+        proxy.scrollTo(TimelineAnchor.divider, anchor: anchor)
+    }
+
+    /// Where the end of the chat is now: at the bottom (within 80 pt, as the web), far (more than a chat height up).
+    private func measured(_ value: TimelineEnd.Value) {
+        guard let content = value.content, let top = value.top, let bottom = value.bottom else { return }
+        let height = bottom - top
+        if abs(height - viewport) > 0.5 { viewport = height }
+        let grew = abs(content.height - (lastContentHeight ?? content.height)) > 0.5
+        if grew || lastContentHeight == nil { lastContentHeight = content.height }
+        let now = content.maxY - bottom
+        if abs(now - below) > 0.5 { below = now }
+        let far = NewMessages.far(below: now, viewport: height)
+        if far != self.far { self.far = far }
+        // Only a scroll leaves the bottom: a new line growing the chat keeps it there, so it follows (web `pinned`).
+        let bottomNow = NewMessages.atBottom(below: now)
+        if bottomNow != atBottom, bottomNow || !grew { atBottom = bottomNow }
+    }
+
+    /// ↓: to the newest message, and the chat follows new messages again (web chat#1500, surface.ts `end`). It glides;
+    /// from more than two chat heights up it first jumps at once to one chat height above the end; with reduced motion
+    /// it jumps.
+    private func toLatest(_ proxy: ScrollViewProxy) {
+        toDivider = nil
+        landing = nil
+        leftAt = nil
+        far = false
+        if reduceMotion {
+            proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom)
+            return
+        }
+        guard NewMessages.jumpsFirst(below: below, viewport: viewport) else { return glide(proxy) }
+        // The end one chat height under the bottom of what you see: the bottom anchor at twice the chat's height.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { proxy.scrollTo(TimelineAnchor.bottom, anchor: UnitPoint(x: 0.5, y: 2)) }
+        // The glide starts once the jump has drawn, so it is not folded into it.
+        DispatchQueue.main.async { glide(proxy) }
+    }
+
+    /// The glide itself: a new message meanwhile calls it again, so it aims at the new end, not a snap.
+    private func glide(_ proxy: ScrollViewProxy) {
+        gliding = true
+        glides += 1
+        let mine = glides
+        withAnimation(.easeOut(duration: 0.3)) {
+            proxy.scrollTo(TimelineAnchor.bottom, anchor: .bottom)
+        } completion: {
+            if glides == mine { gliding = false }
+        }
+    }
+
+    /// @: to your next unread mention, lit (chat.scroll-anchor); it is then passed.
+    private func nextMention() {
+        guard let id = unreadMentions(model.timelineMessages.filter { !model.isHidden($0) }).first else { return }
+        passed.insert(id)
+        model.focus = id
+    }
+
     /// One page of older lines per trip to the top. Not on the way in, and not
     /// again until the last page has settled — the spinner's onAppear used to
     /// fire after every page and pull the whole history.
@@ -948,10 +1361,7 @@ struct RoomView: View {
     /// Goes where a link to this room points: its thread, then the message, the doc, the file or the app.
     private func follow(_ link: RoomLink) async {
         pane = nil
-        var thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
-        // navigation.resume-thread: the thread you left is gone (deleted, or no longer yours to see): main, as the web.
-        if link.resume, link.message == nil, thread != RoomModel.main, model.loaded,
-           !model.hasThread(thread) { thread = RoomModel.main }
+        let thread = link.thread ?? link.message.flatMap { model.message($0)?.thread } ?? RoomModel.main
         if thread != model.thread { model.open(thread) }
         if let message = link.message {
             await model.reach(message)
@@ -995,6 +1405,14 @@ struct RoomView: View {
     }
 
     private func startCall() { joinCall(record: true) }
+    /// chat.call-lines: Recusar on the ringing line — RingCard's decline when the ring came on /ws-me, else the same
+    /// call (web createCallApi().decline(room)).
+    private func declineCall() {
+        Task {
+            if CallHub.shared.ring?.room == model.book.id { await CallHub.shared.decline(auth: auth) }
+            else { try? await api.callDecline(model.book.id) }
+        }
+    }
 
     private func joinCall(record: Bool) {
         Task {
@@ -1068,7 +1486,10 @@ struct RoomView: View {
     private func refreshWaits() async {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
-        model.waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        // web application/inbox.ts: what waits on you changed, so Pra você reads the server's list again.
+        if waits != model.waits { model.readForYouSoon() }
+        model.waits = waits
         model.unreadCounts = me.unreadCounts(in: model.book.id)
         model.notificationLevel = me.notificationLevel
     }
@@ -1291,7 +1712,22 @@ extension RoomView {
         return RichContext(me: me,
                            files: Dictionary(model.files.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }),
                            threads: Dictionary(model.epics.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
-                           rooms: [model.book.id: model.title])
+                           rooms: [model.book.id: model.title],
+                           links: localLinks)
+    }
+
+    /// rich-text.app-links: what the open room's own state names without asking (web linkResolver.ts `localLink`):
+    /// its threads with their owners, and the call chat. A message link and the room itself ask the server.
+    private var localLinks: [String: LinkResolution] {
+        let room = model.book.id
+        var links: [String: LinkResolution] = [:]
+        for epic in model.epics {
+            links[LinkResolution.key(RoomLink(roomID: room, thread: epic.id))] =
+                .thread(room: room, thread: epic.id, title: epic.title, ownerName: epic.owner.map(model.displayName))
+        }
+        links[LinkResolution.key(RoomLink(roomID: room, thread: LinkResolution.callThread))] = model.book.isDM ? .private
+            : .thread(room: room, thread: LinkResolution.callThread, title: "", ownerName: nil)
+        return links
     }
 }
 
@@ -1413,7 +1849,32 @@ private struct WorkingCard: View {
     }
 }
 
+/// The timeline's measures for chat.new-messages-pill: the content's frame and what you see of the chat, in the window.
+private struct TimelineEnd: PreferenceKey {
+    struct Value: Equatable {
+        var content: CGRect?
+        var top: CGFloat?
+        var bottom: CGFloat?
+    }
+    static let defaultValue = Value()
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        value.content = next.content ?? value.content
+        value.top = next.top ?? value.top
+        value.bottom = next.bottom ?? value.bottom
+    }
+}
+
 extension View {
+    /// The reader's own scroll (iOS 18+): a landing on the unread line gives way to it.
+    @ViewBuilder func onReaderScroll(_ action: @escaping () -> Void) -> some View {
+        if #available(iOS 18, *) {
+            onScrollPhaseChange { _, current in if current == .interacting { action() } }
+        } else {
+            self
+        }
+    }
+
     /// Only a user scroll can request history. Initial layout and programmatic
     /// jumps can also put the viewport near the top on a slow device.
     @ViewBuilder func olderOnReachingTop(_ action: @escaping () -> Void) -> some View {
@@ -1430,7 +1891,7 @@ extension View {
 }
 
 
-/// The left edge goes back as ← does: a thread to the room's main conversation, the main conversation home. The bar's
+/// The left edge goes back as ← does: a thread to the thread it was opened from (else main), the main conversation home. The bar's
 /// own ← hides the system's back button, and with it the navigation stack's edge gesture.
 private struct ThreadEdgeBack: ViewModifier {
     let back: () -> Void

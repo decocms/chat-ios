@@ -13,6 +13,9 @@ struct Me: Decodable, Equatable {
     var waits: [Wait]? = nil
     /// Unread conversations addressed to you, by room and thread.
     var counts: [String: [String: Int]]? = nil
+    /// Threads the app hid a moment ago ("room/thread": dismissed or marked done here, HomeModel), before /api/me says
+    /// so. Never sent by the server.
+    var hidden: Set<String>? = nil
     /// Message requests waiting on you, and yours to others.
     var requests: [FriendRequest]? = nil
     var sent: [SentRequest]? = nil
@@ -42,6 +45,8 @@ struct Me: Decodable, Equatable {
         let author_name: String?
         let text: String?
         let ts: Double
+        /// You said "Não tenho interesse" to its thread (src/rooms.ts `thread_dismissed`).
+        var thread_dismissed: Int? = nil
         var id: String { "\(book_id):\(ref)" }
     }
 
@@ -77,7 +82,18 @@ struct Me: Decodable, Equatable {
         return unread
     }
 
-    func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+    /// A thread that no list shows: dismissed or done (web shared/state/select.ts `counted`, decocms/chat#1509). It is in
+    /// no number, not even its room's. A room's main always counts.
+    func isHidden(_ room: String, thread: String) -> Bool {
+        thread != RoomModel.main
+            && (hidden?.contains("\(room)/\(thread)") == true
+                || (waits ?? []).contains { $0.book_id == room && $0.thread == thread && $0.thread_dismissed == 1 })
+    }
+
+    /// A room's number (its row, tile and folder): its main and the threads a list shows (web `badge(facts, {room})`).
+    func unreadForYou(in room: String) -> Int {
+        unreadCounts(in: room).reduce(0) { $0 + (isHidden(room, thread: $1.key) ? 0 : $1.value) }
+    }
 
     /// An unread mention of you in a room's thread: an `m<message>` wait (web waits/badge.ts stateBadge).
     func mentioned(in room: String, thread: String) -> Bool {
@@ -86,11 +102,36 @@ struct Me: Decodable, Equatable {
 
     private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
 
-    var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
+    /// The total (the Inbox tab, the app's icon, the switcher's Início, the back button): the tabs summed (web `"all"`).
+    var unreadForYou: Int { tabCounts.inbox }
 
-    /// Pra você's number: the threads unread for you. A room's main and a DM aren't in that list (web inboxNeedsYou).
-    var unreadThreads: Int {
-        roomsWithCounts.reduce(0) { $0 + unreadCounts(in: $1).filter { $0.key != RoomModel.main }.values.reduce(0, +) }
+    /// The numbers of the home's bar, from the one count (decocms/chat#1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
+    /// df22340d msgs 3748 and 3798; #1509): what is unread for you there, to-dos and mentions left out. Threads (Pra você),
+    /// the threads unread outside a room's main that the Inbox lists (not dismissed, not done, not your Inbox's own);
+    /// Salas (Conversas), the mains of your rooms; DMs, the mains of your DMs and groups; Inbox, the three summed. Your Inbox's own main is in none: it is no row of Conversas or DMs.
+    struct TabCounts: Equatable {
+        var threads = 0, rooms = 0, dms = 0
+        var inbox: Int { threads + rooms + dms }
+    }
+
+    var tabCounts: TabCounts {
+        var tabs = TabCounts()
+        for room in roomsWithCounts {
+            for (thread, n) in unreadCounts(in: room) where !isHidden(room, thread: thread) {
+                // Threads: the threads the Inbox lists, not your Inbox's own.
+                if thread != RoomModel.main { if !SmartInbox.isID(room) { tabs.threads += n } }
+                else if SmartInbox.isID(room) { continue }
+                else if isConversation(room) { tabs.dms += n }
+                else { tabs.rooms += n }
+            }
+        }
+        return tabs
+    }
+
+    /// A DM, a group or chat's old channel: a row of the DMs tab (web home/model.ts `isConversationRoom`).
+    func isConversation(_ room: String) -> Bool {
+        room.wholeMatch(of: /dm[0-9a-f]{20}/) != nil || OfficialChat.isChannel(room)
+            || books.contains { $0.id == room && $0.isConversation }
     }
 
     struct Invite: Decodable, Equatable, Identifiable {
@@ -120,6 +161,8 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     let lastHumanID: Int
     let lastAgentID: Int
     var readID: Int
+    /// Your agents' news in your own DM (`last_news_id`: a done post, a reply to your message), decocms/chat#1517.
+    var lastNewsID: Int = 0
     let isDM: Bool
     /// A private group conversation (dms.group, decocms/chat#1094): `group: 1` in /api/me, only on its row.
     /// An ordinary room on the wire, listed and drawn with the DMs.
@@ -157,6 +200,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case lastHumanID = "last_human_id"
         case lastAgentID = "last_agent_id"
         case readID = "read_id"
+        case lastNewsID = "last_news_id"
         case busyUntil = "busy_until"
     }
 
@@ -181,6 +225,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         lastHumanID = try c.decodeIfPresent(Int.self, forKey: .lastHumanID) ?? 0
         lastAgentID = try c.decodeIfPresent(Int.self, forKey: .lastAgentID) ?? 0
         readID = try c.decodeIfPresent(Int.self, forKey: .readID) ?? 0
+        lastNewsID = ((try? c.decodeIfPresent(Int.self, forKey: .lastNewsID)) ?? nil) ?? 0
         // 0/1 from SQLite; tolerate a bool too.
         isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
@@ -251,8 +296,13 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case agent
     }
 
-    /// The web's `unread()` (web/features/home/model.ts).
+    /// Your own DM ("Você", web shared/state/facts.ts `ownDm`): a DM with you alone in it.
+    var isOwnDM: Bool { isDM && Set((members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).count <= 1 }
+
+    /// The web's row news (shared/state/facts.ts `bold`, select.ts `news`). Your own DM: only your agents write there, so
+    /// only their news (`lastNewsID`) is new for you, not every routine line of theirs (decocms/chat#1517).
     var unread: Unread {
+        if isOwnDM { return lastNewsID > readID ? .agent : .none }
         if lastHumanID > readID { return .human(max(lastHumanID, lastAgentID) - readID) }
         if lastAgentID > readID { return .agent }
         return .none
@@ -447,8 +497,9 @@ struct Epic: Codable, Equatable, Identifiable {
     var title: String
     let tasks: [Task]
     let owner: String?
-    let status: String?
-    let done: Bool
+    /// `var`: a state change is drawn at once, over the room's copy (RoomModel `statusing`).
+    var status: String?
+    var done: Bool
     let created: Double
     var last: Double? = nil
     /// The message it was made from (its card shows under that message).
@@ -587,6 +638,18 @@ struct RoomSnapshot: Codable, Equatable {
     var receipts: [Receipt]?
     var handles: [String: String]?
     var uids: [String: String]?
+    /// The newest message `counts` knows (shared/room.ts `countsAt`): `full` is checked against it on a resume.
+    var countsAt: Int?
+    /// The resume point (navigation.room-cache, chat src/book.ts `resumeOf`): when this state was built, the hash of
+    /// its threads and the room's change-log position. Sent back on the next open so the room sends only what changed.
+    /// A copy saved before these existed has none of them and reads the room whole.
+    var at: Double?
+    var eh: String?
+    var rev: Int?
+    /// This state is a resume: only what changed since the app's rev (merged, not replaced).
+    var resume: Bool?
+    /// A resume whose threads did not change: `epics` came empty, keep the room's.
+    var epicsSame: Bool?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
          epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
@@ -686,24 +749,39 @@ struct RoomAgent: Decodable, Equatable, Identifiable {
     var id: String { "\(email)/\(name ?? who)" }
 }
 
+extension RoomAgent {
+    /// One of the room's agents as its shared read has it (RoomModel.agentsRoom).
+    init(_ agent: FullAgent) {
+        self.init(email: agent.email, who: agent.who, repo: agent.repo, seen_at: agent.seen_at, listening: agent.listening,
+                  context: agent.context, name: agent.name)
+    }
+}
+
 struct Choices: Codable, Equatable {
     let options: [String]
     let multi: Bool?
-    /// true, or "terminal" when the ask went to the terminal.
+    /// true, or "terminal" when the ask went to the terminal, "auto" when "Aprovar tudo" approved it on the server,
+    /// "dismissed" when its person closed it (web chat-interactive/eligibility.ts choicesOf).
     let closed: Closed?
 
     enum Closed: Codable, Equatable {
-        case yes, terminal
+        case yes, terminal, auto, dismissed
         init(from decoder: Decoder) throws {
             let c = try decoder.singleValueContainer()
-            if let text = try? c.decode(String.self), text == "terminal" { self = .terminal; return }
-            self = .yes
+            switch try? c.decode(String.self) {
+            case "terminal": self = .terminal
+            case "auto": self = .auto
+            case "dismissed": self = .dismissed
+            default: self = .yes
+            }
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.singleValueContainer()
             switch self {
             case .yes: try c.encode(true)
             case .terminal: try c.encode("terminal")
+            case .auto: try c.encode("auto")
+            case .dismissed: try c.encode("dismissed")
             }
         }
     }
@@ -728,9 +806,12 @@ struct Ack: Codable, Equatable {
     let ts: Double
     let note: String?
     let name: String?
+    /// The agent's kind (its model) when it acked (server shared/room.ts AckSchema); absent on older acks.
+    var kind: String? = nil
 }
 
-/// How far someone has read (chat.receipts).
+/// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an
+/// agent's (no `person`), and how far the room was delivered to them.
 struct Receipt: Codable, Equatable {
     let email: String
     let who: String
@@ -738,6 +819,8 @@ struct Receipt: Codable, Equatable {
     let delivered: Int
     let person: Bool?
     let name: String?
+    /// The agent's kind (its model), for its tile's colour; absent on a person's and older receipts.
+    var kind: String? = nil
 }
 
 /// One version of a message, for the room owner (chat.history).
@@ -748,11 +831,3 @@ struct MessageVersion: Codable, Equatable {
     let ts: Double
 }
 
-/// web `conversationOrder` (lib/conversationOrder.ts): what is unread first, then the newest. One rule for every list of
-/// threads and conversations: Pra você, a room's threads, the DMs (decocms/chat #1493). `newestFirst` comes newest
-/// first already; each part keeps that order.
-enum ConversationOrder {
-    static func sorted<T>(_ newestFirst: [T], unread: (T) -> Bool) -> [T] {
-        newestFirst.filter(unread) + newestFirst.filter { !unread($0) }
-    }
-}

@@ -8,7 +8,6 @@ struct ChoicesView: View {
     let message: Message
     let choices: Choices
     let model: RoomModel
-    @State private var confirming: String?
 
     var body: some View {
         let answer = model.answer(to: message)
@@ -17,7 +16,9 @@ struct ChoicesView: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(choices.options, id: \.self) { option in
                 Button {
-                    if message.isPermissionAsk { confirming = option } else { model.pick(option, on: message) }
+                    // One click, no confirmation (web PermissionAsk.svelte select(), Gimenes #7427, #7430):
+                    // Aprovar and Negar answer at once.
+                    if message.isPermissionAsk { Task { await model.answerNow(option, to: message) } } else { model.pick(option, on: message) }
                 } label: {
                     HStack {
                         Text(option).font(.subheadline.weight(.medium))
@@ -44,12 +45,6 @@ struct ChoicesView: View {
             } else if !canAnswer, answer == nil {
                 Text("esperando \(model.displayName(message.author))").font(.caption).foregroundStyle(Theme.mutedForeground)
             }
-        }
-        .confirmationDialog(confirming == "Aprovar" ? "Aprovar o pedido?" : "Negar o pedido?",
-                            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            titleVisibility: .visible, presenting: confirming) { option in
-            Button(option, role: option == "Negar" ? .destructive : nil) { Task { await model.answerNow(option, to: message) } }
-                .accessibilityIdentifier(A11y.Interactive.confirm)
         }
     }
 }
@@ -345,35 +340,62 @@ struct CardSpec {
     }
 }
 
-/// chat.receipts on the row under the message (chat.under-row, web MessageFooter.svelte): up to three faces of who saw
-/// it, "+N" for the rest, at the right.
+/// chat.receipts on the row under the message (chat.under-row, web MessageFooter.svelte + ReaderFace.svelte): up to
+/// three faces of who saw it or got it, "+N" for the rest, at the right. A person's own face; an agent's tile in its
+/// model's colour with its person's face on the corner. ✓✓ once anyone read it, ✓ when it was only delivered.
 struct SeenFaces: View {
-    let emails: [String]
+    let faces: [RoomModel.SeenFace]
     let model: RoomModel
 
     var body: some View {
-        let names = emails.map { model.displayName($0) }
-        let others = max(0, model.members.count - 1)
+        let readers = faces.filter { $0.read != nil }
+        let read = readers.filter { $0.read == true }
         HStack(spacing: 4) {
             HStack(spacing: -5) {
-                ForEach(emails.prefix(3), id: \.self) { email in
-                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 16)
-                        .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
+                ForEach(faces.prefix(3), id: \.key) { face in
+                    Group {
+                        if face.person {
+                            Avatar(email: face.email, name: model.displayName(face.email), photoVersion: model.avatars[face.email], size: 16)
+                        } else {
+                            AgentTile(via: face.kind, size: 16)
+                                .overlay(alignment: .bottomLeading) {
+                                    Avatar(email: face.email, name: model.displayName(face.email),
+                                           photoVersion: model.avatars[face.email], size: 8)
+                                        .overlay(Circle().stroke(Theme.background, lineWidth: 1))
+                                        .offset(x: -2, y: 2)
+                                }
+                        }
+                    }
+                    .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
                 }
             }
-            if emails.count > 3 {
-                Text(verbatim: "+\(emails.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+            if faces.count > 3 {
+                Text(verbatim: "+\(faces.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
             }
-            // web MessageFooter `check`: the ✓✓ on top, after the faces.
-            Text(verbatim: "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
-                .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
-                .background(Capsule().fill(Theme.muted))
+            // web MessageFooter `check`: after the faces, ✓✓ once someone read it, ✓ when it only got there.
+            if !readers.isEmpty {
+                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                    .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
+                    .background(Capsule().fill(Theme.muted))
+            }
         }
         .frame(height: 24)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(names.count < others ? Text("Visto por \(names.count) de \(others): \(names.joined(separator: ", "))")
-                                                 : Text("Visto por \(names.joined(separator: ", "))"))
-        .accessibilityIdentifier(A11y.Interactive.seen(emails.first ?? ""))
+        .accessibilityLabel(label(readers: readers, read: read))
+        .accessibilityIdentifier(A11y.Interactive.seen(faces.first?.email ?? ""))
+    }
+
+    /// web MessageFooter `label`: "Visto por Ana, Bia e claude de Ana" (who read it, people first), with "visto por 2 de
+    /// 3" when some only got it; "Agents que olharam" when only agents passed by.
+    private func label(readers: [RoomModel.SeenFace], read: [RoomModel.SeenFace]) -> Text {
+        let list = ListFormatter.localizedString(byJoining: read.map { face in
+            face.agent.map { model.agentLabel($0, of: face.email) } ?? model.displayName(face.email)
+        })
+        if readers.isEmpty { return Text("Agents que olharam") }
+        // "Ana, Bia e claude de Ana" in the app's language.
+        let count = read.count == readers.count ? Text("visto por \(read.count)") : Text("visto por \(read.count) de \(readers.count)")
+        if read.isEmpty { return count }
+        return read.count < readers.count ? Text("Visto por \(list)") + Text(verbatim: " · ") + count : Text("Visto por \(list)")
     }
 }
 
@@ -394,11 +416,9 @@ struct MessageFooter: View {
                         ProgressView().controlSize(.mini)
                         Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
                     }
-                } else if ack.status == "doing" {
-                    Text("– \(ack.name ?? ack.who) parou")
-                } else if ack.status == "done" {
-                    Text("✓ \(who) fez isso")
                 }
+                // An agent that stopped or finished is a face in the row under the message (SeenFaces), not a line
+                // (web model.ts messageFooters `passed`, Valls: no "✓ claude-2 did it" line).
             }
         }
         .font(.caption2)
@@ -529,9 +549,15 @@ struct MentionSuggestions: View {
             let people = token.hasPrefix("@")
                 ? MentionRank.people(String(q), members: model.members, me: model.me, handle: handle(of:), name: model.displayName)
                 : []
+            // chat.channel-bots: a channel bot by the roster's tag (web composer/model.ts), found by its tag and name.
+            let bots = token.hasPrefix("@")
+                ? model.mentionBots.enumerated()
+                    .compactMap { i, bot in MentionRank.rank(String(q), handle: bot.handle, names: [bot.name], email: bot.email).map { ($0, i, bot) } }
+                    .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+                : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             let suggestsChat = token.hasPrefix("@") && !q.isEmpty && OfficialChat.name.hasPrefix(String(q))
-            if suggestsChat || !people.isEmpty || !threads.isEmpty {
+            if suggestsChat || !people.isEmpty || !bots.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if suggestsChat {
@@ -557,6 +583,18 @@ struct MentionSuggestions: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Interactive.mention(email))
+                        }
+                        ForEach(bots.prefix(8), id: \.handle) { bot in
+                            Button { insert("@\(bot.handle) ") } label: {
+                                HStack(spacing: 6) {
+                                    Text(bot.name).font(.caption.weight(.medium))
+                                    Text("@\(bot.handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention(bot.email))
                         }
                         ForEach(threads.prefix(8)) { epic in
                             Button { insert("https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id) ") } label: {

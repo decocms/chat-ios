@@ -46,6 +46,9 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
+    /// /ws-me: the agents of a room of yours changed (`book`, or "*" for all of them): the open one reads them again
+    /// (web web/features/home/connection.ts `agents`, personal-channel.ts `onAgents`).
+    case agents(book: String)
     /// /ws-me: something in a room you don't have open is for you (the chime). `unread`: the conversation that became
     /// unread for you with it (thread, "main" when absent; src/book.ts pingUnread), nil when the alert doesn't say so.
     case alert(book: String, unread: String?)
@@ -166,6 +169,9 @@ enum RoomEvent: Equatable {
                          name: params["name"] as? String)
         case "me":
             return .meChanged
+        case "agents":
+            guard let book = params["book"] as? String else { return nil }
+            return .agents(book: book)
         case "alert":
             guard let book = params["book"] as? String else { return nil }
             let unread = params["unread"] as? Bool == true ? (params["thread"] as? String ?? RoomModel.main) : nil
@@ -201,6 +207,9 @@ final class RoomSocket {
     /// Every event, and `connected(false)` while the socket is down.
     var onEvent: (RoomEvent) -> Void = { _ in }
     var onConnected: (Bool) -> Void = { _ in }
+    /// navigation.room-cache: the resume point of the room this socket already has (a reconnect, a copy from the
+    /// device), sent on each upgrade (since/at/eh/rev, chat shared/replica/sync.ts `resumeOf`); empty = read it whole.
+    var resume: (() -> [(String, String)])?
 
     /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
     /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
@@ -286,7 +295,9 @@ final class RoomSocket {
         var backoff: UInt64 = 1
         while !Task.isCancelled {
             do {
-                var request = URLRequest(url: lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)"))
+                var target = lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)")
+                for (name, value) in resume?() ?? [] { target = target.appendingQuery(name, value) }
+                var request = URLRequest(url: target)
                 request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
                 let task = session.webSocketTask(with: request)
                 self.task = task
@@ -324,6 +335,10 @@ final class RoomSocket {
                 }
                 lastClose = task?.closeCode.rawValue ?? 1006
                 if lastClose == URLSessionWebSocketTask.CloseCode.invalid.rawValue { lastClose = 1006 }
+                // session.expiry (web personal socket `onRefused`): an upgrade refused with 401, or a close with
+                // SESSION_ENDED (4401, shared/sessionEnd.ts), only asks SessionGate; the next try takes its new token.
+                let refusedStatus = (task?.response as? HTTPURLResponse)?.statusCode
+                if Self.sessionSuspect(status: refusedStatus, close: lastClose) { _ = await SessionGate.shared.rejected() }
             }
             task = nil
             failPending("desconectado")
@@ -333,6 +348,15 @@ final class RoomSocket {
             try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
             backoff = min(backoff * 2, 30)
         }
+    }
+
+    /// web shared/sessionEnd.ts SESSION_ENDED.
+    nonisolated static let sessionEndedClose = 4401
+
+    /// A socket that ended in a way that may mean the session is gone: refused at the upgrade with 401, or closed with
+    /// 4401. Anything else (a network drop, a deploy) just reconnects.
+    nonisolated static func sessionSuspect(status: Int?, close: Int) -> Bool {
+        status == 401 || close == sessionEndedClose
     }
 
     private func resolve(_ id: String, error: String?, code: Int? = nil) {

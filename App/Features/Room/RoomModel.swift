@@ -15,6 +15,21 @@ final class RoomModel {
     private(set) var avatars: [String: Double] = [:]
     /// Agent id → its own picture's version (the room's roster); none: the agent's tile with ✻.
     var agentAvatars: [String: Double] = [:]
+    /// chat.channel-bots: the room's channel bots the @ list offers, by the roster's tag.
+    var mentionBots: [AgentRoster.Bot] = []
+    /// GET /api/books/:id/agents, once per open and shared (RoomAgentsReads): the pictures above, the "N agentes" below
+    /// and the Inbox composer's agents are all read from it.
+    @ObservationIgnored private(set) lazy var agentsReads: RoomAgentsReads = {
+        let reads = RoomAgentsReads(bookID: book.id)
+        reads.onRead = { [weak self] in self?.agentsRead($0) }
+        return reads
+    }()
+    /// The room's agents as last read (the Agents pane); nil until read.
+    var agentsRoom: AgentsRoom?
+    /// The room's agents listening ("N agentes" in the main thread's subtitle); nil until read.
+    var agentsListening: Int? { agentsRoom?.agents.filter(\.listening).count }
+    /// inbox.agent-off-composer: your agents in your Inbox ("Seus agents"), when this room is it; nil until read.
+    var inboxAgents: InboxAgents?
     private(set) var members: [String] = []
     private(set) var online: [String] = []
     /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
@@ -25,23 +40,51 @@ final class RoomModel {
     private var killing: Set<String> = [] { didSet { redraw() } }
     /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
     private var renaming: [String: String] = [:] { didSet { redraw() } }
+    /// Thread states changed here (web session.ts `edit` of `epic.status`), drawn until the room's copy shows them.
+    private var statusing: [String: String] = [:] { didSet { redraw() } }
     /// Threads with a line you haven't seen.
     private(set) var unreadThreads: Set<String> = []
     /// Threads you said "Não tenho interesse" to (web room.dismissedThreads): a new line doesn't make them unread, and
     /// their menu has no "Não tenho interesse". A new mention brings one back (threadFollow).
+    /// Drawn: the room's copy (threadFollow) and the ones sent from here that the room hasn't refused (`dismissing`).
     private(set) var dismissedThreads: Set<String> = []
+    /// "Não tenho interesse" sent from here (a row of Threads or the card under its message: one path, web
+    /// state/threads.ts `dismissThread`, decocms/chat#1534): out of the room's list at once, before the room answers.
+    private var dismissing: Set<String> = []
     private var serverThreadsForYou: [String: [String]]?
     private(set) var pending: [String] = []
     private(set) var invited: [String] = []
     private(set) var requests: [AccessRequest] = []
     private(set) var files: [Attachment] = []
     private(set) var pins: [Pin] = []
+    /// A pin change in flight ("Aguardando confirmação…") and what the last one that did not go says (web pins/session.ts).
+    private(set) var pinsPending = false
+    private(set) var pinIssue: String?
+    /// Your reactions drawn over the room's copy (system.unconfirmed, web optimisticReactions.ts) and the chips that
+    /// shake because the room refused their toggle.
+    @ObservationIgnored private var reactionOverlay = ReactionOverlay()
+    private(set) var shakingReactions: [ReactionOverlay.Key: UUID] = [:]
     private(set) var decisions: [Decision] = []
     private(set) var reminders: [Reminder] = []
+    /// @vibe's suggestions as drawn: the room's copy without those answered here and not confirmed yet
+    /// (system.unconfirmed, web room-sidebar/session.ts `suggestion` draw).
     private(set) var suggestions: [Suggestion] = []
+    /// The room's copy of its suggestions (state, suggestions).
+    private var roomSuggestions: [Suggestion] = [] { didSet { settleSuggestions() } }
+    /// Suggestions accepted or dismissed here: hidden at once, until the room's copy drops them (web `confirmedBy`), a
+    /// refusal brings them back, or `Optimistic.confirmSeconds` pass.
+    private var answering: [Suggestion] = [] { didSet { drawSuggestions() } }
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
-    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil } }
+    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; confirmDismiss() } }
+    /// "Tirar da fila" (web agents/room.ts `dismissing`, a `createAction` with review): the message taken out, and
+    /// where its dismiss is. Pending or unconfirmed keeps every × busy; unconfirmed until "Conferi o estado atual".
+    private(set) var dismissID: Int?
+    private(set) var dismissPhase: Optimistic.Phase = .idle
+    @ObservationIgnored private var dismissRun: UUID?
+    /// A refused thread or suggestion change's error, shown until the next one (web room-sidebar/session.ts
+    /// `MutationState`, MutationStatus.svelte); the change itself already rolled back.
+    private(set) var mutationError: String?
     /// Each message's acks, grouped once per change (every row asks for its own).
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
     private(set) var receipts: [Receipt] = []
@@ -85,12 +128,12 @@ final class RoomModel {
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
-    private(set) var thread = RoomModel.main {
-        // navigation.resume-thread: the room reopens here next time (LastThread).
-        didSet { if thread != oldValue, !HomeModel.usesSampleData { LastThread.set(room: book.id, thread) } }
-    }
+    private(set) var thread = RoomModel.main
     private(set) var loadingOlder = false
-    var replyingTo: Message?
+    var replyingTo: Message? {
+        // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
+        didSet { if replyingTo == nil, sendError == ComposerError.text("reply-missing") { sendError = nil } }
+    }
     /// Your message being edited in the composer (chat.edit).
     var editing: Message?
     /// Files uploaded for the next message (composer.attachments).
@@ -107,7 +150,8 @@ final class RoomModel {
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
-    /// Kept on the device (OutboxStore, web localStorage): a restart brings them back as "Não enviada".
+    /// Kept on the device (OutboxStore, web localStorage): a restart brings them back, and what was sending goes
+    /// once more by itself when the room is live (`resendOnce`).
     private(set) var outbox: [Outbox.Item] = [] {
         didSet { if !HomeModel.usesSampleData, outbox != oldValue { OutboxStore.save(room: book.id, outbox) } }
     }
@@ -163,7 +207,21 @@ final class RoomModel {
     @ObservationIgnored private var sorted: [String: [Message]] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
     private var complete: Set<String> = []
+    /// navigation.room-cache: the last state's resume point (RoomSnapshot `at`/`eh`/`rev`), saved with the copy.
+    private var resumeAt: Double?
+    private var resumeEh: String?
+    private var resumeRev: Int?
+    private var countsAt: Int?
+    /// Drawn from the device's copy and not yet confirmed by the room: a whole (not resumed) state replaces its messages.
+    private var fromCache = false
     private var socket: RoomSocket?
+    /// The app is out of view (decocms/chat#1502): the room's socket is closed and `room.here visible:false` keeps you
+    /// online every 30 s. Nil while in view.
+    private var hiddenBeat: Task<Void, Never>?
+    /// The socket was closed while out of view: its next open tells the room the thread you are in.
+    private var reopening = false
+    /// The moment iOS lends to say `visible:false` and close the socket before it suspends the app.
+    private var grace = UIBackgroundTaskIdentifier.invalid
 
     init(book: Book, thread: String = RoomModel.main) {
         self.book = book
@@ -192,8 +250,6 @@ final class RoomModel {
     func message(_ id: Int) -> Message? { byID[id] }
 
     var epic: Epic? { epics.first { $0.id == thread } }
-    /// The room still has this thread (any, renamed or dismissed included): navigation.resume-thread's check.
-    func hasThread(_ id: String) -> Bool { roomEpics.contains { $0.id == id } }
     var threadTitle: String { epic?.title ?? title }
     var hasOlder: Bool { !complete.contains(thread) }
 
@@ -261,8 +317,16 @@ final class RoomModel {
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
-            // Your Inbox: a room of one, where your agent's review of the day comes.
-            if SmartInbox.isID(book.id) { snapshot.epics = []; snapshot.messages = [] }
+            // Your Inbox, the conversation "chat": a room of one, with chat's official notice and your summary of the day.
+            if SmartInbox.isID(book.id) {
+                snapshot.epics = []
+                let now = Date().timeIntervalSince1970 * 1000
+                var notice = Message(id: 1, author: OfficialChat.author, ts: now - 3_600_000,
+                                     text: "O deco.chat agora tem Inbox = chat: avisos e resumo num lugar só.")
+                notice.clientID = SmartInbox.noticePrefix + "k-sample"
+                snapshot.messages = [notice, Message(id: 2, author: OfficialChat.author, ts: now - 3_000_000,
+                                                     text: "Bom dia! 2 threads esperam você hoje.")]
+            }
             if book.isChatChannel {
                 let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
                 snapshot.messages = [Message(id: 1, author: OfficialChat.author, ts: book.updatedAt,
@@ -270,6 +334,12 @@ final class RoomModel {
                 snapshot.epics = []
                 snapshot.members = [snapshot.me ?? ""]
                 snapshot.files = snapshot.files?.filter { $0.id == file.id }
+            }
+            // chat.channel-bots: a channel bot in the roster, whose server tag differs from its name (the UI test).
+            if !book.isGroup, !book.isChatChannel {
+                mentionBots = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
+                                                          name: "Deploy", kind: "channel", handle: "deploy-bot")],
+                                          roster_removed: nil).bots
             }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
@@ -290,26 +360,41 @@ final class RoomModel {
             return
         }
         guard socket == nil else { return }
-        // Draw the last state at once; the socket's snapshot replaces it (navigation.room-cache).
+        // Draw the last state at once; the socket resumes from it and the room sends only what changed (navigation.room-cache).
         if !loaded, let data = LocalCache.read("room-\(book.id).json"),
            let cached = try? JSONDecoder().decode(RoomSnapshot.self, from: data) {
             apply(.state(cached))
+            fromCache = true
         }
         let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
         socket.onEvent = { [weak self] in self?.apply($0) }
+        // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
+        socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
         socket.onConnected = { [weak self] up in
             guard let self else { return }
-            let reconnected = up && !connected
+            let reconnected = up && (!connected || reopening)
             connected = up
+            if up { reopening = false }
             // After a reconnect the server opens on main again: tell it where we are.
             if reconnected, thread != Self.main { Task { try? await self.socket?.send("thread.open", ["thread": self.thread]) } }
         }
         self.socket = socket
         socket.start()
-        // One read per open: only agents with a version get their picture fetched.
-        Task { [weak self, api = ChatAPI(origin: auth.origin, token: auth.accessToken), id = book.id] in
-            if let avatars = try? await api.agentAvatars(id) { self?.agentAvatars = avatars }
+        // One read per open (the way back from a pane reuses it): only agents with a version get their picture fetched.
+        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        agentsReads.fetch = { try await api.roomAgentsBody($0) }
+        Task { [agentsReads] in _ = try? await agentsReads.open() }
+    }
+
+    /// One read of the room's agents, for every view of it. A part that doesn't decode keeps what was there.
+    private func agentsRead(_ data: Data) {
+        let decoder = JSONDecoder()
+        if let roster = try? decoder.decode(AgentRoster.self, from: data) {
+            agentAvatars = roster.avatars
+            mentionBots = roster.bots
         }
+        if let room = try? decoder.decode(AgentsRoom.self, from: data) { agentsRoom = room }
+        if SmartInbox.isID(book.id), let mine = try? decoder.decode(InboxAgents.self, from: data) { inboxAgents = mine }
     }
 
     /// A room that never sits still, for the UI tests (DECO_SAMPLE_BUSY = seconds between changes): Rafael types on
@@ -334,19 +419,80 @@ final class RoomModel {
     }
 
     func stop() {
+        hiddenBeat?.cancel()
+        hiddenBeat = nil
+        endGrace()
         typingStopped()
         socket?.stop()
         socket = nil
         saveCache()
     }
 
-    /// The newest 200 lines and the room's shape, for the next open.
+    /// One open rule (decocms/chat#1502, Gimenes msg 3748): an app out of view reads nothing. The server reads the room
+    /// for every open room socket, so out of view (scene not active) the app first says `room.here visible:false` over
+    /// HTTP (you stay online, the room reads nothing), then closes the socket, and says it again every 30 s while it
+    /// runs. Back in view the socket opens again: that open reads the room, as any open does.
+    func setVisible(_ visible: Bool, auth: AuthModel) {
+        if visible {
+            guard let beat = hiddenBeat else { return }
+            beat.cancel()
+            hiddenBeat = nil
+            start(auth: auth)
+            return
+        }
+        guard hiddenBeat == nil, socket != nil else { return }
+        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        let room = book.id, thread = self.thread
+        // iOS may suspend the app right after it leaves the screen: the hidden beat and the close go first.
+        endGrace()
+        grace = UIApplication.shared.beginBackgroundTask(withName: "room.here") { [weak self] in
+            MainActor.assumeIsolated { self?.endGrace() }
+        }
+        hiddenBeat = Task { [weak self] in
+            try? await api.roomHere(room, thread: thread, visible: false)
+            if !Task.isCancelled, let self {
+                typingStopped()
+                socket?.stop()
+                socket = nil
+                reopening = true
+            }
+            self?.endGrace()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                if Task.isCancelled { return }
+                try? await api.roomHere(room, thread: thread, visible: false)
+            }
+        }
+    }
+
+    private func endGrace() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
+    }
+
+    /// The room's server state with its resume point and the newest 400 lines, for the next open (web
+    /// shared/replica/storage.ts `savedRoom`, REPLICA_MAX_MESSAGES). Threads sent whole are not kept: the cut may
+    /// have taken their oldest lines, and a resume checks them again against `counts` (wholeThreads).
     private func saveCache() {
         guard loaded, !HomeModel.usesSampleData else { return }
-        var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(200)),
-                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [])
+        var snapshot = RoomSnapshot(me: me, title: title, messages: Array(byID.values.sorted { $0.id < $1.id }.suffix(Self.cachedLines)),
+                                    names: names, epics: roomEpics, members: members, online: [], unread: [], full: [],
+                                    pending: pending, requests: requests, files: files, pins: pins, decisions: decisions,
+                                    reminders: reminders, suggestions: roomSuggestions, counts: counts)
         snapshot.avatars = avatars
         snapshot.forYou = serverThreadsForYou
+        snapshot.invited = invited
+        snapshot.dismissedThreads = Array(dismissedThreads)
+        snapshot.polls = polls
+        snapshot.acks = acks
+        snapshot.receipts = receipts
+        snapshot.handles = handles
+        snapshot.uids = uids
+        snapshot.countsAt = countsAt
+        snapshot.at = resumeAt
+        snapshot.eh = resumeEh
+        snapshot.rev = resumeRev
         let name = "room-\(book.id).json"
         // Encoded and written off the main thread: it runs on every state and was a visible stall.
         Task.detached(priority: .utility) {
@@ -354,9 +500,46 @@ final class RoomModel {
         }
     }
 
+    static let cachedLines = 400
+
+    /// The upgrade's resume parameters (chat shared/replica/sync.ts `resumeOf`, src/book.ts `resumeOf`): the newest
+    /// message this copy has, when its state was built, its threads' hash and its change-log position. Empty when
+    /// there is nothing to resume from (no `rev`: the room resumes only from its log) and the room sends everything.
+    func resumeQuery() -> [(String, String)] {
+        Self.resumeQuery(since: byID.keys.max(), at: resumeAt, eh: resumeEh, rev: resumeRev)
+    }
+
+    nonisolated static func resumeQuery(since: Int?, at: Double?, eh: String?, rev: Int?) -> [(String, String)] {
+        guard let since, since > 0, let at, at > 0, let rev, rev >= 0 else { return [] }
+        var query = [("since", "\(since)"), ("at", "\(Int64(at))")]
+        if let eh, !eh.isEmpty { query.append(("eh", eh)) }
+        query.append(("rev", "\(rev)"))
+        return query
+    }
+
+    /// The threads of `full` the room really holds whole (web shared/replica/reduce.ts `wholeThreads`): as many of
+    /// the thread's lines as `counts` says, up to `countsAt`. A resume does not send the window `full` is about.
+    nonisolated static func wholeThreads(_ full: [String], messages: some Sequence<Message>, counts: [String: Int],
+                                         countsAt: Int?) -> Set<String> {
+        guard !full.isEmpty else { return [] }
+        let upTo = countsAt ?? .max
+        var held: [String: Int] = [:]
+        for message in messages where message.id <= upTo { held[message.thread, default: 0] += 1 }
+        return Set(full.filter { thread in counts[thread].map { (held[thread] ?? 0) >= $0 } ?? false })
+    }
+
     func apply(_ event: RoomEvent) {
         switch event {
         case let .state(snapshot):
+            // web shared/replica/reduce.ts reduceRoom: a resume merges into the room it has; a whole state replaces
+            // a copy from the device (the server is the truth), and only adds to a room this socket already read.
+            let resumed = snapshot.resume == true
+            if !resumed, fromCache { byID = [:] }
+            fromCache = false
+            resumeAt = snapshot.at ?? resumeAt
+            resumeEh = snapshot.eh ?? resumeEh
+            resumeRev = snapshot.rev ?? resumeRev
+            countsAt = snapshot.countsAt ?? countsAt
             if let title = snapshot.book?.title, !title.isEmpty { self.title = title }
             callsOn = snapshot.call != nil
             callPeers = snapshot.call ?? []
@@ -368,11 +551,12 @@ final class RoomModel {
             avatars = snapshot.avatars ?? avatars
             members = snapshot.members ?? members
             online = snapshot.online ?? online
-            roomEpics = snapshot.epics ?? roomEpics
+            // A resume with the same threads hash sends no threads: keep the room's.
+            if snapshot.epicsSame != true { roomEpics = snapshot.epics ?? roomEpics }
             unreadThreads = Set(snapshot.unread ?? [])
             dismissedThreads = Set(snapshot.dismissedThreads ?? [])
             serverThreadsForYou = snapshot.forYou
-            complete = Set(snapshot.full ?? [])
+            if !resumed { complete = Set(snapshot.full ?? []) }
             pending = snapshot.pending ?? pending
             invited = snapshot.invited ?? invited
             requests = snapshot.requests ?? requests
@@ -380,19 +564,30 @@ final class RoomModel {
             pins = snapshot.pins ?? pins
             decisions = snapshot.decisions ?? decisions
             reminders = snapshot.reminders ?? reminders
-            suggestions = snapshot.suggestions ?? suggestions
+            roomSuggestions = snapshot.suggestions ?? roomSuggestions
             counts = snapshot.counts ?? counts
             polls = snapshot.polls ?? polls
-            acks = snapshot.acks ?? acks
+            // A resume's acks are only the changed lines': they replace those lines' acks, the rest stay.
+            if resumed, let fresh = snapshot.acks {
+                let ids = Set(fresh.map(\.msg_id))
+                acks = acks.filter { !ids.contains($0.msg_id) } + fresh
+            } else {
+                acks = snapshot.acks ?? acks
+            }
             receipts = snapshot.receipts ?? receipts
             handles = snapshot.handles ?? handles
             uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
             for message in snapshot.messages { byID[message.id] = message }
+            if resumed {
+                complete = Self.wholeThreads(snapshot.full ?? [], messages: byID.values, counts: counts, countsAt: countsAt)
+            }
             // An unsent message from before a restart that the room has after all: its copy takes its place.
             let echoed = Set(snapshot.messages.compactMap(\.clientID))
             if outbox.contains(where: { echoed.contains($0.clientID) }) { outbox.removeAll { echoed.contains($0.clientID) } }
             loaded = true
+            // The room's copy from the socket (not the device's): the room is live.
+            if socket != nil { resendOnce() }
         case .ring:
             break  // rings arrive on /ws-me (CallHub)
         case let .call(peers, thread, ring):
@@ -411,15 +606,17 @@ final class RoomModel {
             }
         case let .threadFollow(dismissed, unread):
             // web shared/replica/reduce.ts threadFollow: the dismissed ones are not unread; the one brought back is.
-            dismissedThreads = Set(dismissed)
+            dismissedThreads = Set(dismissed).union(dismissing)
             unreadThreads.subtract(dismissedThreads)
             if let unread, unread != thread { unreadThreads.insert(unread) }
+            // web application/inbox.ts `followingProjected`: a follow here changed, the server's list may have too.
+            readForYouSoon()
         case let .edited(id, text, deleted):
             byID[id]?.text = deleted ? "" : text
             byID[id]?.deleted = deleted
             byID[id]?.edited = !deleted
         case let .reactions(id, reactions):
-            byID[id]?.reactions = reactions
+            byID[id]?.reactions = me.map { reactionOverlay.sync(id, reactions, me: $0) } ?? reactions
         case let .moved(id, thread):
             byID[id]?.thread = thread
         case let .epics(epics):
@@ -457,7 +654,7 @@ final class RoomModel {
         case let .reminders(reminders):
             self.reminders = reminders
         case let .suggestions(suggestions):
-            self.suggestions = suggestions
+            roomSuggestions = suggestions
         case let .meta(title):
             if let title, !title.isEmpty { self.title = title }
         case let .accessLost(removed):
@@ -500,7 +697,7 @@ final class RoomModel {
             for message in messages { byID[message.id] = message }
             if !more { complete.insert(thread) }
             loadingOlder = false
-        case .meChanged, .reply, .presence, .alert:
+        case .meChanged, .agents, .reply, .presence, .alert:
             break
         }
     }
@@ -589,10 +786,32 @@ final class RoomModel {
 
     // MARK: Actions
 
+    /// navigation.history: the threads opened before this one in this room (web router.ts, Android RoomModel `history`).
+    private(set) var threadHistory = ThreadHistory()
+    /// The threads panel's open row and its place (HeldRow, decocms/chat#1523).
+    var heldRow: HeldRow?
+
     /// Opens a thread: the server reads it for you, and its newest page comes in
-    /// when the room's first frame only had a few of its lines.
-    func open(_ thread: String) {
+    /// when the room's first frame only had a few of its lines. `record` = it enters the history, so ← returns to the
+    /// thread on screen now; false forgets the history (Android `open(record = false)`).
+    /// `fromList`: opened from the room's threads list on main, where ← comes back to (decocms/chat#1522).
+    func open(_ thread: String, record: Bool = true, fromList: Bool = false) {
+        if record { threadHistory.push(from: self.thread, to: thread, fromList: fromList) } else { threadHistory = ThreadHistory() }
+        show(thread)
+    }
+
+    /// navigation.history: back to the thread before; false when there is none.
+    func back() -> Bool {
+        guard let thread = threadHistory.pop() else { return false }
+        show(thread)
+        return true
+    }
+
+    private func show(_ thread: String) {
         typingStopped()
+        // decocms/chat#1515: the thread on screen is read, its mentions of you with it (web intents.ts `read`); the
+        // next /api/me agrees (the room's thread read deletes them).
+        waits.removeAll { $0.ref.hasPrefix("m") && [self.thread, thread].contains($0.thread ?? Self.main) }
         self.thread = thread
         unreadThreads.remove(thread)
         unreadCounts.removeValue(forKey: thread)
@@ -652,10 +871,27 @@ final class RoomModel {
         guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox).
-        let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [typed])
+        // The app's quotes go first, each its own paragraph (web Composer, chat-android ComposerInbox). A typed reply to your
+        // Claude's permission or plan goes as "Negar: …" (composer.agent-ask, web asks.ts askReplyText).
+        let answer = ComposerAsks.replyText(parent: replyingTo, text: typed, me: me)
+        let text = (threadQuotes.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) } + [answer])
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        // web drafts.ts `submit`: uploads first, then the reply, then the length.
+        guard uploading == 0 else {
+            sendError = ComposerError.text("attachments-pending")
+            return
+        }
         guard !text.isEmpty || !attachments.isEmpty else { return }
+        guard attachments.count <= Self.maxFiles else {
+            sendError = ComposerError.text("attachments-limit")
+            return
+        }
+        // The replied message is gone (deleted since): the draft stays until the reply is cancelled. One not loaded
+        // here (an older page) is the room's to judge, as on chat-desktop.
+        if let reply = replyingTo, message(reply.id)?.deleted ?? reply.deleted {
+            sendError = ComposerError.text("reply-missing")
+            return
+        }
         guard text.count <= 4000 else {
             sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
             return
@@ -696,6 +932,21 @@ final class RoomModel {
 
     private func drop(_ clientID: String) { outbox.removeAll { $0.clientID == clientID } }
 
+    /// The sends in flight (web drafts.ts `sends`): the automatic resend skips them.
+    private var delivering: Set<String> = []
+
+    /// Live again (a relaunch, a reconnect): what was sending, or failed on the connection, goes once more by itself
+    /// (web drafts.ts `observeRoom`, one automatic retry per message: `retried`).
+    private func resendOnce() {
+        for item in Outbox.resendable(outbox, inFlight: delivering) {
+            var again = item
+            again.retried = true
+            again.failed = false
+            outbox = Outbox.replace(outbox, again)
+            Task { await deliver(again) }
+        }
+    }
+
     /// The outbox row a timeline row is, if it is one.
     func outgoing(_ message: Message) -> Outbox.Item? {
         guard Outbox.isOutgoing(message), let id = message.clientID else { return nil }
@@ -711,6 +962,8 @@ final class RoomModel {
     /// Sends an outbox item. Confirmed: the room's copy replaces it. No answer, a dropped socket or offline: "Não
     /// enviada". Refused: the text goes back to the composer with the reason (web outbox.ts `retryable`).
     private func deliver(_ item: Outbox.Item) async {
+        delivering.insert(item.clientID)
+        defer { delivering.remove(item.clientID) }
         typingStopped()
         let before = sendingAt[item.thread]
         sendingAt[item.thread] = Date().timeIntervalSince1970 * 1000
@@ -906,7 +1159,20 @@ final class RoomModel {
             roomEpics[i] = updated
             return
         }
-        await command("epic.status", ["id": epic, "status": status, "via": "menu"])
+        // Drawn at once (web room-sidebar/session.ts `edit`): refused rolls back with its error; answered (or lost)
+        // stays until the room's copy shows it, or `Optimistic.confirmSeconds`.
+        statusing[epic] = status
+        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"]) {
+            backstop { if $0.statusing[epic] == status { $0.statusing[epic] = nil } }
+        } else {
+            if statusing[epic] == status { statusing[epic] = nil }
+            // web threadActions.ts `toggleThreadDone`: the refusal also said where the menu was pressed.
+            notice = switch status {
+            case "done": String(localized: "Não deu pra marcar como feita. Tente de novo.")
+            case "todo": String(localized: "Não deu pra reabrir a thread. Tente de novo.")
+            default: String(localized: "Não deu certo. Tente de novo.")
+            }
+        }
     }
 
     /// A broadcast's "Marcar como feito" / "Ciente" (Broadcast.swift): the thread done, as its recipient
@@ -929,23 +1195,34 @@ final class RoomModel {
         }
     }
 
-    /// room-sidebar.reorder: the room's thread order.
-    func reorder(_ ids: [String]) async {
-        if HomeModel.usesSampleData {
-            roomEpics = ids.compactMap { id in roomEpics.first { $0.id == id } } + roomEpics.filter { !ids.contains($0.id) }
-            notice = String(localized: "Ordem das threads atualizada")
-            return
+    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat (web room-sidebar/session.ts
+    /// `suggestion`): it leaves the list at once; a refused one comes back and its error is `mutationError`
+    /// (MutationStatus); an answered or lost one stays hidden until the room's copy drops it, or
+    /// `Optimistic.confirmSeconds`. False when the room refused it.
+    @discardableResult func answer(_ suggestion: Suggestion, accept: Bool) async -> Bool {
+        guard let index = roomSuggestions.firstIndex(of: suggestion), !answering.contains(suggestion) else { return false }
+        if HomeModel.usesSampleData { roomSuggestions.remove(at: index); return true }
+        answering.append(suggestion)
+        let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
+        let taken = await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
+                                                "accept": accept])
+        if taken {
+            backstop { $0.answering.removeAll { $0 == suggestion } }
+        } else {
+            answering.removeAll { $0 == suggestion }
         }
-        await command("epic.order", ["ids": ids])
-        if notice == nil { notice = String(localized: "Ordem das threads atualizada") }
+        return taken
     }
 
-    /// Accept (your agent is asked to make it) or dismiss a suggestion from chat.
-    func answer(_ suggestion: Suggestion, accept: Bool) async {
-        guard let index = suggestions.firstIndex(of: suggestion) else { return }
-        if HomeModel.usesSampleData { suggestions.remove(at: index); return }
-        let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
-        await command("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 }, "accept": accept])
+    /// The room's copy confirms an answered suggestion once it no longer has it.
+    private func settleSuggestions() {
+        let still = answering.filter(roomSuggestions.contains)
+        if still != answering { answering = still } else { drawSuggestions() }
+    }
+
+    private func drawSuggestions() {
+        let drawn = roomSuggestions.filter { !answering.contains($0) }
+        if drawn != suggestions { suggestions = drawn }
     }
 
     /// pins.add-remove: a link, with an optional name.
@@ -962,12 +1239,26 @@ final class RoomModel {
         }
         var params: [String: Any] = ["kind": "link", "ref": ref]
         if !name.isEmpty { params["title"] = String(name.prefix(80)) }
-        await command("pin.add", params)
+        await pinCommand("pin.add", params)
     }
 
     func unpin(_ pin: Pin) async {
         if HomeModel.usesSampleData { pins.removeAll { $0.id == pin.id }; return }
-        await command("pin.del", ["id": pin.id])
+        await pinCommand("pin.del", ["id": pin.id])
+    }
+
+    /// A pin change (web pins/session.ts `sendPinCommand`): one at a time, "Aguardando confirmação…" while it goes; one
+    /// that did not go says why, with "Confira os fixados" when its answer was lost (it may have run).
+    private func pinCommand(_ method: String, _ params: [String: Any]) async {
+        guard !pinsPending else { return }
+        pinsPending = true
+        defer { pinsPending = false }
+        do {
+            try await request(method, params)
+            pinIssue = nil
+        } catch {
+            pinIssue = Optimistic.pinIssue(error)
+        }
     }
 
     func deleteDecision(_ decision: Decision) async {
@@ -981,21 +1272,151 @@ final class RoomModel {
         await command("reminder.delete", ["id": reminder.id])
     }
 
-    /// Threads as the drawer shows them: parents, each followed by its sub-threads.
-    var threadsForYou: [Epic] {
-        guard let me else { return [] }
+    // MARK: Pra você from the server (web room-shell/RoomScene.svelte `createApplicationInbox(services, undefined,
+    // roomId)`, application/inbox.ts, room-sidebar/inbox.ts `scopedForYou`)
+
+    /// The room's "Pra você" as the server reads it (`GET /api/inbox/threads?room=`, src/forYou.ts): the thread ids in
+    /// the pages read so far, whether they hold every one (`scope_complete`) and the next page's cursor.
+    struct ForYouScope: Equatable {
+        var ids: Set<String> = []
+        var complete = false
+        var next: String?
+        /// Pages of the local preview drawn past the first (web InboxList `localPages`).
+        var previewPages = 0
+        var paging = false
+    }
+
+    /// nil: no server read (sample data, a conversation): the local rule alone, as the web's list without a scope.
+    private(set) var forYouScope: ForYouScope?
+    @ObservationIgnored private var forYouAPI: ChatAPI?
+    @ObservationIgnored private var forYouTicket = 0
+    @ObservationIgnored private var forYouAgain: Task<Void, Never>?
+    /// web application/inbox.ts INBOX_PAGE: a page of the server's list, and of the local preview.
+    static let forYouPage = 10
+    /// web application/inbox.ts THREADS_AGAIN_MS: a change that may move a thread in or out reads the list again
+    /// this long after, once per burst.
+    static let forYouAgainNanos: UInt64 = 2_000_000_000
+
+    /// A row's bold in the panel: ThreadBold, as every list of threads (web room-scope `boldIn`). The room knows whether
+    /// you saw a thread's newest line (`unreadThreads`), so its read point is just before or at that line (web facts.ts).
+    func isBold(_ thread: String) -> Bool {
+        ThreadBold.bold(red: unreadForYou(in: thread), lastID: 1, readID: unreadThreads.contains(thread) ? 0 : 1,
+                        dismissed: dismissedThreads.contains(thread))
+    }
+
+    /// The threads this phone sees as for you (web room-sidebar/inbox.ts row `forYou`): you wrote in it or your agent
+    /// was asked there, or the room's snapshot says it follows you (else you own it or a task in it). Open and not
+    /// dismissed. What waits on you (`need`) is apart: `waitingForYou`.
+    private func locallyForYou(_ me: String) -> Set<String> {
         let agent = "\(me)#agent"
-        let activeThreads = Set(byID.values.lazy.filter { message in
+        let active = Set(byID.values.lazy.filter { message in
             !message.deleted && (message.author == me || message.reactions.values.contains { $0.contains(agent) })
         }.map(\.thread))
-        let waitingThreads = Set(waits.map { $0.thread ?? Self.main })
-
-        return threadsByLatestActivity(epics.filter { epic in
-            guard !epic.isDone else { return false }
-            if activeThreads.contains(epic.id) || waitingThreads.contains(epic.id) { return true }
+        return Set(epics.filter { epic in
+            if active.contains(epic.id) { return true }
             if let serverThreadsForYou { return serverThreadsForYou[epic.id]?.isEmpty == false }
             return epic.owner == me || epic.tasks.contains { !$0.done && $0.owner == me }
+        }.map(\.id))
+    }
+
+    private var waitingForYou: Set<String> { Set(waits.map { $0.thread ?? Self.main }) }
+
+    /// web room-sidebar/inbox.ts `scopedForYouPreview`: while the server's pages may miss some (scope not complete,
+    /// its first read not back, a failed read), the newest threads for you here, a page (or as many as scrolled to)
+    /// in the list's order; nothing once the scope is complete.
+    private func forYouPreview(_ open: [Epic], local: Set<String>, waiting: Set<String>,
+                               scope: ForYouScope) -> (ids: Set<String>, more: Bool) {
+        guard !scope.complete else { return ([], false) }
+        let candidates = threadsByLatestActivity(open.filter {
+            local.contains($0.id) && !waiting.contains($0.id)
         })
+        let limit = Self.forYouPage * (1 + scope.previewPages)
+        return (Set(candidates.prefix(limit).map(\.id)), candidates.count > limit)
+    }
+
+    /// The room's "Pra você" (web room-sidebar/inbox.ts `scopedForYou`): open, not dismissed (a "Não tenho interesse"
+    /// hides it at once, before the server agrees), and the server lists it, or it waits on you, or it is in the
+    /// local preview. Without a server scope, the local rule alone.
+    var threadsForYou: [Epic] {
+        guard let me else { return [] }
+        let waiting = waitingForYou
+        let local = locallyForYou(me)
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        guard let scope = forYouScope else {
+            return threadsByLatestActivity(open.filter { waiting.contains($0.id) || local.contains($0.id) })
+        }
+        let preview = forYouPreview(open, local: local, waiting: waiting, scope: scope).ids
+        return threadsByLatestActivity(open.filter {
+            scope.ids.contains($0.id) || waiting.contains($0.id) || preview.contains($0.id)
+        })
+    }
+
+    /// The list's foot can bring more: the local preview has more rows to draw, or the server another page.
+    var forYouHasMore: Bool {
+        guard let me, let scope = forYouScope, !scope.paging else { return false }
+        if scope.next != nil { return true }
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        return forYouPreview(open, local: locallyForYou(me), waiting: waitingForYou, scope: scope).more
+    }
+
+    /// Reads the room's "Pra você" from the server (web application/inbox.ts `refresh`): as many as already read (a
+    /// page at least, 50 at most), so a read after a change keeps the pages you scrolled to. A failed read keeps what
+    /// was there, and the preview fills in.
+    func readForYou(_ api: ChatAPI? = nil) async {
+        if let api { forYouAPI = api }
+        guard !HomeModel.usesSampleData, !book.isConversation, let api = forYouAPI else { return }
+        forYouAgain?.cancel()
+        forYouAgain = nil
+        forYouTicket += 1
+        let ticket = forYouTicket
+        if forYouScope == nil { forYouScope = ForYouScope() }
+        let shown = forYouScope?.ids.count ?? 0
+        guard let page = try? await api.inboxThreads(limit: min(50, max(Self.forYouPage, shown)), room: book.id),
+              ticket == forYouTicket else {
+            if ticket == forYouTicket { forYouScope?.paging = false }
+            return
+        }
+        let rows = page.threads.filter { $0.book_id == book.id }
+        let matches = rows.count == page.threads.count
+        forYouScope?.ids = Set(rows.map(\.thread))
+        forYouScope?.next = matches ? page.next : nil
+        forYouScope?.complete = matches && page.scope_complete == true
+        forYouScope?.paging = false
+    }
+
+    /// web application/inbox.ts `refreshSoon`: what waits on you changed, or your follow of a thread here did.
+    func readForYouSoon() {
+        guard forYouScope != nil else { return }
+        forYouAgain?.cancel()
+        forYouAgain = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.forYouAgainNanos)
+            guard !Task.isCancelled, let self else { return }
+            forYouAgain = nil // readForYou cancels a pending read: not this one
+            await readForYou()
+        }
+    }
+
+    /// The list's foot came into view (web InboxList: first more of the local preview, then the server's next page,
+    /// application/inbox.ts `loadMore`, whose rows join the list once each).
+    func moreForYou() async {
+        guard let me, let scope = forYouScope, !scope.paging else { return }
+        let open = epics.filter { !$0.isDone && !dismissedThreads.contains($0.id) }
+        if forYouPreview(open, local: locallyForYou(me), waiting: waitingForYou, scope: scope).more {
+            forYouScope?.previewPages += 1
+            return
+        }
+        guard let cursor = scope.next, let api = forYouAPI else { return }
+        let ticket = forYouTicket
+        forYouScope?.paging = true
+        let page = try? await api.inboxThreads(limit: Self.forYouPage, cursor: cursor, room: book.id)
+        guard ticket == forYouTicket else { return }
+        forYouScope?.paging = false
+        guard let page else { return }
+        let rows = page.threads.filter { $0.book_id == book.id }
+        let matches = rows.count == page.threads.count
+        forYouScope?.ids.formUnion(rows.map(\.thread))
+        forYouScope?.next = matches ? page.next : nil
+        forYouScope?.complete = matches && page.scope_complete == true
     }
 
     /// Each thread's last line (not deleted, not a quiet notice), for the threads panel's rows.
@@ -1099,6 +1520,7 @@ final class RoomModel {
         guard let id = madeThread else { return }
         madeThread = nil
         open(RoomModel.main)
+        threadHistory.forget(id)
         if HomeModel.usesSampleData { roomEpics.removeAll { $0.id == id }; return }
         await command("epic.del", ["id": id])
     }
@@ -1168,10 +1590,13 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }), canKill(epic) else { return }
         killing.insert(id)
         if thread == id { open(Self.main) }
+        threadHistory.forget(id)
         sayKill(String(localized: "Thread deletada"), undo: id)
-        if await !taken("epic.kill", ["id": id, "via": via]) {
+        if await !mutate("epic.kill", ["id": id, "via": via]) {
             killing.remove(id)
             sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+        } else {
+            backstop { $0.killing.remove(id) }
         }
     }
 
@@ -1204,16 +1629,31 @@ final class RoomModel {
     /// you had seen; the room answers with its threadFollow. Says how it went, in web's words.
     func dismissThread(_ id: String) async {
         let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let seen = seenID(in: id)
+        dismissing.insert(id)
+        dismissedThreads.insert(id)
         do {
-            try await request("thread.dismiss", ["id": id, "seen_id": seenID(in: id), "client_id": clientID])
+            try await request("thread.dismiss", ["id": id, "seen_id": seen, "client_id": clientID])
             notice = String(localized: "Notificações dispensadas")
         } catch SocketError.unconfirmed {
             notice = String(localized: "Notificações dispensadas")
         } catch let SocketError.refused(reason, _) where reason == "thread changed" {
+            undismiss(id)
             notice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+            return
         } catch {
+            undismiss(id)
             notice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+            return
         }
+        // Taken: the room's threadFollow has it by now, or after the backstop it is the room's copy that draws.
+        backstop { $0.dismissing.remove(id) }
+    }
+
+    /// A dismissal the room didn't take: the row comes back at once.
+    private func undismiss(_ id: String) {
+        dismissing.remove(id)
+        dismissedThreads.remove(id)
     }
 
     /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
@@ -1222,21 +1662,45 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }),
               let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
         renaming[id] = title
-        if await !taken("epic.rename", ["id": id, "title": title]) {
+        if await !mutate("epic.rename", ["id": id, "title": title]) {
             if renaming[id] == title { renaming[id] = nil }
             notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
+        } else {
+            backstop { if $0.renaming[id] == title { $0.renaming[id] = nil } }
+        }
+    }
+
+    /// An answered (or lost) change the room's copy never showed stops being drawn after `Optimistic.confirmSeconds`
+    /// (web optimistic/index.ts CONFIRM_MS): the room's copy is drawn again.
+    private func backstop(_ undraw: @escaping (RoomModel) -> Void) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Optimistic.confirmSeconds * 1_000_000_000))
+            if let self { undraw(self) }
         }
     }
 
     /// A command already drawn (optimistic): false only when the room refused it or there's no room. No answer in
-    /// time may have landed, so the change stands (the web's optimistic `attempt`: only "refused" rolls back).
+    /// time, or a socket that dropped with it in flight, may have landed, so the change stands (the web's optimistic
+    /// `attempt`: only "refused" rolls back, Optimistic.classify).
     private func taken(_ method: String, _ params: [String: Any]) async -> Bool {
         do {
             try await request(method, params)
             return true
-        } catch SocketError.unconfirmed {
+        } catch {
+            return Optimistic.classify(error) != .refused
+        }
+    }
+
+    /// A thread or suggestion change (web room-sidebar/session.ts `send`): the last refusal's error goes as it starts;
+    /// false only when the room refused it, and then its error stays on screen (MutationStatus) until the next one.
+    private func mutate(_ method: String, _ params: [String: Any]) async -> Bool {
+        mutationError = nil
+        do {
+            try await request(method, params)
             return true
         } catch {
+            guard Optimistic.classify(error) == .refused else { return true }
+            mutationError = Optimistic.reason(error)
             return false
         }
     }
@@ -1262,15 +1726,20 @@ final class RoomModel {
         if killed != killing { killing = killed }
         let renamed = renaming.filter { id, title in roomEpics.first { $0.id == id }.map { $0.title != title } ?? false }
         if renamed != renaming { renaming = renamed }
+        let stated = statusing.filter { id, status in roomEpics.first { $0.id == id }.map { $0.status != status } ?? false }
+        if stated != statusing { statusing = stated }
     }
 
     private func redraw() {
         let drawn = roomEpics.compactMap { epic -> Epic? in
             if killing.contains(epic.id) { return nil }
-            guard let title = renaming[epic.id] else { return epic }
-            var renamed = epic
-            renamed.title = title
-            return renamed
+            var drawn = epic
+            if let title = renaming[epic.id] { drawn.title = title }
+            if let status = statusing[epic.id] {
+                drawn.status = status
+                drawn.done = status == "done"
+            }
+            return drawn
         }
         if drawn != epics { epics = drawn }
     }
@@ -1307,17 +1776,18 @@ final class RoomModel {
 
     // MARK: Attachments (composer.attachments)
 
-    static let maxFiles = 10
+    static let maxFiles = ComposerError.maxFiles
 
-    /// Uploads one file to the room now; it rides on the next message.
+    /// Uploads one file to the room now; it rides on the next message. The web's checks (drafts.ts `addFiles`):
+    /// 10 files per message, then the file's size (10MB, 50MB for audio) and an empty file, each said under the
+    /// composer with web model.ts `composerError`'s words.
     func attach(data: Data, name: String, type: String, api: ChatAPI) async {
-        let limit = type.hasPrefix("audio/") ? 50_000_000 : 10_000_000
         guard attachments.count + uploading < Self.maxFiles else {
-            notice = String(localized: "Até 10 arquivos por mensagem.")
+            sendError = ComposerError.text("attachments-limit")
             return
         }
-        guard data.count <= limit else {
-            notice = String(localized: "\(name) passa de \(limit / 1_000_000) MB.")
+        if let issue = ComposerError.fileIssue(name: name, type: type, size: data.count) {
+            sendError = ComposerError.text(issue)
             return
         }
         uploading += 1
@@ -1327,9 +1797,18 @@ final class RoomModel {
                 ? Attachment(id: "up\(attachments.count + 1)", name: name, type: type, size: Double(data.count), author: me ?? "", ts: 0)
                 : try await api.upload(book.id, data: data, name: name, type: type)
             attachments.append(file)
+            sendError = nil
+        } catch let error as URLError where Self.isOffline(error) {
+            // web drafts.ts: an upload with no connection is "offline"; what was typed stays in the composer.
+            sendError = ComposerError.text("offline")
         } catch {
             notice = error.localizedDescription
         }
+    }
+
+    private static func isOffline(_ error: URLError) -> Bool {
+        [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cannotConnectToHost, .cannotFindHost]
+            .contains(error.code)
     }
 
     func detach(_ file: Attachment) { attachments.removeAll { $0.id == file.id } }
@@ -1448,31 +1927,98 @@ final class RoomModel {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
     }
 
-    /// chat.under-row (web chat/model.ts `messageFooters`, people only): each person's face (not yours) sits once, on the
-    /// last message of the thread they read that is not theirs and not a system line, then on the last message of
-    /// that run (one "seen" per run of the same author). Emails by message id.
-    func seenFaces(in list: [Message]) -> [Int: [String]] {
+    /// One face of the row under a message (web chat/model.ts `footerFaces`): a person, or an agent of a person.
+    struct SeenFace: Hashable {
+        let email: String
+        /// web `agentOf`: the agent's @name, else its model; nil for a person.
+        let agent: String?
+        /// The agent's kind (its model), for its tile's colour.
+        let kind: String?
+        /// Read up to here (true), only delivered (false), or an agent that looked and passed or finished (nil).
+        let read: Bool?
+        var person: Bool { agent == nil }
+        var key: String { "\(agent ?? "")|\(email)" }
+    }
+
+    /// chat.under-row (web chat/model.ts `messageFooters` + `footerFaces`): each person's face (not yours) sits once,
+    /// on the last message of the thread they read or got that is not theirs and not a system line; each agent's on the
+    /// last one it read or got that is not an agent reply of its person, unless it acked that message (then the ack
+    /// says it). An agent that acked and passed or finished (the ack's latest is done, or not at work and not blocked)
+    /// is a face there too. Then all move to the last message of the run (one "seen" per run of the same author).
+    /// Read before delivered, people before agents, then the agents that passed. Faces by message id.
+    func seenFaces(in list: [Message], now: Date = Date()) -> [Int: [SeenFace]] {
         let lines = list.filter { $0.id > 0 && $0.tag != "fire" }
-        var latest: [String: Int] = [:]
-        for r in receipts where r.person == true && r.email != me { latest[r.email] = max(latest[r.email] ?? 0, r.read) }
         func system(_ m: Message) -> Bool { m.quiet || m.tag == "presence" || m.tag == "reminder" }
-        var at: [Int: [String]] = [:]
-        for (email, read) in latest.sorted(by: { $0.key < $1.key }) {
-            guard let m = lines.last(where: { $0.id <= read && !(($0.author == email && !$0.isAgent) || system($0)) })
-            else { continue }
-            at[m.id, default: []].append(email)
+        // web `ackStatuses`: the latest ack per message and agent; dismissed ones say nothing.
+        var acked = Set<String>()
+        var passed: [Int: [SeenFace]] = [:]
+        var latestAck: [String: Ack] = [:]
+        for ack in acks {
+            let key = "\(ack.msg_id)|\(ack.name ?? ack.who)|\(ack.email)"
+            if (latestAck[key]?.ts ?? -1) < ack.ts { latestAck[key] = ack }
         }
-        // web `continues`: same author, kind, tag and agent, no reply, within 5 min.
+        for (key, ack) in latestAck.sorted(by: { $0.value.ts < $1.value.ts }) where ack.status != "dismissed" {
+            acked.insert(key)
+            let working = ack.status == "blocked" || (ack.status == "doing" && isFresh(ack, now: now))
+            if !working {
+                passed[ack.msg_id, default: []].append(
+                    SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+            }
+        }
+        // One read point per person or agent: the furthest it read, the furthest it got.
+        var points: [String: Receipt] = [:]
+        for r in receipts {
+            let key = r.person == true ? "|\(r.email)" : "\(r.name ?? r.who)|\(r.email)"
+            if let p = points[key] {
+                points[key] = Receipt(email: r.email, who: r.who, read: max(p.read, r.read), delivered: max(p.delivered, r.delivered),
+                                      person: r.person, name: r.name, kind: r.kind ?? p.kind)
+            } else {
+                points[key] = r
+            }
+        }
+        var readers: [Int: [(receipt: Receipt, face: SeenFace)]] = [:]
+        for (_, r) in points.sorted(by: { $0.key < $1.key }) {
+            let person = r.person == true
+            if person && r.email == me { continue }
+            let upTo = max(r.read, r.delivered)
+            guard let m = lines.last(where: { m in
+                m.id <= upTo && !(person ? (m.author == r.email && !m.isAgent) || system(m) : m.isAgent && m.author == r.email)
+            }) else { continue }
+            let agent = person ? nil : (r.name ?? r.who)
+            if !person, acked.contains("\(m.id)|\(agent!)|\(r.email)") { continue }
+            readers[m.id, default: []].append(
+                (r, SeenFace(email: r.email, agent: agent, kind: person ? nil : (r.kind ?? r.who), read: r.read >= m.id)))
+        }
+        // web `continues`: same author, kind, tag and agent, no reply, within 5 min. Readers and the agents that passed
+        // move to the run's last message; a reader's read is measured there again.
         for (i, line) in lines.enumerated().dropLast() {
             let next = lines[i + 1]
-            guard let from = at[line.id], next.replyTo == nil, next.author == line.author, next.kind == line.kind,
-                  next.tag == line.tag, next.agentName == line.agentName, next.ts - line.ts < 5 * 60 * 1000 else { continue }
-            var to = at[next.id] ?? []
-            for email in from where !to.contains(email) { to.append(email) }
-            at[next.id] = to
-            at[line.id] = nil
+            guard readers[line.id] != nil || passed[line.id] != nil, next.replyTo == nil, next.author == line.author,
+                  next.kind == line.kind, next.tag == line.tag, next.agentName == line.agentName,
+                  next.ts - line.ts < 5 * 60 * 1000 else { continue }
+            var toReaders = readers[next.id] ?? [], toPassed = passed[next.id] ?? []
+            func has(_ key: String) -> Bool { toReaders.contains { $0.face.key == key } || toPassed.contains { $0.key == key } }
+            for (r, f) in readers[line.id] ?? [] where !has(f.key) {
+                toReaders.append((r, SeenFace(email: f.email, agent: f.agent, kind: f.kind, read: r.read >= next.id)))
+            }
+            for f in passed[line.id] ?? [] where !has(f.key) { toPassed.append(f) }
+            readers[next.id] = toReaders
+            passed[next.id] = toPassed
+            readers[line.id] = nil
+            passed[line.id] = nil
         }
-        return at
+        var out: [Int: [SeenFace]] = [:]
+        for id in Set(readers.keys).union(passed.keys) {
+            // Read before delivered; people before agents ("Visto por Ana, Bia e Claude de Ana").
+            let found: [SeenFace] = (readers[id] ?? []).map(\.face)
+            func rank(_ face: SeenFace) -> Int { (face.read == true ? 0 : 2) + (face.person ? 0 : 1) }
+            var faces: [SeenFace] = found.indices.sorted { a, b in
+                rank(found[a]) != rank(found[b]) ? rank(found[a]) < rank(found[b]) : a < b
+            }.map { found[$0] }
+            for f in passed[id] ?? [] where !faces.contains(where: { $0.key == f.key }) { faces.append(f) }
+            if !faces.isEmpty { out[id] = faces }
+        }
+        return out
     }
 
     func readers(of message: Message) -> [String] {
@@ -1514,8 +2060,13 @@ final class RoomModel {
     enum QueueState: String { case queued, doing, blocked }
 
     /// Your messages of the last 48 h no agent of yours finished: na fila,
-    /// fazendo, or esperando você no terminal (as the web's agentQueue).
+    /// fazendo, or esperando você no terminal (as the web's agentQueue). The one being dismissed leaves at once and
+    /// comes back only when the room refused it (web AgentQueue.svelte).
     var queue: [(message: Message, state: QueueState)] {
+        roomQueue.filter { $0.message.id != dismissID || dismissPhase == .error }
+    }
+
+    private var roomQueue: [(message: Message, state: QueueState)] {
         guard let me else { return [] }
         let since = Date().timeIntervalSince1970 * 1000 - 48 * 3_600_000
         return byID.values.filter { $0.author == me && !$0.isAgent && !$0.text.isEmpty && $0.ts > since && $0.tag == nil }
@@ -1529,33 +2080,124 @@ final class RoomModel {
             }
     }
 
-    /// "Tirar da fila (já resolvido)".
+    /// "Tirar da fila (já resolvido)" (web agents/room.ts `dismiss`): one at a time. The row leaves at once; refused
+    /// brings it back with "Não foi possível concluir."; lost, or answered without the room's acks showing it in
+    /// `Optimistic.confirmSeconds`, is unconfirmed and stays busy until `reviewDismiss()`.
     func dismissFromQueue(_ message: Message) async {
+        guard dismissPhase != .pending, dismissPhase != .unconfirmed else { return }
         if HomeModel.usesSampleData {
             acks.append(Ack(msg_id: message.id, email: me ?? "", who: "", status: "dismissed", ts: Date().timeIntervalSince1970 * 1000,
                             note: nil, name: nil))
             return
         }
-        await command("ack.dismiss", ["id": message.id])
+        let run = UUID()
+        dismissRun = run
+        dismissID = message.id
+        dismissPhase = .pending
+        var failure: Error?
+        do { try await request("ack.dismiss", ["id": message.id]) } catch { failure = error }
+        guard dismissRun == run else { return }
+        switch Optimistic.classify(failure) {
+        case .refused: endDismiss(.error)
+        case .lost: dismissPhase = .unconfirmed
+        case .ok:
+            if !roomQueue.contains(where: { $0.message.id == message.id }) { endDismiss(.idle); return }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Optimistic.confirmSeconds * 1_000_000_000))
+                guard let self, self.dismissRun == run else { return }
+                self.dismissPhase = .unconfirmed
+            }
+        }
     }
 
-    /// Toggles your reaction at once (web optimisticReactions): the chip, and the row's purple mention or orange wait
-    /// goes (RowAttention.unanswered); the room's map comes back as a `reactions` event and replaces it. A refusal
-    /// puts it back.
+    /// "Conferi o estado atual" (web `reviewDismiss`): the unconfirmed dismiss is over; the room's copy is drawn.
+    func reviewDismiss() {
+        if dismissPhase == .unconfirmed { endDismiss(.idle) }
+    }
+
+    /// The room's acks show the dismissed message out of the queue (web `dismissing.confirm()`).
+    private func confirmDismiss() {
+        guard dismissRun != nil, let id = dismissID, !roomQueue.contains(where: { $0.message.id == id }) else { return }
+        endDismiss(.idle)
+    }
+
+    private func endDismiss(_ phase: Optimistic.Phase) {
+        dismissRun = nil
+        dismissPhase = phase
+        if phase == .idle { dismissID = nil }
+    }
+
+    /// Toggles your reaction at once (web optimisticReactions.ts): the chip, and the row's purple mention or orange
+    /// wait goes (RowAttention.unanswered). One toggle in flight per chip, the last tap wins; the room's `reactions`
+    /// event confirms it. A refused one rolls back and the chip shakes; a lost one stays drawn until the room's copy
+    /// shows it or `Optimistic.confirmSeconds` (ReactionOverlay).
     func react(_ id: Int, _ emoji: String) {
-        guard let me else { return }
-        let toggle = { [weak self] in
-            guard let self else { return }
-            var who = self.byID[id]?.reactions[emoji] ?? []
+        guard let me, let drawn = byID[id]?.reactions else { return }
+        if HomeModel.usesSampleData {
+            var who = drawn[emoji] ?? []
             if let index = who.firstIndex(of: me) { who.remove(at: index) } else { who.append(me) }
-            self.byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
+            byID[id]?.reactions[emoji] = who.isEmpty ? nil : who
+            return
         }
-        if HomeModel.usesSampleData { toggle(); return }
-        guard let socket else { return }
-        toggle()
-        Task {
-            do { try await socket.send("react", ["id": id, "emoji": emoji]) } catch { toggle() }
+        guard socket != nil else { return }
+        let key = ReactionOverlay.Key(id: id, emoji: emoji)
+        let seq = reactionOverlay.toggle(key, drawn: drawn, me: me)
+        byID[id]?.reactions = reactionOverlay.drawn(id, me: me)
+        if let seq { sendReaction(key, seq: seq, me: me) }
+    }
+
+    private func sendReaction(_ key: ReactionOverlay.Key, seq: Int, me: String) {
+        // Adding your reaction answers what waits on you for it (web optimisticReactions.ts `send`, waits.hide(answers),
+        // src/book.ts reactedHere): it goes at once, in the same transaction as the chip, and counts as a local read.
+        let hidden = reactionOverlay.adds(seq) ? hideWaits(Self.answers(room: book.id, id: key.id,
+                                                                        thread: byID[key.id]?.thread)) : []
+        Task { [weak self] in
+            guard let self else { return }
+            var failure: Error?
+            do { try await self.request("react", ["id": key.id, "emoji": key.emoji]) } catch { failure = error }
+            let outcome = Optimistic.classify(failure)
+            // A refused toggle rolls back both: the chip and the waits it answered.
+            if outcome == .refused, !hidden.isEmpty {
+                let back = hidden.filter { wait in !self.waits.contains { $0.id == wait.id } }
+                self.waits.append(contentsOf: back)
+            }
+            let answer = self.reactionOverlay.answer(key, seq: seq, outcome: outcome, me: me)
+            if let draw = answer.draw { self.byID[key.id]?.reactions = draw }
+            if let resend = answer.resend { self.sendReaction(key, seq: resend, me: me) }
+            if answer.shake {
+                // web REACTION_SHAKE_MS: the refused chip shakes for 600 ms.
+                let token = UUID()
+                self.shakingReactions[key] = token
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if self.shakingReactions[key] == token { self.shakingReactions[key] = nil }
+            } else {
+                self.backstop { model in
+                    if let undraw = model.reactionOverlay.expire(seq, me: me) { model.byID[undraw.id]?.reactions = undraw.draw }
+                }
+            }
         }
+    }
+}
+
+extension RoomModel {
+    /// What a reaction to message `id` in `thread` answers on the server (web waits/optimistic.ts `answers`, src/book.ts
+    /// reactedHere): its own ask (`m<id>`) and the thread's ready-to-close (`e<thread>`, a `review|…` wait).
+    static func answers(room: String, id: Int, thread: String?) -> (Me.Wait) -> Bool {
+        { wait in
+            wait.book_id == room
+                && (wait.ref == "m\(id)" || (wait.ref == "e\(thread ?? main)" && (wait.text ?? "").hasPrefix("review|")))
+        }
+    }
+
+    /// web waits/optimistic.ts `hide`: the waits that match now go from this room's copy of /api/me until the next
+    /// read, and it is a local read (`readRevision`, SentActivity.readLocally) whether any matched or not. Returns
+    /// what it took out, for a rollback.
+    @discardableResult
+    func hideWaits(_ match: (Me.Wait) -> Bool) -> [Me.Wait] {
+        SentActivity.shared.readLocally()
+        let hidden = waits.filter(match)
+        if !hidden.isEmpty { waits.removeAll(where: match) }
+        return hidden
     }
 }
 

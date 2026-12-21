@@ -22,8 +22,9 @@ struct RoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts).
-                        .font(.body.weight(hasNews || waits > 0 ? .semibold : .regular))
+                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts): the row's
+                        // red number or news, never a wait alone (HomeModel.roomUnread, decocms/chat#1517).
+                        .font(.body.weight(model.roomUnread(book) ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -120,6 +121,16 @@ struct RoomRow: View {
                 .background(Capsule().fill(Theme.unread))
                 .accessibilityIdentifier(A11y.Home.unread(book.id))
         }
+    }
+
+    /// A thread row's time, the same in every list of threads (web room-sidebar/inbox.ts `rowAgo`, decocms/chat#1524):
+    /// "agora", "5 min", "3 h", "2 d", rounded; no clock, no "Ontem", no date. `ms` is the wire's milliseconds.
+    static func ago(_ ms: Double, now: Date = Date()) -> String {
+        let minutes = ((now.timeIntervalSince1970 * 1000 - ms) / 60_000).rounded()
+        if minutes < 1 { return String(localized: "agora") }
+        if minutes < 60 { return "\(Int(minutes)) min" }
+        if minutes < 1440 { return "\(Int((minutes / 60).rounded())) h" }
+        return "\(Int((minutes / 1440).rounded())) d"
     }
 
     /// WhatsApp-style: the hour today, "Ontem", the weekday this week, else the date.

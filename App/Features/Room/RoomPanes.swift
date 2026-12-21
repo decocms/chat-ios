@@ -503,8 +503,14 @@ struct PeoplePane: View {
                 agents = Self.sampleAgents(me: model.me ?? "gui@deco.cx")
                 return
             }
-            agents = try? await api.agentsRoom(model.book.id)
+            // The room's one agents read of this open (RoomModel.agentsReads; web agents/room.ts: the panes read the
+            // room's store, no read of their own); a failed one is tried again here.
+            _ = try? await model.agentsReads.open()
             org = try? await api.org(model.book.id)
+        }
+        // That read, and each one the room gets after (the /ws-me `agents` notice, your own agent actions).
+        .onChange(of: model.agentsRoom, initial: true) { _, read in
+            if let read, !HomeModel.usesSampleData { agents = read }
         }
     }
 
@@ -797,6 +803,12 @@ struct PinsPane: View {
     var body: some View {
         List {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
+            // web PinnedItems.svelte: the change in flight, then what one that did not go says.
+            if model.pinsPending {
+                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+            } else if let issue = model.pinIssue {
+                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+            }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id)
                     .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }

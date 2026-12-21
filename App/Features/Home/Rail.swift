@@ -109,6 +109,44 @@ enum Rail {
         return rest
     }
 
+    /// "Excluir pasta": its rooms stand alone where it was, in their order. Nothing else moves.
+    static func dissolve(_ shape: [Item], folder: String) -> [Item] {
+        shape.flatMap { item -> [Item] in
+            item.folder == folder ? item.rooms.map { Item(folder: nil, rooms: [$0]) } : [item]
+        }
+    }
+
+    /// "Desfazer" of `dissolve`: `rooms` (in their order) go back into `folder`, where the first of them stands.
+    /// A room no longer alone on the rail (moved meanwhile, or gone) stays where it is now.
+    static func regroup(_ shape: [Item], folder: String, rooms: [String]) -> [Item] {
+        let alone = Set(shape.filter { $0.folder == nil }.map { $0.rooms[0] })
+        let back = rooms.filter { alone.contains($0) }
+        let isBack = { (item: Item) in item.folder == nil && back.contains(item.rooms[0]) }
+        guard !back.isEmpty, !shape.contains(where: { $0.folder == folder }),
+              let at = shape.firstIndex(where: isBack) else { return shape }
+        var rest = shape.filter { !isBack($0) }
+        rest.insert(Item(folder: folder, rooms: back), at: shape[..<at].filter { !isBack($0) }.count)
+        return rest
+    }
+
+    /// The most a folder's name holds (decocms/chat src/railFolders.ts `folderName`).
+    static let nameMax = 40
+
+    /// A folder's name as the server keeps it: one line, no markup characters, at most `nameMax`; blank = nil.
+    static func folderName(_ raw: String?) -> String? {
+        let oneLine = (raw ?? "").split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        let clean = String(oneLine.unicodeScalars.filter { !"<>\"".unicodeScalars.contains($0) && !CharacterSet.controlCharacters.contains($0) })
+        let name = String(clean.trimmingCharacters(in: .whitespaces).prefix(nameMax)).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// A new folder's colour: the first of the palette none of your folders has, else round the palette again.
+    static func nextTint(_ folders: [Me.Folder]) -> String {
+        let palette = Tint.allCases
+        let used = Set(folders.compactMap(\.tint))
+        return (palette.first { !used.contains($0.rawValue) } ?? palette[folders.count % palette.count]).rawValue
+    }
+
     /// The ids `id` moves among: its folder's rooms, or the root items.
     static func siblings(_ shape: [Item], _ id: String) -> [String] {
         if let f = folder(of: id, in: shape), let item = shape.first(where: { $0.folder == f }) { return item.rooms }
