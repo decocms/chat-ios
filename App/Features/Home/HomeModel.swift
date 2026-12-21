@@ -180,10 +180,7 @@ final class HomeModel {
             state = .ready
             return
         }
-        if me == nil, let cached = LocalCache.read("me.json"), let decoded = try? JSONDecoder().decode(Me.self, from: cached) {
-            me = decoded
-            state = .ready
-        }
+        if me == nil { drawCopy() }
         if me == nil { state = .loading }
         let armed = singleAlert?.armed == true
         do {
@@ -197,8 +194,17 @@ final class HomeModel {
             }
             // Pra você reads its page right after (below): it keeps its order until the page comes.
             if filter == .waiting { holdOrder() }
+            if meFromCopy, fresh.email.lowercased() != copy?.account {
+                // Another account than the saved one's: its copy and its threads go (web resetIdentity).
+                LocalCache.remove(Copy.file)
+                copy = nil
+                threads = []
+                inboxNext = nil
+                inboxState = .loading
+            }
             me = fresh
-            LocalCache.write("me.json", raw)
+            meFromCopy = false
+            saveCopy(me: raw)
             state = .ready
         } catch is CancellationError {
         } catch {
@@ -209,6 +215,38 @@ final class HomeModel {
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
         // Only a company email has company rooms (no domain: none to offer).
         if let company = try? await api.companyRooms() { companyRooms = company.domain == nil ? [] : Self.newFirst(company.rooms) }
+    }
+
+    // MARK: The account's copy on the device (AccountCopy, web state/accountCache.ts)
+
+    typealias Copy = AccountCopy<InboxThread>
+    /// What is saved now: the last /api/me bytes and Inbox threads the server sent.
+    private var copy: Copy?
+    /// `me` is the saved copy, not an /api/me answer yet (web personal `fromCopy`): its read points are older than the
+    /// room's, so the unread line takes none from it (HomeView's `readPoint`).
+    private(set) var meFromCopy = false
+
+    /// Cold start: the saved /api/me and Inbox threads draw at once, with no loading state. Pra você keeps this order
+    /// until its page comes (`holdOrder`).
+    private func drawCopy() {
+        LocalCache.remove("me.json")  // the copy before decocms/chat#1538: no account, version or age
+        guard let saved = Copy.read(), let decoded = try? JSONDecoder().decode(Me.self, from: saved.me) else { return }
+        copy = saved
+        me = decoded
+        meFromCopy = true
+        state = .ready
+        if let inbox = saved.inbox {
+            threads = inbox
+            inboxState = .ready
+        }
+    }
+
+    /// Saves the server's copies: /api/me as it came (`me`) and the Inbox's threads as its pages listed them (`inbox`).
+    private func saveCopy(me raw: Data? = nil, inbox: [InboxThread]? = nil) {
+        guard let raw = raw ?? copy?.me, let account = me?.email else { return }
+        let next = Copy(account: account, me: raw, inbox: inbox ?? copy?.inbox, now: Date().timeIntervalSince1970 * 1000)
+        copy = next
+        next.write()
     }
 
     nonisolated static func newFirst(_ rooms: [CompanyRooms.Room]) -> [CompanyRooms.Room] {
@@ -303,6 +341,7 @@ final class HomeModel {
             following(page.threads)
             inboxNext = page.next
             inboxState = .ready
+            saveCopy(inbox: threads)
         } catch is CancellationError {
         } catch {
             // Keep showing the last good list; say so only when there is none.
@@ -321,6 +360,7 @@ final class HomeModel {
             threads = InboxThread.joined(threads, page.threads)
             following(page.threads)
             inboxNext = page.next
+            saveCopy(inbox: threads)
         } catch is CancellationError {
         } catch {
             // Only Inbox-room threads so far: show the first-page retry instead of a spinner with no rows.
