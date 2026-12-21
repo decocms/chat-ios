@@ -85,6 +85,8 @@ targets:
       - path: UITests
       # The bold rule's unit test (UITests/ThreadBoldTests.swift) calls it directly.
       - path: App/Core/ThreadBold.swift
+      # The badge and list order rules' unit test (UITests/StateBadgeTests.swift) calls them directly.
+      - path: App/Core/StateBadge.swift
       # The read point's unit test (UITests/ReadPointTests.swift) calls it directly.
       - path: App/Core/ReadPoint.swift
       # The account copy's unit test (UITests/AccountCopyTests.swift) calls it directly.
