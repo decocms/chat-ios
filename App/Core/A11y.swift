@@ -276,6 +276,7 @@ enum A11y {
         static func card(_ id: Int) -> String { "interactive.card.\(id)" }
         static func chart(_ id: Int) -> String { "interactive.chart.\(id)" }
         static func button(_ id: Int, _ label: String) -> String { "interactive.button.\(id).\(label)" }
+        static func link(_ id: Int, _ label: String) -> String { "interactive.link.\(id).\(label)" }
         static func seen(_ email: String) -> String { "interactive.seen.\(email)" }
         static func footer(_ id: Int) -> String { "interactive.footer.\(id)" }
         static func embed(_ id: String) -> String { "interactive.embed.\(id)" }

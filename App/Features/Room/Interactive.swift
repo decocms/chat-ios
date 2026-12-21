@@ -136,6 +136,9 @@ struct CardView: View {
     let model: RoomModel
     let api: ChatAPI
     @State private var fileState: [String: Any] = [:]
+    /// The card's own state (setState buttons): per viewer, in memory, never posted (web CardView `local`).
+    @State private var local: [String: Any] = [:]
+    @Environment(\.openURL) private var openURL
     @State private var fileLine: String?
     @State private var expanded: String?
 
@@ -162,7 +165,7 @@ struct CardView: View {
     private struct Expanded: Identifiable { let id: String }
 
     private func value(_ raw: Any?, _ spec: CardSpec) -> Any? {
-        spec.resolve(raw, state: fileState)
+        spec.resolve(raw, state: fileState.merging(local) { _, new in new })
     }
 
     private func text(_ raw: Any?, _ spec: CardSpec) -> String {
@@ -234,6 +237,21 @@ struct CardView: View {
             return AnyView(HStack { ForEach(children.indices, id: \.self) { children[$0] } })
         case "Button":
             let action = props["action"] as? [String: Any]
+            let tone: DecoButtonStyle.Variant = props["style"] as? String == "danger" ? .destructive
+                : props["style"] as? String == "primary" ? .primary : .outline
+            // A button with an action that is not a reply (a webhook's setState, an agent's callTool): web CardView
+            // `run` — setState changes the card's own state here; callTool does not run in the app.
+            if let action, action["reply"] == nil {
+                let label = text(props["label"], spec)
+                return AnyView(Button {
+                    if let changes = action["setState"] as? [String: Any] {
+                        for (bind, value) in changes { local = CardSpec.setting(local, bind, value) }
+                    }
+                } label: { Text(label).multilineTextAlignment(.leading) }
+                    .buttonStyle(.deco(tone)).controlSize(.small)
+                    .disabled(action["callTool"] != nil)
+                    .accessibilityIdentifier(A11y.Interactive.button(message.id, label)))
+            }
             let answer = (action?["reply"] as? String) ?? (props["value"] as? String) ?? text(props["label"], spec)
             let off = action?["callTool"] != nil || action?["setState"] != nil
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
@@ -242,9 +260,19 @@ struct CardView: View {
                 .disabled(off || !model.canAnswer(message))
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
         case "LinkButton":
+            // web CardView: the same DS pill as the card's buttons (outline, primary with style "primary"), → for a link
+            // inside the room (#m, #e), ↗ for a page outside; a long label wraps.
             let url = text(props["url"], spec)
-            return AnyView(Link(text(props["label"], spec), destination: Self.link(url, room: model.book.id))
-                .font(.inter(.subheadline).weight(.medium)))
+            let label = text(props["label"], spec)
+            return AnyView(Button { openURL(Self.link(url, room: model.book.id)) } label: {
+                HStack(spacing: 6) {
+                    Text(label).multilineTextAlignment(.leading)
+                    DecoIcon(url.hasPrefix("#") ? "arrow-right" : "link-external-01", size: 14)
+                }
+            }
+            .buttonStyle(.deco(props["style"] as? String == "primary" ? .primary : .outline)).controlSize(.small)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityIdentifier(A11y.Interactive.link(message.id, label)))
         case "List":
             return AnyView(VStack(alignment: .leading) { ForEach(children.indices, id: \.self) { children[$0] } })
         default:
@@ -344,6 +372,18 @@ struct CardSpec {
                                    children: element["children"] as? [String] ?? [])
         }
         return CardSpec(root: root, elements: elements, state: object["state"] as? [String: Any] ?? [:])
+    }
+
+    /// `state` with `value` at the JSON pointer `bind` ("/a/b"), its dictionaries made on the way (web setPtr).
+    static func setting(_ state: [String: Any], _ bind: String, _ value: Any) -> [String: Any] {
+        let keys = bind.split(separator: "/").map(String.init)
+        func set(_ node: [String: Any], _ rest: ArraySlice<String>) -> [String: Any] {
+            guard let key = rest.first else { return node }
+            var node = node
+            node[key] = rest.count == 1 ? value : set(node[key] as? [String: Any] ?? [:], rest.dropFirst())
+            return node
+        }
+        return keys.isEmpty ? state : set(state, keys[...])
     }
 
     /// `{"$state": "/ptr"}` and `${/ptr}` templates, against the card's state
