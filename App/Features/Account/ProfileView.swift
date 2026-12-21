@@ -63,7 +63,7 @@ struct ProfileView: View {
                 Text("No deco.chat desde \(Date(timeIntervalSince1970: profile.since / 1000), format: .dateTime.month(.wide).year())")
                     .font(.inter(.caption)).opacity(0.7)
             } else if error == nil, who != OfficialChat.author {
-                ProgressView().tint(.white).frame(maxWidth: .infinity)
+                Spinner().foregroundStyle(.white).frame(maxWidth: .infinity)
             }
         }
         .foregroundStyle(.white)
@@ -100,9 +100,7 @@ struct ProfileView: View {
             }
             .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .decoCard(.tile)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Account.usage)
     }
@@ -138,9 +136,7 @@ struct ProfileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .decoCard(.tile)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Account.limits)
     }
@@ -196,9 +192,9 @@ struct MentionProfile: View {
                 AgentCard(api: api, target: AgentCardTarget(owner: agent.owner, name: agent.name, kind: agent.kind, full: agent.full),
                           large: true, onOwner: { owner = $0 })
             } else if failed {
-                ContentUnavailableView("Perfil indisponível", systemImage: "person.crop.circle.badge.questionmark")
+                EmptyState(title: Text("Perfil indisponível"), icon: "person.crop.circle.badge.questionmark")
             } else {
-                ProgressView().task {
+                Spinner().task {
                     if HomeModel.usesSampleData { agent = AgentInfo(id: id, name: "claude", owner: "gui", full: "gui-claude"); return }
                     do { agent = try await api.agent(id) } catch { failed = true }
                 }

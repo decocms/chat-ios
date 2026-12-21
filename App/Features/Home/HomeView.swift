@@ -323,7 +323,7 @@ struct HomeView: View {
             if let me = model.me {
                 SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true, places: AnyView(places)) { await model.load() }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -447,15 +447,13 @@ struct HomeView: View {
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().frame(maxHeight: .infinity).accessibilityIdentifier(A11y.Home.loading)
+            ListSkeleton().accessibilityIdentifier(A11y.Home.loading)
         case let .failed(message):
-            ContentUnavailableView {
-                Label("Não deu pra carregar suas salas", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
+            EmptyState(title: Text("Não deu pra carregar suas salas"), description: Text(message),
+                       icon: "wifi.exclamationmark", tone: .error) {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
+            .frame(maxHeight: .infinity)
             .accessibilityIdentifier(A11y.Home.error)
         case .ready:
             list

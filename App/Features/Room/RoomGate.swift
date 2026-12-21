@@ -121,7 +121,7 @@ struct RoomGate: View {
                     Text(error).foregroundStyle(Theme.destructive)
                     Button("Tentar de novo") { Task { await load() } }
                 } else {
-                    ProgressView()
+                    Spinner()
                 }
             case .missing, .out:
                 Image(systemName: "questionmark.square.dashed").font(.inter(.largeTitle)).foregroundStyle(Theme.mutedForeground)
@@ -161,7 +161,7 @@ struct RoomGate: View {
                 }
                 .accessibilityIdentifier(A11y.Gate.decline)
             case .member:
-                ProgressView()
+                Spinner()
             }
             if let error, access != nil { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
         }

@@ -113,11 +113,9 @@ struct CardView: View {
                 element(spec.root, spec)
                 if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
             }
-            // Web CardView: up to 576 wide, radius 16, 16 inside, a hairline edge.
-            .padding(16)
-            .frame(maxWidth: 576, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card).shadow(color: .black.opacity(0.05), radius: 1, y: 1))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+            // Web CardView: up to 576 wide, the web's Card (radius 16, shadow-edge), 16 inside.
+            .frame(maxWidth: 576 - 32, alignment: .leading)
+            .decoCard(.tile)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Interactive.card(message.id))
             .task { await loadFile(spec) }
@@ -183,7 +181,7 @@ struct CardView: View {
             return AnyView(ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                     GridRow { ForEach(headers, id: \.self) { Text($0).font(.inter(.caption).weight(.semibold)) } }
-                    Divider()
+                    Separator()
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.inter(.caption)) } }
                     }
@@ -194,7 +192,7 @@ struct CardView: View {
                 .onTapGesture { expanded = id }
                 .accessibilityIdentifier(A11y.Interactive.chart(message.id)))
         case "Divider":
-            return AnyView(Divider())
+            return AnyView(Separator())
         case "Image":
             return AnyView(FileChip(file: Message.File(id: (text(props["url"], spec) as NSString).lastPathComponent,
                                                       name: text(props["alt"], spec), type: "image/png"), room: model.book.id) {})
@@ -205,9 +203,7 @@ struct CardView: View {
             let answer = (action?["reply"] as? String) ?? (props["value"] as? String) ?? text(props["label"], spec)
             let off = action?["callTool"] != nil || action?["setState"] != nil
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
-                .buttonStyle(.borderedProminent)
-                .tint(props["style"] as? String == "danger" ? Theme.destructive : Theme.primary)
-                .foregroundStyle(props["style"] as? String == "danger" ? .white : Theme.primaryForeground)
+                .buttonStyle(.deco(props["style"] as? String == "danger" ? .destructive : .primary))
                 .controlSize(.small)
                 .disabled(off || !model.canAnswer(message))
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
@@ -413,7 +409,7 @@ struct MessageFooter: View {
                     Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
                 } else if ack.status == "doing", model.isFresh(ack) {
                     HStack(spacing: 4) {
-                        ProgressView().controlSize(.mini)
+                        Spinner().controlSize(.mini)
                         Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
                     }
                 }

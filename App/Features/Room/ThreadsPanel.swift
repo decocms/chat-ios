@@ -75,7 +75,7 @@ struct ThreadsPanel: View {
                     // The list's foot: in view, the next page (no "Mostrar mais", msg 3381): the rows already here,
                     // then Pra você's preview or server page (web InboxList). It looks again as each page lands, so a
                     // short list fills the screen; with nothing left it is gone and never loops.
-                    ProgressView().frame(maxWidth: .infinity)
+                    Spinner().frame(maxWidth: .infinity)
                         .listRowBackground(Theme.background).listRowSeparator(.hidden)
                         .task(id: "\(limit)-\(all.count)") {
                             if shown.count < all.count { limit += Self.page } else { await model.moreForYou() }
@@ -339,11 +339,11 @@ struct SuggestionPreview: View {
                 // system.unconfirmed: the suggestion leaves at once (RoomModel.answer); a refused one comes back to the
                 // list with its error over it (MutationStatus).
                 Button("Descartar") { answer(accept: false) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.deco(.outline))
                     .accessibilityIdentifier(A11y.Room.suggestionDismiss)
                 Spacer()
                 Button("Pedir pro meu agent") { answer(accept: true) }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
+                    .buttonStyle(.deco)
                     .accessibilityIdentifier(A11y.Room.suggestionAccept)
             }
         }

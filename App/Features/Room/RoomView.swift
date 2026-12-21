@@ -127,9 +127,10 @@ struct RoomView: View {
         Group {
             if let removed = model.lost {
                 // room-shell.access-lost
-                ContentUnavailableView(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…",
-                                       systemImage: "lock",
-                                       description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."))
+                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…"),
+                           description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."),
+                           icon: "lock")
+                    .frame(maxHeight: .infinity)
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
@@ -746,7 +747,7 @@ struct RoomView: View {
                     if !model.loaded {
                         RoomSkeleton()
                     } else if model.hasOlder {
-                        ProgressView().frame(maxWidth: .infinity).padding(8)
+                        Spinner().frame(maxWidth: .infinity).padding(8)
                             .onAppear {
                                 // iOS 17: the spinner coming into view is the cue (iOS 18+ reads the scroll offset).
                                 if #unavailable(iOS 18) { loadOlder(proxy) }
@@ -1095,7 +1096,7 @@ struct RoomView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Ligar") { inboxAgents = true }
                 .font(.inter(size: 14, weight: .medium))
-                .buttonStyle(.bordered)
+                .buttonStyle(.deco(.outline))
                 .accessibilityIdentifier(A11y.Room.agentOn)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -1230,7 +1231,7 @@ struct RoomView: View {
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier(A11y.Room.attachment(file.id))
                         }
-                        if model.uploading > 0 { ProgressView() }
+                        if model.uploading > 0 { Spinner() }
                     }
                 }
             }
@@ -1260,8 +1261,9 @@ struct RoomView: View {
                     .onChange(of: composerFocused) { _, focused in if !focused { model.typingStopped() } }
                     .accessibilityIdentifier(A11y.Room.composer)
                 Button { showEmoji = true } label: {
-                    Image(systemName: "face.smiling").font(.inter(size: 17)).frame(width: 32, height: 32)
+                    Image(systemName: "face.smiling").font(.inter(size: 17))
                 }
+                .buttonStyle(.decoIcon)
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Emoji")
                 .accessibilityIdentifier(A11y.Room.emoji)
@@ -1580,13 +1582,13 @@ struct RoomView: View {
             }
             .font(.inter(.subheadline).weight(.semibold))
             .accessibilityIdentifier(A11y.Room.artifactOpen)
-            Button { withAnimation { self.artifact = nil } } label: { Image(systemName: "xmark").font(.inter(.caption).weight(.bold)) }
+            Button { withAnimation { self.artifact = nil } } label: { Image(systemName: "xmark") }
+                .buttonStyle(.decoIcon).controlSize(.small)
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Fechar")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+        .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .padding(.horizontal, 12).padding(.vertical, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.artifact)
@@ -1919,14 +1921,13 @@ struct BroadcastCardView: View {
                     } label: {
                         Label(Broadcast.doneLabel(card.mode), systemImage: "checkmark").font(.inter(.subheadline).weight(.medium))
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.deco)
                     .disabled(busy)
                     .accessibilityIdentifier(A11y.Room.broadcastDone)
                 }
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+            .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
             .padding(.horizontal, 10).padding(.top, 10)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.broadcastCard)
@@ -1977,7 +1978,7 @@ private struct WorkingCard: View {
                 .font(.inter(size: 14, weight: .medium))
             Spacer(minLength: 0)
             // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.
-            ProgressView().tint(.white)
+            Spinner().foregroundStyle(.white)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16).padding(.vertical, 12)

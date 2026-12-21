@@ -445,7 +445,7 @@ struct BroadcastComposerSheet: View {
                 }
                 .accessibilityIdentifier(A11y.Home.broadcastCount)
                 Spacer()
-                if previewBusy { ProgressView() }
+                if previewBusy { Spinner() }
             }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
@@ -515,7 +515,7 @@ struct BroadcastComposerSheet: View {
                             Text(count == 1 ? String(localized: "Enviar para 1 pessoa") : String(localized: "Enviar para \(count) pessoas"))
                                 .font(.inter(.body).weight(.semibold))
                             Spacer()
-                            if sending { ProgressView() }
+                            if sending { Spinner() }
                         }
                     }
                     .disabled(!ready || sending)

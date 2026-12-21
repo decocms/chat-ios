@@ -420,7 +420,7 @@ struct ComposerAskCard: View {
                     Button(slider ? String(localized: "Próxima") : String(localized: "Enviar")) {
                         confirmMulti(ask)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
+                    .buttonStyle(.deco).controlSize(.small)
                     .disabled(sending || picked.isEmpty)
                     .accessibilityIdentifier(A11y.ComposerAsk.confirm)
                 }
@@ -468,11 +468,11 @@ struct ComposerAskCard: View {
                 Task { await send(state.all(asks)) }
             } label: {
                 HStack(spacing: 6) {
-                    if sending { ProgressView().controlSize(.mini) }
+                    if sending { Spinner().controlSize(.mini) }
                     Text("Enviar tudo")
                 }
             }
-            .buttonStyle(.borderedProminent).controlSize(.small)
+            .buttonStyle(.deco).controlSize(.small)
             .keyboardShortcut(.return, modifiers: [])
             .disabled(!some || sending)
             .accessibilityIdentifier(A11y.ComposerAsk.sendAll)

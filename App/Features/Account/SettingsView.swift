@@ -177,6 +177,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .disclosureGroupStyle(.deco)
             .accessibilityIdentifier(A11y.Account.logins)
         } header: {
             Text("Conta")

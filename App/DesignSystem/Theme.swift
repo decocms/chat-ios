@@ -25,6 +25,8 @@ enum Theme {
     /// Your own name in a message, a poll's bars.
     static let special = dynamic(0x6F5FE0, 0x816BD8)
     static let brandLime = Color(hex: 0xD0EC1A)
+    /// Web --vb-brand-soft (light) / --vb-brand (dark): the lime badge's dot.
+    static let brandSoft = dynamic(0x8CAA25, 0xD0EC1A)
     static let brandGreen = Color(hex: 0x07401A)
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)

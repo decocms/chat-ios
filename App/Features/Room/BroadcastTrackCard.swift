@@ -191,7 +191,7 @@ struct BroadcastTrackCard: View {
                     .font(.inter(.subheadline)).lineLimit(1)
                     .padding(.horizontal, 12).padding(.top, 8)
             }
-            Divider().padding(.top, 12)
+            Separator().padding(.top, 12)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
                     allButton
@@ -211,9 +211,8 @@ struct BroadcastTrackCard: View {
             }
         }
         .frame(maxWidth: 640, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+        .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Comunicado: \(track.title)"))
         .accessibilityIdentifier(A11y.Room.broadcastTrack(track.id))
@@ -374,7 +373,7 @@ struct BroadcastPanelView<Footer: View>: View {
                 if detail == nil, let loadError {
                     Text(verbatim: loadError).font(.inter(.footnote)).foregroundStyle(Theme.destructive).padding(16)
                 } else if detail == nil {
-                    HStack(spacing: 8) { ProgressView(); Text("Carregando…") }.padding(16)
+                    HStack(spacing: 8) { Spinner(); Text("Carregando…") }.padding(16)
                 } else if list.isEmpty {
                     Text(empty(shown)).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground).padding(16)
                         .accessibilityIdentifier(A11y.Room.broadcastEmpty)
@@ -395,7 +394,7 @@ struct BroadcastPanelView<Footer: View>: View {
                 if let rowError {
                     Text(verbatim: rowError).font(.inter(.caption)).foregroundStyle(Theme.destructive).padding(.horizontal, 16)
                 }
-                Divider()
+                Separator()
                 HStack(spacing: 4) { footer(detail.map { $0.recipients.filter { $0.status == "pending" }.count } ?? track.counts.pending) }
                     .padding(.horizontal, 10).padding(.vertical, 8)
             }

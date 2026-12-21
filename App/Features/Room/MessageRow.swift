@@ -225,13 +225,7 @@ struct MessageRow: View {
                             .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.person(message.author))
                             .onTapGesture(perform: openCard)
                         if message.isBot {
-                            // web BotTag: a small solid "BOT" pill in the mention purple.
-                            Text(verbatim: "BOT").font(.inter(size: 10, weight: .semibold))
-                                .foregroundStyle(Theme.background)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Capsule().fill(Color(hex: 0x7C3AED)))
-                                .accessibilityLabel("Bot")
-                                .accessibilityIdentifier(A11y.Room.botTag(message.id))
+                            BotTag().accessibilityIdentifier(A11y.Room.botTag(message.id))
                         }
                     }
                 }
@@ -265,12 +259,10 @@ struct MessageRow: View {
     @ViewBuilder private var chatMark: some View {
         switch SmartInbox.mark(roomID: model.book.id, author: message.author, clientID: message.clientID, tag: message.tag) {
         case .notice:
-            Label("Aviso oficial", systemImage: "bell")
-                .modifier(ChatMarkPill(tint: Theme.success, fill: Theme.success.opacity(0.12)))
+            DecoBadge("Aviso oficial", tone: .lime, icon: "bell", size: .sm)
                 .accessibilityIdentifier(A11y.Room.chatNotice(message.id))
         case .mine:
-            Label("só você vê", systemImage: "lock")
-                .modifier(ChatMarkPill(tint: Theme.mutedForeground, fill: Theme.muted))
+            DecoBadge("só você vê", tone: .muted, icon: "lock", size: .sm)
                 .accessibilityIdentifier(A11y.Room.chatPrivate(message.id))
         case nil:
             EmptyView()
@@ -313,7 +305,7 @@ struct MessageRow: View {
             Text("Mensagem apagada").italic().foregroundStyle(Theme.mutedForeground)
         } else if let note = model.typing[message.id], message.text.isEmpty {
             // An agent's placeholder until its text arrives.
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(note) }
+            HStack(spacing: 6) { Spinner().controlSize(.mini); Text(note) }
                 .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
         } else {
             MessageFold(enabled: model.editing?.id != message.id && !model.selecting) {
@@ -401,16 +393,14 @@ struct MessageRow: View {
                 } label: {
                     Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.inter(.subheadline).weight(.medium))
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.deco)
                 .controlSize(.small)
                 .padding(.leading, 56)
                 .padding(.bottom, 12)
                 .accessibilityIdentifier(A11y.Room.broadcastCardDone(epic.id))
             }
         }
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+        .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
         // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
         // divider. No status nor Webhooks on the card. Over the row's own menu.
@@ -638,7 +628,7 @@ struct FileChip: View {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
-                        RoundedRectangle(cornerRadius: 10).fill(Theme.muted).overlay(ProgressView())
+                        RoundedRectangle(cornerRadius: 10).fill(Theme.muted).overlay(Spinner())
                     }
                 }
                 .frame(maxWidth: 240, maxHeight: 240)
@@ -747,8 +737,8 @@ extension MessageRow {
                model.callPeers.contains(where: { !$0.isRecorder && $0.email != model.me }),
                !(CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall) {
                 Button("Entrar na call", action: onJoinCall)
-                    .font(.inter(.subheadline).weight(.medium)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    .controlSize(.small).tint(Theme.success)
+                    .font(.inter(.subheadline).weight(.medium)).buttonStyle(.deco(.success))
+                    .controlSize(.small)
                     .accessibilityIdentifier(A11y.Call.line(message.id))
             }
         }
@@ -794,7 +784,7 @@ struct VideoChip: View {
                     Button { Task { await play() } } label: {
                         ZStack {
                             Rectangle().fill(Color.black)
-                            if loading { ProgressView().tint(.white) } else {
+                            if loading { Spinner().foregroundStyle(.white) } else {
                                 Image(systemName: "play.fill").font(.inter(.title2)).foregroundStyle(.white)
                                     .frame(width: 52, height: 52).background(Circle().fill(.white.opacity(0.2)))
                             }
@@ -845,7 +835,7 @@ struct AudioChip: View {
         HStack(spacing: 10) {
             Button { Task { await toggle() } } label: {
                 Group {
-                    if loading { ProgressView() } else { Image(systemName: playing ? "pause.fill" : "play.fill") }
+                    if loading { Spinner() } else { Image(systemName: playing ? "pause.fill" : "play.fill") }
                 }
                 .font(.inter(.body)).frame(width: 36, height: 36)
                 .background(Circle().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
@@ -1030,27 +1020,5 @@ struct Bubble: Shape {
         ear.closeSubpath()
         path.addPath(ear)
         return path
-    }
-}
-
-/// A small pill beside a message's time (web Badge size sm): icon and word, tinted.
-private struct ChatMarkPill: ViewModifier {
-    let tint: Color
-    let fill: Color
-
-    func body(content: Content) -> some View {
-        content
-            .labelStyle(ChatMarkLabel())
-            .font(.inter(size: 10, weight: .medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Capsule().fill(fill))
-            .padding(.trailing, 2)
-    }
-}
-
-private struct ChatMarkLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title }
     }
 }

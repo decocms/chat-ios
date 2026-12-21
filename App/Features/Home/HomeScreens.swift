@@ -30,7 +30,7 @@ struct ArchivedView: View {
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if rooms == nil, error == nil { ProgressView() } }
+        .overlay { if rooms == nil, error == nil { Spinner() } }
         .navigationTitle("Salas arquivadas")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -48,9 +48,9 @@ struct ArchivedView: View {
                 }
             }
             Spacer()
-            Button("Abrir") { open(room.id) }.buttonStyle(.bordered).controlSize(.small)
+            Button("Abrir") { open(room.id) }.buttonStyle(.deco(.outline)).controlSize(.small)
             Button("Restaurar") { Task { await restore(room) } }
-                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                .buttonStyle(.deco).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.restore(room.id))
         }
         .accessibilityElement(children: .contain)
@@ -103,13 +103,13 @@ struct CompanyRoomsView: View {
                     }
                     Spacer()
                     Button("Entrar") { Task { await join(room) } }
-                        .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                        .buttonStyle(.deco).controlSize(.small)
                         .accessibilityIdentifier(A11y.Home.join(room.id))
                 }
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if result == nil, error == nil { ProgressView() } }
+        .overlay { if result == nil, error == nil { Spinner() } }
         .navigationTitle(result?.domain.map { "@\($0)" } ?? String(localized: "Salas da empresa"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

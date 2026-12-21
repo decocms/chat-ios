@@ -168,7 +168,7 @@ struct NewMessageSheet: View {
                           : String(localized: "Criar grupo com \(picked.count) pessoas"), systemImage: "person.3")
                         .font(.inter(.body).weight(.semibold))
                     Spacer()
-                    if creating { ProgressView() }
+                    if creating { Spinner() }
                 }
             }
             .disabled(picked.count < Self.groupMin || creating)

@@ -247,7 +247,7 @@ struct InboxAgentsSheet: View {
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
-                .overlay { if data == nil, error == nil { ProgressView() } }
+                .overlay { if data == nil, error == nil { Spinner() } }
             }
             .background(Theme.background)
             .navigationTitle("Seus agents")
@@ -308,7 +308,7 @@ struct InboxAgentsSheet: View {
                                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                             }
                             Spacer(minLength: 8)
-                            if busy == option.id { ProgressView() }
+                            if busy == option.id { Spinner() }
                         }
                     }
                     .foregroundStyle(Theme.foreground)
