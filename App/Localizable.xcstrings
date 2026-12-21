@@ -5350,12 +5350,12 @@
         }
       }
     },
-    "Sugestões do @vibe": {
+    "Sugestões do chat": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "@vibe's suggestions"
+            "value": "chat's suggestions"
           }
         }
       }

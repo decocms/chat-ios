@@ -124,6 +124,7 @@ struct DocPane: View {
                         Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
                             .accessibilityIdentifier(A11y.Doc.expand)
                     } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel(Text("Mais opções"))
                     .accessibilityIdentifier(A11y.Doc.menu)
                 }
             }
@@ -473,6 +474,7 @@ struct PeoplePane: View {
                                 }
                                 Button("Cancelar convite", role: .destructive) { canceling = guest }
                             } label: { Image(systemName: "ellipsis.circle") }
+                                .accessibilityLabel(Text("Mais opções"))
                                 .accessibilityIdentifier(A11y.Pane.guestMenu(guest))
                         }
                         .accessibilityIdentifier(A11y.Pane.guest(guest))
@@ -528,6 +530,7 @@ struct PeoplePane: View {
                                 .accessibilityIdentifier(A11y.Pane.remove(email))
                         }
                     } label: { Image(systemName: "ellipsis.circle").foregroundStyle(Theme.mutedForeground) }
+                        .accessibilityLabel(Text("Mais opções"))
                         .accessibilityIdentifier(A11y.Pane.personMenu(email))
                 }
             }

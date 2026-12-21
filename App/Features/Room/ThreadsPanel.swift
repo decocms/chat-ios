@@ -81,7 +81,7 @@ struct ThreadsPanel: View {
                 }
 
                 if !model.suggestions.isEmpty {
-                    Section("Sugestões do @vibe") {
+                    Section("Sugestões do chat") {
                         ForEach(Array(model.suggestions.enumerated()), id: \.offset) { i, suggestion in
                             Button { preview = i } label: {
                                 Label(suggestion.title, systemImage: "sparkles").foregroundStyle(Theme.foreground)
