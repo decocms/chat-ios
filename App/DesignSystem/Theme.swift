@@ -7,6 +7,8 @@ enum Theme {
     static let card = dynamic(0xFFFFFD, 0x181818)
     static let muted = dynamic(0xF5F4F2, 0x1D1D1D)
     static let mutedForeground = dynamic(0x676664, 0x868686)
+    /// Web --vb-subtle-foreground (#a4a3a1; dark oklch(50% 0 0)): the › between the room and the thread in the bar.
+    static let subtleForeground = dynamic(0xA4A3A1, 0x636363)
     static let border = dynamic(0xEDECEA, 0x242424)
     /// Web --vb-input and secondary-hover: a file card and its icon tile.
     static let input = dynamic(0xE4E3E1, 0x292929)
@@ -77,6 +79,11 @@ enum Theme {
         return all[email.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % all.count]
     }
 
+    /// An app link's chip (web AppLinkChip.svelte `bg-brand-purple/15 text-brand-purple-text`; --vb-brand-purple is
+    /// #a595ff in both themes).
+    static let brandPurpleChip = Color(hex: 0xA595FF).opacity(0.15)
+    static let brandPurpleText = dynamic(0x6A58D6, 0xA595FF)
+
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
 
@@ -94,6 +101,18 @@ extension UIColor {
 
 extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
+}
+
+/// The deco.chat mark used by the official channel and author.
+struct OfficialChatFace: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image("Mark").resizable().scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24))
+            .accessibilityHidden(true)
+    }
 }
 
 /// A person's face: their photo when the room knows a version of it, else the face their email draws (ds.avatar).

@@ -1,18 +1,37 @@
-# Build and test on every PR, as AGENTS.md defines green for this repo: `make build` clean and `make test`
-# (unit + XCUITest on sample data, DECO_SAMPLE_DATA=1) on an iPhone simulator. The screenshots the UI tests
-# leave behind (`make uishots`) go up as the `screenshots` artifact. Signs nothing, releases nothing.
+# Every PR: `make build` (compile for the iPhone simulator, warnings and errors only). No unit tests in CI.
+# On demand only ("Run workflow", pick the branch): the XCUITest flows on sample data (DECO_SAMPLE_DATA=1) on an iPhone
+# simulator, about an hour; the screenshots they leave behind (`make uishots`) go up as the `screenshots` artifact.
+# Signs nothing, releases nothing.
 name: CI
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  build-test:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode on the runner
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i -E 'beta|release_candidate|_rc' | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          echo "$xcode"
+      - name: Tools (XcodeGen, xcbeautify)
+        run: brew install xcodegen xcbeautify
+      - name: Build
+        run: make build
+
+  ui-tests:
+    # Not on every merge: an hour of a macOS runner each, and the org's Actions budget ran out on it.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     # The Xcode 27 image: macos-26 tops out at Xcode 26.6 and iOS 26.5, where 31 UI tests failed that pass on the
     # iOS 27 simulator every Mac here runs (iOS 26.5 lays the glass bar out wider and doesn't expose tab badges).
     runs-on: xcode-27
@@ -22,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Newest Xcode on the runner
         run: |
-          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -v -i -E 'beta|release_candidate|_rc' | sort -V | tail -1)
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           echo "$xcode"
       - name: Tools (XcodeGen, xcbeautify)
@@ -36,21 +55,26 @@ jobs:
           cat .simulator
       - name: Build
         run: make build
-      - name: Test (unit + UI) and collect the UI tests' screenshots
-        # Under the job's limit, so a run that's too slow still uploads its xcresult below (a job timeout uploads
-        # nothing, and leaves no log).
-        timeout-minutes: 110
-        run: make uishots
+      - name: UI tests and their screenshots
+        id: tests
+        # scripts/ci_test.py: a limit per test, one reboot for a stalled build or launch, a second pass only for what
+        # the simulator failed. It stops by itself at 115 minutes, under this limit and the job's: a step that GitHub
+        # kills leaves an xcresult that can't be opened, and a job timeout uploads nothing.
+        timeout-minutes: 120
+        run: make uishots TESTS=ci-test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: artifacts/*.png
           if-no-files-found: ignore
-      # The failing state (screen recordings, the tree each failed query saw), for `xcrun xcresulttool export attachments`.
+      # Both passes, also when the second one made the run green. The failing state (screen recordings, the tree each
+      # failed query saw), for `xcrun xcresulttool export attachments`.
       - uses: actions/upload-artifact@v4
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.tests.outputs.second_pass == 'true'
         with:
           name: xcresult
-          path: .build/DerivedData/Logs/Test/*.xcresult
+          path: |
+            .build/ci/*.xcresult
+            .build/ci/*.log
           if-no-files-found: ignore

@@ -89,7 +89,10 @@ struct AgentsPane: View {
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
-                            AgentLimits(context: agent.context)
+                            AgentLimits(context: agent.context, usage: room?.mine?.first { reading in
+                                if let id = agent.agent { return reading.id == id }
+                                return agent.id != nil && reading.process == agent.id
+                            }?.usage)
                         }
                         // agents.personas: an agent (persona) of yours can be renamed and removed.
                         .contextMenu {
@@ -122,11 +125,25 @@ struct AgentsPane: View {
                             Spacer()
                             Button("Tirar da fila (já resolvido)") { Task { await model.dismissFromQueue(item.message) } }
                                 .font(.caption)
+                                .disabled(model.dismissPhase == .pending || model.dismissPhase == .unconfirmed)
                                 .accessibilityIdentifier(A11y.Agents.dismiss(item.message.id))
                         }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier(A11y.Agents.queued(item.message.id))
+                }
+                // web AgentQueue.svelte: a refused dismiss brought its row back; an unconfirmed one keeps the queue
+                // busy until you say you checked (roomCopy.ts `unconfirmed`, `reviewed`).
+                if model.dismissPhase == .error {
+                    Text("Não foi possível concluir. Tente novamente.").font(.caption).foregroundStyle(Theme.destructive)
+                } else if model.dismissPhase == .unconfirmed {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.caption)
+                        Button("Conferi o estado atual") { model.reviewDismiss() }
+                            .buttonStyle(.bordered).font(.caption)
+                            .accessibilityIdentifier(A11y.Agents.reviewed)
+                    }
+                    .accessibilityIdentifier(A11y.Agents.unconfirmed)
                 }
             }
             Section {
@@ -147,16 +164,20 @@ struct AgentsPane: View {
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load() } } }
+        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load(again: true) } } }
         .task { await load() }
-        .refreshable { await load() }
+        .refreshable { await load(again: true) }
+        // A read the room got meanwhile (the /ws-me `agents` notice, an action in "Seus agents").
+        .onChange(of: model.agentsRoom) { _, read in if let read, !HomeModel.usesSampleData { room = read } }
     }
 
     static func prompt(room: String) -> String {
         "Read https://chat.decocms.com/llms.txt and set up deco.chat for this project. Room: https://chat.decocms.com/b/\(room)"
     }
 
-    private func load() async {
+    /// The room's one agents read of this open (RoomModel.agentsReads), shared with its header and pictures; `again`
+    /// (after your own agent actions, a pull) reads it anew for all of them (web agents/room.ts `refresh(true)`).
+    private func load(again: Bool = false) async {
         if HomeModel.usesSampleData {
             room = room ?? AgentsRoom(claude_on: true, agents: [
                 FullAgent(email: "gui@deco.cx", who: "Claude Opus 5.5", repo: "deco-ios", seen_at: nil, listening: true,
@@ -166,16 +187,24 @@ struct AgentsPane: View {
             ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true, kinds: ["claude": "2.1.4", "codex": "0.9.1"]),
                           .init(id: "m2", name: "Mac mini do escritório", kind: "herdr", online: false, on: false,
                                 seen_at: Date().timeIntervalSince1970 * 1000 - 7_200_000, kinds: ["claude": "2.0.9"])],
-                personas: nil, callable: nil)
+                personas: nil, callable: nil, mine: [
+                    .init(id: "a_sample", process: "a1", usage: .init(
+                        five_hour: .init(pct: 50, resets_at: Date().timeIntervalSince1970 + 9000),
+                        at: Date().timeIntervalSince1970 * 1000))
+                ])
             return
         }
-        do { room = try await api.agentsRoom(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+        do {
+            let data = again ? try await model.agentsReads.refresh() : try await model.agentsReads.open()
+            room = try JSONDecoder().decode(AgentsRoom.self, from: data)
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     private func run(_ action: () async throws -> Void) async {
         do {
             if !HomeModel.usesSampleData { try await action() }
-            await load()
+            await load(again: true)
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -184,23 +213,46 @@ struct AgentsPane: View {
 struct AgentLimits: View {
     let context: FullAgent.Context?
 
+    var usage: InboxAgents.Usage? = nil
+
     var body: some View {
-        if let context {
+        if context != nil || usage != nil {
             VStack(alignment: .leading, spacing: 4) {
-                if let percent = context.percent { meter("Contexto", Double(percent), nil) }
-                if let five = context.limits?.five_hour, five.r > Date().timeIntervalSince1970 { meter("Sessão de 5h", five.p, five.r) }
-                if let week = context.limits?.seven_day, week.r > Date().timeIntervalSince1970 { meter("Semana", week.p, week.r) }
+                if let percent = context?.percent { meter("Contexto", Double(percent), nil) }
+                plan("Sessão de 5h", usage?.five_hour, context?.limits?.five_hour, weekly: false)
+                plan("Semana", usage?.seven_day, context?.limits?.seven_day, weekly: true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(A11y.Agents.limits)
         }
     }
 
-    private func meter(_ label: LocalizedStringKey, _ percent: Double, _ reset: Double?) -> some View {
+    @ViewBuilder
+    private func plan(_ label: LocalizedStringKey, _ window: InboxAgents.Usage.Window?, _ legacy: FullAgent.Context.Limit?, weekly: Bool) -> some View {
+        let now = Date().timeIntervalSince1970
+        if let window {
+            if window.resets_at == 0 || window.resets_at > now {
+                let pace = usage?.forecast(window, weekly: weekly, now: now)
+                meter(label, max(0, min(100, window.pct)), window.resets_at > 0 ? window.resets_at : nil, pace?.fraction)
+                if let pace { Text(pace.text).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+            }
+        } else if let legacy, legacy.r > now {
+            meter(label, legacy.p, legacy.r)
+        }
+    }
+
+    private func meter(_ label: LocalizedStringKey, _ percent: Double, _ reset: Double?, _ fraction: Double? = nil) -> some View {
         HStack(spacing: 8) {
             Text(label).font(.caption2).frame(width: 80, alignment: .leading)
             ProgressView(value: min(percent, 100), total: 100)
                 .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
+                .overlay {
+                    if let fraction {
+                        GeometryReader { geo in
+                            Rectangle().frame(width: 2).offset(x: geo.size.width * CGFloat(fraction) - 1)
+                        }
+                    }
+                }
             Text(reset.map { "\(Int(percent))% · " + String(localized: "reseta \(Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)))") }
                  ?? "\(Int(percent))%")
                 .font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)

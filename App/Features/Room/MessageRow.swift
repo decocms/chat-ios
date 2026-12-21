@@ -1,5 +1,62 @@
 import AVFoundation
+import AVKit
 import SwiftUI
+
+enum RowAttention: Equatable {
+    case mention, wait
+
+    private static let tag = try? NSRegularExpression(pattern: #"(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*"#)
+    /// shared/inline/mention.ts LINK: `[@label](http…)`.
+    private static let link = try? NSRegularExpression(pattern: #"\[(@(?:[^\]\\\n]|\\.){1,64})\]\((https?://[^\s)]+)\)"#)
+
+    /// web shared/threadForYou.ts `mentionedIn`: who the message's refs name (as the server resolved them); with no refs
+    /// stored, a person link to the reader's uid (`[@label](https://chat.decocms.com/u/<uid>)`, whatever its label), or
+    /// an older message's @tags (the reader's @handle or email's local part).
+    static func mentions(_ line: Message, reader: String, handle: String?, uid: String?, origin: URL? = nil) -> Bool {
+        if let people = line.mentions { return people.contains(reader) }
+        let text = line.text
+        guard text.contains("@") else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        if let uid, !uid.isEmpty, text.contains("[@"), let link {
+            let ours = Set(["https://chat.decocms.com", origin.flatMap { u in u.host.map { "\(u.scheme ?? "https")://\($0)" + (u.port.map { ":\($0)" } ?? "") } }].compactMap { $0 })
+            for match in link.matches(in: text, range: range) {
+                guard let r = Range(match.range(at: 2), in: text), let url = URL(string: String(text[r])),
+                      let host = url.host, let scheme = url.scheme else { continue }
+                let at = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
+                if ours.contains(at), url.path == "/u/\(uid)" { return true }
+            }
+        }
+        let names = Set([handle, reader.split(separator: "@").first.map(String.init)].compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
+        guard let tag else { return false }
+        return tag.matches(in: text, range: range).contains { match in
+            guard let r = Range(match.range, in: text) else { return false }
+            let name = text[r].dropFirst().lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return names.contains(name)
+        }
+    }
+
+    static func unanswered(_ messages: [Message], reader: String?, thread: String, room: String,
+                           waits: [Me.Wait], handle: String?, uid: String?, origin: URL? = nil,
+                           sendingThread: String?) -> [Int: Self] {
+        guard let reader, !reader.isEmpty, sendingThread != thread else { return [:] }
+        let pending = Set(waits.filter { $0.book_id == room }.map(\.ref))
+        var marks: [Int: Self] = [:]
+        for line in messages.reversed() where line.thread == thread && line.id > 0 && !line.deleted {
+            if line.author == reader {
+                if line.kind?.isEmpty != false { break }
+                continue
+            }
+            guard !line.quiet, line.tag != "call",
+                  !line.reactions.values.contains(where: { $0.contains(reader) }) else { continue }
+            if pending.contains("m\(line.id)") {
+                marks[line.id] = .wait
+            } else if mentions(line, reader: reader, handle: handle, uid: uid, origin: origin) {
+                marks[line.id] = .mention
+            }
+        }
+        return marks
+    }
+}
 
 struct MessageRow: View {
     let model: RoomModel
@@ -8,6 +65,9 @@ struct MessageRow: View {
     var runs = 1
     let message: Message
     let grouped: Bool
+    var attention: RowAttention? = nil
+    /// chat.under-row: who saw up to here (RoomModel.seenFaces), drawn at the right of the row under the message.
+    var seen: [RoomModel.SeenFace] = []
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -16,7 +76,11 @@ struct MessageRow: View {
     var onEmoji: () -> Void = {}
     var onForward: () -> Void = {}
     var onJoinCall: () -> Void = {}
+    /// chat.call-lines: "Recusar" on the line of a DM's call that rings you.
+    var onDeclineCall: () -> Void = {}
     @State private var confirmDelete = false
+    /// The ring ends at its time even when no word comes (web CallLine.svelte `now`).
+    @State private var ringNow = Date().timeIntervalSince1970 * 1000
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -24,9 +88,9 @@ struct MessageRow: View {
 
     var body: some View {
         if message.tag == "call" {
-            callLine
+            if let ring = callRinging { ringingLine(ring) } else { callLine }
         } else if message.quiet || message.tag == "reminder" || message.tag == "issue" {
-            // Reminders, @vibe notes: one discreet line (chat.notices).
+            // Reminders and notices from chat: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
                           : String.strippingMarkdownForPreview(message.text))
                 .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
@@ -51,38 +115,33 @@ struct MessageRow: View {
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 bubble
-                if !message.reactions.isEmpty {
-                    reactions
-                }
                 MessageFooter(message: message, model: model)
+                // chat.under-row (web Message.svelte data-reaction-row): one 24pt row right under the message, chips
+                // on the left and the faces of who saw it on the right, on the same middle; faces alone use the same
+                // row, right-aligned, so they never sit on the next message. 8pt under an image or choices.
+                if !message.reactions.isEmpty || !seen.isEmpty {
+                    HStack(alignment: .center, spacing: 12) {
+                        if !message.reactions.isEmpty { reactions }
+                        if !seen.isEmpty {
+                            Spacer(minLength: 0)
+                            SeenFaces(faces: seen, model: model)
+                        }
+                    }
+                    .frame(minHeight: 24)
+                    .padding(.top, message.files.isEmpty && message.options == nil ? 0 : 4)
+                }
                 // room-sidebar.thread-cards: the thread this message started.
                 if let epic = model.epics.first(where: { $0.fromMsg == message.id }) {
-                    Button { onThread(epic.id) } label: {
-                        HStack(spacing: 12) {
-                            Avatar(email: epic.owner ?? message.author, name: model.displayName(epic.owner ?? message.author),
-                                   photoVersion: model.avatars[epic.owner ?? message.author], size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
-                                    .multilineTextAlignment(.leading)
-                                Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
-                        }
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
-                            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
+                    threadCard(epic)
                 }
             }
             if !mine { Spacer(minLength: 40) }
         }
         .padding(.horizontal, 10)
-        // 10 between people, 3 within a group (WhatsApp's tight runs).
-        .padding(.top, grouped ? 1 : 8)
+        // chat.under-row (web Message.svelte): a new group starts 24pt under the previous message's last line, its text
+        // or its under-row (web mt-5 + pt-1, with this row's 2pt foot); a follow-up of the same author has no gap of
+        // its own (web pt-0), only that 2pt foot, so two bubbles never fuse.
+        .padding(.top, grouped ? 0 : 22)
         .padding(.bottom, 2)
         .offset(x: -dragX)
         .overlay(alignment: .trailing) {
@@ -96,7 +155,7 @@ struct MessageRow: View {
         // Swipe left to reply (chat.swipe-reply). Horizontal only, so the
         // timeline still scrolls: a SwiftUI drag on every row took the scroll
         // on iOS 18+, so there it's a pan that begins only when the move is sideways.
-        .swipeToReply(dragX: $dragX) {
+        .swipeToReply(enabled: !model.book.isChatChannel, dragX: $dragX) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onReply()
         } settle: {
@@ -105,15 +164,22 @@ struct MessageRow: View {
         .background {
             // chat.scroll-anchor: the message a link pointed to, lit for a moment.
             if model.focus == message.id { Color(hex: 0xFFE89A).opacity(0.35) }
+            else if let attention {
+                // web Message.svelte: border-l-2 + a 10% tint, orange for a wait on you, purple for a mention.
+                let tint = attention == .wait ? Theme.warning : Theme.special
+                tint.opacity(0.13).overlay(alignment: .leading) { tint.frame(width: 2) }
+            }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
         // chat.message-actions: reagir, responder, copiar, criar thread,
-        // selecionar/encaminhar, editar e apagar (as suas).
+        // selecionar/encaminhar, editar (as suas) e apagar (as suas e as dos seus agents).
         .contextMenu {
             MessageMenu(
-                canThread: model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
-                hasHistory: message.edited || message.deleted,
-                canEdit: model.isMine(message) && !message.deleted,
+                canReply: !model.book.isChatChannel,
+                canThread: !model.book.isChatChannel && model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
+                hasHistory: !model.book.isChatChannel && (message.edited || message.deleted),
+                canEdit: !model.book.isChatChannel && model.isMine(message) && !message.deleted,
+                canDelete: model.canDelete(message),
                 act: act
             )
             .equatable()
@@ -173,6 +239,7 @@ struct MessageRow: View {
                 content
             }
             HStack(spacing: 3) {
+                chatMark
                 Text(message.date, format: .dateTime.hour().minute())
                 if mine { checks }
             }
@@ -186,6 +253,23 @@ struct MessageRow: View {
             .shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.bubble(message.id))
+    }
+
+    /// inbox.chat-room (web Message.svelte chatMark): in the Inbox, chat's notice has "Aviso oficial"; chat's other
+    /// lines there (the summary) have "só você vê" with a lock.
+    @ViewBuilder private var chatMark: some View {
+        switch SmartInbox.mark(roomID: model.book.id, author: message.author, clientID: message.clientID, tag: message.tag) {
+        case .notice:
+            Label("Aviso oficial", systemImage: "bell")
+                .modifier(ChatMarkPill(tint: Theme.success, fill: Theme.success.opacity(0.12)))
+                .accessibilityIdentifier(A11y.Room.chatNotice(message.id))
+        case .mine:
+            Label("só você vê", systemImage: "lock")
+                .modifier(ChatMarkPill(tint: Theme.mutedForeground, fill: Theme.muted))
+                .accessibilityIdentifier(A11y.Room.chatPrivate(message.id))
+        case nil:
+            EmptyView()
+        }
     }
 
     /// ✓✓ on yours: the accent once someone read it (chat.receipts), grey before.
@@ -250,6 +334,13 @@ struct MessageRow: View {
                         EmbedView(file: file, model: model, api: api)
                     } else if file.type.hasPrefix("audio/") {
                         AudioChip(file: file, room: model.book.id, api: api)
+                    } else if file.type.hasPrefix("video/") {
+                        VideoChip(file: file, room: model.book.id, api: api) { onFile(file) }
+                    } else if AppShareLink.appName(file.name, type: file.type) != nil {
+                        HStack(spacing: 6) {
+                            FileChip(file: file, room: model.book.id) { onFile(file) }
+                            AppShareButton(file: file.id, model: model, api: api, placement: "message")
+                        }
                     } else {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }
@@ -261,11 +352,83 @@ struct MessageRow: View {
         }
     }
 
+    /// The card of the thread this message started (web ThreadCards.svelte). A broadcast's card in its recipient's DM
+    /// also carries "Marcar como feito" (or "Ciente") while it is pending (web #1449): the same command as the thread's
+    /// card (RoomModel.markBroadcastDone), drawn done at once. A tap elsewhere on the card still opens the thread.
+    @ViewBuilder
+    private func threadCard(_ epic: Epic) -> some View {
+        let broadcast = Broadcast.card(epic, me: model.me)
+        VStack(alignment: .leading, spacing: 0) {
+            Button { onThread(epic.id) } label: {
+                HStack(spacing: 12) {
+                    // A broadcast's thread has no owner: its sender's face.
+                    let face = epic.broadcast?.sender ?? epic.owner ?? message.author
+                    Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                            .multilineTextAlignment(.leading)
+                        // A broadcast's thread (in a DM, this card is the way into it): its own line.
+                        if let broadcast {
+                            Text(Broadcast.threadCardLine(broadcast)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
+                        }
+                        Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11y.Room.threadCard(epic.id))
+            // Its recipient's button, under the card's lines (beside the card's button, not in it). The sender has none.
+            if let broadcast, broadcast.mine, !broadcast.done {
+                Button {
+                    Task { await model.markBroadcastDone(epic.id) }
+                } label: {
+                    Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.subheadline.weight(.medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .padding(.leading, 56)
+                .padding(.bottom, 12)
+                .accessibilityIdentifier(A11y.Room.broadcastCardDone(epic.id))
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card)
+            .shadow(color: .black.opacity(0.06), radius: 1, y: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
+        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
+        // divider. No status nor Webhooks on the card. Over the row's own menu.
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
+            } label: { Label("Copiar link da thread", systemImage: "link") }
+            .accessibilityIdentifier(A11y.Room.threadCardCopyLink(epic.id))
+            if model.canDismiss(epic) {
+                Button { Task { await model.dismissThread(epic.id) } } label: {
+                    Label("Não tenho interesse", systemImage: "bell.slash")
+                }
+                .accessibilityIdentifier(A11y.Room.threadCardDismiss(epic.id))
+            }
+            if model.canKill(epic) {
+                Divider()
+                Button(role: .destructive) { Task { await model.killThread(epic.id, via: "card") } } label: {
+                    Label("Matar thread", systemImage: "trash")
+                }
+                .accessibilityIdentifier(A11y.Room.threadCardKill(epic.id))
+            }
+        }
+    }
+
     /// "✓ concluído · 2/5 tarefas · 3 respostas" (web ThreadCards).
     private func threadLine(_ epic: Epic) -> String {
         var parts: [String] = []
-        if epic.isDone { parts.append(String(localized: "✓ concluído")) }
-        if !epic.tasks.isEmpty { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
+        // A broadcast's state is on its own line (web ThreadCards): no "concluído" nor tasks here.
+        if epic.isDone, epic.broadcast == nil { parts.append(String(localized: "✓ concluído")) }
+        if !epic.tasks.isEmpty, epic.broadcast == nil { parts.append(String(localized: "\(epic.tasksDone)/\(epic.tasks.count) tarefas")) }
         let replies = model.counts[epic.id] ?? 0
         parts.append(replies == 1 ? String(localized: "1 resposta") : String(localized: "\(replies) respostas"))
         return parts.joined(separator: " · ")
@@ -283,7 +446,9 @@ struct MessageRow: View {
     /// corner (web Message.svelte). At 28 (stacked) the tile scales: corner 10, ✻ 14, the person's face 14, 4 out.
     @ViewBuilder private func face(size: CGFloat) -> some View {
         let small = size < 40
-        if message.isBot {
+        if message.author == OfficialChat.author {
+            OfficialChatFace(size: size)
+        } else if message.isBot {
             HookFace(path: message.botPicturePath(room: model.book.id), size: size)
         } else if message.isAgent {
             // The agent's own picture in its tile when it has one (agent-avatar), else its colour and ✻.
@@ -345,11 +510,41 @@ struct MessageRow: View {
                     .overlay(Capsule().stroke(mine ? Theme.unread.opacity(0.6) : .clear))
                 }
                 .buttonStyle(.plain)
+                // system.unconfirmed: a refused toggle rolled back; the chip shakes (web optimisticReactions.ts).
+                .modifier(ChipShake(on: model.shakingReactions[ReactionOverlay.Key(id: message.id, emoji: emoji)] != nil))
                 .contextMenu { ForEach(who, id: \.self) { Text(model.displayName($0.replacingOccurrences(of: "#agent", with: ""))) } }
                 .accessibilityLabel(mine ? "\(emoji) \(who.count), sua reação" : "\(emoji) \(who.count)")
                 .accessibilityIdentifier(A11y.Room.reaction(message.id, emoji))
             }
         }
+    }
+}
+
+/// A reaction chip the room refused shakes for its 600 ms (web optimisticReactions.ts REACTION_SHAKE_MS).
+private struct ChipShake: ViewModifier {
+    let on: Bool
+    @State private var phase: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ShakeEffect(phase: phase))
+            .onChange(of: on) { _, on in
+                guard on else { return }
+                phase = 0
+                withAnimation(.linear(duration: 0.6)) { phase = 4 }
+            }
+    }
+}
+
+private struct ShakeEffect: GeometryEffect {
+    var phase: CGFloat
+    var animatableData: CGFloat {
+        get { phase }
+        set { phase = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 4 * sin(phase * .pi * 2), y: 0))
     }
 }
 
@@ -359,13 +554,16 @@ struct MessageRow: View {
 private struct MessageMenu: View, Equatable {
     enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
 
+    let canReply: Bool
     let canThread: Bool
     let hasHistory: Bool
     let canEdit: Bool
+    let canDelete: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+        a.canReply == b.canReply && a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+            && a.canDelete == b.canDelete
     }
 
     var body: some View {
@@ -377,8 +575,10 @@ private struct MessageMenu: View, Equatable {
         }
         // Four in one row; the default style fits three and wraps. (iOS drops identifiers in here: tests go by label.)
         .controlGroupStyle(.compactMenu)
-        Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
-            .accessibilityIdentifier(A11y.Room.actionReply)
+        if canReply {
+            Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
+                .accessibilityIdentifier(A11y.Room.actionReply)
+        }
         Button { act(.copyText) } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
             .accessibilityIdentifier(A11y.Room.actionCopyText)
         Button { act(.copyLink) } label: { Label("Copiar link", systemImage: "link") }
@@ -398,6 +598,8 @@ private struct MessageMenu: View, Equatable {
         if canEdit {
             Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
                 .accessibilityIdentifier(A11y.Room.actionEdit)
+        }
+        if canDelete {
             Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
                 .accessibilityIdentifier(A11y.Room.actionDelete)
         }
@@ -458,6 +660,58 @@ struct FileChip: View {
 }
 
 extension MessageRow {
+    /// The call is on: its line still says "iniciou" and someone (not the recorder) is in it (web CallLine.svelte `on`).
+    private var callOn: Bool {
+        CallPlan.isOngoing(message.text) && model.callPeers.contains { !$0.isRecorder }
+    }
+
+    /// web CallLine.svelte `ring`: the room's ring is to me, from this line's author, not over yet, and the call is on.
+    private var callRinging: CallRing? {
+        guard let ring = model.callRing, let me = model.me, ring.to == me, ring.from == message.author,
+              ring.until > ringNow, callOn else { return nil }
+        return ring
+    }
+
+    /// chat.call-lines (web CallLine.svelte data-call-ringing): while a DM's call rings you, its line is the ringing
+    /// block: the caller's face pulsing, the name, "Ligando para você…", then Recusar and Atender (Atender joins, as
+    /// "Entrar na call" does).
+    private func ringingLine(_ ring: CallRing) -> some View {
+        HStack(spacing: 12) {
+            Avatar(email: ring.from, name: model.displayName(ring.from), photoVersion: model.avatars[ring.from], size: 40)
+                .phaseAnimator(reduceMotion ? [1.0] : [1.0, 0.5]) { face, opacity in face.opacity(opacity) } animation: { _ in
+                    .easeInOut(duration: 1)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.displayName(ring.from)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
+                    .lineLimit(1)
+                Text("Ligando para você…").font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onDeclineCall) {
+                Image(systemName: "phone.down.fill").font(.system(size: 16)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(Theme.destructive))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Recusar").accessibilityIdentifier(A11y.Call.lineDecline(message.id))
+            Button(action: onJoinCall) {
+                Image(systemName: "phone.fill").font(.system(size: 16)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(Theme.success))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Atender").accessibilityIdentifier(A11y.Call.lineAnswer(message.id))
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+        .padding(.horizontal, 12).padding(.top, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Call.ringing(message.id))
+        .task(id: ring.until) {
+            let wait = ring.until - Date().timeIntervalSince1970 * 1000 + 50
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000)) }
+            if !Task.isCancelled { ringNow = Date().timeIntervalSince1970 * 1000 }
+        }
+    }
+
     /// chat.call-lines (web CallLine.svelte): a phone on green (grey when nobody answered), who and what, the time; and
     /// Entrar while the call is on and you're not in it.
     private var callLine: some View {
@@ -494,10 +748,68 @@ extension MessageRow {
             return mine ? Text("\(name(model.members.first { $0 != message.author } ?? "")) não atendeu.")
                 : Text("Você perdeu uma call de \(name(message.author)).")
         }
-        let started = mine ? Text("Você iniciou uma call.") : Text("\(name(message.author)) iniciou uma call.")
+        // "Você" in bold too, as web bolds whoever started it.
+        let starter = mine ? Text("Você").fontWeight(.medium).foregroundStyle(Theme.foreground) : name(message.author)
+        let started = Text("\(starter) iniciou uma call.")
         guard !CallPlan.isOngoing(message.text) else { return started }
         guard let range = message.text.range(of: #"\d+ min"#, options: .regularExpression) else { return Text(verbatim: message.text) }
         return started + Text(verbatim: " · ") + Text("Call de \(String(message.text[range]))")
+    }
+}
+
+/// files.inline-video: a video plays right in the message (web Attachments.svelte `<video controls>`): a tile with ▶,
+/// fetched with your session on the first tap, then the system player in place, at most 420 × 320 as on the web. Its
+/// name under it opens it in the viewer.
+struct VideoChip: View {
+    let file: Message.File
+    let room: String
+    let api: ChatAPI
+    let open: () -> Void
+    @State private var player: AVPlayer?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                if let player {
+                    VideoPlayer(player: player)
+                } else {
+                    Button { Task { await play() } } label: {
+                        ZStack {
+                            Rectangle().fill(Color.black)
+                            if loading { ProgressView().tint(.white) } else {
+                                Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+                                    .frame(width: 52, height: 52).background(Circle().fill(.white.opacity(0.2)))
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Tocar"))
+                    .accessibilityIdentifier(A11y.Room.videoPlay(file.id))
+                }
+            }
+            .frame(maxWidth: 420).frame(height: 236)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
+            Button(action: open) {
+                Text(file.name).font(.caption).underline().foregroundStyle(Theme.foreground).lineLimit(2)
+            }
+            .buttonStyle(.plain)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.file(file.id))
+        .onDisappear { player?.pause() }
+    }
+
+    private func play() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        guard let url = try? await FileDownload.local(file, room: room, api: api) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        let player = AVPlayer(url: url)
+        self.player = player
+        player.play()
     }
 }
 
@@ -576,8 +888,10 @@ extension View {
             .contentShape(.contextMenuPreview, LiftedShape(top: top))
     }
 
-    @ViewBuilder func swipeToReply(dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
-        if #available(iOS 18, *) {
+    @ViewBuilder func swipeToReply(enabled: Bool, dragX: Binding<CGFloat>, reply: @escaping () -> Void, settle: @escaping () -> Void) -> some View {
+        if !enabled {
+            self
+        } else if #available(iOS 18, *) {
             gesture(SideSwipe(dragX: dragX, reply: reply, settle: settle))
         } else {
             simultaneousGesture(
@@ -699,5 +1013,27 @@ struct Bubble: Shape {
         ear.closeSubpath()
         path.addPath(ear)
         return path
+    }
+}
+
+/// A small pill beside a message's time (web Badge size sm): icon and word, tinted.
+private struct ChatMarkPill: ViewModifier {
+    let tint: Color
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        content
+            .labelStyle(ChatMarkLabel())
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Capsule().fill(fill))
+            .padding(.trailing, 2)
+    }
+}
+
+private struct ChatMarkLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title }
     }
 }

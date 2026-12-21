@@ -107,7 +107,6 @@ App/
     Repos/      your org's repos
     Rooms/      the rooms of a repo, one per branch
   DesignSystem/ shared components
-Tests/          unit tests
 UITests/        XCUITest flows, one per milestone
 scripts/        simulator resolution and boot
 ```

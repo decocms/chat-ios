@@ -124,6 +124,7 @@ struct DocPane: View {
                         Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
                             .accessibilityIdentifier(A11y.Doc.expand)
                     } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel(Text("Mais opções"))
                     .accessibilityIdentifier(A11y.Doc.menu)
                 }
             }
@@ -473,6 +474,7 @@ struct PeoplePane: View {
                                 }
                                 Button("Cancelar convite", role: .destructive) { canceling = guest }
                             } label: { Image(systemName: "ellipsis.circle") }
+                                .accessibilityLabel(Text("Mais opções"))
                                 .accessibilityIdentifier(A11y.Pane.guestMenu(guest))
                         }
                         .accessibilityIdentifier(A11y.Pane.guest(guest))
@@ -498,8 +500,14 @@ struct PeoplePane: View {
                                     name: "claude-2")]
                 return
             }
-            agents = (try? await api.roomAgents(model.book.id)) ?? []
+            // The room's one agents read of this open (RoomModel.agentsReads; web agents/room.ts: the panes read the
+            // room's store, no read of their own); a failed one is tried again here.
+            _ = try? await model.agentsReads.open()
             org = try? await api.org(model.book.id)
+        }
+        // That read, and each one the room gets after (the /ws-me `agents` notice, your own agent actions).
+        .onChange(of: model.agentsRoom, initial: true) { _, read in
+            if let read, !HomeModel.usesSampleData { agents = read.agents.map(RoomAgent.init) }
         }
     }
 
@@ -522,6 +530,7 @@ struct PeoplePane: View {
                                 .accessibilityIdentifier(A11y.Pane.remove(email))
                         }
                     } label: { Image(systemName: "ellipsis.circle").foregroundStyle(Theme.mutedForeground) }
+                        .accessibilityLabel(Text("Mais opções"))
                         .accessibilityIdentifier(A11y.Pane.personMenu(email))
                 }
             }
@@ -610,7 +619,7 @@ struct FilesPane: View {
     @State private var folder: String?
     @State private var viewing: [URL] = []
     @State private var viewIndex = 0
-    @State private var text: (name: String, body: String, type: String)?
+    @State private var text: FileTextView.Opened?
     @State private var uploading = false
     @State private var versionsOf: String?
 
@@ -739,22 +748,7 @@ struct FilesPane: View {
             FileViewer(urls: viewing, index: viewIndex).ignoresSafeArea()
         }
         .navigationDestination(isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } })) {
-            if let text {
-                ScrollView {
-                    Group {
-                        if text.type == "text/html" {
-                            WebHTML(html: text.body).frame(height: 600)
-                        } else if text.name.lowercased().hasSuffix(".md") || text.type == "text/markdown" {
-                            MarkdownText(text: text.body)
-                        } else {
-                            Text(text.body).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                        }
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .navigationTitle((text.name as NSString).lastPathComponent).navigationBarTitleDisplayMode(.inline)
-                .accessibilityIdentifier(A11y.Files.text)
-            }
+            if let text { FileTextView(file: text, room: model.book.id, api: api) }
         }
         .task { await model.fetchFiles() }
     }
@@ -765,8 +759,7 @@ struct FilesPane: View {
         Task {
             let message = Message.File(id: file.id, name: (file.name as NSString).lastPathComponent, type: file.type)
             if ["md", "txt", "html"].contains(Self.kind(file)) {
-                let data = HomeModel.usesSampleData ? Data("# \(file.name)\n\nconteúdo".utf8) : ((try? await api.file(model.book.id, file.id)) ?? Data())
-                text = (file.name, String(decoding: data, as: UTF8.self), file.type)
+                text = await FileTextView.load(message, room: model.book.id, api: api)
                 return
             }
             if Self.kind(file) == "img" {
@@ -799,6 +792,12 @@ struct PinsPane: View {
     var body: some View {
         List {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
+            // web PinnedItems.svelte: the change in flight, then what one that did not go says.
+            if model.pinsPending {
+                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+            } else if let issue = model.pinIssue {
+                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+            }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id)
                     .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }

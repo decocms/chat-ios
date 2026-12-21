@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UserNotifications
 
 /// Configurações (account.settings): Perfil, Este aparelho, Conta.
 /// ponytail: the Agents and Agents na nuvem sections come with their epic (7).
@@ -10,6 +11,8 @@ struct SettingsView: View {
     let me: Me
     /// The Você tab: no stack of its own (the home's is over it) and nothing to close.
     var inTab = false
+    /// The Você tab's places over the settings (the old home header's ⋯: Seus agents, the guide, archived rooms...).
+    var places: AnyView?
     let onChange: () async -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -19,8 +22,6 @@ struct SettingsView: View {
     @State private var name = ""
     @State private var handle = ""
     @State private var isPublic = false
-    @State private var readReceipts = true
-    @State private var messageVia = false
     @State private var faceID = false
     @State private var logins: [Login] = []
     @State private var photo: PhotosPickerItem?
@@ -40,6 +41,7 @@ struct SettingsView: View {
 
     private var form: some View {
         Form {
+            if let places { places }
             profileSection
             AgentsSettings(api: api)
             CloudSettings(api: api, status: $status, error: $error)
@@ -121,6 +123,7 @@ struct SettingsView: View {
                 LabeledContent("Idioma", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "pt") ?? "")
             }
             .accessibilityIdentifier(A11y.Account.language)
+            NotificationsRow()
             Toggle("Som de mensagem nova", isOn: $sound).accessibilityIdentifier(A11y.Account.sound)
             Toggle("Exigir Face ID ao abrir", isOn: Binding(get: { faceID }, set: { on in
                 Task {
@@ -161,19 +164,9 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         Section {
+            AutoApproveSetting(api: api, on: me.auto_approve != false)
             LabeledContent("Email", value: me.email)
-            Toggle("Confirmação de leitura", isOn: $readReceipts)
-                .onChange(of: readReceipts) { old, new in
-                    guard old != new else { return }
-                    Task { await save { readReceipts = try await api.setReadReceipts(new) } }
-                }
-                .accessibilityIdentifier(A11y.Account.readReceipts)
-            Toggle("Mostrar de onde envio minhas mensagens", isOn: $messageVia)
-                .onChange(of: messageVia) { old, new in
-                    guard old != new else { return }
-                    Task { await save { messageVia = try await api.setMessageVia(new) } }
-                }
-                .accessibilityIdentifier(A11y.Account.messageVia)
+                .accessibilityIdentifier(A11y.Account.email)
             DisclosureGroup("Como você entra") {
                 if logins.isEmpty { Text("Carregando…").foregroundStyle(Theme.mutedForeground) }
                 ForEach(logins) { login in
@@ -185,15 +178,11 @@ struct SettingsView: View {
             .accessibilityIdentifier(A11y.Account.logins)
         } header: {
             Text("Conta")
-        } footer: {
-            Text("Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.")
         }
     }
 
     private func load() async {
         name = me.name ?? ""
-        readReceipts = me.read_receipts ?? true
-        messageVia = me.showsMessageVia
         faceID = lock.enabled
         if HomeModel.usesSampleData {
             handle = "gui"
@@ -346,5 +335,87 @@ struct CloudSettings: View {
             }
         }
         .task { connected = HomeModel.usesSampleData ? false : ((try? await api.freestyleConnected()) ?? false) }
+    }
+}
+
+/// Settings → Conta: "Aprovar tudo" (web account/AutoApproveSetting.svelte), on by default (only an explicit off is
+/// stored). On, the server approves every permission question of all your agents. The switch goes back when the save
+/// fails.
+struct AutoApproveSetting: View {
+    let api: ChatAPI
+    @State private var on: Bool
+    @State private var busy = false
+    @State private var failed = false
+
+    init(api: ChatAPI, on: Bool) {
+        self.api = api
+        _on = State(initialValue: on)
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { on }, set: { wanted in Task { await set(wanted) } })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Aprovar tudo")
+                Text("Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                if failed {
+                    Text("Não deu para salvar. Tente de novo.")
+                        .font(.caption).foregroundStyle(Theme.destructive)
+                }
+            }
+        }
+        .disabled(busy)
+        .accessibilityIdentifier(A11y.Account.autoApprove)
+    }
+
+    private func set(_ wanted: Bool) async {
+        let before = on
+        on = wanted
+        busy = true
+        failed = false
+        defer { busy = false }
+        if HomeModel.usesSampleData { return }
+        if let saved = try? await api.setAutoApprove(wanted) { on = saved } else {
+            on = before
+            failed = true
+        }
+    }
+}
+
+/// "Este aparelho" → Notificações (web notifications/DeviceAlerts.svelte): what iOS lets this app do. Blocked, it says
+/// so and "Como permitir" opens the app's notification settings (web `denied`, `howAllow`).
+struct NotificationsRow: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var status: UNAuthorizationStatus?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Notificações")
+            switch status {
+            case .denied?:
+                Text("Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                Button("Como permitir") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .font(.caption.weight(.medium))
+                .accessibilityIdentifier(A11y.Account.notificationsAllow)
+            case .notDetermined?:
+                Text("Receba avisos neste aparelho quando falarem com você.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                Button("Ativar") { Task { _ = await AppBadge.request(); await read() } }
+                    .font(.caption.weight(.medium))
+            default:
+                Text("Receba avisos neste aparelho quando falarem com você.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Account.notifications)
+        .task(id: phase) { await read() }
+    }
+
+    private func read() async {
+        status = HomeModel.usesSampleData ? .authorized : await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }

@@ -8,6 +8,7 @@ enum A11y {
         static let title = "auth.title"
         static let signIn = "auth.signIn"
         static let error = "auth.error"
+        static let sessionEnded = "auth.sessionEnded"
     }
 
     /// Home: your rooms.
@@ -24,6 +25,18 @@ enum A11y {
         static let folderSave = "home.folder.save"
         static let folderSettings = "home.folder.settings"
         static let folderRead = "home.folder.read"
+        static let folderRename = "home.folder.rename"
+        static let folderDelete = "home.folder.delete"
+        static let folderNameCancel = "home.folder.nameCancel"
+        static func folderMore(_ id: String) -> String { "home.folder.more.\(id)" }
+        /// "<Nome> excluída · Desfazer" and its button.
+        static let folderDeleted = "home.folder.deleted"
+        static let folderUndo = "home.folder.undo"
+        static let reorder = "home.reorder"
+        /// The room menu's "Mover para pasta" and its sheet's Cancelar.
+        static let move = "home.move"
+        static let moveCancel = "home.move.cancel"
+        static let noFolders = "home.move.noFolders"
         static let moveUp = "home.move.up"
         static let moveDown = "home.move.down"
         static let moveNewFolder = "home.move.newFolder"
@@ -38,15 +51,32 @@ enum A11y {
         static let loading = "home.loading"
         static let empty = "home.empty"
         static let error = "home.error"
-        static let account = "home.account"
         static let agents = "home.agents"
         static let signOut = "home.signOut"
         static let search = "home.search"
+        static func searchRecent(_ room: String, _ thread: String) -> String { "home.searchRecent.\(room).\(thread)" }
         static let plus = "home.plus"
         static let newRoom = "home.newRoom"
         static let newRoomText = "home.newRoomText"
         static let newRoomCreate = "home.newRoomCreate"
         static let newMessage = "home.newMessage"
+        /// "Novo comunicado" on the floating +, and its sheet (web broadcasts/BroadcastComposer).
+        static let newBroadcast = "home.newBroadcast"
+        /// "Comunicado para a sala" in a room's menu.
+        static let roomBroadcast = "home.roomBroadcast"
+        static let broadcastComposer = "home.broadcast"
+        static let broadcastSearch = "home.broadcast.search"
+        static let broadcastChips = "home.broadcast.chips"
+        static let broadcastCount = "home.broadcast.count"
+        static let broadcastExcluded = "home.broadcast.excluded"
+        static let broadcastNext = "home.broadcast.next"
+        static let broadcastTitle = "home.broadcast.title"
+        static let broadcastBody = "home.broadcast.body"
+        static let broadcastMode = "home.broadcast.mode"
+        static let broadcastDue = "home.broadcast.due"
+        static let broadcastSend = "home.broadcast.send"
+        static let broadcastUndo = "home.broadcast.undo"
+        static func broadcastAddPerson(_ email: String) -> String { "home.broadcast.add.\(email)" }
         static let newMessageSearch = "home.newMessageSearch"
         static let writeTo = "home.writeTo"
         static let requestSent = "home.requestSent"
@@ -70,7 +100,7 @@ enum A11y {
         static let archive = "home.archive"
         static let leave = "home.leave"
         static let confirmLeave = "home.confirmLeave"
-        static let centerCount = "home.centerCount"
+        static let confirmArchive = "home.confirmArchive"
         static let userCenter = "home.userCenter"
         static func preview(_ id: String) -> String { "home.preview.\(id)" }
         static func waits(_ id: String) -> String { "home.waits.\(id)" }
@@ -86,7 +116,18 @@ enum A11y {
         static func join(_ id: String) -> String { "home.join.\(id)" }
         static func searchThread(_ id: String) -> String { "home.searchThread.\(id)" }
         static func searchMessage(_ id: Int) -> String { "home.searchMessage.\(id)" }
+        /// A pasted link's row on top of the search (navigation.search-paste-link).
+        static let searchLink = "home.searchLink"
         static func invite(_ id: String) -> String { "home.invite.\(id)" }
+        /// The home's notices under the search (web #1484): Entrar and ✕ on an invite, a company room's card and Entrar,
+        /// "Ver todos (N)" and "Salas da empresa · Ver todas (N)".
+        static let notices = "home.notices"
+        static func inviteJoin(_ id: String) -> String { "home.inviteJoin.\(id)" }
+        static func inviteDecline(_ id: String) -> String { "home.inviteDecline.\(id)" }
+        static func companyCard(_ id: String) -> String { "home.companyCard.\(id)" }
+        static func companyJoin(_ id: String) -> String { "home.companyJoin.\(id)" }
+        static let noticesMore = "home.noticesMore"
+        static let companyMore = "home.companyMore"
         static func chip(_ id: String) -> String { "home.chip.\(id)" }
         /// A folder as a filter chip (WhatsApp's lists).
         static func folderChip(_ id: String) -> String { "home.chip.folder.\(id)" }
@@ -113,6 +154,9 @@ enum A11y {
         static let list = "inbox.list"
         static let empty = "inbox.empty"
         static let more = "inbox.more"
+        static let dismiss = "inbox.dismiss"
+        static let copyLink = "inbox.copyLink"
+        static let markDone = "inbox.markDone"
         static func item(_ id: String) -> String { "inbox.item.\(id)" }
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }
@@ -123,8 +167,13 @@ enum A11y {
         static let headline = "brief.headline"
         static func need(_ key: String) -> String { "brief.need.\(key)" }
         static let moreNeeds = "brief.moreNeeds"
-        static let proofs = "brief.proofs"
-        static func proof(_ key: String) -> String { "brief.proof.\(key)" }
+        /// "Parecem concluídas", one row per thread (inbox.done-one-by-one).
+        static let doneList = "brief.doneList"
+        static func done(_ key: String) -> String { "brief.done.\(key)" }
+        static func doneConclude(_ key: String) -> String { "brief.done.conclude.\(key)" }
+        static func doneKeep(_ key: String) -> String { "brief.done.keep.\(key)" }
+        static func doneReceipt(_ key: String) -> String { "brief.done.receipt.\(key)" }
+        /// "Concluir todas (N)".
         static let conclude = "brief.conclude"
         static func stuck(_ key: String) -> String { "brief.stuck.\(key)" }
         static func remind(_ key: String) -> String { "brief.remind.\(key)" }
@@ -138,6 +187,9 @@ enum A11y {
         static let triageSnooze = "brief.triage.snooze"
         static let triageReply = "brief.triage.reply"
         static let triageNext = "brief.triage.next"
+        static let triageKeep = "brief.triage.keep"
+        static let triageOpen = "brief.triage.open"
+        static let triageProof = "brief.triage.proof"
         static let triageStop = "brief.triage.stop"
         static let receipts = "brief.receipts"
         static func receipt(_ key: String) -> String { "brief.receipt.\(key)" }
@@ -146,8 +198,6 @@ enum A11y {
         static let undo = "brief.undo"
         static let undoButton = "brief.undoButton"
         static let error = "brief.error"
-        /// Outside the Inbox: "N precisam de você · Abrir Inbox".
-        static let shortcut = "brief.inboxShortcut"
     }
 
     enum Onboarding {
@@ -167,7 +217,6 @@ enum A11y {
         static let usage = "account.usage"
         static let limits = "account.limits"
         static let settings = "account.settings"
-        static let open = "account.open"
         static let done = "account.done"
         static let status = "account.status"
         static let photo = "account.photo"
@@ -178,8 +227,10 @@ enum A11y {
         static let language = "account.language"
         static let faceID = "account.faceID"
         static let sound = "account.sound"
-        static let readReceipts = "account.readReceipts"
-        static let messageVia = "account.messageVia"
+        static let email = "account.email"
+        static let autoApprove = "account.autoApprove"
+        static let notifications = "account.notifications"
+        static let notificationsAllow = "account.notificationsAllow"
         static let logins = "account.logins"
         static let profile = "account.profile"
         static let unlock = "account.unlock"
@@ -195,8 +246,27 @@ enum A11y {
         static let missing = "gate.missing"
     }
 
+    /// composer.agent-ask (ComposerAsks.swift): your Claude's ask in the composer's place.
+    enum ComposerAsk {
+        static let card = "composerAsk.card"
+        static let close = "composerAsk.close"
+        static let other = "composerAsk.other"
+        static let count = "composerAsk.count"
+        static let pill = "composerAsk.pill"
+        static let previous = "composerAsk.previous"
+        static let next = "composerAsk.next"
+        static let reviewTab = "composerAsk.reviewTab"
+        static let sendAll = "composerAsk.sendAll"
+        static let confirm = "composerAsk.confirm"
+        static let inputCode = "composerAsk.input.code"
+        static let inputFields = "composerAsk.input.fields"
+        static func inputField(_ index: Int) -> String { "composerAsk.input.field.\(index)" }
+        static func tab(_ id: Int) -> String { "composerAsk.tab.\(id)" }
+        static func reviewItem(_ id: Int) -> String { "composerAsk.reviewItem.\(id)" }
+        static func option(_ i: Int) -> String { "composerAsk.option.\(i)" }
+    }
+
     enum Interactive {
-        static let confirm = "interactive.confirm"
         static let history = "interactive.history"
         static let pollQuestion = "interactive.pollQuestion"
         static let pollPost = "interactive.pollPost"
@@ -210,6 +280,7 @@ enum A11y {
         static func card(_ id: Int) -> String { "interactive.card.\(id)" }
         static func chart(_ id: Int) -> String { "interactive.chart.\(id)" }
         static func button(_ id: Int, _ label: String) -> String { "interactive.button.\(id).\(label)" }
+        static func seen(_ email: String) -> String { "interactive.seen.\(email)" }
         static func footer(_ id: Int) -> String { "interactive.footer.\(id)" }
         static func embed(_ id: String) -> String { "interactive.embed.\(id)" }
         static func pollOption(_ i: Int) -> String { "interactive.pollOption.\(i)" }
@@ -244,6 +315,9 @@ enum A11y {
         static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
         static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
         static func dismiss(_ id: Int) -> String { "agents.dismiss.\(id)" }
+        /// system.unconfirmed: the queue's unconfirmed dismiss and its "Conferi o estado atual".
+        static let unconfirmed = "agents.queue.unconfirmed"
+        static let reviewed = "agents.queue.reviewed"
         static func revoke(_ id: String) -> String { "agents.revoke.\(id)" }
     }
 
@@ -265,6 +339,7 @@ enum A11y {
         static let reload = "apps.reload"
         static let expand = "apps.expand"
         static let closeFull = "apps.closeFull"
+        static let closeDocument = "apps.closeDocument"
         static let connect = "apps.connect"
         static let connectSave = "apps.connectSave"
         static let url = "apps.url"
@@ -273,6 +348,13 @@ enum A11y {
         static func app(_ cid: String, _ tool: String) -> String { "apps.app.\(cid).\(tool)" }
         static func signin(_ cid: String) -> String { "apps.signin.\(cid)" }
         static func remove(_ cid: String) -> String { "apps.remove.\(cid)" }
+
+        static let shareClose = "apps.share.close"
+        static let shareCopy = "apps.share.copy"
+        static let sharePublish = "apps.share.publish"
+        static let shareRetry = "apps.share.retry"
+        static let shareRevoke = "apps.share.revoke"
+        static func share(_ file: String, placement: String) -> String { "apps.share.\(placement).\(file)" }
     }
 
     enum Files {
@@ -282,6 +364,8 @@ enum A11y {
         static let pinURL = "files.pinURL"
         static let pinSave = "files.pinSave"
         static let text = "files.text"
+        static let sourceToggle = "files.sourceToggle"
+        static let close = "files.close"
         static func tab(_ id: String) -> String { "files.tab.\(id)" }
         static func folder(_ name: String) -> String { "files.folder.\(name)" }
         static func versions(_ name: String) -> String { "files.versions.\(name)" }
@@ -318,6 +402,16 @@ enum A11y {
     }
 
     /// The room's panes.
+    /// A room's thread's foot bar (web `data-phone-thread-bar`): Doc · Apps · Chat · Busca · Mais. Doc, Busca and Mais
+    /// keep the top bar's ids (Pane.doc, Pane.open("search"), Pane.more), as the web keeps its data attributes.
+    enum ThreadBar {
+        static let bar = "threadBar"
+        static let threads = "threadBar.threads"
+        static let chat = "threadBar.chat"
+        static let link = "threadBar.link"
+        static let call = "threadBar.call"
+    }
+
     enum Pane {
         static let doc = "pane.open.doc"
         static let people = "pane.open.people"
@@ -357,6 +451,7 @@ enum A11y {
     /// Calls (call.*).
     enum Call {
         static let start = "call.start"
+        static let startPlain = "call.startPlain"
         static let join = "call.join"
         static let stage = "call.stage"
         static let minimize = "call.minimize"
@@ -374,11 +469,25 @@ enum A11y {
         static func silence(_ email: String) -> String { "call.silence.\(email)" }
         static func silenced(_ email: String) -> String { "call.silenced.\(email)" }
         static func line(_ id: Int) -> String { "call.line.\(id)" }
+        static func ringing(_ id: Int) -> String { "call.ringing.\(id)" }
+        static func lineDecline(_ id: Int) -> String { "call.line.decline.\(id)" }
+        static func lineAnswer(_ id: Int) -> String { "call.line.answer.\(id)" }
     }
 
     /// Inside one room.
     enum Room {
+        /// chat.unread-divider: "N mensagens não lidas" over the first unread message (web UnreadDivider.svelte).
+        static let unreadDivider = "room.unreadDivider"
+        /// chat.new-messages-pill: ↓ to the newest message, and @ to your next unread mention (web JumpToLatest.svelte).
+        static let latest = "room.latest"
+        static let mentionNext = "room.mentionNext"
+        /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
+        static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
+        /// chat.system-lines: a run of system lines' row (web SystemLine.svelte), its popover and each line in it.
+        static func systemLine(_ id: Int) -> String { "room.systemLine.\(id)" }
+        static let systemPopover = "room.systemPopover"
+        static func systemEvent(_ id: Int) -> String { "room.systemEvent.\(id)" }
         static func bubble(_ id: Int) -> String { "room.bubble.\(id)" }
         static func stamp(_ id: Int) -> String { "room.stamp.\(id)" }
         static func checksSent(_ id: Int) -> String { "room.checks.sent.\(id)" }
@@ -388,29 +497,59 @@ enum A11y {
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
         static let backToMain = "room.backToMain"
+        /// The bar's ← in the main thread ("Suas salas"), and the room's name before the thread's in a thread.
+        static let back = "room.back"
+        static let crumb = "room.crumb"
         /// dms.group: the group's faces in the bar.
         static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
         static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
         static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }
+        static func videoPlay(_ id: String) -> String { "room.video.\(id)" }
         static let artifactOpen = "room.artifact.open"
         static let welcomeNext = "room.welcome.next"
         static let welcomeBack = "room.welcome.back"
         static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
+        static let receiveOnly = "room.receiveOnly"
+        static let waitPill = "room.waitPill"
+        static let waitClose = "room.waitClose"
+        static let waitUndo = "room.waitUndo"
+        static func waitCard(_ ref: String) -> String { "room.waitCard.\(ref)" }
+        static func waitAction(_ i: Int) -> String { "room.waitAction.\(i)" }
+        /// inbox.agent-off-composer: the bar in the Inbox composer's place, and its Ligar.
+        static let agentOff = "room.agentOff"
+        static let agentOn = "room.agentOn"
+        /// inbox.chat-room: chat's marks in the Inbox, "Aviso oficial" and "só você vê".
+        static func chatNotice(_ id: Int) -> String { "room.chatNotice.\(id)" }
+        static func chatPrivate(_ id: Int) -> String { "room.chatPrivate.\(id)" }
         static let send = "room.send"
         static let sendError = "room.sendError"
         static let offline = "room.offline"
         static let presence = "room.presence"
         static let title = "room.title"
+        /// A room's thread: the room's icon in the top bar, the link to its threads list (web RoomCrumbLink).
+        static let threadsLink = "room.threadsLink"
         static let threads = "room.threads"
         static let threadLink = "room.threadLink"
         static let copyThreadLink = "room.copyThreadLink"
         static let threadDoneMenu = "room.threadDoneMenu"
+        /// A broadcast's thread (Broadcast.swift): its card at the top, its Feito/Ciente button and the done line.
+        static let broadcastCard = "room.broadcast.card"
+        static let broadcastDone = "room.broadcast.done"
+        /// "Marcar como feito" / "Ciente" on a broadcast's thread card in the DM (web data-thread-card-done).
+        static func broadcastCardDone(_ id: String) -> String { "room.broadcast.card-done.\(id)" }
+        static let broadcastEnd = "room.broadcast.end"
         static let threadTabs = "room.threadTabs"
+        /// The phone's threads panel (web #1481) and its list's foot, which loads the next page.
+        static let threadsPanel = "room.threadsPanel"
+        static let threadsMore = "room.threadsMore"
+        /// The panel's ←: back to the chat.
+        static let closeThreads = "room.closeThreads"
         static let older = "room.older"
         static let replyBar = "room.replyBar"
-        static let unconfirmed = "room.unconfirmed"
+        static let unsent = "room.unsent"
+        static let discardUnsent = "room.discardUnsent"
         static let actionReply = "room.action.reply"
         static let actionCopyText = "room.action.copyText"
         static let actionCopyLink = "room.action.copyLink"
@@ -436,8 +575,24 @@ enum A11y {
         static let lost = "room.lost"
         static let start = "room.start"
         static let notice = "room.notice"
-        static let reorder = "room.reorder"
+        /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
+        static let noticeUndo = "room.noticeUndo"
+        static let threadsNotice = "room.threadsNotice"
+        static let threadsNoticeUndo = "room.threadsNoticeUndo"
+        /// room-sidebar.kill-thread: "Deletar thread" in a row's long press, and in the open thread's ⋮.
+        static func killThread(_ epic: String) -> String { "room.killThread.\(epic)" }
+        static let killThreadMenu = "room.killThreadMenu"
+        /// room-shell.rename-thread: the ⋮ item, and the dialog's field and Salvar.
+        static let renameThread = "room.renameThread"
+        static let renameField = "room.renameField"
+        static let renameSave = "room.renameSave"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
+        /// A thread card's long press (web ThreadCards ThreadMenu): the link, "Não tenho interesse", "Matar thread".
+        static func threadCardCopyLink(_ epic: String) -> String { "room.threadCardCopyLink.\(epic)" }
+        static func threadCardDismiss(_ epic: String) -> String { "room.threadCardDismiss.\(epic)" }
+        static func threadCardKill(_ epic: String) -> String { "room.threadCardKill.\(epic)" }
+        /// The thread list's long-press "Não tenho interesse" (web ThreadMenu `data-thread-menu-dismiss`).
+        static func threadDismiss(_ epic: String) -> String { "room.threadDismiss.\(epic)" }
         static func threadWaits(_ epic: String) -> String { "room.threadWaits.\(epic)" }
         static func threadDone(_ epic: String) -> String { "room.threadDone.\(epic)" }
         /// The thread list's long-press "Copiar link da thread" (the room's 🔗 chip, `threadLink`, has the same label).
@@ -446,7 +601,6 @@ enum A11y {
         static let suggestionAccept = "room.suggestionAccept"
         static let suggestionDismiss = "room.suggestionDismiss"
         static let resend = "room.resend"
-        static let checked = "room.checked"
         static let typing = "room.typing"
         static func thread(_ id: String) -> String { "room.thread.\(id)" }
         static func message(_ id: Int) -> String { "room.message.\(id)" }

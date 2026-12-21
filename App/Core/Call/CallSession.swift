@@ -75,14 +75,14 @@ final class CallSession {
 
     // MARK: Join and leave
 
-    func join() async {
+    func join(record: Bool = true) async {
         guard phase == .idle else { return }
         phase = .joining
         guard await AVAudioApplication.requestRecordPermission() else {
             return await end(error: String(localized: "Permita o microfone em Ajustes pra entrar na chamada."))
         }
         do {
-            let session = try await api.callJoin(room, thread: thread)
+            let session = try await api.callJoin(room, thread: thread, record: record)
             self.session = session
             let config = RTCConfiguration()
             config.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])]

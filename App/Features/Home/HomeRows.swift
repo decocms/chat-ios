@@ -7,6 +7,7 @@ struct RoomRow: View {
     let model: HomeModel
 
     private var hasNews: Bool { book.unread != .none }
+    private var waits: Int { model.me?.unreadForYou(in: book.id) ?? 0 }
     private var busy: Bool { (book.busyUntil ?? 0) > Date().timeIntervalSince1970 * 1000 }
 
     /// You wrote the line the row shows (not your agent, and nothing else replaces it).
@@ -21,7 +22,9 @@ struct RoomRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
-                        .font(.body.weight(.semibold))
+                        // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts): the row's
+                        // red number or news, never a wait alone (HomeModel.roomUnread, decocms/chat#1517).
+                        .font(.body.weight(model.roomUnread(book) ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -68,7 +71,10 @@ struct RoomRow: View {
     }
 
     @ViewBuilder private var face: some View {
-        if book.isDM, let me = model.me?.email {
+        // chat's conversation (the Inbox's row since decocms/chat #1460): chat's mark, not the "ai" member's face.
+        if book.isOfficialChat {
+            OfficialChatFace(size: 56)
+        } else if book.isDM, let me = model.me?.email {
             let peer = book.peer(me: me) ?? me
             Avatar(email: peer, name: model.title(book), photoVersion: book.peerAvatar ?? (peer == me ? model.me?.avatar : nil), size: 56)
                 .overlay(alignment: .bottomTrailing) {
@@ -89,7 +95,6 @@ struct RoomRow: View {
 
     /// inbox.wait-badges: the red number of conversations unread for you, on the face (web WaitBadge).
     @ViewBuilder private var waitBadge: some View {
-        let waits = model.me?.unreadForYou(in: book.id) ?? 0
         if waits > 0 {
             CountBadge(count: waits)
                 .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
@@ -99,7 +104,7 @@ struct RoomRow: View {
     }
 
     /// The end of the row (web ChatRowEnd): "@" when someone asks you here,
-    /// then the unread count, a dot when only agents wrote.
+    /// then the unread count; nothing when only agents wrote (the title is bold).
     @ViewBuilder private var marks: some View {
         if (model.me?.waits ?? []).contains(where: { $0.book_id == book.id && $0.ref.hasPrefix("m") }) {
             Text("@").font(.footnote.weight(.bold))
@@ -108,19 +113,24 @@ struct RoomRow: View {
                 .background(Circle().fill(Theme.unread))
                 .accessibilityLabel("Menciona você")
         }
-        switch book.unread {
-        case .none: EmptyView()
-        case let .human(count):
+        if case let .human(count) = book.unread {
             Text(verbatim: count > 99 ? "99+" : "\(count)")
                 .font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Theme.background)
                 .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                 .background(Capsule().fill(Theme.unread))
                 .accessibilityIdentifier(A11y.Home.unread(book.id))
-        case .agent:
-            Circle().fill(Theme.unread).frame(width: 10, height: 10).padding(5)
-                .accessibilityIdentifier(A11y.Home.unread(book.id))
         }
+    }
+
+    /// A thread row's time, the same in every list of threads (web room-sidebar/inbox.ts `rowAgo`, decocms/chat#1524):
+    /// "agora", "5 min", "3 h", "2 d", rounded; no clock, no "Ontem", no date. `ms` is the wire's milliseconds.
+    static func ago(_ ms: Double, now: Date = Date()) -> String {
+        let minutes = ((now.timeIntervalSince1970 * 1000 - ms) / 60_000).rounded()
+        if minutes < 1 { return String(localized: "agora") }
+        if minutes < 60 { return "\(Int(minutes)) min" }
+        if minutes < 1440 { return "\(Int((minutes / 60).rounded())) h" }
+        return "\(Int((minutes / 1440).rounded())) d"
     }
 
     /// WhatsApp-style: the hour today, "Ontem", the weekday this week, else the date.
@@ -265,50 +275,28 @@ struct SearchSections: View {
     }
 }
 
-/// The phone's user center (user-center.box): your agent's state, while it isn't connected. Its questions are not here:
-/// they are one line, InboxShortcut, that opens the Inbox (decocms/chat#1355, "Tira os repetidos").
+/// The phone's user center (user-center.box): your agent's state. No agent's question here (user-center.agent-ask): as on
+/// the web's phone (HomePanel.svelte, Gimenes df22340d msg 3484), the bar's Inbox tab carries that number and opens the
+/// Inbox, where it is answered; it also waits in its room's composer.
 struct UserCenterBox: View {
     let model: HomeModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("✻").foregroundStyle(Theme.brandGreenText)
-            Text("Seu agent").font(.subheadline.weight(.semibold))
-            Spacer()
-            switch model.agentConnected {
-            case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
-            case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
-            case nil: EmptyView()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("✻").foregroundStyle(Theme.brandGreenText)
+                Text("Seu agent").font(.subheadline.weight(.semibold))
+                Spacer()
+                switch model.agentConnected {
+                case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
+                case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
+                case nil: EmptyView()
+                }
             }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.muted))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Home.userCenter)
-    }
-}
-
-/// Outside the Inbox: your agents' questions as one quiet line, "2 precisam de você · Abrir Inbox" (web InboxShortcut).
-/// It answers nothing itself; a tap opens the Inbox.
-struct InboxShortcut: View {
-    let count: Int
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 6) {
-                Circle().fill(Theme.destructive).frame(width: 6, height: 6)
-                Text(count == 1 ? String(localized: "1 precisa de você") : String(localized: "\(count) precisam de você"))
-                    .foregroundStyle(Theme.mutedForeground).fixedSize()
-                Text(verbatim: "·").foregroundStyle(Theme.mutedForeground)
-                Text("Abrir Inbox").fontWeight(.medium).foregroundStyle(Theme.foreground).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.footnote)
-            .frame(minHeight: 36)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(A11y.Brief.shortcut)
     }
 }

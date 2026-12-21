@@ -6,6 +6,8 @@ struct ChatAPI {
     let origin: URL
     let token: () async throws -> String
     var session: URLSession = ChatOAuth.makeSession()
+    /// session.expiry: a 401 of an `/api/` route goes to SessionGate. Off only for the gate's own /api/me read.
+    var gated = true
 
     // MARK: Account
 
@@ -33,20 +35,15 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/avatar", body: jpeg, contentType: "image/jpeg") as Result).avatar
     }
 
-    func setReadReceipts(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/read-receipts", json: ["on": on]) as Result).on
-    }
-
-    /// "Mostrar de onde envio minhas mensagens": from now on your messages keep the app they were sent from.
-    func setMessageVia(_ on: Bool) async throws -> Bool {
-        struct Result: Decodable { let on: Bool }
-        return try await (send("POST", "/api/me/message-via", json: ["on": on]) as Result).on
-    }
-
     func setHandle(_ handle: String) async throws -> String {
         struct Result: Decodable { let handle: String }
         return try await (send("POST", "/api/me/handle", json: ["handle": handle]) as Result).handle
+    }
+
+    /// "Aprovar tudo" (POST /api/me/auto-approve, web account/AutoApproveSetting.svelte): the saved value.
+    func setAutoApprove(_ on: Bool) async throws -> Bool {
+        struct Result: Decodable { let on: Bool }
+        return try await (send("POST", "/api/me/auto-approve", json: ["on": on]) as Result).on
     }
 
     func setProfilePublic(_ on: Bool) async throws -> ProfileSettings {
@@ -68,6 +65,17 @@ struct ChatAPI {
     /// Where you stand with a room from its link (`/auth/room/:id`).
     func access(_ roomID: String) async throws -> RoomAccess { try await get("/auth/room/\(roomID)") }
 
+    /// rich-text.app-links: where a link to this app goes, for its chip (GET /api/books/:id/link, web
+    /// rich-text/linkResolver.ts). `private` for a room you're not in, or one that doesn't exist.
+    func link(_ link: RoomLink) async throws -> LinkResolution {
+        let id = link.roomID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? link.roomID
+        var query = URLComponents()
+        query.queryItems = [link.thread.map { URLQueryItem(name: "t", value: $0) },
+                            link.message.map { URLQueryItem(name: "m", value: String($0)) }].compactMap { $0 }
+        let search = query.queryItems?.isEmpty == false ? query.percentEncodedQuery.map { "?\($0)" } ?? "" : ""
+        return try await get("/api/books/\(id)/link" + search)
+    }
+
     func requestAccess(_ roomID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(roomID)/request", json: [:])
     }
@@ -79,8 +87,12 @@ struct ChatAPI {
     // MARK: Home, inbox, rooms
 
     /// The open threads that are for you, newest first, a page at a time (shared/schemas.ts InboxThreadsResult).
-    func inboxThreads(limit: Int, cursor: String? = nil) async throws -> InboxPage {
-        try await get("/api/inbox/threads?limit=\(limit)" + (cursor.map { "&cursor=\($0)" } ?? ""))
+    /// `room`: one room's threads only (web home/api.ts `inboxThreads` `room`, src/api.ts), its "Pra você" tab.
+    func inboxThreads(limit: Int, cursor: String? = nil, room: String? = nil) async throws -> InboxPage {
+        var path = "/api/inbox/threads?limit=\(limit)"
+        if let cursor { path += "&cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor)" }
+        if let room { path += "&room=\(room.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? room)" }
+        return try await get(path)
     }
 
     /// `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention).
@@ -98,12 +110,6 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/waits/resolve-many", json: ["items": body])
     }
 
-    /// "Marcar como feita" on an open thread from the Inbox (decocms/chat src/api.ts, POST /api/books/:id/threads/:epic/done).
-    func threadDone(_ bookID: String, epic: String) async throws {
-        let epic = epic.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? epic
-        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
-    }
-
     /// "Adiar" in the Inbox summary: the row comes back after `until` (POST /api/smart-inbox/snooze, decocms/chat#1355).
     func smartSnooze(_ bookID: String, thread: String, until: Date) async throws {
         let _: Ignored = try await send("POST", "/api/smart-inbox/snooze",
@@ -111,12 +117,39 @@ struct ChatAPI {
                                                "until": Int((until.timeIntervalSince1970 * 1000).rounded())])
     }
 
+    /// "Não fechar" / "Manter aberta" in the Inbox summary: the thread is not offered as done again until it has a newer
+    /// line (POST /api/smart-inbox/keep, decocms/chat#1379).
+    func smartKeep(_ bookID: String, thread: String) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
+    }
+
+    /// "Marcar como feita" on an open thread from the Inbox (web home/api.ts `threadDone`, POST
+    /// /api/books/:id/threads/:epic/done): the thread is done, as from its own bar.
+    func threadDone(_ bookID: String, _ epic: String) async throws {
+        let epic = epic.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? epic
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
+    }
+
+    /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
+    /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
+    /// 75 s, but the room reads nothing for you.
+    func roomHere(_ bookID: String, thread: String, visible: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.here",
+            "params": ["room": bookID, "thread": thread, "here": true, "visible": visible],
+        ])
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
 
-    func setArchived(_ bookID: String, _ archived: Bool) async throws {
-        let _: Ignored = try await send("POST", "/api/books/\(bookID)/archive", json: ["archived": archived])
+    /// `scope` as the web's home/api.ts `archive`: "room" archives for everyone, "me" only for you (shared/roomArchive.ts);
+    /// none is the server's default (a restore, an old archive).
+    func setArchived(_ bookID: String, _ archived: Bool, scope: ArchiveScope? = nil) async throws {
+        var json: [String: Any] = ["archived": archived]
+        if let scope { json["scope"] = scope.rawValue }
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/archive", json: json)
     }
 
     func leave(_ bookID: String) async throws {
@@ -164,6 +197,44 @@ struct ChatAPI {
         try await send("POST", "/api/groups", json: ["emails": emails])
     }
 
+    // MARK: Broadcasts ("Novo comunicado", decocms/chat web/features/broadcasts/api.ts)
+
+    /// GET /api/broadcasts/domains: your own company's domains (the domain chips); empty on a free provider. It is also
+    /// the screen's open event on the server.
+    /// Also the screen's open event on the server; `from` says which entry opened it ("room": a room's menu).
+    func broadcastDomains(from: String? = nil) async throws -> [String] {
+        struct Result: Decodable { let domains: [String] }
+        return try await (get("/api/broadcasts/domains" + (from.map { "?from=\($0)" } ?? "")) as Result).domains
+    }
+
+    /// GET /api/broadcasts/people?q=: people you can DM whose name, handle or email has `q`, past the 200 of /api/me.
+    func broadcastPeople(_ query: String) async throws -> [Me.Person] {
+        struct Result: Decodable { let people: [Me.Person] }
+        let q = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query
+        return try await (get("/api/broadcasts/people?q=\(q)") as Result).people
+    }
+
+    /// POST /api/broadcasts/preview: the audience resolved by the server (count, people and who is left out).
+    func broadcastPreview(_ audience: BroadcastAudience) async throws -> BroadcastPreview {
+        try await send("POST", "/api/broadcasts/preview", json: ["audience": audience.json])
+    }
+
+    /// POST /api/broadcasts. `clientID` is the draft's: a retry with it gets the first broadcast.
+    func sendBroadcast(clientID: String, title: String, body: String, mode: String, due: String?,
+                       audience: BroadcastAudience) async throws -> BroadcastCreated {
+        try await send("POST", "/api/broadcasts", json: [
+            "client_id": clientID, "title": title, "body": body, "mode": mode,
+            "due": due ?? NSNull(), "audience": audience.json,
+        ])
+    }
+
+    /// GET /api/broadcasts/:id: where its thread in your smart Inbox is (nil while it has none).
+    func broadcastTracker(_ id: String) async throws -> BroadcastTracker? {
+        struct Summary: Decodable { let tracker: BroadcastTracker? }
+        struct Result: Decodable { let broadcast: Summary }
+        return try await (get("/api/broadcasts/\(id)") as Result).broadcast.tracker
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }
@@ -206,16 +277,8 @@ struct ChatAPI {
 
     // MARK: People (room panes)
 
-    func roomAgents(_ bookID: String) async throws -> [RoomAgent] {
-        struct Result: Decodable { let agents: [RoomAgent] }
-        return try await (get("/api/books/\(bookID)/agents") as Result).agents
-    }
-
-    /// The room's agents' picture versions by agent id (the roster of GET /api/books/:id/agents, removed ones too, so
-    /// their old messages keep their face). No version: no picture.
-    func agentAvatars(_ bookID: String) async throws -> [String: Double] {
-        try await (get("/api/books/\(bookID)/agents") as AgentRoster).avatars
-    }
+    /// GET /api/books/:id/agents as it came, for RoomAgentsReads to share one read among its views.
+    func roomAgentsBody(_ bookID: String) async throws -> Data { try await raw("GET", "/api/books/\(bookID)/agents") }
 
     func invite(_ bookID: String, email: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/members", json: ["email": email])
@@ -254,8 +317,7 @@ struct ChatAPI {
         request.httpBody = data
         request.setValue(type, forHTTPHeaderField: "content-type")
         request.setValue(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (body, response) = try await session.data(for: request)
+        let (body, response) = try await authorized(request, path: request.url?.path ?? "")
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)"
             throw APIError(status: http.statusCode, message: message)
@@ -271,8 +333,7 @@ struct ChatAPI {
         request.httpBody = Data(text.utf8)
         request.setValue("text/markdown", forHTTPHeaderField: "content-type")
         request.setValue("reminders/\(name).md".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name, forHTTPHeaderField: "x-filename")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (body, response) = try await session.data(for: request)
+        let (body, response) = try await authorized(request, path: request.url?.path ?? "")
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             throw APIError(status: http.statusCode, message: (try? JSONDecoder().decode(ErrorBody.self, from: body))?.error ?? "HTTP \(http.statusCode)")
         }
@@ -281,12 +342,77 @@ struct ChatAPI {
         return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
     }
 
+    static let audioLimit = 25 * 1024 * 1024
+    static func validAppFileID(_ id: String) -> Bool {
+        id.utf8.count == 16 && id.utf8.allSatisfy { (48 ... 57).contains($0) || (97 ... 102).contains($0) }
+    }
+
+    static func appAudioType(_ response: HTTPURLResponse) throws -> String {
+        guard (200 ..< 300).contains(response.statusCode),
+              let type = response.mimeType?.lowercased(),
+              ["audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"].contains(type) else {
+            throw APIError(status: response.statusCode, message: "audio unavailable")
+        }
+        guard response.expectedContentLength <= Int64(audioLimit) else { throw APIError(status: 413, message: "file over 25 MB") }
+        return type
+    }
+
+    private final class NoAudioRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    func roomAudio(_ room: String, id: String) async throws -> (String, Data) {
+        guard Self.validAppFileID(id) else { throw APIError(status: 400, message: "invalid file_id") }
+        var request = URLRequest(url: origin.appending(path: "/api/books/\(room)/files/\(id)"), timeoutInterval: 60)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (bytes, response) = try await session.bytes(for: request, delegate: NoAudioRedirect())
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        // session.expiry: a streamed body is not retried, but its 401 still asks the gate.
+        if http.statusCode == 401, gated { _ = await SessionGate.shared.rejected() }
+        let type = try Self.appAudioType(http)
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < Self.audioLimit else { throw APIError(status: 413, message: "file over 25 MB") }
+            data.append(byte)
+        }
+        return (type, data)
+    }
+
+    /// "Renderizado | Código" chosen on a Markdown file (POST /api/books/:id/file-source, web file-viewer/api.ts
+    /// reportSourceMode): the room's `file_source_mode` event.
+    func reportSourceMode(_ bookID: String, mode: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/file-source", json: ["mode": mode])
+    }
+
     /// A room file's bytes (images, audio, the viewer).
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
 
     // MARK: Apps and MCP connections (apps.*)
+
+    /// This person's current public link for a room app, if any.
+    func appShare(_ room: String, _ file: String) async throws -> AppShareLink? {
+        struct Result: Decodable { let link: AppShareLink? }
+        var query = URLComponents()
+        query.queryItems = [URLQueryItem(name: "book", value: room), URLQueryItem(name: "fid", value: file)]
+        return try await (get("/api/share?\(query.percentEncodedQuery ?? "")") as Result).link
+    }
+
+    func publishAppShare(_ room: String, _ file: String) async throws -> AppShareLink {
+        try await send("POST", "/api/share", json: ["book": room, "fid": file])
+    }
+
+    func revokeAppShare(_ token: String) async throws {
+        guard token.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
+            throw APIError(status: 400, message: String(localized: "Link público inválido"))
+        }
+        let _: Ignored = try await send("DELETE", "/api/share/\(token)", body: nil, contentType: nil)
+    }
 
     func connections(_ bookID: String) async throws -> [Connection] {
         struct Result: Decodable { let connections: [Connection] }
@@ -339,8 +465,6 @@ struct ChatAPI {
 
     // MARK: Agents (agents.*)
 
-    func agentsRoom(_ bookID: String) async throws -> AgentsRoom { try await get("/api/books/\(bookID)/agents") }
-
     /// The Inbox (decocms/chat src/smartInbox.ts): your own room, made the first time it opens. Each open also asks your
     /// agents for the day's review (at most once a day, only when an agent of yours is on there), as the web's does.
     func smartInbox() async throws -> String {
@@ -381,9 +505,8 @@ struct ChatAPI {
 
     /// navigation.guide: your "deco.chat docs" room, made or updated by the server; `/guide` redirects to it.
     func guideRoom() async throws -> String {
-        var request = URLRequest(url: URL(string: "/guide", relativeTo: origin)!)
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (_, response) = try await session.data(for: request)
+        let request = URLRequest(url: URL(string: "/guide", relativeTo: origin)!)
+        let (_, response) = try await authorized(request, path: "/guide")
         guard let path = response.url?.path, let id = path.split(separator: "/").last, path.hasPrefix("/b/") else {
             throw APIError(status: 502, message: "sem sala do guia")
         }
@@ -486,8 +609,7 @@ struct ChatAPI {
         request.httpBody = body
         if let contentType { request.setValue(contentType, forHTTPHeaderField: "content-type") }
         request.setValue("application/json", forHTTPHeaderField: "accept")
-        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await authorized(request, path: path)
         if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
             if let body = try? JSONDecoder().decode(ErrorBody.self, from: data) {
                 throw APIError(status: http.statusCode, message: body.error)
@@ -495,6 +617,30 @@ struct ChatAPI {
             throw APIError(status: http.statusCode, message: "HTTP \(http.statusCode)")
         }
         return data
+    }
+
+    /// Sends with the person's Bearer. session.expiry (web `watchSignedOut`): a 401 of an `/api/` route asks
+    /// SessionGate; when it renewed the token and /api/me still knows the person, the call goes once more.
+    private func authorized(_ request: URLRequest, path: String) async throws -> (Data, URLResponse) {
+        var request = request
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (data, response) = try await session.data(for: request)
+        guard gated, SessionGate.gated(path), (response as? HTTPURLResponse)?.statusCode == 401,
+              await SessionGate.shared.rejected() else { return (data, response) }
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        return try await session.data(for: request)
+    }
+}
+
+struct AppShareLink: Decodable, Equatable {
+    let url: String
+    let token: String
+
+    /// The server only shares files named apps/<name>.html with this exact MIME.
+    static func appName(_ filename: String, type: String) -> String? {
+        guard type == "text/html",
+              let match = filename.wholeMatch(of: /apps\/([A-Za-z0-9_.-]{1,60})\.html/) else { return nil }
+        return String(match.1)
     }
 }
 
@@ -570,14 +716,17 @@ struct InboxPage: Decodable, Equatable {
     let threads: [InboxThread]
     /// The next page's cursor; nil at the end.
     var next: String? = nil
+    /// With `room`: every thread for you in that room is in the pages (src/forYou.ts), so the room's local preview
+    /// is no longer needed (web room-sidebar/inbox.ts `scopedForYouPreview`).
+    var scope_complete: Bool? = nil
 }
 
 /// A thread that is for you (shared/schemas.ts InboxThread).
-struct InboxThread: Decodable, Equatable, Identifiable {
-    struct Agent: Decodable, Equatable { let via: String? }
+struct InboxThread: Codable, Equatable, Identifiable {
+    struct Agent: Codable, Equatable { let via: String? }
 
     /// The newest line: who and what. `kind` "agent" = an agent wrote it.
-    struct Last: Decodable, Equatable {
+    struct Last: Codable, Equatable {
         let id: Int
         let author: String
         var author_name: String? = nil
@@ -595,8 +744,22 @@ struct InboxThread: Decodable, Equatable, Identifiable {
     var creator: String? = nil
     var creator_agent: Agent? = nil
     var last: Last? = nil
-    let ts: Double
+    var ts: Double
+    /// Your follow's revision (src/forYou.ts `follow_revision`): a dismissal and its undoing (a new mention) each
+    /// raise it. Nil: never dismissed.
+    var follow_revision: Int? = nil
+    /// Your read point in the thread (decocms/chat#1535, src/forYou.ts): new since you read it when `last.id` is past
+    /// it (ThreadBold). Nil: not known yet, drawn as read.
+    var read_id: Int? = nil
     var id: String { "\(book_id)/\(thread)" }
+
+    /// Your read point as ThreadBold reads it (web shared/state/facts.ts `readId`): a row without one (from before it)
+    /// and your own last line (not your agent's) count as read.
+    func readID(account: String?) -> Int {
+        let lastID = last?.id ?? 0
+        guard let read_id, !(last?.author == account && last?.kind == nil) else { return lastID }
+        return read_id
+    }
 }
 
 /// `POST /api/groups` (shared/schemas.ts `GroupResult`).
@@ -660,6 +823,12 @@ struct CompanyRooms: Decodable, Equatable {
 
     let domain: String?
     let rooms: [Room]
+
+    /// The UI tests' company: one room more than the home's notices draw, so "Ver todas (N)" shows.
+    static let sample = CompanyRooms(domain: "deco.cx", rooms: [
+        .init(id: "org0000002", title: "Financeiro", icon: nil, people: 4, opened_by_name: nil, new: false),
+        .init(id: "org0000001", title: "Comercial", icon: nil, people: 12, opened_by_name: "Ana", new: true),
+    ])
 }
 
 struct StartedRoom: Decodable, Equatable {
@@ -776,6 +945,12 @@ struct AgentsRoom: Decodable, Equatable {
     let machines: [Machine]?
     let personas: [Persona]?
     let callable: [Callable]?
+    struct Reading: Decodable, Equatable {
+        let id: String
+        let process: String?
+        let usage: InboxAgents.Usage?
+    }
+    var mine: [Reading]? = nil
 }
 
 /// An agent row with its context and limits (agents.context).
@@ -803,6 +978,7 @@ struct FullAgent: Decodable, Equatable, Identifiable {
     let machine: String?
     let delivery: Bool?
     let name: String?
+    var agent: String? = nil
     var key: String { id ?? "\(email)/\(name ?? who)" }
 }
 
@@ -853,6 +1029,19 @@ struct AgentRoster: Decodable {
     struct Seat: Decodable {
         let agent_id: String?
         let avatar: Double?
+        var email: String? = nil
+        var name: String? = nil
+        /// "channel" for a channel bot (shared/channelBot.ts CHANNEL_KIND).
+        var kind: String? = nil
+        /// The tag that names it, from the server (shared/callable.ts rosterOf, RosterAgent.handle); optional.
+        var handle: String? = nil
+    }
+
+    /// A channel bot of the @ list: the tag a pick inserts and the name it shows.
+    struct Bot: Equatable {
+        let email: String
+        let name: String
+        let handle: String
     }
 
     let roster: [Seat]?
@@ -862,6 +1051,20 @@ struct AgentRoster: Decodable {
         var out: [String: Double] = [:]
         for seat in (roster_removed ?? []) + (roster ?? []) {
             if let id = seat.agent_id, let v = seat.avatar, v > 0 { out[id] = v }
+        }
+        return out
+    }
+
+    /// chat.channel-bots: the room's live channel bots for the @ list (web composer/model.ts): the server's tag
+    /// (`handle`), else the bot's own @handle made from its name (`fold(name)`). One row per tag.
+    var bots: [Bot] {
+        var out: [Bot] = []
+        for seat in roster ?? [] where seat.kind == "channel" {
+            guard let email = seat.email, let name = seat.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty
+            else { continue }
+            let handle = seat.handle ?? MentionRank.fold(name)
+            if handle.isEmpty || out.contains(where: { $0.handle == handle }) { continue }
+            out.append(Bot(email: email, name: name, handle: handle))
         }
         return out
     }

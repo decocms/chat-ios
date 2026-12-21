@@ -31,17 +31,25 @@ struct AppsPane: View {
         List {
             if let open {
                 Section {
-                    AppFrame(host: AppHost(source: open, model: model, api: api)).id(open.id)
+                    AppFrame(host: AppHost(source: open, model: model, api: api), allowsSharing: true).id(open.id)
                     Button("Fechar app") { self.open = nil }.font(.caption)
                 }
             }
             Section("Esta sala") {
                 if roomApps.isEmpty { Text("Nenhum app nesta sala ainda.").foregroundStyle(Theme.mutedForeground) }
                 ForEach(roomApps, id: \.file.id) { app in
-                    Button { open = .room(name: app.name, fileID: app.file.id) } label: {
-                        Label(app.name, systemImage: "square.grid.2x2")
+                    HStack {
+                        Button { open = .room(name: app.name, fileID: app.file.id) } label: {
+                            Label(app.name, systemImage: "square.grid.2x2")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(A11y.Apps.room(app.name))
+                        if AppShareLink.appName(app.file.name, type: app.file.type) != nil {
+                            AppShareButton(file: app.file.id, model: model, api: api, placement: "apps")
+                        }
                     }
-                    .accessibilityIdentifier(A11y.Apps.room(app.name))
                 }
             }
             ForEach(connections) { connection in
@@ -83,8 +91,10 @@ struct AppsPane: View {
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
         .toolbar {
-            Button { connecting = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
+            if !model.book.isChatChannel {
+                Button { connecting = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
+            }
         }
         .sheet(isPresented: $connecting) {
             ConnectSheet(model: model, api: api) { connection, needsSignIn in
@@ -127,6 +137,7 @@ struct AppsPane: View {
     }
 
     private func load() async {
+        guard !model.book.isChatChannel else { return }
         if HomeModel.usesSampleData {
             if connections.isEmpty {
                 connections = [Connection(id: "abc123abc123", title: "deco Studio", host: "studio.decocms.com", scope: "room", mine: true,

@@ -75,17 +75,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1" # iPhone only
         CODE_SIGN_ENTITLEMENTS: App/Deco.entitlements
 
-  DecoTests:
-    type: bundle.unit-test
-    platform: iOS
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: "YES"
-    sources:
-      - path: Tests
-    dependencies:
-      - target: Deco
-
   DecoUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -94,6 +83,13 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
     sources:
       - path: UITests
+      # The bold rule's unit test (UITests/ThreadBoldTests.swift) calls it directly.
+      - path: App/Core/ThreadBold.swift
+      # The read point's unit test (UITests/ReadPointTests.swift) calls it directly.
+      - path: App/Core/ReadPoint.swift
+      # The account copy's unit test (UITests/AccountCopyTests.swift) calls it directly.
+      - path: App/Core/AccountCopy.swift
+      - path: App/Core/LocalCache.swift
     dependencies:
       - target: Deco
 
@@ -102,10 +98,9 @@ schemes:
     build:
       targets:
         Deco: all
-        DecoTests: [test]
         DecoUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [DecoTests, DecoUITests]
+      targets: [DecoUITests]

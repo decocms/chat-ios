@@ -9,9 +9,15 @@ enum RoomEvent: Equatable {
     case reactions(id: Int, reactions: [String: [String]])
     case moved(id: Int, thread: String)
     case epics([Epic])
+    /// What changed in the thread list since the last one (Book.broadcastEpics): `changed` replaces those threads,
+    /// `order` is the whole list's order; a thread not in it is gone (deleted, or killed).
+    case epicsPatch(changed: [Epic], order: [String])
     case online([String])
+    /// Your follows changed (shared/events.ts threadFollow): the threads you dismissed, and one a new mention
+    /// brought back as unread.
+    case threadFollow(dismissed: [String], unread: String?)
     case members(members: [String], names: [String: String], avatars: [String: Double],
-                 pending: [String], invited: [String], requests: [AccessRequest])
+                 pending: [String], invited: [String], requests: [AccessRequest], uids: [String: String]?)
     case doc(text: String, epic: String?)
     case docStale(epic: String?)
     case files([Attachment])
@@ -40,12 +46,16 @@ enum RoomEvent: Equatable {
     case older(thread: String, messages: [Message], more: Bool)
     /// /ws-me: something in /api/me changed.
     case meChanged
-    /// /ws-me: something in a room you don't have open is for you (the chime).
-    case alert(book: String)
+    /// /ws-me: the agents of a room of yours changed (`book`, or "*" for all of them): the open one reads them again
+    /// (web web/features/home/connection.ts `agents`, personal-channel.ts `onAgents`).
+    case agents(book: String)
+    /// /ws-me: something in a room you don't have open is for you (the chime). `unread`: the conversation that became
+    /// unread for you with it (thread, "main" when absent; src/book.ts pingUnread), nil when the alert doesn't say so.
+    case alert(book: String, unread: String?)
     /// /ws-me: which DM contacts have the app open; `all` = the full list.
     case presence([String: Bool], all: Bool)
-    /// The answer to a command sent with an id: nil = ok, else the refusal.
-    case reply(id: String, error: String?)
+    /// The answer to a command sent with an id: nil = ok, else the refusal (and its JSON-RPC code, when it had one).
+    case reply(id: String, error: String?, code: Int? = nil)
     /// The room's call changed (call.*): who's in it, its thread, a DM ring.
     case call(peers: [CallPeer], thread: String?, ring: CallRing?)
     /// On /ws-me: someone rings you (`from` set) or the ring stopped (`from` nil).
@@ -56,7 +66,8 @@ enum RoomEvent: Equatable {
         guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let id = frame["id"] as? String, frame["method"] == nil {
             let error = (frame["error"] as? [String: Any])?["message"] as? String
-            return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"))
+            let code = (frame["error"] as? [String: Any])?["code"] as? Int
+            return .reply(id: id, error: frame["error"] == nil ? nil : (error ?? "recusado"), code: code)
         }
         guard let method = frame["method"] as? String else { return nil }
         let params = frame["params"] as? [String: Any] ?? [:]
@@ -80,15 +91,22 @@ enum RoomEvent: Equatable {
             return .moved(id: id, thread: thread)
         case "epics":
             return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+        case "epicsPatch":
+            guard let order = decode([String].self, params["order"]) else { return nil }
+            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order)
         case "online":
             return decode([String].self, params["online"]).map(RoomEvent.online)
+        case "threadFollow":
+            return .threadFollow(dismissed: decode([String].self, params["dismissed"]) ?? [],
+                                 unread: params["unread"] as? String)
         case "members":
             return .members(members: decode([String].self, params["members"]) ?? [],
                             names: decode([String: String].self, params["names"]) ?? [:],
                             avatars: decode([String: Double].self, params["avatars"]) ?? [:],
                             pending: decode([String].self, params["pending"]) ?? [],
                             invited: decode([String].self, params["invited"]) ?? [],
-                            requests: decode([AccessRequest].self, params["requests"]) ?? [])
+                            requests: decode([AccessRequest].self, params["requests"]) ?? [],
+                            uids: decode([String: String].self, params["uids"]))
         case "doc":
             let epic = params["epic"] as? String
             if params["stale"] as? Bool == true { return .docStale(epic: epic) }
@@ -151,8 +169,13 @@ enum RoomEvent: Equatable {
                          name: params["name"] as? String)
         case "me":
             return .meChanged
+        case "agents":
+            guard let book = params["book"] as? String else { return nil }
+            return .agents(book: book)
         case "alert":
-            return (params["book"] as? String).map(RoomEvent.alert)
+            guard let book = params["book"] as? String else { return nil }
+            let unread = params["unread"] as? Bool == true ? (params["thread"] as? String ?? RoomModel.main) : nil
+            return .alert(book: book, unread: unread)
         case "presence":
             let people = (params["people"] as? [[String: Any]] ?? []).reduce(into: [String: Bool]()) { map, row in
                 if let email = row["email"] as? String { map[email] = row["online"] as? Bool ?? false }
@@ -184,6 +207,9 @@ final class RoomSocket {
     /// Every event, and `connected(false)` while the socket is down.
     var onEvent: (RoomEvent) -> Void = { _ in }
     var onConnected: (Bool) -> Void = { _ in }
+    /// navigation.room-cache: the resume point of the room this socket already has (a reconnect, a copy from the
+    /// device), sent on each upgrade (since/at/eh/rev, chat shared/replica/sync.ts `resumeOf`); empty = read it whole.
+    var resume: (() -> [(String, String)])?
 
     /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
     /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
@@ -269,7 +295,9 @@ final class RoomSocket {
         var backoff: UInt64 = 1
         while !Task.isCancelled {
             do {
-                var request = URLRequest(url: lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)"))
+                var target = lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)")
+                for (name, value) in resume?() ?? [] { target = target.appendingQuery(name, value) }
+                var request = URLRequest(url: target)
                 request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
                 let task = session.webSocketTask(with: request)
                 self.task = task
@@ -294,7 +322,7 @@ final class RoomSocket {
                     }
                     // Parsed off the main thread: a room's state is a big JSON.
                     guard let event = await Task.detached(priority: .userInitiated, operation: { RoomEvent.parse(data) }).value else { continue }
-                    if case let .reply(id, error) = event { resolve(id, error: error) }
+                    if case let .reply(id, error, code) = event { resolve(id, error: error, code: code) }
                     onEvent(event)
                 }
             } catch {
@@ -307,6 +335,10 @@ final class RoomSocket {
                 }
                 lastClose = task?.closeCode.rawValue ?? 1006
                 if lastClose == URLSessionWebSocketTask.CloseCode.invalid.rawValue { lastClose = 1006 }
+                // session.expiry (web personal socket `onRefused`): an upgrade refused with 401, or a close with
+                // SESSION_ENDED (4401, shared/sessionEnd.ts), only asks SessionGate; the next try takes its new token.
+                let refusedStatus = (task?.response as? HTTPURLResponse)?.statusCode
+                if Self.sessionSuspect(status: refusedStatus, close: lastClose) { _ = await SessionGate.shared.rejected() }
             }
             task = nil
             failPending("desconectado")
@@ -318,9 +350,18 @@ final class RoomSocket {
         }
     }
 
-    private func resolve(_ id: String, error: String?) {
+    /// web shared/sessionEnd.ts SESSION_ENDED.
+    nonisolated static let sessionEndedClose = 4401
+
+    /// A socket that ended in a way that may mean the session is gone: refused at the upgrade with 401, or closed with
+    /// 4401. Anything else (a network drop, a deploy) just reconnects.
+    nonisolated static func sessionSuspect(status: Int?, close: Int) -> Bool {
+        status == 401 || close == sessionEndedClose
+    }
+
+    private func resolve(_ id: String, error: String?, code: Int? = nil) {
         guard let continuation = pending.removeValue(forKey: id) else { return }
-        if let error { continuation.resume(throwing: SocketError.refused(error)) } else { continuation.resume() }
+        if let error { continuation.resume(throwing: SocketError.refused(error, code: code)) } else { continuation.resume() }
     }
 
     private func expire(_ id: String) {
@@ -336,14 +377,33 @@ final class RoomSocket {
 
 enum SocketError: Error, LocalizedError {
     case offline
-    case refused(String)
+    /// The room said no: its reason, and the JSON-RPC code when the answer had one.
+    case refused(String, code: Int? = nil)
     case unconfirmed
 
     var errorDescription: String? {
         switch self {
         case .offline: String(localized: "Sem conexão com a sala.")
         case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
-        case let .refused(reason): reason
+        case let .refused(reason, _): reason
+        }
+    }
+}
+
+/// A message delete or edit, or a thread delete, that the room refused (chat#1446): a person deletes only their own
+/// messages and their own agents' (stored with their email as author), and edits only their own. `/api/rpc` answers
+/// FORBIDDEN (-32001) / NOT_FOUND (-32002); the room socket answers REFUSED with the reason, so both are read.
+enum MessageRefusal {
+    nonisolated static func text(_ method: String, code: Int?, reason: String) -> String? {
+        let forbidden = code == -32001 || ["you can delete only", "only its author", "other people wrote in this thread"]
+            .contains { reason.hasPrefix($0) }
+        let missing = code == -32002 || reason == "no such message in this room" || reason == "this message was deleted"
+        switch method {
+        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens e as dos seus agents.")
+        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas próprias mensagens.")
+        case "epic.del" where forbidden: return String(localized: "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.")
+        case "msg.delete" where missing, "msg.edit" where missing: return String(localized: "Essa mensagem não existe mais.")
+        default: return nil
         }
     }
 }

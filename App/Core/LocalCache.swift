@@ -18,6 +18,10 @@ enum LocalCache {
         try? data.write(to: directory.appending(path: name), options: [.atomic, .completeFileProtection])
     }
 
+    static func remove(_ name: String) {
+        try? FileManager.default.removeItem(at: directory.appending(path: name))
+    }
+
     static func clear() {
         try? FileManager.default.removeItem(at: directory)
     }

@@ -70,7 +70,7 @@ struct InboxBrief: Decodable, Equatable {
 
     /// Only chat's own message in your own Inbox draws as the brief.
     static func of(_ message: Message, room: String) -> InboxBrief? {
-        guard message.author == "ai", SmartInbox.isID(room) else { return nil }
+        guard message.author == OfficialChat.author, SmartInbox.isID(room) else { return nil }
         return of(card: message.card)
     }
 }
@@ -89,6 +89,9 @@ struct BriefRow: Equatable, Identifiable {
     var refs: [String] = []
     var msg: Int? = nil
     var waitsOn: InboxBrief.Person? = nil
+    /// A "parece concluída": why (its proof, and the words when it is what was said).
+    var proof: InboxBrief.Proof? = nil
+    var quote: String? = nil
     var id: String { key }
 
     init(_ n: InboxBrief.Need) {
@@ -98,6 +101,7 @@ struct BriefRow: Equatable, Identifiable {
 
     init(_ d: InboxBrief.Done) {
         group = .done; key = d.key; book = d.book; room = d.room; thread = d.thread; title = d.title; since = d.since
+        proof = d.proof; quote = d.quote
     }
 
     init(_ s: InboxBrief.Stuck) {
@@ -116,7 +120,7 @@ struct BriefRow: Equatable, Identifiable {
 
 /// A row that left: what you did, for its receipt and the end's counts.
 struct BriefReceipt: Equatable, Identifiable {
-    enum Did: Equatable { case done, snoozed, replied, reminded }
+    enum Did: Equatable { case done, snoozed, replied, reminded, kept }
     let key: String
     let title: String
     let did: Did
@@ -147,10 +151,27 @@ enum BriefRules {
                                    stuck: left(brief.total.stuck, stuck.count, brief.stuck.count)))
     }
 
-    /// The triage's rows, most urgent first: what needs you, then what is stuck. What looks done has its own button.
+    /// The triage's rows, most urgent first: what needs you, then what looks done (Concluir, Manter aberta; web
+    /// brief.ts triageRows, decocms/chat#1379), then what is stuck.
     static func triageRows(_ brief: InboxBrief, gone: Set<String>) -> [BriefRow] {
         let g = groups(brief, gone: gone)
-        return g.needs.map(BriefRow.init) + g.stuck.map(BriefRow.init)
+        return g.needs.map(BriefRow.init) + g.done.map(BriefRow.init) + g.stuck.map(BriefRow.init)
+    }
+
+    /// A "Parecem concluídas" row and, when it was just handled here, what was done (its receipt in its place).
+    struct DoneItem: Equatable {
+        let row: InboxBrief.Done
+        let did: BriefReceipt.Did?
+    }
+
+    /// The "Parecem concluídas" list (web SmartBrief doneList): the rows still there and, in the place of the one just
+    /// concluded or kept open from its row (`inline`, waiting for its "Desfazer"), its receipt.
+    static func doneList(_ brief: InboxBrief, gone: Set<String>, inline: (key: String, did: BriefReceipt.Did)?) -> [DoneItem] {
+        brief.done.compactMap { d in
+            if !gone.contains(d.key) { return DoneItem(row: d, did: nil) }
+            if let inline, inline.key == d.key { return DoneItem(row: d, did: inline.did) }
+            return nil
+        }
     }
 
     /// About half a minute a row.
@@ -165,7 +186,7 @@ enum BriefRules {
 
     struct Counts: Equatable { let done: Int; let snoozed: Int; let replied: Int }
 
-    /// The end's counts: done, snoozed, replied (a reminder is a reply).
+    /// The end's counts: done, snoozed, replied (a reminder is a reply; kept open counts in none).
     static func counts(_ receipts: [BriefReceipt]) -> Counts {
         func sum(_ dids: [BriefReceipt.Did]) -> Int { receipts.filter { dids.contains($0.did) }.reduce(0) { $0 + ($1.n ?? 1) } }
         return Counts(done: sum([.done]), snoozed: sum([.snoozed]), replied: sum([.replied, .reminded]))
@@ -258,6 +279,9 @@ enum BriefRules {
     func snooze(_ row: BriefRow, until: Date) async -> Bool
     /// "Lembrar": your short line in the thread, after your confirm (the room's `msg` command).
     func remind(_ row: BriefRow, text: String) async -> Bool
+    /// "Não fechar" / "Manter aberta": not offered as done again until the thread has a newer line
+    /// (POST /api/smart-inbox/keep).
+    func keep(_ row: BriefRow) async -> Bool
 }
 
 struct LiveBriefPort: InboxBriefPort {
@@ -266,7 +290,7 @@ struct LiveBriefPort: InboxBriefPort {
     func done(_ rows: [BriefRow]) async -> Bool {
         var ok = true
         for row in rows where row.thread != "main" {
-            do { try await api.threadDone(row.book, epic: row.thread) } catch let error as APIError where error.status == 404 {
+            do { try await api.threadDone(row.book, row.thread) } catch let error as APIError where error.status == 404 {
                 // Done already, elsewhere or by someone else.
             } catch { ok = false }
         }
@@ -279,6 +303,10 @@ struct LiveBriefPort: InboxBriefPort {
 
     func snooze(_ row: BriefRow, until: Date) async -> Bool {
         (try? await api.smartSnooze(row.book, thread: row.thread, until: until)) != nil
+    }
+
+    func keep(_ row: BriefRow) async -> Bool {
+        (try? await api.smartKeep(row.book, thread: row.thread)) != nil
     }
 
     func remind(_ row: BriefRow, text: String) async -> Bool {
@@ -295,6 +323,7 @@ struct SampleBriefPort: InboxBriefPort {
     func done(_ rows: [BriefRow]) async -> Bool { true }
     func snooze(_ row: BriefRow, until: Date) async -> Bool { true }
     func remind(_ row: BriefRow, text: String) async -> Bool { true }
+    func keep(_ row: BriefRow) async -> Bool { true }
 }
 
 // MARK: One summary's state
@@ -308,6 +337,8 @@ struct SampleBriefPort: InboxBriefPort {
         let label: String
         let keys: [String]
         let receipts: [BriefReceipt]
+        /// From its own row in "Parecem concluídas": its receipt and "Desfazer" show in the row's place.
+        var inline = false
         let run: () async -> Bool
         let id = UUID()
     }
@@ -322,7 +353,6 @@ struct SampleBriefPort: InboxBriefPort {
     /// The stuck row whose "Lembrar" asks first.
     var asking: String?
     var allNeeds = false
-    var proofs = false
 
     let port: InboxBriefPort
     let undoSeconds: Double
@@ -352,6 +382,15 @@ struct SampleBriefPort: InboxBriefPort {
     var groups: BriefRules.Groups { BriefRules.groups(brief, gone: Set(gone)) }
     var queue: [BriefRow] { BriefRules.triageRows(brief, gone: Set(gone)) }
 
+    /// "Parecem concluídas": its rows, and the receipt of the one just handled in it.
+    var doneList: [BriefRules.DoneItem] {
+        let inline = pending.flatMap { p -> (key: String, did: BriefReceipt.Did)? in
+            guard p.inline, p.keys.count == 1 else { return nil }
+            return (p.keys[0], p.receipts.first?.did ?? .done)
+        }
+        return BriefRules.doneList(brief, gone: Set(gone), inline: inline)
+    }
+
     /// The triage's row on screen, and where it is in the keys.
     var current: (row: BriefRow, index: Int)? {
         guard let triage else { return nil }
@@ -375,12 +414,13 @@ struct SampleBriefPort: InboxBriefPort {
 
     // MARK: Actions that remove rows
 
-    private func later(_ label: String, keys: [String], receipts new: [BriefReceipt], run: @escaping () async -> Bool) {
+    private func later(_ label: String, keys: [String], receipts new: [BriefReceipt], inline: Bool = false,
+                       run: @escaping () async -> Bool) {
         flush()
         error = nil
         gone += keys
         receipts += new
-        let pending = Pending(label: label, keys: keys, receipts: new, run: run)
+        let pending = Pending(label: label, keys: keys, receipts: new, inline: inline, run: run)
         self.pending = pending
         let delay = undoSeconds
         timer = Task { [weak self] in
@@ -435,10 +475,16 @@ struct SampleBriefPort: InboxBriefPort {
         }
     }
 
-    func conclude(_ row: BriefRow) {
-        later(String(localized: "Concluída"), keys: [row.key], receipts: [BriefReceipt(key: row.key, title: row.title, did: .done)]) {
-            [port] in await port.done([row])
-        }
+    /// `inline`: from its row in "Parecem concluídas" (✓), its receipt in the row's place.
+    func conclude(_ row: BriefRow, inline: Bool = false) {
+        later(String(localized: "Concluída"), keys: [row.key], receipts: [BriefReceipt(key: row.key, title: row.title, did: .done)],
+              inline: inline) { [port] in await port.done([row]) }
+    }
+
+    /// "Não fechar" (x on its row, `inline`) or "Manter aberta" (the triage): 5 s of "Desfazer", then the server.
+    func keep(_ row: BriefRow, inline: Bool = false) {
+        later(String(localized: "Mantida aberta"), keys: [row.key], receipts: [BriefReceipt(key: row.key, title: row.title, did: .kept)],
+              inline: inline) { [port] in await port.keep(row) }
     }
 
     func snooze(_ row: BriefRow, now: Date = Date()) {
@@ -479,15 +525,24 @@ struct SampleBriefPort: InboxBriefPort {
         self.triage = triage
     }
 
-    enum Key { case conclude, snooze, reply, next }
+    enum Key { case conclude, snooze, reply, keep, open, next }
 
-    /// One of the triage's buttons. `open`: Responder opens the thread.
+    /// A "parece concluída" takes no Adiar nor Responder; the other rows no Manter aberta nor Abrir (web SmartBrief act).
+    static func allows(_ row: BriefRow, _ key: Key) -> Bool {
+        row.group == .done ? key != .snooze && key != .reply : key != .keep && key != .open
+    }
+
+    /// One of the triage's buttons. `open`: Responder and Abrir open the thread; Abrir stays on the row.
     func act(_ key: Key, open: (BriefRow) -> Void = { _ in }) {
-        guard let current else { return }
+        guard let current, Self.allows(current.row, key) else { return }
         let row = current.row, index = current.index
         switch key {
         case .conclude: conclude(row)
         case .snooze: snooze(row)
+        case .keep: keep(row)
+        case .open:
+            open(row)
+            return
         case .reply:
             gone.append(row.key)
             receipts.append(BriefReceipt(key: row.key, title: row.title, did: .replied))
@@ -508,7 +563,7 @@ struct SampleBriefPort: InboxBriefPort {
 extension InboxBrief {
     /// The UI tests' summary (DECO_SAMPLE_DATA): the web's screens (decocms/chat#1355 --inbox-brief), in the sample
     /// rooms: four that need you, two that look done, one stuck on Bia. DECO_SAMPLE_BRIEF_MANY: eight that need you.
-    static func sampleMessage(now: Date = Date()) -> Message {
+    static func sampleMessage(id: Int = 1, now: Date = Date()) -> Message {
         let ms = Int(now.timeIntervalSince1970 * 1000)
         let many = ProcessInfo.processInfo.environment["DECO_SAMPLE_BRIEF_MANY"] != nil
         func ago(_ minutes: Int) -> Int { ms - minutes * 60_000 }
@@ -529,7 +584,7 @@ extension InboxBrief {
         ]
         let stuck = #"{"key":"f94aedb83899/f6f6f6f6","book":"f94aedb83899","room":"chat-ux","thread":"f6f6f6f6","title":"Webhook do PR feed","since":\#(ago(3 * 1440)),"who":{"email":"bia@deco.cx","name":"Bia","handle":"bia"},"line":"Bia, é por sala. Consegue trocar a URL?"}"#
         let brief = #"{"v":1,"day":"2026-12-17","at":\#(ago(1)),"name":"Gui","needs":[\#(needs.joined(separator: ","))],"done":[\#(done.joined(separator: ","))],"stuck":[\#(stuck)],"total":{"needs":\#(needs.count),"done":2,"stuck":1}}"#
-        var message = Message(id: 1, author: "ai", ts: Double(ago(1)),
+        var message = Message(id: id, author: OfficialChat.author, ts: Double(ago(1)),
                               text: "Bom dia, Gui. **\(needs.count) precisam de você**, 2 parecem concluídas e 1 está parada.")
         message.card = #"{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Resumo do dia"},"children":[]}},"state":{"\#(stateKey)":\#(brief)}}"#
         return message

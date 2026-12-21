@@ -7,18 +7,15 @@ struct Me: Decodable, Equatable {
     var books: [Book]
     /// Your photo's version, for /api/avatar (nil = none).
     var avatar: Double? = nil
-    /// Read receipts in DMs; on unless turned off.
-    var read_receipts: Bool? = nil
-    /// "Mostrar de onde envio minhas mensagens": your messages keep the app they were sent from.
-    var show_message_via: Bool? = nil
-    /// account.message-via: on unless you turned it off (absent = on, as the web's `show_message_via !== false`).
-    var showsMessageVia: Bool { show_message_via ?? true }
     var invites: [Invite]? = nil
     /// Your self-DM ("Você").
     var dm: String? = nil
     var waits: [Wait]? = nil
     /// Unread conversations addressed to you, by room and thread.
     var counts: [String: [String: Int]]? = nil
+    /// Threads the app hid a moment ago ("room/thread": dismissed or marked done here, HomeModel), before /api/me says
+    /// so. Never sent by the server.
+    var hidden: Set<String>? = nil
     /// Message requests waiting on you, and yours to others.
     var requests: [FriendRequest]? = nil
     var sent: [SentRequest]? = nil
@@ -26,6 +23,12 @@ struct Me: Decodable, Equatable {
     var people: [Person]? = nil
     /// Your rail's folders (navigation.folders).
     var folders: [Folder]? = nil
+    /// Your notification level: "mentions" (Só menções), "activity" or "detailed" (decocms/chat#1389).
+    var notification_level: String? = nil
+    /// Absent = "mentions", as on the web and in Settings.
+    var notificationLevel: String { notification_level ?? "mentions" }
+    /// "Aprovar tudo" (Settings → Conta): false only when you turned it off (users.auto_approve = 0); absent = on.
+    var auto_approve: Bool? = nil
 
     struct Folder: Codable, Equatable, Identifiable, Hashable {
         let id: String
@@ -44,6 +47,8 @@ struct Me: Decodable, Equatable {
         let author_name: String?
         let text: String?
         let ts: Double
+        /// You said "Não tenho interesse" to its thread (src/rooms.ts `thread_dismissed`).
+        var thread_dismissed: Int? = nil
         var id: String { "\(book_id):\(ref)" }
     }
 
@@ -79,15 +84,56 @@ struct Me: Decodable, Equatable {
         return unread
     }
 
-    func unreadForYou(in room: String) -> Int { unreadCounts(in: room).values.reduce(0, +) }
+    /// A thread that no list shows: dismissed or done (web shared/state/select.ts `counted`, decocms/chat#1509). It is in
+    /// no number, not even its room's. A room's main always counts.
+    func isHidden(_ room: String, thread: String) -> Bool {
+        thread != RoomModel.main
+            && (hidden?.contains("\(room)/\(thread)") == true
+                || (waits ?? []).contains { $0.book_id == room && $0.thread == thread && $0.thread_dismissed == 1 })
+    }
+
+    /// A room's number (its row, tile and folder): its main and the threads a list shows (web `badge(facts, {room})`).
+    func unreadForYou(in room: String) -> Int {
+        unreadCounts(in: room).reduce(0) { $0 + (isHidden(room, thread: $1.key) ? 0 : $1.value) }
+    }
+
+    /// An unread mention of you in a room's thread: an `m<message>` wait (web waits/badge.ts stateBadge).
+    func mentioned(in room: String, thread: String) -> Bool {
+        (waits ?? []).contains { $0.book_id == room && $0.ref.hasPrefix("m") && ($0.thread ?? RoomModel.main) == thread }
+    }
 
     private var roomsWithCounts: Set<String> { counts.map { Set($0.keys) } ?? Set((waits ?? []).map(\.book_id)) }
 
-    var unreadForYou: Int { roomsWithCounts.reduce(0) { $0 + unreadForYou(in: $1) } }
+    /// The total (the Inbox tab, the app's icon, the switcher's Início, the back button): the tabs summed (web `"all"`).
+    var unreadForYou: Int { tabCounts.inbox }
 
-    /// Pra você's number: the threads unread for you. A room's main and a DM aren't in that list (web inboxNeedsYou).
-    var unreadThreads: Int {
-        roomsWithCounts.reduce(0) { $0 + unreadCounts(in: $1).filter { $0.key != RoomModel.main }.values.reduce(0, +) }
+    /// The numbers of the home's bar, from the one count (decocms/chat#1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
+    /// df22340d msgs 3748 and 3798; #1509): what is unread for you there, to-dos and mentions left out. Threads (Pra você),
+    /// the threads unread outside a room's main that the Inbox lists (not dismissed, not done, not your Inbox's own);
+    /// Salas (Conversas), the mains of your rooms; DMs, the mains of your DMs and groups; Inbox, the three summed. Your Inbox's own main is in none: it is no row of Conversas or DMs.
+    struct TabCounts: Equatable {
+        var threads = 0, rooms = 0, dms = 0
+        var inbox: Int { threads + rooms + dms }
+    }
+
+    var tabCounts: TabCounts {
+        var tabs = TabCounts()
+        for room in roomsWithCounts {
+            for (thread, n) in unreadCounts(in: room) where !isHidden(room, thread: thread) {
+                // Threads: the threads the Inbox lists, not your Inbox's own.
+                if thread != RoomModel.main { if !SmartInbox.isID(room) { tabs.threads += n } }
+                else if SmartInbox.isID(room) { continue }
+                else if isConversation(room) { tabs.dms += n }
+                else { tabs.rooms += n }
+            }
+        }
+        return tabs
+    }
+
+    /// A DM, a group or chat's old channel: a row of the DMs tab (web home/model.ts `isConversationRoom`).
+    func isConversation(_ room: String) -> Bool {
+        room.wholeMatch(of: /dm[0-9a-f]{20}/) != nil || OfficialChat.isChannel(room)
+            || books.contains { $0.id == room && $0.isConversation }
     }
 
     struct Invite: Decodable, Equatable, Identifiable {
@@ -99,14 +145,26 @@ struct Me: Decodable, Equatable {
     }
 }
 
+/// The official voice is stored as "ai". This is a room classification, not a membership check.
+enum OfficialChat {
+    static let author = "ai"
+    static let name = "chat"
+
+    static func isChannel(_ id: String) -> Bool {
+        id.wholeMatch(of: /ch[0-9a-f]{20}/) != nil
+    }
+}
+
 /// A room ("book" on the wire).
 struct Book: Decodable, Equatable, Identifiable, Hashable {
     let id: String
     let title: String
-    let updatedAt: Double
+    var updatedAt: Double
     let lastHumanID: Int
     let lastAgentID: Int
     var readID: Int
+    /// Your agents' news in your own DM (`last_news_id`: a done post, a reply to your message), decocms/chat#1517.
+    var lastNewsID: Int = 0
     let isDM: Bool
     /// A private group conversation (dms.group, decocms/chat#1094): `group: 1` in /api/me, only on its row.
     /// An ordinary room on the wire, listed and drawn with the DMs.
@@ -144,6 +202,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case lastHumanID = "last_human_id"
         case lastAgentID = "last_agent_id"
         case readID = "read_id"
+        case lastNewsID = "last_news_id"
         case busyUntil = "busy_until"
     }
 
@@ -168,6 +227,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         lastHumanID = try c.decodeIfPresent(Int.self, forKey: .lastHumanID) ?? 0
         lastAgentID = try c.decodeIfPresent(Int.self, forKey: .lastAgentID) ?? 0
         readID = try c.decodeIfPresent(Int.self, forKey: .readID) ?? 0
+        lastNewsID = ((try? c.decodeIfPresent(Int.self, forKey: .lastNewsID)) ?? nil) ?? 0
         // 0/1 from SQLite; tolerate a bool too.
         isDM = (try? c.decodeIfPresent(Int.self, forKey: .dm)).flatMap { $0 } == 1
             || (try? c.decodeIfPresent(Bool.self, forKey: .dm)).flatMap { $0 } == true
@@ -195,13 +255,13 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         }
     }
 
-    /// The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
-    /// "você: …" or the first name; a DM leaves the name out.
+    /// The list's second line, as the web's lastLine(): "Claude: …", "chat: …",
+    /// "você: …" or the first name. DMs and the official channel omit the other person's name.
     func preview(me: String) -> String? {
         guard let text = lastText.map(String.strippingMarkdownForPreview), !text.isEmpty else { return summary }
-        if isDM, !lastAgent { return text }
+        if isOfficialChat || (isDM && !lastAgent) { return text }
         let who: String
-        if lastBy == "ai" { who = "@vibe" }
+        if lastBy == OfficialChat.author { who = OfficialChat.name }
         else if lastAgent { who = "Claude" }
         else if lastBy == me { who = String(localized: "Você") }
         else { who = (lastByName ?? lastBy ?? "").split(separator: " ").first.map(String.init) ?? "" }
@@ -218,9 +278,15 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         (members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != me }
     }
 
-    /// A DM or a group conversation: listed in "Conversas" with the DMs, never on the rail,
-    /// and opened with a DM's bar (no Doc, no room checklist).
-    var isConversation: Bool { isDM || isGroup }
+    var isChatChannel: Bool { OfficialChat.isChannel(id) }
+
+    /// chat's own conversation in your lists: the legacy channel, or your Inbox, which `/api/me` lists as a DM with chat
+    /// once it has a line (decocms/chat #1460: chat's notices are written in the Inbox; the channels are gone). Drawn
+    /// with chat's mark and never a destination (web shared/dm.ts isOwnerOnlyId).
+    var isOfficialChat: Bool { isChatChannel || SmartInbox.isID(id) }
+
+    /// Private conversations are listed together and stay off the room rail.
+    var isConversation: Bool { isDM || isGroup || isChatChannel }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 
@@ -228,12 +294,17 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         case none
         /// A person wrote: a count pill.
         case human(Int)
-        /// Only agents wrote: a dot.
+        /// Only agents wrote: a bold title, no mark.
         case agent
     }
 
-    /// The web's `unread()` (web/features/home/model.ts).
+    /// Your own DM ("Você", web shared/state/facts.ts `ownDm`): a DM with you alone in it.
+    var isOwnDM: Bool { isDM && Set((members ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }).count <= 1 }
+
+    /// The web's row news (shared/state/facts.ts `bold`, select.ts `news`). Your own DM: only your agents write there, so
+    /// only their news (`lastNewsID`) is new for you, not every routine line of theirs (decocms/chat#1517).
     var unread: Unread {
+        if isOwnDM { return lastNewsID > readID ? .agent : .none }
         if lastHumanID > readID { return .human(max(lastHumanID, lastAgentID) - readID) }
         if lastAgentID > readID { return .agent }
         return .none
@@ -249,6 +320,8 @@ struct Message: Codable, Equatable, Identifiable {
         let name: String
         let type: String
         var embed: Bool? = nil
+
+        var isHTML: Bool { type == "text/html" || name.lowercased().hasSuffix(".html") }
     }
 
     let id: Int
@@ -266,7 +339,7 @@ struct Message: Codable, Equatable, Identifiable {
     var files: [File]
     var edited: Bool
     var deleted: Bool
-    /// Reminders, @vibe notes: a discreet line, not a message.
+    /// Reminders and notices from chat use a discreet line.
     let quiet: Bool
     /// The sender's id for this send: settles a send that never got its answer.
     var clientID: String? = nil
@@ -280,6 +353,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// The kind of agent that posted it ("webhook" for a thread's webhook), and its `a_` id (the hook's picture).
     var agentKind: String? = nil
     var agentID: String? = nil
+    /// Who it mentions, as the server resolved them (shared/room.ts MessageRefs `people`, emails). Nil: an older message
+    /// with no refs stored. Cached on disk as the plain list under the same key.
+    var mentions: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -290,6 +366,12 @@ struct Message: Codable, Equatable, Identifiable {
         case sentVia = "sent_via"
         case agentKind = "agent_kind"
         case agentID = "agent_id"
+        case mentions = "refs"
+    }
+
+    private struct Refs: Decodable {
+        struct Person: Decodable { let email: String }
+        let people: [Person]
     }
 
     /// This app, as `sent_via` on each message it sends.
@@ -297,10 +379,10 @@ struct Message: Codable, Equatable, Identifiable {
 
     /// The name of the app a `sent_via` names (decocms/chat's list). Any other value shows nothing.
     static let clientNames = [
-        "web": "Decochat for Web", "pwa": "Decochat Web App", "ios": "Decochat for iOS",
-        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "mac": "Decochat for Mac",
+        "web": "Decochat Web", "pwa": "Decochat Web", "ios": "Decochat for iOS",
+        "android": "Decochat for Android", "android-auto": "Decochat for Android Auto", "carplay": "Decochat for CarPlay", "mac": "Decochat for Mac",
         "windows": "Decochat for Windows", "linux": "Decochat for Linux", "cli": "Decochat CLI",
-        "mcp": "Decochat MCP", "studio": "Decochat Studio",
+        "mcp": "Decochat MCP", "studio": "Decochat Studio", "pager": "Decochat Pager",
     ]
 
     /// decocms/chat shared/sentVia.ts `sentViaText`: the app, and an agent's model when given ("Decochat CLI · Claude
@@ -369,6 +451,8 @@ struct Message: Codable, Equatable, Identifiable {
         sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
         agentKind = (try? c.decodeIfPresent(String.self, forKey: .agentKind)) ?? nil
         agentID = (try? c.decodeIfPresent(String.self, forKey: .agentID)) ?? nil
+        mentions = ((try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil).map { $0.people.map(\.email) }
+            ?? ((try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? nil)
     }
 
     /// The options of an agent's question (chat-interactive.choices).
@@ -411,11 +495,13 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     let id: String
-    let title: String
+    /// `var`: a rename is drawn at once, over the room's copy (RoomModel `renaming`).
+    var title: String
     let tasks: [Task]
     let owner: String?
-    let status: String?
-    let done: Bool
+    /// `var`: a state change is drawn at once, over the room's copy (RoomModel `statusing`).
+    var status: String?
+    var done: Bool
     let created: Double
     var last: Double? = nil
     /// The message it was made from (its card shows under that message).
@@ -427,6 +513,11 @@ struct Epic: Codable, Equatable, Identifiable {
     var prod: Production? = nil
     /// files.thread-files: files attached in this thread, one per name.
     var files: [ThreadFile]? = nil
+    /// "Deletar thread": who can kill it (emails). Absent when only its owner can (shared/threadKill.ts `wireKillers`).
+    var canKill: [String]? = nil
+    /// A broadcast's thread in a DM (Broadcast.swift; shared/room.ts `broadcast`): mode, due day and sender. Its
+    /// recipient owns its one task. It stays once done, so the thread still says what it was.
+    var broadcast: Broadcast? = nil
 
     struct ThreadFile: Codable, Equatable, Identifiable {
         let id: String
@@ -442,8 +533,9 @@ struct Epic: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files
+        case id, title, tasks, owner, status, done, created, last, parent, pinned, prod, files, broadcast
         case fromMsg = "from_msg"
+        case canKill = "can_kill"
     }
 
     init(id: String, title: String, tasks: [Task] = [], owner: String? = nil, status: String? = nil, done: Bool = false,
@@ -474,6 +566,24 @@ struct Epic: Codable, Equatable, Identifiable {
         pinned = ((try? c.decodeIfPresent(Bool.self, forKey: .pinned)) ?? nil) == true
         prod = (try? c.decodeIfPresent(Production.self, forKey: .prod)) ?? nil
         files = (try? c.decodeIfPresent([ThreadFile].self, forKey: .files)) ?? nil
+        canKill = (try? c.decodeIfPresent([String].self, forKey: .canKill)) ?? nil
+        // A wrong shape is no broadcast, never a failed room.
+        broadcast = (try? c.decodeIfPresent(Broadcast.self, forKey: .broadcast)) ?? nil
+    }
+
+    /// Who sees "Deletar thread": shared/threadKill.ts `canKillThread`, as it is. With `can_kill`, your email (lower
+    /// case) is in it; without, you are the owner; with no email of yours, nobody. The server checks the same list.
+    static func canKill(_ epic: Epic, me: String?) -> Bool {
+        let email = (me ?? "").lowercased()
+        if email.isEmpty { return false }
+        let own = person(epic.owner)
+        return (epic.canKill ?? (own.map { [$0] } ?? [])).contains(email)
+    }
+
+    /// shared/threadKill.ts `person`: an email, in lower case; anything else is nobody.
+    private static func person(_ email: String?) -> String? {
+        guard let email, email.contains("@") else { return nil }
+        return email.lowercased()
     }
 
     /// The four statuses a thread shows (shared/epicStatus.ts, simplified).
@@ -497,6 +607,8 @@ struct RoomSnapshot: Codable, Equatable {
     var call: [CallPeer]?
     var callThread: String?
     var ring: CallRing?
+    /// This room's calls are recorded (CALL_RECORD_ROOMS): ⋮ offers "Call sem gravar".
+    var callRecorded: Bool?
     var book: BookInfo?
     var messages: [Message]
     var names: [String: String]?
@@ -506,6 +618,8 @@ struct RoomSnapshot: Codable, Equatable {
     var avatars: [String: Double]?
     /// Threads with a line you haven't seen.
     var unread: [String]?
+    /// Threads you said "Não tenho interesse" to (Book.dismissedThreads): no unread, and no "Não tenho interesse".
+    var dismissedThreads: [String]?
     /// Why open threads are relevant to the viewer, including unloaded messages.
     var forYou: [String: [String]]?
     /// Threads sent whole: no older page to ask for.
@@ -525,6 +639,19 @@ struct RoomSnapshot: Codable, Equatable {
     var acks: [Ack]?
     var receipts: [Receipt]?
     var handles: [String: String]?
+    var uids: [String: String]?
+    /// The newest message `counts` knows (shared/room.ts `countsAt`): `full` is checked against it on a resume.
+    var countsAt: Int?
+    /// The resume point (navigation.room-cache, chat src/book.ts `resumeOf`): when this state was built, the hash of
+    /// its threads and the room's change-log position. Sent back on the next open so the room sends only what changed.
+    /// A copy saved before these existed has none of them and reads the room whole.
+    var at: Double?
+    var eh: String?
+    var rev: Int?
+    /// This state is a resume: only what changed since the app's rev (merged, not replaced).
+    var resume: Bool?
+    /// A resume whose threads did not change: `epics` came empty, keep the room's.
+    var epicsSame: Bool?
 
     init(me: String? = nil, title: String? = nil, messages: [Message] = [], names: [String: String] = [:],
          epics: [Epic] = [], members: [String] = [], online: [String] = [], unread: [String] = [], full: [String] = [],
@@ -595,7 +722,7 @@ struct DocVersion: Codable, Equatable, Identifiable {
     let size: Int?
 }
 
-/// A thread @vibe suggests (room-sidebar.suggestions).
+/// A thread chat suggests (room-sidebar.suggestions).
 struct Suggestion: Codable, Equatable {
     let title: String
     let tasks: [String]
@@ -624,24 +751,39 @@ struct RoomAgent: Decodable, Equatable, Identifiable {
     var id: String { "\(email)/\(name ?? who)" }
 }
 
+extension RoomAgent {
+    /// One of the room's agents as its shared read has it (RoomModel.agentsRoom).
+    init(_ agent: FullAgent) {
+        self.init(email: agent.email, who: agent.who, repo: agent.repo, seen_at: agent.seen_at, listening: agent.listening,
+                  context: agent.context, name: agent.name)
+    }
+}
+
 struct Choices: Codable, Equatable {
     let options: [String]
     let multi: Bool?
-    /// true, or "terminal" when the ask went to the terminal.
+    /// true, or "terminal" when the ask went to the terminal, "auto" when "Aprovar tudo" approved it on the server,
+    /// "dismissed" when its person closed it (web chat-interactive/eligibility.ts choicesOf).
     let closed: Closed?
 
     enum Closed: Codable, Equatable {
-        case yes, terminal
+        case yes, terminal, auto, dismissed
         init(from decoder: Decoder) throws {
             let c = try decoder.singleValueContainer()
-            if let text = try? c.decode(String.self), text == "terminal" { self = .terminal; return }
-            self = .yes
+            switch try? c.decode(String.self) {
+            case "terminal": self = .terminal
+            case "auto": self = .auto
+            case "dismissed": self = .dismissed
+            default: self = .yes
+            }
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.singleValueContainer()
             switch self {
             case .yes: try c.encode(true)
             case .terminal: try c.encode("terminal")
+            case .auto: try c.encode("auto")
+            case .dismissed: try c.encode("dismissed")
             }
         }
     }
@@ -666,9 +808,12 @@ struct Ack: Codable, Equatable {
     let ts: Double
     let note: String?
     let name: String?
+    /// The agent's kind (its model) when it acked (server shared/room.ts AckSchema); absent on older acks.
+    var kind: String? = nil
 }
 
-/// How far someone has read (chat.receipts).
+/// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an
+/// agent's (no `person`), and how far the room was delivered to them.
 struct Receipt: Codable, Equatable {
     let email: String
     let who: String
@@ -676,6 +821,8 @@ struct Receipt: Codable, Equatable {
     let delivered: Int
     let person: Bool?
     let name: String?
+    /// The agent's kind (its model), for its tile's colour; absent on a person's and older receipts.
+    var kind: String? = nil
 }
 
 /// One version of a message, for the room owner (chat.history).
@@ -685,3 +832,4 @@ struct MessageVersion: Codable, Equatable {
     let by: String
     let ts: Double
 }
+

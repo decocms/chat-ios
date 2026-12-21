@@ -10,6 +10,10 @@ struct RoomLink: Hashable {
     /// `#m<id>`: the message to scroll to and light up.
     var message: Int?
     var target: Target?
+    /// A room opened by itself (the home's lists, search, the switcher) opens on its threads list (web `roomHome`,
+    /// `?threads=1`, decocms/chat#1522); a link naming a thread, a message or a pane goes there. A URL opens the list
+    /// only when it says `?threads=1`, as the web's router reads it.
+    var threads = true
 
     enum Target: Hashable {
         /// `#doc`, or a thread's doc: `#doc:<thread>`.
@@ -36,6 +40,7 @@ struct RoomLink: Hashable {
         else { id = nil }
         guard let id, !id.isEmpty else { return nil }
         roomID = id
+        threads = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "threads" } == true
         let fragment = url.fragment ?? ""
         var fragmentThread: String?
         if let match = fragment.wholeMatch(of: /m(\d+)/) {
@@ -79,8 +84,11 @@ struct RoomGate: View {
     let api: ChatAPI
     let auth: AuthModel
     let known: Book?
+    /// Your read point in the room as it opens (HomeModel.readPoint): where its unread line goes.
+    var readFrom: Int?
     var waits: [Me.Wait] = []
     var unreadCounts: [String: Int] = [:]
+    var notificationLevel = "mentions"
     let onJoined: () async -> Void
 
     @State private var access: RoomAccess?
@@ -89,10 +97,12 @@ struct RoomGate: View {
 
     var body: some View {
         if let known {
-            RoomView(book: known, auth: auth, api: api, link: link,
-                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts)
+            RoomView(book: known, auth: auth, api: api, link: link, readFrom: readFrom,
+                     waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts,
+                     notificationLevel: notificationLevel)
         } else if access?.state == .member {
-            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link)
+            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link,
+                     readFrom: readFrom)
         } else {
             gate
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

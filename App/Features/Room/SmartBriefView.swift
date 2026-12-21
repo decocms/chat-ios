@@ -2,8 +2,10 @@ import SwiftUI
 
 /// chat's summary of the day in your Inbox (decocms/chat#1355, web SmartBrief.svelte), for touch: the greeting with the
 /// counts, "Precisa de você" (one row each: what to do and since when; a tap opens the thread), "Parecem concluídas"
-/// (a tap shows each proof; "Concluir N"), the stuck threads ("Lembrar <pessoa>" shows the line before it is sent), and
-/// "Triar agora": one row at a time in this message (Concluir, Adiar, Responder, Próxima), each one done folding into a
+/// one by one (inbox.done-one-by-one: a tap opens the thread, ✓ concludes it, x keeps it open, always shown as on the
+/// web's phone, the row turning into its receipt with "Desfazer"; "Concluir todas (N)"), the stuck threads ("Lembrar
+/// <pessoa>" shows the line before it is sent), and "Triar agora": one row at a time in this message (Concluir, Adiar,
+/// Responder, Próxima; on a "parece concluída": Concluir, Manter aberta, Abrir, Próxima), each one done folding into a
 /// one-line receipt, then one quiet line at the end. What removes rows waits 5 s with "Desfazer". No agent needed.
 ///
 /// The triage has buttons, not swipes: the card lives in the chat's scroll, where a horizontal drag already means
@@ -35,7 +37,8 @@ struct SmartBriefView: View {
             } else {
                 summary
             }
-            if let pending = session.pending {
+            // A row handled in "Parecem concluídas" shows its own "Desfazer" in its place.
+            if let pending = session.pending, !pending.inline {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.footnote).foregroundStyle(Theme.success)
                     Text(pending.label).font(.subheadline).foregroundStyle(Theme.mutedForeground)
@@ -131,7 +134,8 @@ struct SmartBriefView: View {
             }
             .modifier(BriefBox())
         }
-        if !groups.done.isEmpty { doneBox(groups.done) }
+        let doneList = session.doneList
+        if !doneList.isEmpty { doneBox(doneList, total: groups.total.done, open: groups.done.count) }
         ForEach(groups.stuck, id: \.key) { stuckBox($0) }
         let queue = session.queue
         if !queue.isEmpty {
@@ -152,67 +156,104 @@ struct SmartBriefView: View {
         }
     }
 
-    private func doneBox(_ done: [InboxBrief.Done]) -> some View {
-        let delivered = done.filter { $0.proof == .delivered }.count
-        let tasks = done.filter { $0.proof == .tasks }.count
-        let said = done.filter { $0.proof == .said }.count
-        let proofs = [
-            delivered == 1 ? String(localized: "1 entregue pelo agent")
-                : delivered > 1 ? String(localized: "\(delivered) entregues pelo agent") : "",
-            tasks > 0 ? String(localized: "\(tasks) com as tarefas feitas") : "",
-            said > 0 ? String(localized: "\(said) “pronto pra fechar”") : "",
-        ].filter { !$0.isEmpty }.joined(separator: " · ")
+    /// inbox.done-one-by-one (web SmartBrief, decocms/chat#1379): one row per thread; a tap opens it, ✓ concludes it and
+    /// x keeps it open (always shown, as on the web's phone); the row handled here turns into its receipt with
+    /// "Desfazer" for 5 s. "Concluir todas (N)" stays as a secondary button.
+    private func doneBox(_ items: [BriefRules.DoneItem], total: Int, open: Int) -> some View {
+        // The count keeps the row just handled here while its receipt shows.
+        let count = total + items.filter { $0.did != nil }.count
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Button { session.proofs.toggle() } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
-                            .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.success.opacity(0.12)))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(done.count == 1 ? String(localized: "1 parece concluída")
-                                 : String(localized: "\(done.count) parecem concluídas"))
-                                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
-                            Text(proofs).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: session.proofs ? "chevron.up" : "chevron.down")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
-                    }
-                    .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.success.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(count == 1 ? String(localized: "1 parece concluída") : String(localized: "\(count) parecem concluídas"))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
+                    Text("Toque numa para abrir a thread").font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(A11y.Brief.proofs)
-                Button { session.concludeAll() } label: {
-                    Text("Concluir \(done.count)").font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14).frame(height: 34)
-                        .overlay(Capsule().stroke(Theme.input))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(A11y.Brief.conclude)
-            }
-            .padding(12)
-            if session.proofs {
-                ForEach(done, id: \.key) { d in
-                    Divider()
-                    Button { openURL(BriefRow(d).url) } label: {
-                        HStack(spacing: 8) {
-                            Text(d.title).font(.subheadline).foregroundStyle(Theme.foreground).lineLimit(1)
-                            Spacer(minLength: 6)
-                            Text(d.proof == .said ? "“\(d.quote ?? "")”"
-                                 : d.proof == .tasks ? String(localized: "tarefas feitas") : String(localized: "entregue pelo agent"))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                Spacer(minLength: 4)
+                if open > 0 {
+                    Button { session.concludeAll() } label: {
+                        Text("Concluir todas (\(open))").font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .overlay(Capsule().stroke(Theme.input))
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11y.Brief.proof(d.key))
+                    .accessibilityIdentifier(A11y.Brief.conclude)
                 }
+            }
+            .padding(12)
+            ForEach(items, id: \.row.key) { item in
+                Divider()
+                if let did = item.did { doneReceipt(item.row, kept: did == .kept) } else { doneRow(item.row) }
             }
         }
         .modifier(BriefBox())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Brief.doneList)
+    }
+
+    private func doneRow(_ d: InboxBrief.Done) -> some View {
+        let row = BriefRow(d)
+        return HStack(spacing: 0) {
+            Button { openURL(row.url) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d.title).font(.subheadline).foregroundStyle(Theme.foreground).lineLimit(1)
+                    Text(verbatim: "\(proofText(row)) · \(d.room)").font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                }
+                .padding(.leading, 12).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11y.Brief.done(d.key))
+            Button { session.conclude(row, inline: true) } label: {
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Concluir"))
+            .accessibilityIdentifier(A11y.Brief.doneConclude(d.key))
+            Button { session.keep(row, inline: true) } label: {
+                Image(systemName: "xmark").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Não fechar"))
+            .accessibilityIdentifier(A11y.Brief.doneKeep(d.key))
+            .padding(.trailing, 4)
+        }
+    }
+
+    private func doneReceipt(_ d: InboxBrief.Done, kept: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: kept ? "xmark" : "checkmark").font(.caption)
+                .foregroundStyle(kept ? Theme.mutedForeground : Theme.success)
+            Text(d.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground).lineLimit(1)
+            Text(kept ? String(localized: "Mantida aberta") : String(localized: "Concluída"))
+                .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+            Spacer(minLength: 4)
+            Button { session.undo() } label: {
+                Label("Desfazer", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.medium))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier(A11y.Brief.undoButton)
+        }
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        .background(Theme.success.opacity(0.05))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Brief.doneReceipt(d.key))
+    }
+
+    /// Why a row looks done, in a few words (web SmartBrief proofText): the quote, "tarefas feitas" or "entregue pelo agent".
+    private func proofText(_ row: BriefRow) -> String {
+        switch row.proof {
+        case .said?: "“\(row.quote ?? "")”"
+        case .tasks?: String(localized: "tarefas feitas")
+        default: String(localized: "entregue pelo agent")
+        }
     }
 
     private func stuckBox(_ s: InboxBrief.Stuck) -> some View {
@@ -291,7 +332,8 @@ struct SmartBriefView: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(session.receipts) { r in
                     HStack(spacing: 8) {
-                        Image(systemName: r.did == .snoozed ? "clock" : r.did == .replied ? "arrow.turn.down.right" : "checkmark")
+                        Image(systemName: r.did == .snoozed ? "clock" : r.did == .replied ? "arrow.turn.down.right"
+                              : r.did == .kept ? "xmark" : "checkmark")
                             .font(.caption).foregroundStyle(r.did == .done ? Theme.success : Theme.mutedForeground)
                         Text(r.title).font(.subheadline.weight(.medium)).lineLimit(1)
                         Text(did(r)).font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1).layoutPriority(1)
@@ -331,7 +373,7 @@ struct SmartBriefView: View {
         let progress = session.progress
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: "\(row.room) · \(row.verb.map(BriefRules.verb) ?? String(localized: "parada há \(BriefRules.age(row.since))"))")
+                Text(verbatim: "\(row.room) · \(cardKind(row))")
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 ProgressView(value: Double(progress.at), total: Double(max(1, progress.of)))
@@ -350,6 +392,13 @@ struct SmartBriefView: View {
                     let who = row.waitsOn.map { String(localized: "espera \($0.name)") } ?? ""
                     let line = row.line.map { (who.isEmpty ? "" : " · ") + String(localized: "você: \($0)") } ?? ""
                     Text(verbatim: who + line).font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(3)
+                } else if row.group == .done {
+                    // Why it looks done, as a green pill (web data-brief-proof).
+                    Label(proofText(row), systemImage: "checkmark")
+                        .font(.caption).foregroundStyle(Theme.success).lineLimit(1)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.success.opacity(0.12)))
+                        .accessibilityIdentifier(A11y.Brief.triageProof)
                 }
             }
             .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 12)
@@ -357,9 +406,17 @@ struct SmartBriefView: View {
             // Thumb-sized: the four verbs in one row, the strongest first; Parar under them.
             HStack(spacing: 6) {
                 triageButton("Concluir", "checkmark", A11y.Brief.triageConclude, strong: true) { session.act(.conclude) }
-                triageButton("Adiar", "clock", A11y.Brief.triageSnooze) { session.act(.snooze) }
-                triageButton("Responder", "arrow.turn.down.right", A11y.Brief.triageReply) {
-                    session.act(.reply) { openURL($0.url) }
+                // A "parece concluída": Manter aberta and Abrir in place of Adiar and Responder (web SmartBrief).
+                if row.group == .done {
+                    triageButton("Manter aberta", "xmark", A11y.Brief.triageKeep) { session.act(.keep) }
+                    triageButton("Abrir", "arrow.up.right", A11y.Brief.triageOpen) {
+                        session.act(.open) { openURL($0.url) }
+                    }
+                } else {
+                    triageButton("Adiar", "clock", A11y.Brief.triageSnooze) { session.act(.snooze) }
+                    triageButton("Responder", "arrow.turn.down.right", A11y.Brief.triageReply) {
+                        session.act(.reply) { openURL($0.url) }
+                    }
                 }
                 triageButton("Próxima", "arrow.right", A11y.Brief.triageNext) { session.act(.next) }
             }
@@ -376,6 +433,15 @@ struct SmartBriefView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Brief.card)
         .animation(.easeOut(duration: 0.18), value: row.key)
+    }
+
+    /// The triage card's kind: the verb, "parece concluída" or how long it is stuck.
+    private func cardKind(_ row: BriefRow) -> String {
+        switch row.group {
+        case .needs: row.verb.map(BriefRules.verb) ?? ""
+        case .done: String(localized: "parece concluída")
+        case .stuck: String(localized: "parada há \(BriefRules.age(row.since))")
+        }
     }
 
     private func triageButton(_ title: LocalizedStringKey, _ icon: String, _ id: String, strong: Bool = false,
@@ -400,6 +466,7 @@ struct SmartBriefView: View {
         case .snoozed: String(localized: "adiada até amanhã")
         case .replied: String(localized: "respondendo")
         case .reminded: String(localized: "lembrei \(r.who ?? "")")
+        case .kept: String(localized: "mantida aberta")
         }
     }
 }

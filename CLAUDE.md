@@ -32,10 +32,19 @@ What makes green worth trusting:
    repo").
 2. CI runs on every PR. Never merge red. Never skip, weaken or turn off a check to get green.
 3. `main` is always shippable: a merge to `main` is a release, or goes out with the next one. If `main` breaks, fix
-   forward at once (a revert is a good fix) before other work.
+   forward at once before other work ("After your PR merges").
 4. Risky, large or half-done work goes in behind a feature flag, off by default, so it merges early and in small PRs.
    Remove the flag when the feature is done.
 5. Small PRs: one feature or one epic per PR.
+
+After your PR merges (Gimenes, 2026-12-18). PR CI is fast (lint, compile, quick checks); the long e2e, device and
+loopback tests run only on `main`, so `main` is where a change is verified:
+
+- Watch `main`'s CI run for your merge commit until it completes (`gh run list --branch main --commit <sha>`, then
+  `gh run watch <id>`). Each merge commit gets its own run on `main`; only PR runs cancel each other.
+- If `main` goes red, open a follow-up fix PR at once: fix forward; revert only when a fix is not quick. Link the PR
+  that broke `main` in the fix PR, and say so in the deco.chat thread.
+- Never leave `main` red, and merge nothing on a red `main` except the fix.
 
 Across repos:
 
@@ -47,12 +56,12 @@ Across repos:
 In this repo:
 
 - Tier: surface. Merge your own PR when it is green.
-- Green: there is no CI yet. Until there is, green = `make build` clean, `make test` green and `make loop` looked at,
-  on your Mac, with the commands and results in the PR (and the screenshot for a visible change).
+- Green: `CI` (`build`: `make build`) on the PR. The UI tests (`ui-tests`, `make uishots` on the iPhone Air
+  simulator) run on demand only (`gh workflow run ci.yml --ref <branch>`). Put `make loop`'s screenshot of a visible change in the PR.
 - Flags: none yet. `DECO_SAMPLE_DATA=1` is test data, not a flag. For a per-person flag, read the server's `flags` from
   `/api/me` (decocms/chat `src/flags.ts`; adding a flag there is a core change).
-- Gaps: no CI (needs a macOS runner: `make build` and `make test` on a simulator); no cubic; the repo is private on
-  the free plan, so `main` can have no branch protection. Of the five repos, green means the least here today.
+- Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic; the repo is
+  private on the free plan, so `main` can have no branch protection.
 
 ## The loop
 
@@ -63,7 +72,7 @@ make build       # compile; only errors and warnings reach stdout
 make run         # boot simulator, install, relaunch, print PID
 make screenshot  # artifacts/screen.png — then Read that file
 make loop        # run + screenshot in one step
-make test        # unit tests + XCUITest UI tests
+make test        # XCUITest UI tests
 make uishots     # screenshots of screens behind navigation
 make logs        # os_log stream for subsystem cx.deco.ios
 ```
@@ -109,7 +118,6 @@ App/
   Core/                networking, auth, models, streaming, A11y identifiers
   Features/            Auth, Repos, Rooms (Chat, Tasks, Preview to come)
   DesignSystem/        tokens and shared components
-Tests/                 unit tests (XCTest)
 UITests/               XCUITest flows, one per milestone
 scripts/               simulator resolution and boot
 ```

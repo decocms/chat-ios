@@ -1,4 +1,4 @@
-.PHONY: help setup project build run test device archive testflight screenshot uishots logs loop clean
+.PHONY: help setup project build run test device archive testflight screenshot uishots logs loop clean ci-test
 
 # Xcode is installed but not `xcode-select`ed (that needs sudo). Pointing
 # DEVELOPER_DIR at it works for every tool here without root.
@@ -46,12 +46,15 @@ run: build ## Boot simulator, install, relaunch. TOKEN=<t> skips login.
 	SIMCTL_CHILD_DECO_ACCESS_TOKEN="$(TOKEN)" \
 		xcrun simctl launch $$udid $(BUNDLE_ID)
 
-test: project ## Unit + UI tests (XCUITest drives the app by identifier)
+test: project ## UI tests (XCUITest drives the app by identifier)
 	@set -o pipefail; xcodebuild test -skipPackagePluginValidation \
 		-project Deco.xcodeproj -scheme $(SCHEME) \
 		-destination "id=$(SIM)" \
 		-derivedDataPath $(DERIVED) \
 		| xcbeautify --quiet
+
+ci-test: project ## The suite as CI runs it: a limit per test, one more go for what the simulator failed
+	@/usr/bin/python3 scripts/ci_test.py
 
 screenshot: ## Capture the current screen to artifacts/screen.png
 	@mkdir -p $(ARTIFACTS)
@@ -136,13 +139,14 @@ loop: run screenshot ## The agent loop: build, launch, capture. Read the PNG aft
 clean:
 	@rm -rf .build artifacts Deco.xcodeproj
 
-uishots: ## Copy screenshots the UI tests captured into artifacts/
+TESTS ?= test
+uishots: ## Copy screenshots the UI tests captured into artifacts/. TESTS=ci-test on CI.
 	@# Stale PNGs from earlier runs live on in the simulator's sandbox and would
 	@# otherwise be copied out as if they were current.
 	@find ~/Library/Developer/CoreSimulator/Devices/$$(cat .simulator)/data \
 		-name 'deco-ui-*.png' -delete 2>/dev/null || true
 	@rm -f $(ARTIFACTS)/deco-ui-*.png
-	@$(MAKE) --no-print-directory test
+	@$(MAKE) --no-print-directory $(TESTS)
 	@mkdir -p $(ARTIFACTS)
 	@found=$$(find ~/Library/Developer/CoreSimulator/Devices/$$(cat .simulator)/data \
 		-name 'deco-ui-*.png' 2>/dev/null); \
