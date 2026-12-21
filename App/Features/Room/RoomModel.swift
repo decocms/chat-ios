@@ -130,7 +130,11 @@ final class RoomModel {
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
-    private(set) var thread = RoomModel.main
+    private(set) var thread = RoomModel.main {
+        // Another doc on screen: the last one's versions go (web `$docVersionList.epic === key`), not shown until its
+        // own list comes.
+        didSet { if thread != oldValue { docVersions = []; oldDoc = nil } }
+    }
     private(set) var loadingOlder = false
     var replyingTo: Message? {
         // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).

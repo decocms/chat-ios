@@ -186,6 +186,14 @@ struct DocPane: View {
                     }
             }
         }
+        .task(id: model.docs[model.docKey]) {
+            // The server cuts a version after ~10 s of quiet and does not broadcast the list: read it again once the doc
+            // on screen has been still that long (the web reads it again each time its picker opens).
+            guard model.docs[model.docKey] != nil, !HomeModel.usesSampleData else { return }
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled else { return }
+            await model.fetchDocVersions()
+        }
         .task(id: model.docKey) {
             model.closeOldDoc()
             await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)

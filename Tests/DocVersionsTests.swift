@@ -52,6 +52,18 @@ final class DocVersionsTests: XCTestCase {
         XCTAssertEqual(model.oldDoc?.id, 20)
     }
 
+    /// Switching to another thread's doc drops the last doc's versions, so the pill never lists another doc's.
+    @MainActor
+    func testSwitchingDocsDropsItsVersions() {
+        let model = RoomModel(book: Book(id: "r", title: "R", updatedAt: 0))
+        model.apply(.docVersions(epic: "", versions: list))
+        model.apply(.docVersion(OldDoc(id: 20, epic: "", text: "x", by: [], msgID: nil, ts: 0)))
+        XCTAssertFalse(model.docVersions.isEmpty)
+        model.open("e1")
+        XCTAssertTrue(model.docVersions.isEmpty, "the room's doc's versions shown on e1's doc")
+        XCTAssertNil(model.oldDoc)
+    }
+
     /// Arquivos: the pin of a file is found by kind and ref; the line under the name says who, size and when.
     @MainActor
     func testFilePinAndByline() {
