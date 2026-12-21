@@ -104,6 +104,11 @@ struct MessageRow: View {
         }
     }
 
+    /// chat's summary of the day, in your smart Inbox (web InteractiveBody `brief`).
+    private var brief: InboxBrief? {
+        message.author == OfficialChat.author && SmartInbox.isID(model.book.id) ? InboxBrief.of(message.card) : nil
+    }
+
     /// Yours: on the right, in the accent's bubble, without a face or a name (WhatsApp).
     private var mine: Bool { model.isMine(message) }
     /// A DM has two people: no faces and no names, as WhatsApp's.
@@ -308,21 +313,26 @@ struct MessageRow: View {
             HStack(spacing: 6) { Spinner().controlSize(.mini); Text(note) }
                 .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
         } else {
-            MessageFold(enabled: model.editing?.id != message.id && !model.selecting) {
+            MessageFold(enabled: model.editing?.id != message.id && !model.selecting && brief == nil) {
             VStack(alignment: .leading, spacing: 4) {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
                 }
-                // A broadcast's tracking card in your Inbox (web InteractiveBody): BroadcastTrackCard; its card is for
-                // the other clients.
-                if message.author == OfficialChat.author, SmartInbox.isID(model.book.id), let track = BroadcastTrack.of(message.card) {
+                // chat's summary of the day in your Inbox (web InteractiveBody): InboxBriefView draws it, with its own
+                // greeting; its card and its text are for the other clients (web Message.svelte briefMessage).
+                if let brief {
+                    InboxBriefView(message: message, brief: brief, room: model.book.id, api: api) { book, thread in
+                        let query = thread == RoomModel.main ? "" : "?t=\(thread)"
+                        if let url = URL(string: "https://chat.decocms.com/b/\(book)\(query)") { openURL(url) }
+                    }
+                } else if message.author == OfficialChat.author, SmartInbox.isID(model.book.id), let track = BroadcastTrack.of(message.card) {
                     BroadcastTrackCard(track: track, api: api) { book, thread in
                         if let url = URL(string: "https://chat.decocms.com/b/\(book)?t=\(thread)") { openURL(url) }
                     }
                 } else if message.card != nil {
                     CardView(message: message, model: model, api: api)
                 }
-                if !message.text.isEmpty {
+                if !message.text.isEmpty, brief == nil {
                     MarkdownText(text: message.text)
                 }
                 if let choices = message.options {

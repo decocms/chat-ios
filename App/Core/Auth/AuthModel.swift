@@ -160,6 +160,7 @@ final class AuthModel {
         Drafts.clearAll()
         RecentPlaces.clearAll()
         OutboxStore.clearAll()
+        InboxBriefs.clear()
         AppBadge.set(0)
         session = nil
         sessionEnded = false
