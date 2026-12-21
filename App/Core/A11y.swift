@@ -29,6 +29,9 @@ enum A11y {
         static let folderDelete = "home.folder.delete"
         static let folderNameCancel = "home.folder.nameCancel"
         static func folderMore(_ id: String) -> String { "home.folder.more.\(id)" }
+        /// navigation.favorites: the Favoritos folder on the rail, and "Favoritar sala" in a room's menu.
+        static let favorites = "home.favorites"
+        static let favorite = "home.room.favorite"
         /// "<Nome> excluída · Desfazer" and its button.
         static let folderDeleted = "home.folder.deleted"
         static let folderUndo = "home.folder.undo"

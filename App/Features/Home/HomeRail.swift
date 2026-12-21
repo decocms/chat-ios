@@ -8,6 +8,8 @@ struct FolderRow: View {
     let rooms: [Book]
     let open: Bool
     let model: HomeModel
+    /// Favoritos draws the same row behind a star (web PinnedRooms.svelte).
+    var glyph = "folder"
 
     var body: some View {
         let waits = rooms.reduce(0) { $0 + (model.me?.unreadForYou(in: $1.id) ?? 0) }
@@ -20,7 +22,7 @@ struct FolderRow: View {
         let color = Tint.color(folder.tint) ?? Theme.mutedForeground
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.18))
-                .overlay { Image(systemName: open ? "folder" : "folder.fill").font(.title3).foregroundStyle(color) }
+                .overlay { Image(systemName: open ? glyph : "\(glyph).fill").font(.title3).foregroundStyle(color) }
                 .frame(width: 48, height: 48)
                 .overlay(alignment: .topTrailing) {
                     if waits > 0, !open {
