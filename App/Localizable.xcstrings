@@ -8486,6 +8486,86 @@
           }
         }
       }
+    },
+    "Nível de notificações": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification level"
+          }
+        }
+      }
+    },
+    "Só menções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions only"
+          }
+        }
+      }
+    },
+    "Atividade": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity"
+          }
+        }
+      }
+    },
+    "Detalhado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detailed"
+          }
+        }
+      }
+    },
+    "Menções, respostas e avisos dirigidos a você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions, replies, and alerts addressed to you."
+          }
+        }
+      }
+    },
+    "Também avisa sobre atividade nas threads que você acompanha.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also alerts you about activity in threads you follow."
+          }
+        }
+      }
+    },
+    "Inclui a atividade e os avisos de threads paradas ou fechadas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes activity and alerts about stalled or closed threads."
+          }
+        }
+      }
+    },
+    "Os avisos de threads paradas continuam ligados até você escolher um nível.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stalled-thread alerts stay on until you choose a level."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

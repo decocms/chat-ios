@@ -165,6 +165,8 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             AutoApproveSetting(api: api, on: me.auto_approve != false)
+            NotificationLevelSetting(api: api, level: me.notificationLevel,
+                                     legacyStale: me.notification_level == nil && me.vibe_stale_alerts == true, onChange: onChange)
             LabeledContent("Email", value: me.email)
                 .accessibilityIdentifier(A11y.Account.email)
             DisclosureGroup("Como você entra") {
@@ -417,5 +419,72 @@ struct NotificationsRow: View {
 
     private func read() async {
         status = HomeModel.usesSampleData ? .authorized : await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+}
+
+/// Settings → Conta: "Nível de notificações" (web account/NotificationLevelSetting.svelte): Só menções, Atividade or
+/// Detalhado, with what each one alerts; with the old stale-thread alerts on and no level chosen yet, says they stay
+/// on and shows no choice until you pick one. The choice goes back when the save fails.
+struct NotificationLevelSetting: View {
+    let api: ChatAPI
+    let onChange: () async -> Void
+    @State private var level: String
+    @State private var legacyStale: Bool
+    @State private var busy = false
+    @State private var failed = false
+
+    static let levels: [(value: String, label: LocalizedStringKey)] = [("mentions", "Só menções"), ("activity", "Atividade"),
+                                                                     ("verbose", "Detalhado")]
+
+    init(api: ChatAPI, level: String, legacyStale: Bool, onChange: @escaping () async -> Void) {
+        self.api = api
+        self.onChange = onChange
+        _level = State(initialValue: level)
+        _legacyStale = State(initialValue: legacyStale)
+    }
+
+    private var hint: String {
+        switch level {
+        case "activity": String(localized: "Também avisa sobre atividade nas threads que você acompanha.")
+        case "verbose": String(localized: "Inclui a atividade e os avisos de threads paradas ou fechadas.")
+        default: String(localized: "Menções, respostas e avisos dirigidos a você.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Nível de notificações", selection: Binding(get: { legacyStale && !busy ? "" : level }, set: { pick in
+                Task { await set(pick) }
+            })) {
+                if legacyStale && !busy { Text("—").tag("") }
+                ForEach(Self.levels, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            .disabled(busy)
+            .accessibilityIdentifier(A11y.Account.notificationLevel)
+            Text(hint + (legacyStale ? " " + String(localized: "Os avisos de threads paradas continuam ligados até você escolher um nível.") : ""))
+                .font(.caption).foregroundStyle(Theme.mutedForeground)
+            if failed {
+                Text("Não deu para salvar. Tente de novo.").font(.caption).foregroundStyle(Theme.destructive)
+            }
+        }
+    }
+
+    private func set(_ wanted: String) async {
+        guard !busy, Self.levels.contains(where: { $0.value == wanted }) else { return }
+        let before = (level, legacyStale)
+        level = wanted
+        legacyStale = false
+        busy = true
+        failed = false
+        defer { busy = false }
+        if HomeModel.usesSampleData { return }
+        if let saved = try? await api.setNotificationLevel(wanted) {
+            level = saved
+            await onChange()
+        } else {
+            (level, legacyStale) = before
+            failed = true
+        }
     }
 }

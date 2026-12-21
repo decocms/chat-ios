@@ -190,6 +190,7 @@ enum A11y {
         static let sound = "account.sound"
         static let email = "account.email"
         static let autoApprove = "account.autoApprove"
+        static let notificationLevel = "account.notificationLevel"
         static let notifications = "account.notifications"
         static let notificationsAllow = "account.notificationsAllow"
         static let logins = "account.logins"
