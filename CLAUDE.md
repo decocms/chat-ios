@@ -60,8 +60,16 @@ In this repo:
   simulator) run on demand only (`gh workflow run ci.yml --ref <branch>`). Put `make loop`'s screenshot of a visible change in the PR.
 - Flags: none yet. `DECO_SAMPLE_DATA=1` is test data, not a flag. For a per-person flag, read the server's `flags` from
   `/api/me` (decocms/chat `src/flags.ts`; adding a flag there is a core change).
-- Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic; the repo is
-  private on the free plan, so `main` can have no branch protection.
+- Local signoff (`gh ci-ok`, [decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)): the `ci-ok` commit status is
+  green when either Actions or your Mac ran the checks. Push, then `gh ci-ok` runs `.github/ci-ok.yml` (`make build &&
+  make test` on the pinned simulator; `gh ci-ok --quick` is `make build` only, what the PR's `build` job runs). It
+  refuses a dirty tree or an unpushed HEAD, cancels the Actions runs for the commit at start, and posts `ci-ok` =
+  success or failure at the end (`gh ci-ok rerun` hands a failed commit back to Actions). In `ci.yml`, the `gate` job
+  skips `build` when `ci-ok` is already success or a local run is alive, and the `ci-ok` job posts success when the
+  jobs passed. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
+  status; the description says who signed off.
+- Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic;
+  `main` has no branch protection yet.
 
 ## The loop
 

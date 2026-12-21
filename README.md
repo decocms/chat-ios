@@ -111,6 +111,23 @@ UITests/        XCUITest flows, one per milestone
 scripts/        simulator resolution and boot
 ```
 
+## CI, or a local signoff
+
+Every PR needs the `ci-ok` commit status. GitHub Actions posts it when `.github/workflows/ci.yml` passes. You can post
+it from your Mac instead, with the same checks and the simulator `make test` uses
+([decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)):
+
+```bash
+gh extension install decocms/gh-ci-ok   # once
+git push && gh ci-ok                    # make build && make test (.github/ci-ok.yml)
+gh ci-ok --quick                        # make build only, the PR's `build` job
+```
+
+It refuses uncommitted changes and an unpushed HEAD, cancels the Actions runs for the commit, and posts `ci-ok` =
+success or failure. While it runs, or after it passed, a new Actions run skips `build`. Anyone with write access can
+post a status, so `ci-ok` is a statement by a named person ("local signoff by <login>") or by Actions (with a link to
+the run).
+
 ## Working on this with an agent
 
 [`CLAUDE.md`](CLAUDE.md) is the contract: the loop, the rules that keep it honest, and
