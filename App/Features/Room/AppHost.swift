@@ -439,7 +439,7 @@ struct AppFrame: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack {
-                Text(host.source.title).font(.subheadline.weight(.semibold))
+                Text(host.source.title).font(.inter(.subheadline).weight(.semibold))
                 Spacer()
                 if let shareFile {
                     AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "viewer")
@@ -450,7 +450,7 @@ struct AppFrame: View {
                     .accessibilityLabel("Expandir").accessibilityIdentifier(A11y.Apps.expand)
             }
             if let error = host.error {
-                Text(error).font(.footnote).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading)
+                Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading)
             }
             AppWebView(host: host, scrolls: host.maxHeight > 600).id(reloads).frame(height: host.height)
                 .clipShape(RoundedRectangle(cornerRadius: 10))

@@ -96,7 +96,7 @@ struct MessageRow: View {
             // Reminders and notices from chat: one discreet line (chat.notices).
             Text(runs > 1 ? "\(String.strippingMarkdownForPreview(message.text)) · rodou \(runs)×"
                           : String.strippingMarkdownForPreview(message.text))
-                .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                 .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 6)
                 .accessibilityIdentifier(A11y.Room.message(message.id))
         } else {
@@ -198,7 +198,7 @@ struct MessageRow: View {
                 ZStack(alignment: .leading) {
                     Color.clear.contentShape(Rectangle())
                     Image(systemName: model.selected.contains(message.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.title3).foregroundStyle(model.selected.contains(message.id) ? Theme.link : Theme.mutedForeground)
+                        .font(.inter(.title3)).foregroundStyle(model.selected.contains(message.id) ? Theme.link : Theme.mutedForeground)
                         .padding(.leading, 2)
                 }
                 .onTapGesture {
@@ -221,12 +221,12 @@ struct MessageRow: View {
                 if !grouped, !mine, !dm {
                     HStack(spacing: 6) {
                         // The name opens the same card as the face (web CardPopover on the author's name).
-                        Text(model.name(of: message)).font(.system(size: 14, weight: .semibold))
+                        Text(model.name(of: message)).font(.inter(size: 14, weight: .semibold))
                             .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.person(message.author))
                             .onTapGesture(perform: openCard)
                         if message.isBot {
                             // web BotTag: a small solid "BOT" pill in the mention purple.
-                            Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
+                            Text(verbatim: "BOT").font(.inter(size: 10, weight: .semibold))
                                 .foregroundStyle(Theme.background)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(Capsule().fill(Color(hex: 0x7C3AED)))
@@ -237,7 +237,7 @@ struct MessageRow: View {
                 }
                 // "via Decochat for iOS": the app it was sent from, when its author shows it.
                 if !grouped, let via = message.viaLine {
-                    Text(verbatim: via).font(.system(size: 12)).foregroundStyle(Theme.mutedForeground)
+                    Text(verbatim: via).font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
                         .lineLimit(1).truncationMode(.tail)
                         .accessibilityIdentifier(A11y.Room.sentVia(message.id))
                 }
@@ -248,7 +248,7 @@ struct MessageRow: View {
                 Text(message.date, format: .dateTime.hour().minute())
                 if mine { checks }
             }
-            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+            .font(.inter(size: 11)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             // Contain: else this id would hide the ✓✓'s own.
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.stamp(message.id))
@@ -284,7 +284,7 @@ struct MessageRow: View {
             Image(systemName: "checkmark")
             Image(systemName: "checkmark")
         }
-        .font(.system(size: 9, weight: .bold))
+        .font(.inter(size: 9, weight: .bold))
         .foregroundStyle(read ? Theme.unread : Theme.mutedForeground)
         .accessibilityLabel(read ? Text("Lida") : Text("Enviada"))
         .accessibilityIdentifier(read ? A11y.Room.checksRead(message.id) : A11y.Room.checksSent(message.id))
@@ -314,7 +314,7 @@ struct MessageRow: View {
         } else if let note = model.typing[message.id], message.text.isEmpty {
             // An agent's placeholder until its text arrives.
             HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(note) }
-                .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
         } else {
             MessageFold(enabled: model.editing?.id != message.id && !model.selecting) {
             VStack(alignment: .leading, spacing: 4) {
@@ -357,7 +357,7 @@ struct MessageRow: View {
                     ForEach(Tweets.ids(message.text), id: \.self) { TweetCard(id: $0, api: api) }
                 }
                 if message.edited {
-                    Text("(editada)").font(.caption2).foregroundStyle(Theme.mutedForeground)
+                    Text("(editada)").font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             }
@@ -377,17 +377,17 @@ struct MessageRow: View {
                     let face = epic.broadcast?.sender ?? epic.owner ?? message.author
                     Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(epic.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                        Text(epic.title).font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
                             .multilineTextAlignment(.leading)
                         // A broadcast's thread (in a DM, this card is the way into it): its own line.
                         if let broadcast {
-                            Text(Broadcast.threadCardLine(broadcast)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                            Text(Broadcast.threadCardLine(broadcast)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 .accessibilityIdentifier(A11y.Room.broadcastCard + ".line")
                         }
-                        Text(threadLine(epic)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text(threadLine(epic)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.right").font(.footnote).foregroundStyle(Theme.mutedForeground)
+                    Image(systemName: "arrow.right").font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
                 .padding(12)
                 .contentShape(Rectangle())
@@ -399,7 +399,7 @@ struct MessageRow: View {
                 Button {
                     Task { await model.markBroadcastDone(epic.id) }
                 } label: {
-                    Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.subheadline.weight(.medium))
+                    Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.inter(.subheadline).weight(.medium))
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -494,9 +494,9 @@ struct MessageRow: View {
                 Rectangle().fill(color).frame(width: 4)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(original.map { model.name(of: $0) } ?? String(localized: "Mensagem"))
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(color).lineLimit(1)
+                        .font(.inter(size: 13, weight: .semibold)).foregroundStyle(color).lineLimit(1)
                     Text(original.map { String.strippingMarkdownForPreview($0.text) } ?? String(localized: "mensagem anterior"))
-                        .font(.system(size: 13)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                        .font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 5)
@@ -518,8 +518,8 @@ struct MessageRow: View {
                 let mine = model.me.map(who.contains) ?? false
                 Button { model.react(message.id, emoji) } label: {
                     HStack(spacing: 6) {
-                        Text(emoji).font(.system(size: 15))
-                        Text(verbatim: "\(who.count)").font(.caption.weight(.medium)).monospacedDigit()
+                        Text(emoji).font(.inter(size: 15))
+                        Text(verbatim: "\(who.count)").font(.inter(.caption).weight(.medium)).monospacedDigit()
                             .foregroundStyle(mine ? Theme.unread : Theme.mutedForeground)
                     }
                     .padding(.horizontal, 8).frame(height: 24)
@@ -648,13 +648,13 @@ struct FileChip: View {
                 // Web AttachmentCard: a tile, the name, the kind.
                 HStack(spacing: 12) {
                     Image(systemName: file.type.contains("pdf") ? "doc.richtext" : file.type.contains("html") ? "app" : "doc")
-                        .font(.system(size: 18)).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(size: 18)).foregroundStyle(Theme.mutedForeground)
                         .frame(width: 40, height: 40)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.input))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(file.name).font(.system(size: 15)).lineLimit(1)
+                        Text(file.name).font(.inter(size: 15)).lineLimit(1)
                         Text(file.name.split(separator: ".").last.map { $0.uppercased() } ?? "")
-                            .font(.system(size: 14)).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer(minLength: 0)
                 }
@@ -699,19 +699,19 @@ extension MessageRow {
                     .easeInOut(duration: 1)
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.displayName(ring.from)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
+                Text(model.displayName(ring.from)).font(.inter(.subheadline).weight(.medium)).foregroundStyle(Theme.foreground)
                     .lineLimit(1)
-                Text("Ligando para você…").font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                Text("Ligando para você…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onDeclineCall) {
-                Image(systemName: "phone.down.fill").font(.system(size: 16)).foregroundStyle(.white)
+                Image(systemName: "phone.down.fill").font(.inter(size: 16)).foregroundStyle(.white)
                     .frame(width: 40, height: 40).background(Circle().fill(Theme.destructive))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Recusar").accessibilityIdentifier(A11y.Call.lineDecline(message.id))
             Button(action: onJoinCall) {
-                Image(systemName: "phone.fill").font(.system(size: 16)).foregroundStyle(.white)
+                Image(systemName: "phone.fill").font(.inter(size: 16)).foregroundStyle(.white)
                     .frame(width: 40, height: 40).background(Circle().fill(Theme.success))
             }
             .buttonStyle(.plain)
@@ -734,20 +734,20 @@ extension MessageRow {
     private var callLine: some View {
         HStack(spacing: 12) {
             let missed = CallPlan.isMissed(message.text)
-            Image(systemName: "phone.fill").font(.system(size: 14))
+            Image(systemName: "phone.fill").font(.inter(size: 14))
                 .foregroundStyle(missed ? Theme.mutedForeground : .white)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(missed ? Theme.muted : Theme.success))
                 .accessibilityHidden(true)
-            (callSentence + Text(verbatim: " ") + Text(message.date, format: .dateTime.hour().minute()).font(.caption))
-                .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            (callSentence + Text(verbatim: " ") + Text(message.date, format: .dateTime.hour().minute()).font(.inter(.caption)))
+                .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier(A11y.Interactive.call(message.id))
             if CallPlan.isOngoing(message.text),
                model.callPeers.contains(where: { !$0.isRecorder && $0.email != model.me }),
                !(CallHub.shared.call?.room == model.book.id && CallHub.shared.inCall) {
                 Button("Entrar na call", action: onJoinCall)
-                    .font(.subheadline.weight(.medium)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .font(.inter(.subheadline).weight(.medium)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                     .controlSize(.small).tint(Theme.success)
                     .accessibilityIdentifier(A11y.Call.line(message.id))
             }
@@ -795,7 +795,7 @@ struct VideoChip: View {
                         ZStack {
                             Rectangle().fill(Color.black)
                             if loading { ProgressView().tint(.white) } else {
-                                Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+                                Image(systemName: "play.fill").font(.inter(.title2)).foregroundStyle(.white)
                                     .frame(width: 52, height: 52).background(Circle().fill(.white.opacity(0.2)))
                             }
                         }
@@ -809,7 +809,7 @@ struct VideoChip: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
             Button(action: open) {
-                Text(file.name).font(.caption).underline().foregroundStyle(Theme.foreground).lineLimit(2)
+                Text(file.name).font(.inter(.caption)).underline().foregroundStyle(Theme.foreground).lineLimit(2)
             }
             .buttonStyle(.plain)
         }
@@ -847,15 +847,15 @@ struct AudioChip: View {
                 Group {
                     if loading { ProgressView() } else { Image(systemName: playing ? "pause.fill" : "play.fill") }
                 }
-                .font(.body).frame(width: 36, height: 36)
+                .font(.inter(.body)).frame(width: 36, height: 36)
                 .background(Circle().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
             }
             .accessibilityLabel(playing ? "Pausar" : "Tocar")
             .accessibilityIdentifier(A11y.Room.audioPlay(file.id))
             VStack(alignment: .leading, spacing: 4) {
-                Text(file.name).font(.subheadline).lineLimit(1)
+                Text(file.name).font(.inter(.subheadline)).lineLimit(1)
                 ProgressView(value: progress).tint(Theme.foreground)
-                Text(time).font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                Text(time).font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }
         .padding(8).padding(.trailing, 4)
@@ -1041,7 +1041,7 @@ private struct ChatMarkPill: ViewModifier {
     func body(content: Content) -> some View {
         content
             .labelStyle(ChatMarkLabel())
-            .font(.system(size: 10, weight: .medium))
+            .font(.inter(size: 10, weight: .medium))
             .foregroundStyle(tint)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Capsule().fill(fill))

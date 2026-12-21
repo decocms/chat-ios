@@ -21,7 +21,7 @@ struct ChoicesView: View {
                     if message.isPermissionAsk { Task { await model.answerNow(option, to: message) } } else { model.pick(option, on: message) }
                 } label: {
                     HStack {
-                        Text(option).font(.subheadline.weight(.medium))
+                        Text(option).font(.inter(.subheadline).weight(.medium))
                         Spacer()
                         if picked.contains(option) { Image(systemName: "checkmark") }
                     }
@@ -35,15 +35,15 @@ struct ChoicesView: View {
             }
             if canAnswer, !message.isPermissionAsk {
                 Button("Outro…") { model.replyingTo = message; model.draft = "" }
-                    .font(.caption).accessibilityIdentifier(A11y.Interactive.other(message.id))
+                    .font(.inter(.caption)).accessibilityIdentifier(A11y.Interactive.other(message.id))
             }
             if answer != nil, !picked.isEmpty, !choices.options.contains(where: picked.contains) {
-                Text("Outro").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Outro").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             if choices.closed == .terminal {
-                Text("foi pro terminal").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("foi pro terminal").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if !canAnswer, answer == nil {
-                Text("esperando \(model.displayName(message.author))").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("esperando \(model.displayName(message.author))").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
     }
@@ -57,7 +57,7 @@ struct PollView: View {
     var body: some View {
         let total = max(1, poll.votes.map(\.count).reduce(0, +))
         VStack(alignment: .leading, spacing: 8) {
-            Label(poll.question, systemImage: "chart.bar.xaxis").font(.subheadline.weight(.semibold))
+            Label(poll.question, systemImage: "chart.bar.xaxis").font(.inter(.subheadline).weight(.semibold))
             ForEach(Array(poll.options.enumerated()), id: \.offset) { i, option in
                 let voters = poll.votes.indices.contains(i) ? poll.votes[i] : []
                 let mine = model.me.map(voters.contains) ?? false
@@ -72,7 +72,7 @@ struct PollView: View {
                         }
                         ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
                         if !voters.isEmpty {
-                            Text(voters.map(model.displayName).joined(separator: ", ")).font(.caption2)
+                            Text(voters.map(model.displayName).joined(separator: ", ")).font(.inter(.caption2))
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }
@@ -84,9 +84,9 @@ struct PollView: View {
                 .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
             }
             if poll.closed {
-                Text("Votação encerrada").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Votação encerrada").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if poll.author == model.me || poll.author == "ai" {
-                Button("Encerrar votação") { Task { await model.closePoll(poll) } }.font(.caption)
+                Button("Encerrar votação") { Task { await model.closePoll(poll) } }.font(.inter(.caption))
                     .accessibilityIdentifier(A11y.Interactive.closePoll(poll.id))
             }
         }
@@ -111,7 +111,7 @@ struct CardView: View {
         if let spec {
             VStack(alignment: .leading, spacing: 8) {
                 element(spec.root, spec)
-                if let fileLine { Text(fileLine).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
             }
             // Web CardView: up to 576 wide, radius 16, 16 inside, a hairline edge.
             .padding(16)
@@ -152,40 +152,40 @@ struct CardView: View {
         switch node.type {
         case "Card":
             return AnyView(VStack(alignment: .leading, spacing: 8) {
-                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.headline) }
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.inter(.headline)) }
                 if !text(props["subtitle"], spec).isEmpty {
-                    Text(text(props["subtitle"], spec)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text(text(props["subtitle"], spec)).font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
                 ForEach(children.indices, id: \.self) { children[$0] }
             })
         case "Section":
             return AnyView(VStack(alignment: .leading, spacing: 6) {
-                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.subheadline.weight(.semibold)) }
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.inter(.subheadline).weight(.semibold)) }
                 ForEach(children.indices, id: \.self) { children[$0] }
             })
         case "Text":
             let style = props["style"] as? String
             return AnyView(Text(MarkdownBlock.inline(text(props["content"], spec)))
-                .font(style == "code" ? .system(.footnote, design: .monospaced) : style == "bold" ? .body.weight(.semibold) : .body)
+                .font(style == "code" ? .inter(.footnote, design: .monospaced) : style == "bold" ? .inter(.body).weight(.semibold) : .inter(.body))
                 .foregroundStyle(style == "muted" ? Theme.mutedForeground : Theme.foreground))
         case "Fields":
             return AnyView(LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
                                      alignment: .leading, spacing: 8) { ForEach(children.indices, id: \.self) { children[$0] } })
         case "Field", "Stat":
             return AnyView(VStack(alignment: .leading, spacing: 2) {
-                Text(text(props["label"], spec)).font(.caption).foregroundStyle(Theme.mutedForeground)
-                Text(text(props["value"], spec)).font(.headline).monospacedDigit()
-                if !text(props["delta"], spec).isEmpty { Text(text(props["delta"], spec)).font(.caption2) }
+                Text(text(props["label"], spec)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                Text(text(props["value"], spec)).font(.inter(.headline)).monospacedDigit()
+                if !text(props["delta"], spec).isEmpty { Text(text(props["delta"], spec)).font(.inter(.caption2)) }
             })
         case "Table":
             let headers = (value(props["headers"], spec) as? [Any] ?? []).map { "\($0)" }
             let rows = (value(props["rows"], spec) as? [[Any]] ?? []).prefix(50).map { $0.map { "\($0)" } }
             return AnyView(ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                    GridRow { ForEach(headers, id: \.self) { Text($0).font(.caption.weight(.semibold)) } }
+                    GridRow { ForEach(headers, id: \.self) { Text($0).font(.inter(.caption).weight(.semibold)) } }
                     Divider()
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.caption) } }
+                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.inter(.caption)) } }
                     }
                 }
             })
@@ -214,7 +214,7 @@ struct CardView: View {
         case "LinkButton":
             let url = text(props["url"], spec)
             return AnyView(Link(text(props["label"], spec), destination: Self.link(url, room: model.book.id))
-                .font(.subheadline.weight(.medium)))
+                .font(.inter(.subheadline).weight(.medium)))
         case "List":
             return AnyView(VStack(alignment: .leading) { ForEach(children.indices, id: \.self) { children[$0] } })
         default:
@@ -370,11 +370,11 @@ struct SeenFaces: View {
                 }
             }
             if faces.count > 3 {
-                Text(verbatim: "+\(faces.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: "+\(faces.count - 3)").font(.inter(.caption2).weight(.medium)).foregroundStyle(Theme.mutedForeground)
             }
             // web MessageFooter `check`: after the faces, ✓✓ once someone read it, ✓ when it only got there.
             if !readers.isEmpty {
-                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.inter(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
                     .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
                     .background(Capsule().fill(Theme.muted))
             }
@@ -421,7 +421,7 @@ struct MessageFooter: View {
                 // (web model.ts messageFooters `passed`, Valls: no "✓ claude-2 did it" line).
             }
         }
-        .font(.caption2)
+        .font(.inter(.caption2))
         .foregroundStyle(Theme.mutedForeground)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11y.Interactive.footer(message.id))
@@ -482,10 +482,10 @@ struct HistorySheet: View {
         NavigationStack {
             List(Array(versions.enumerated()), id: \.offset) { _, version in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(version.kind == "delete" ? "Apagada" : "Editada").font(.caption.weight(.semibold))
+                    Text(version.kind == "delete" ? "Apagada" : "Editada").font(.inter(.caption).weight(.semibold))
                     Text(version.text.isEmpty ? "—" : version.text)
                     Text("\(model.displayName(version.by)) · \(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             .navigationTitle("Histórico da mensagem").navigationBarTitleDisplayMode(.inline)
@@ -573,7 +573,7 @@ struct MentionSuggestions: View {
                             Button { insert("@chat ") } label: {
                                 HStack(spacing: 6) {
                                     OfficialChatFace(size: 22)
-                                    Text("@chat").font(.caption.weight(.medium)).foregroundStyle(Theme.special)
+                                    Text("@chat").font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.special)
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -585,7 +585,7 @@ struct MentionSuggestions: View {
                             Button { insert("@\(handle(of: email)) ") } label: {
                                 HStack(spacing: 6) {
                                     Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 22)
-                                    Text(model.displayName(email)).font(.caption.weight(.medium))
+                                    Text(model.displayName(email)).font(.inter(.caption).weight(.medium))
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -597,11 +597,11 @@ struct MentionSuggestions: View {
                             Button { insert("@\(agent.handle) ") } label: {
                                 HStack(spacing: 6) {
                                     Text("✻").foregroundStyle(Theme.agentName(nil))
-                                    Text("@\(agent.handle)").font(.caption.weight(.medium))
+                                    Text("@\(agent.handle)").font(.inter(.caption).weight(.medium))
                                     Text(agent.mine
                                          ? (agent.sandbox ? String(localized: "seu agent no sandbox") : String(localized: "seu agent nesta sala"))
                                          : "\(model.displayName(agent.email)) · \(agent.name)")
-                                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -613,8 +613,8 @@ struct MentionSuggestions: View {
                             Button { insert("@\(bot.handle) ") } label: {
                                 HStack(spacing: 6) {
                                     HookFace(path: Self.botPicture(bot.email, room: model.book.id), size: 22)
-                                    Text(bot.name).font(.caption.weight(.medium))
-                                    Text("@\(bot.handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    Text(bot.name).font(.inter(.caption).weight(.medium))
+                                    Text("@\(bot.handle)").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -624,7 +624,7 @@ struct MentionSuggestions: View {
                         }
                         ForEach(threads.prefix(8)) { epic in
                             Button { insert("https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id) ") } label: {
-                                Text("# \(epic.title)").font(.caption.weight(.medium)).lineLimit(1)
+                                Text("# \(epic.title)").font(.inter(.caption).weight(.medium)).lineLimit(1)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .background(Capsule().fill(Theme.muted))
                             }

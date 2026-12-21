@@ -65,7 +65,7 @@ struct SettingsView: View {
         .safeAreaInset(edge: .bottom) {
             if let message = error ?? status {
                 Text(message)
-                    .font(.footnote.weight(.medium))
+                    .font(.inter(.footnote).weight(.medium))
                     .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Capsule().fill(.bar))
@@ -267,7 +267,7 @@ struct AgentsSettings: View {
                         Text(grant.client)
                         Text(grant.used_at.map { String(localized: "usado \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") }
                              ?? String(localized: "nunca usado"))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
                     Button(role: .destructive) {
@@ -368,10 +368,10 @@ struct AutoApproveSetting: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Aprovar tudo")
                 Text("Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 if failed {
                     Text("Não deu para salvar. Tente de novo.")
-                        .font(.caption).foregroundStyle(Theme.destructive)
+                        .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 }
             }
         }
@@ -405,20 +405,20 @@ struct NotificationsRow: View {
             switch status {
             case .denied?:
                 Text("Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 Button("Como permitir") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-                .font(.caption.weight(.medium))
+                .font(.inter(.caption).weight(.medium))
                 .accessibilityIdentifier(A11y.Account.notificationsAllow)
             case .notDetermined?:
                 Text("Receba avisos neste aparelho quando falarem com você.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 Button("Ativar") { Task { _ = await AppBadge.request(); await read() } }
-                    .font(.caption.weight(.medium))
+                    .font(.inter(.caption).weight(.medium))
             default:
                 Text("Receba avisos neste aparelho quando falarem com você.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .accessibilityElement(children: .contain)
@@ -472,9 +472,9 @@ struct NotificationLevelSetting: View {
             .disabled(busy)
             .accessibilityIdentifier(A11y.Account.notificationLevel)
             Text(hint + (legacyStale ? " " + String(localized: "Os avisos de threads paradas continuam ligados até você escolher um nível.") : ""))
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             if failed {
-                Text("Não deu para salvar. Tente de novo.").font(.caption).foregroundStyle(Theme.destructive)
+                Text("Não deu para salvar. Tente de novo.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
         }
     }

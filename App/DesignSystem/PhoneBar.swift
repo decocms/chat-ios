@@ -28,7 +28,7 @@ struct PhoneBarLabel: View {
             Image(active ? image + "Fill" : image)
                 .resizable().renderingMode(.template)
                 .frame(width: 24, height: 24)
-            Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+            Text(title).font(.inter(size: 11, weight: .medium)).lineLimit(1)
         }
         .foregroundStyle(active ? Theme.foreground : Theme.mutedForeground)
         .frame(maxWidth: .infinity, minHeight: 56)

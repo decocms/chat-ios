@@ -13,10 +13,10 @@ struct LoginView: View {
                     .frame(width: 72, height: 72)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                 Text("deco.chat")
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.inter(size: 32, weight: .bold))
                     .foregroundStyle(Theme.foreground)
                 Text("Salas pra você, seu time e seus agents.")
-                    .font(.subheadline)
+                    .font(.inter(.subheadline))
                     .foregroundStyle(Theme.mutedForeground)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -29,8 +29,8 @@ struct LoginView: View {
             VStack(spacing: 14) {
                 if case let .failed(message) = auth.state {
                     VStack(spacing: 4) {
-                        Text("Não deu pra entrar.").font(.footnote.weight(.semibold))
-                        Text(message).font(.footnote)
+                        Text("Não deu pra entrar.").font(.inter(.footnote).weight(.semibold))
+                        Text(message).font(.inter(.footnote))
                     }
                     .foregroundStyle(Theme.destructive)
                     .multilineTextAlignment(.center)
@@ -39,7 +39,7 @@ struct LoginView: View {
                 } else if auth.sessionEnded, auth.state == .signedOut {
                     // session.expiry (decocms/chat#1495): signed out because the session ended, not by hand.
                     Text("Sua sessão terminou. Entre de novo.")
-                        .font(.footnote.weight(.semibold))
+                        .font(.inter(.footnote).weight(.semibold))
                         .foregroundStyle(Theme.foreground)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier(A11y.Auth.sessionEnded)
@@ -52,7 +52,7 @@ struct LoginView: View {
                         Text(auth.state == .signingIn ? LocalizedStringKey("Entrando…")
                              : auth.pageFailed ? LocalizedStringKey("Tentar novamente") : LocalizedStringKey("Entrar com a deco"))
                     }
-                    .font(.body.weight(.semibold))
+                    .font(.inter(.body).weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.primary))
                     .foregroundStyle(Theme.primaryForeground)
@@ -60,7 +60,7 @@ struct LoginView: View {
                 .disabled(auth.state == .signingIn)
                 .accessibilityIdentifier(A11y.Auth.signIn)
                 Text("Usa sua conta deco (Studio).")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)

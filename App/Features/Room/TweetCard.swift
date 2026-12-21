@@ -85,21 +85,21 @@ struct TweetCard: View {
                         .frame(width: 32, height: 32).clipShape(Circle())
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(tweet.author.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(tweet.author.name).font(.inter(.subheadline).weight(.semibold)).lineLimit(1)
                     Text("@\(tweet.author.handle)" + (tweet.ts > 0 ? " · " + Date(timeIntervalSince1970: tweet.ts / 1000)
                         .formatted(.dateTime.day().month(.abbreviated).year()) : ""))
-                        .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button { if let url = URL(string: tweet.url) { openURL(url) } } label: {
-                    Image(systemName: "arrow.up.right.square").font(.system(size: 16))
+                    Image(systemName: "arrow.up.right.square").font(.inter(size: 16))
                         .foregroundStyle(Theme.mutedForeground).frame(width: 32, height: 32)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Abrir no X"))
             }
             if !tweet.text.isEmpty {
-                Text(tweet.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Text(tweet.text).font(.inter(.subheadline)).fixedSize(horizontal: false, vertical: true)
             }
             if let clip, let url = URL(string: clip.url) {
                 TweetClip(url: url, gif: clip.kind == "gif")

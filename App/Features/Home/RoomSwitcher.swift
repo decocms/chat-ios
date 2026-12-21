@@ -27,10 +27,10 @@ struct RoomSwitcherSheet: View {
             List {
                 Button { go(switching.home) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "house").font(.title3)
+                        Image(systemName: "house").font(.inter(.title3))
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(Theme.muted))
-                        Text("Início").font(.body)
+                        Text("Início").font(.inter(.body))
                         Spacer()
                         CountBadge(count: switching.model.me?.unreadForYou ?? 0)
                             .accessibilityIdentifier(A11y.Home.switcherWaits)

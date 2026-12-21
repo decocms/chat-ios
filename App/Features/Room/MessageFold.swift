@@ -47,7 +47,7 @@ struct MessageFold<Content: View>: View {
                 Button(action: toggle) {
                     HStack(spacing: 8) {
                         Rectangle().fill(Theme.border).frame(height: 1)
-                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.inter(size: 12, weight: .semibold))
                             .rotationEffect(.degrees(expanded ? 180 : 0))
                         Rectangle().fill(Theme.border).frame(height: 1)
                     }

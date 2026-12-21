@@ -34,7 +34,7 @@ struct EmojiPicker: View {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
                     ForEach(shown, id: \.self) { emoji in
-                        Button(emoji) { pick(emoji); dismiss() }.font(.system(size: 30))
+                        Button(emoji) { pick(emoji); dismiss() }.font(.inter(size: 30))
                             .accessibilityIdentifier("emoji.\(emoji)")
                     }
                 }

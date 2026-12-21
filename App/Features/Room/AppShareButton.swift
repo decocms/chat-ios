@@ -79,7 +79,7 @@ struct AppShareButton: View {
                     Circle().fill(Theme.primaryForeground).frame(width: 5, height: 5)
                 }
             }
-            .font(.caption.weight(.medium))
+            .font(.inter(.caption).weight(.medium))
             .foregroundStyle(link == nil ? Theme.mutedForeground : Theme.primaryForeground)
             .padding(.horizontal, 8).frame(minHeight: 32)
             .background(link == nil ? Color.clear : Theme.primary, in: Capsule())
@@ -116,7 +116,7 @@ struct AppShareButton: View {
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                         if let link {
-                            Text(link.url).font(.footnote).textSelection(.enabled)
+                            Text(link.url).font(.inter(.footnote)).textSelection(.enabled)
                             Button("Copiar link") { copy(link) }
                                 .accessibilityIdentifier(A11y.Apps.shareCopy)
                                 .disabled(busy)

@@ -48,7 +48,7 @@ struct SandboxesPane: View {
                 credential("token", configured: list.claude)
             }
             if let notice {
-                Text(verbatim: notice).font(.footnote).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: notice).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Sandboxes.notice)
             }
             ForEach(mine) { sandbox in
@@ -61,11 +61,11 @@ struct SandboxesPane: View {
                         if sandbox.provider != "studio" {
                             Text(sandbox.cost_unknown == true || sandbox.rate == nil ? String(localized: "Estimativa indisponível")
                                  : String(localized: "US$\(String(format: "%.2f", sandbox.rate ?? 0))/h · US$\(String(format: "%.2f", sandbox.cost ?? 0))"))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 .accessibilityIdentifier(A11y.Sandboxes.cost(sandbox.id))
                         }
                     }
-                    if let error = sandbox.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
+                    if let error = sandbox.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
                     if sandbox.provider != "studio" {
                         HStack {
                             Button(sandbox.state == "running" ? "Pausar" : "Ligar") {
@@ -95,7 +95,7 @@ struct SandboxesPane: View {
                 }
                 .disabled(mine.count >= 3 || list?.connected == false)
                 .accessibilityIdentifier(A11y.Sandboxes.create)
-                if mine.count >= 3 { Text("No máximo 3 sandboxes seus por sala.").font(.caption).foregroundStyle(Theme.mutedForeground) }
+                if mine.count >= 3 { Text("No máximo 3 sandboxes seus por sala.").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground) }
             }
             if let orgs = list?.studio_orgs, !orgs.isEmpty {
                 Section("Agent do Studio") {
@@ -127,7 +127,7 @@ struct SandboxesPane: View {
         }
         .sheet(isPresented: Binding(get: { log != nil }, set: { if !$0 { log = nil } })) {
             NavigationStack {
-                ScrollView { Text(log ?? "").font(.system(.caption, design: .monospaced)).padding().textSelection(.enabled) }
+                ScrollView { Text(log ?? "").font(.inter(.caption, design: .monospaced)).padding().textSelection(.enabled) }
                     .navigationTitle("Log").navigationBarTitleDisplayMode(.inline)
                     .accessibilityIdentifier(A11y.Sandboxes.logView)
             }
@@ -167,7 +167,7 @@ struct SandboxesPane: View {
             }
             if !configured {
                 HStack {
-                    Text(verbatim: command).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: command).font(.inter(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Copiar") { UIPasteboard.general.string = command; notice = String(localized: "Copiado") }
                         .buttonStyle(.borderless)

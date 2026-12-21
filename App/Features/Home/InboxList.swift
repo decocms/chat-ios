@@ -159,7 +159,7 @@ struct InboxList<Header: View>: View {
                         if let request {
                             VStack(alignment: .leading, spacing: 8) {
                                 let tip = request.tip(item.title)
-                                Text(verbatim: tip[0]).font(.headline)
+                                Text(verbatim: tip[0]).font(.inter(.headline))
                                 ForEach(Array(tip.dropFirst().enumerated()), id: \.offset) { _, line in
                                     Text(verbatim: line).lineLimit(8)
                                 }
@@ -190,7 +190,7 @@ struct InboxList<Header: View>: View {
                 case .loading:
                     ProgressView()
                 case .ready:
-                    Text("Nada pra você agora.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text("Nada pra você agora.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                         .accessibilityIdentifier(A11y.Inbox.empty)
                 case let .failed(message):
                     ContentUnavailableView {
@@ -233,14 +233,14 @@ private struct InboxRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
+                    Text(item.title).font(.inter(.body).weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(RoomRow.ago(item.ts))
-                        .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
+                        .font(.inter(.footnote).weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
                 }
                 HStack(spacing: 6) {
-                    preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    preview.font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     Spacer(minLength: 0)
                     CountBadge(count: unread,
                                mention: model.me?.mentioned(in: item.book_id, thread: item.thread) ?? false,
