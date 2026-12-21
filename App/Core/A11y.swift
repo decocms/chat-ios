@@ -403,6 +403,7 @@ enum A11y {
         static let unsavedDiscard = "doc.unsaved.discard"
         static let done = "doc.done"
         static let edit = "doc.edit"
+        static let copy = "doc.copy"
         static let versions = "doc.versions"
         static let expand = "doc.expand"
         static let exitFull = "doc.exitFull"
