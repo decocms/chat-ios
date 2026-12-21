@@ -120,18 +120,18 @@ struct AppsPane: View {
             await model.fetchFiles()
             await load()
             openLinked()
-            if case .app(_, .some) = linked { error = String(localized: "App não encontrado nesta sala") }
+            if case .app(_, .some, _) = linked { error = String(localized: "App não encontrado nesta sala") }
         }
         // The socket says `conns` when connections change.
         .onChange(of: model.connectionsVersion) { _, _ in Task { await load() } }
     }
 
     private func openLinked() {
-        guard case let .app(connection, tool?) = linked else { return }
+        guard case let .app(connection, tool?, args) = linked else { return }
         if connection == "room" {
             open = roomApps.first { $0.name == tool }.map { .room(name: $0.name, fileID: $0.file.id) }
         } else if let app = connections.first(where: { $0.id == connection })?.apps.first(where: { $0.tool == tool }) {
-            open = .connection(id: connection, tool: tool, title: app.title ?? tool)
+            open = .connection(id: connection, tool: tool, title: app.title ?? tool, args: args)
         }
         if open != nil { linked = nil }
     }

@@ -146,14 +146,14 @@ struct DocPane: View {
 }
 
 /// A doc's blocks: Markdown, with ```mermaid diagrams, ```card cards and
-/// [[app:room/<name>]] markers drawn as what they are.
+/// [[app:<connection>/<tool>?a=b|m]] markers (DocAppMarker) drawn as what they are.
 struct DocContent: View {
     let text: String
     let model: RoomModel
     let api: ChatAPI
 
     enum Part: Equatable {
-        case markdown(String), mermaid(String), card(String), app(String)
+        case markdown(String), mermaid(String), card(String), app(DocAppMarker)
     }
 
     static func parts(_ text: String) -> [Part] {
@@ -174,9 +174,10 @@ struct DocContent: View {
             } else if trimmed == "```mermaid" || trimmed == "```card" {
                 flush()
                 fence = (String(trimmed.dropFirst(3)), [])
-            } else if trimmed.hasPrefix("[[app:room/"), trimmed.hasSuffix("]]") {
+            } else if var marker = DocAppMarker.parse(trimmed) {
                 flush()
-                parts.append(.app(String(trimmed.dropFirst(11).dropLast(2))))
+                marker.occurrence = parts.reduce(0) { count, part in if case .app = part { count + 1 } else { count } }
+                parts.append(.app(marker))
             } else {
                 buffer.append(line)
             }
@@ -197,7 +198,7 @@ struct DocContent: View {
                 case let .card(json):
                     CardView(message: Message(id: 0, author: "", ts: 0, text: "", kind: "agent").withCard(json), model: model, api: api)
                         .accessibilityIdentifier(A11y.Doc.card)
-                case let .app(name): DocApp(name: name, model: model, api: api)
+                case let .app(marker): DocApp(marker: marker, doc: text, model: model, api: api)
                 }
             }
         }
@@ -229,22 +230,29 @@ struct MermaidView: View {
     }
 }
 
-/// documents.embedded-apps: a room app (`apps/<name>.html`) inside the doc,
-/// with a Tamanho picker.
+/// documents.embedded-apps + apps.default-args (web documents/DocumentApp.svelte): the app a doc marker names, a room
+/// app (`room/<name>`) or a connection's, inside the doc with its default args, and a Tamanho picker whose choice is
+/// written into the marker (`|p`, `|m`, `|g`).
 struct DocApp: View {
-    let name: String
+    let marker: DocAppMarker
+    /// The doc it sits in: a new size rewrites its marker there.
+    let doc: String
     let model: RoomModel
     let api: ChatAPI
-    /// Web DocumentApp heights: P 240, M 420, G 680.
-    @State private var size: CGFloat = 420
     @State private var host: AppHost?
+    @State private var picked: String?
+
+    /// Web DocumentApp heights: P 240, M 420, G 680.
+    static func height(_ size: String) -> CGFloat { size == "p" ? 240 : size == "g" ? 680 : 420 }
+
+    private var size: String { picked ?? marker.size }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Picker("Tamanho", selection: $size) {
-                Text("P").tag(CGFloat(240))
-                Text("M").tag(CGFloat(420))
-                Text("G").tag(CGFloat(680))
+            Picker("Tamanho", selection: Binding(get: { size }, set: { resize($0) })) {
+                Text("P").tag("p")
+                Text("M").tag("m")
+                Text("G").tag("g")
             }
             .pickerStyle(.segmented).frame(width: 150)
             .accessibilityIdentifier(A11y.Doc.appSize)
@@ -252,21 +260,37 @@ struct DocApp: View {
             if let host {
                 AppFrame(host: host).id(size)
             } else {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: size).overlay(ProgressView())
+                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(ProgressView())
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Doc.app(name))
-        .onChange(of: size) { _, now in host?.maxHeight = now; host?.height = now }
+        .accessibilityIdentifier(A11y.Doc.app(marker.connection == "room" ? marker.tool : "\(marker.connection)/\(marker.tool)"))
+        .onChange(of: size) { _, now in host?.maxHeight = Self.height(now); host?.height = Self.height(now) }
         .task(id: model.files.count) {
             guard host == nil else { return }
-            let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
-            guard let id = file?.id ?? (HomeModel.usesSampleData ? "sample" : nil) else { return }
-            let made = AppHost(source: .room(name: name, fileID: id), model: model, api: api)
-            made.maxHeight = size
-            made.height = size
+            let source: AppSource
+            if marker.connection.lowercased() == "room" {
+                let name = marker.tool
+                let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
+                guard let id = file?.id ?? (HomeModel.usesSampleData ? "sample" : nil) else { return }
+                source = .room(name: name, fileID: id)
+            } else {
+                source = .connection(id: marker.connection, tool: marker.tool, title: marker.tool, args: marker.args)
+            }
+            let made = AppHost(source: source, model: model, api: api)
+            made.maxHeight = Self.height(size)
+            made.height = Self.height(size)
             host = made
         }
+    }
+
+    /// The size shows at once and goes into the doc's marker (web resizeDocumentApp); a doc that changed under it keeps
+    /// the size only here.
+    private func resize(_ size: String) {
+        picked = size
+        // Only the doc as it is now (not an old version open beside it).
+        guard doc == model.docs[model.docKey], let next = marker.resized(in: doc, to: size), next != doc else { return }
+        Task { await model.saveDoc(next) }
     }
 }
 

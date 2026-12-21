@@ -20,8 +20,9 @@ struct RoomLink: Hashable {
         case doc
         /// `#f<id>`
         case file(String)
-        /// `#app:room/<name>`, `#app:<connection>/<tool>`; no tool: the room's apps.
-        case app(connection: String, tool: String?)
+        /// `#app:room/<name>`, `#app:<connection>/<tool>?a=b` (its default args, web apps/model.ts appRouteTarget); no
+        /// tool: the room's apps.
+        case app(connection: String, tool: String?, args: [String: String] = [:])
     }
 
     init(roomID: String, thread: String? = nil, message: Int? = nil, target: Target? = nil) {
@@ -52,8 +53,9 @@ struct RoomLink: Hashable {
             fragmentThread = match.1.map(String.init)
         } else if let match = fragment.wholeMatch(of: /f([a-z0-9]+)/) {
             target = .file(String(match.1))
-        } else if let match = fragment.wholeMatch(of: /app:(room|[a-f0-9]{12})(?:\/([\w.-]{1,100}))?/) {
-            target = .app(connection: String(match.1), tool: match.2.map(String.init))
+        } else if let match = fragment.wholeMatch(of: /app:(room|[a-f0-9]{12})(?:\/([\w.-]{1,100}))?(?:\?(.+))?/),
+                  let args = match.3.map({ AppArgs.parse(String($0)) }) ?? [:], match.2 != nil || args.isEmpty {
+            target = .app(connection: String(match.1), tool: match.2.map(String.init), args: args)
         }
         thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value ?? fragmentThread
     }
