@@ -233,7 +233,10 @@ struct AgentLimits: View {
         if let window {
             if window.resets_at == 0 || window.resets_at > now {
                 let pace = usage?.forecast(window, weekly: weekly, now: now)
+                // web planPace.ts USAGE_STALE: a reading older than an hour is dimmed and has no projection.
+                let stale = usage?.at.map { abs(now - $0 / 1000) > 3600 } ?? false
                 meter(label, max(0, min(100, window.pct)), window.resets_at > 0 ? window.resets_at : nil, pace?.fraction)
+                    .opacity(stale ? 0.5 : 1)
                 if let pace { Text(pace.text).font(.caption2).foregroundStyle(Theme.mutedForeground) }
             }
         } else if let legacy, legacy.r > now {
