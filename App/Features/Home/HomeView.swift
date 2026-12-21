@@ -255,7 +255,7 @@ struct HomeView: View {
             } else {
                 VStack(spacing: 0) {
                     header
-                    content
+                    content.tourTarget("rooms")
                 }
                 // "<Nome> excluída · Desfazer" sits at the foot, and the floating + rises above it while it shows.
                 .overlay(alignment: .bottomTrailing) {
@@ -264,6 +264,8 @@ struct HomeView: View {
                         if let gone = model.deletedFolder { FolderDeletedToast(deleted: gone, model: model) }
                     }
                 }
+                // onboarding.tour: over the home's own areas (Buscar, the rooms, the +); the rest are passed.
+                .tourOverlay()
             }
         }
         .background(Theme.background)
@@ -291,6 +293,7 @@ struct HomeView: View {
         }
         .accessibilityLabel("Novo")
         .accessibilityIdentifier(A11y.Home.plus)
+        .tourTarget("new")
         .padding(.trailing, 16).padding(.bottom, 16)
     }
 
@@ -343,6 +346,9 @@ struct HomeView: View {
                 }
             } label: { Label("Guia do deco.chat", systemImage: "book") }
                 .accessibilityIdentifier(A11y.Home.guide)
+            // onboarding.tour: "Ver o tour" (web the guide's menu, AppNavigation.svelte), on the home's tab.
+            Button { tab = .chats; Tour.shared.start() } label: { Label { Text("Ver o tour") } icon: { DecoIcon("play", size: IconSize.sm) } }
+                .accessibilityIdentifier(A11y.Home.tour)
             Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", image: "Icon-archive") }
                 .accessibilityIdentifier(A11y.Home.archived)
             Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
@@ -378,6 +384,7 @@ struct HomeView: View {
             .padding(.horizontal, 10)
             .frame(height: 38)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+            .tourTarget("search")
             // No title on screen (web: an sr-only h1); VoiceOver still finds the page's heading.
             .background(alignment: .leading) {
                 Text(model.kind == .dms ? "DMs" : "Conversas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)

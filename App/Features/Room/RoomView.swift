@@ -310,7 +310,10 @@ struct RoomView: View {
                 if loaded, let span = RoomView.openSpan {
                     DispatchQueue.main.async { RoomView.signposter.endInterval("RoomOpen", span); RoomView.openSpan = nil }
                 }
-                if loaded, Welcome.shows(book: model.book, me: model.me) { welcoming = true }
+                // A room you wrote in is not your first (decocms/chat-desktop#376). The UI tests' sample room has your
+                // lines in every room, so it does not count there.
+                if loaded, Welcome.shows(book: model.book, me: model.me,
+                                         beenHere: !HomeModel.usesSampleData && model.wroteHere) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
                 WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {

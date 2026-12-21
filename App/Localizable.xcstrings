@@ -10406,6 +10406,156 @@
           }
         }
       }
+    },
+    "Caixa de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
+    "Menções, pedidos e respostas dos agents, de todas as salas, chegam aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions, requests and the agents' answers, from every room, arrive here."
+          }
+        }
+      }
+    },
+    "Cada quadrado é uma sala. Clique com o botão direito pra editar, mover pra uma pasta ou arquivar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each square is a room. Right-click to edit it, move it to a folder or archive it."
+          }
+        }
+      }
+    },
+    "Tópicos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topics"
+          }
+        }
+      }
+    },
+    "Cada assunto da sala vira um tópico, com dono e status.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each subject of the room becomes a topic, with an owner and a status."
+          }
+        }
+      }
+    },
+    "Escreva aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write here"
+          }
+        }
+      }
+    },
+    "Sua mensagem vai pra sala toda. Com @, você chama uma pessoa ou um agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your message goes to the whole room. With @, you call a person or an agent."
+          }
+        }
+      }
+    },
+    "O doc da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room's doc"
+          }
+        }
+      }
+    },
+    "O que a sala decidiu fica escrito aqui. Pessoas e agents editam o mesmo doc.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the room decided is written here. People and agents edit the same doc."
+          }
+        }
+      }
+    },
+    "Um projeto novo começa aqui. Quem você citar recebe o convite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new project starts here. Whoever you mention gets the invite."
+          }
+        }
+      }
+    },
+    "Procure salas, mensagens e pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search rooms, messages and people."
+          }
+        }
+      }
+    },
+    "Guia e tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide and tour"
+          }
+        }
+      }
+    },
+    "Aqui ficam o guia do deco.chat e este tour, se quiser ver de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The deco.chat guide and this tour are here, if you want to see them again."
+          }
+        }
+      }
+    },
+    "Pular tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip tour"
+          }
+        }
+      }
+    },
+    "Ver o tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the tour"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

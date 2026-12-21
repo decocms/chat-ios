@@ -11,6 +11,8 @@ struct DecoApp: App {
     init() {
         // ds.fonts: Inter and CommitMono, the web's files.
         DecoFonts.register()
+        // onboarding.welcome: an account this app knew before the welcome's mark counts as welcomed (once).
+        Welcome.carryOnStart()
     }
 
     var body: some Scene {

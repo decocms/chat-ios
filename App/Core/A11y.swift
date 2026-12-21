@@ -16,6 +16,7 @@ enum A11y {
         static let list = "home.list"
         static let switcher = "home.switcher"
         static let guide = "home.guide"
+        static let tour = "home.tour"
         static func call(_ roomID: String) -> String { "home.call.\(roomID)" }
         static let order = "home.order"
         static let organize = "home.organize"
@@ -498,6 +499,15 @@ enum A11y {
         static func ringing(_ id: Int) -> String { "call.ringing.\(id)" }
         static func lineDecline(_ id: Int) -> String { "call.line.decline.\(id)" }
         static func lineAnswer(_ id: Int) -> String { "call.line.answer.\(id)" }
+    }
+
+    /// onboarding.tour (Tour.swift; web Tour.svelte `data-tour-*`).
+    enum Tour {
+        static func card(_ id: String) -> String { "tour.card.\(id)" }
+        static let progress = "tour.progress"
+        static let skip = "tour.skip"
+        static let back = "tour.back"
+        static let next = "tour.next"
     }
 
     /// chat's summary of the day in the smart Inbox (InboxBriefView; web SmartBrief `data-brief-*`).
