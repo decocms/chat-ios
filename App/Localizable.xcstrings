@@ -3907,16 +3907,6 @@
         }
       }
     },
-    "Nova tarefa": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New task"
-          }
-        }
-      }
-    },
     "Nova thread": {
       "localizations": {
         "en": {

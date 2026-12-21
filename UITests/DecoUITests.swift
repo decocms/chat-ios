@@ -2639,11 +2639,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1/2 feitas"].waitForExistence(timeout: 5))
         app.buttons["tasks.toggle.t2"].tap()
         XCTAssertTrue(app.staticTexts["2/2 feitas"].waitForExistence(timeout: 3), "toggle didn't update progress")
-        let field = app.textFields["tasks.new"]
-        field.tap()
-        field.typeText("Push nativo")
-        app.buttons["tasks.add"].tap()
-        XCTAssertTrue(app.staticTexts["2/3 feitas"].waitForExistence(timeout: 3), "new task not added")
+        XCTAssertFalse(app.textFields["tasks.new"].exists, "the doc has no 'Nova tarefa' field (decocms/chat#1199)")
         app.buttons["tasks.row.t1"].tap()
         let title = app.textFields["tasks.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 3))
