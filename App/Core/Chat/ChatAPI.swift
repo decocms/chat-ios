@@ -40,6 +40,12 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/handle", json: ["handle": handle]) as Result).handle
     }
 
+    /// "Aprovar tudo" (POST /api/me/auto-approve, web account/AutoApproveSetting.svelte): the saved value.
+    func setAutoApprove(_ on: Bool) async throws -> Bool {
+        struct Result: Decodable { let on: Bool }
+        return try await (send("POST", "/api/me/auto-approve", json: ["on": on]) as Result).on
+    }
+
     func setProfilePublic(_ on: Bool) async throws -> ProfileSettings {
         try await send("POST", "/api/me/profile", json: ["public": on])
     }

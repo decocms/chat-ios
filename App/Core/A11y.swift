@@ -192,6 +192,7 @@ enum A11y {
         static let faceID = "account.faceID"
         static let sound = "account.sound"
         static let email = "account.email"
+        static let autoApprove = "account.autoApprove"
         static let logins = "account.logins"
         static let profile = "account.profile"
         static let unlock = "account.unlock"

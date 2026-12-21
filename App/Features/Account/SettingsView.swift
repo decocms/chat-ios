@@ -162,6 +162,7 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         Section {
+            AutoApproveSetting(api: api, on: me.auto_approve != false)
             LabeledContent("Email", value: me.email)
                 .accessibilityIdentifier(A11y.Account.email)
             DisclosureGroup("Como você entra") {
@@ -332,5 +333,49 @@ struct CloudSettings: View {
             }
         }
         .task { connected = HomeModel.usesSampleData ? false : ((try? await api.freestyleConnected()) ?? false) }
+    }
+}
+
+/// Settings → Conta: "Aprovar tudo" (web account/AutoApproveSetting.svelte), on by default (only an explicit off is
+/// stored). On, the server approves every permission question of all your agents. The switch goes back when the save
+/// fails.
+struct AutoApproveSetting: View {
+    let api: ChatAPI
+    @State private var on: Bool
+    @State private var busy = false
+    @State private var failed = false
+
+    init(api: ChatAPI, on: Bool) {
+        self.api = api
+        _on = State(initialValue: on)
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { on }, set: { wanted in Task { await set(wanted) } })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Aprovar tudo")
+                Text("Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                if failed {
+                    Text("Não deu para salvar. Tente de novo.")
+                        .font(.caption).foregroundStyle(Theme.destructive)
+                }
+            }
+        }
+        .disabled(busy)
+        .accessibilityIdentifier(A11y.Account.autoApprove)
+    }
+
+    private func set(_ wanted: Bool) async {
+        let before = on
+        on = wanted
+        busy = true
+        failed = false
+        defer { busy = false }
+        if HomeModel.usesSampleData { return }
+        if let saved = try? await api.setAutoApprove(wanted) { on = saved } else {
+            on = before
+            failed = true
+        }
     }
 }
