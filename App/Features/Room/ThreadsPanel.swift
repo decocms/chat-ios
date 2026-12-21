@@ -5,8 +5,8 @@ import SwiftUI
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
 /// number), under a full-width "Pra você | Todas" (44pt; no "Não lidas"). A done thread stays in Todas, muted. No
 /// Fixados on a phone (msg 3381). No manual order (web chat#961, #1090: room-sidebar.reorder is gone): the rows follow
-/// web conversationOrder, the newest first, with the threads that have a red number on top (notifiedFirst,
-/// decocms/chat#1545); the open thread keeps its place (HeldRow). Pra você is the server's list
+/// web conversationOrder, the newest first, a red number or not (decocms/chat#1556, df22340d msg 4594); the open
+/// thread keeps its place (HeldRow). Pra você is the server's list
 /// for this room (RoomModel `threadsForYou`, web RoomScene's room inbox). The list loads as it scrolls: the foot grows
 /// it by a page from the room's local copy, then Pra você's next server page; with nothing left the foot is gone. A long press marks a thread done or reopens it, copies its
 /// link and, for who may, deletes it. Then @vibe's suggestions and the drafts of removed threads.
@@ -35,13 +35,11 @@ struct ThreadsPanel: View {
 
     private func unread(_ thread: String) -> Bool { model.isBold(thread) }
 
-    /// web InboxList: the threads with a red number first, then the rest, each part newest first (notifiedFirst,
-    /// decocms/chat#1545; bold moves nothing); the open thread at the place it had when it opened, also when Pra você
+    /// web InboxList conversationOrder: the newest activity first, a red number or not (decocms/chat#1556, df22340d msg
+    /// 4594); the open thread at the place it had when it opened, also when Pra você
     /// would leave it out now (web InboxList `heldRow`).
     private func rows(_ tab: Tab) -> [Epic] {
-        let list = notifiedFirst(model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)) {
-            $0.isDone ? 0 : model.unreadForYou(in: $0.id)
-        }
+        let list = model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)
         let held = model.heldRow?.id == model.thread ? model.heldRow : nil
         return HeldRow.apply(list, all: model.epics, held: held)
     }

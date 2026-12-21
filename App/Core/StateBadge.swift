@@ -14,8 +14,9 @@ enum StateBadge {
 
 /// A list of threads with your notifications on top (web shared/state/select.ts `notifiedFirst`, decocms/chat#1545):
 /// the rows with a red number (`red`: a mention, a reply to you, a task in review) first, then the others, each part in
-/// the order it came (newest first). Only the red number moves a row, not bold (thread 000df478); the row you open
-/// keeps its place while it is open (ThreadsPanel `HeldRow`).
+/// the order it came (newest first). Only the red number moves a row, not bold (thread 000df478).
+/// No list uses it: every list is newest first (Gimenes, deco.chat df22340d msg 4594, decocms/chat#1556). It is kept
+/// for the sort button being designed (thread df22340d), which turns this order on.
 func notifiedFirst<T>(_ rows: [T], red: (T) -> Int) -> [T] {
     var top: [T] = [], rest: [T] = []
     for row in rows { if red(row) > 0 { top.append(row) } else { rest.append(row) } }
