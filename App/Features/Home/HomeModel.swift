@@ -136,6 +136,23 @@ final class HomeModel {
         return sorted.map { held[$0.id] != nil ? kept.next()! : $0 }
     }
 
+    /// web threadInbox.ts `threadFacts` (decocms/chat#1564): a Pra você row for the Threads tab's pills: unread when
+    /// bold or with a red number, waiting on you when it asks you something, open (Pra você lists open threads only).
+    func threadFacts(_ item: InboxThread) -> ListRowFacts {
+        let red = me?.unreadCounts(in: item.book_id)[item.thread] ?? 0
+        return ListRowFacts(at: item.ts, unread: isBold(item, red: red) || red > 0,
+                            waitsOnYou: InboxRequest.best(for: item, in: me?.waits ?? []) != nil, open: true)
+    }
+
+    /// The Threads tab's rows through its pill (web HomePanel `filter={inboxFilter(threadsPill)}`), in Pra você's order.
+    func forYouRows(_ pill: InboxPill) -> [InboxThread] {
+        let filter = ListPills.inboxFilter(pill)
+        return filter == .all ? forYouRows : forYouRows.filter { ListPills.shows(filter, threadFacts($0)) }
+    }
+
+    /// The numbers of the Threads tab's Não lidas and Esperando você (web threadInbox.ts `inboxCounts(threadRows, [])`).
+    var forYouCounts: (unread: Int, waiting: Int) { ListPills.counts(forYouRows, facts: threadFacts) }
+
     /// The "Não lidas" chip's number in Conversas: the rooms it lists. The bar's numbers are `Me.tabCounts`.
     var unreadCount: Int { roomsOnly.filter { $0.unread != .none }.count }
 

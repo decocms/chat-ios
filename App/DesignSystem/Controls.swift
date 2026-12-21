@@ -163,6 +163,59 @@ extension View {
     func chip(selected: Bool = false) -> some View { modifier(ChipStyle(selected: selected)) }
 }
 
+/// web FilterChip.svelte: a list's filter pill (the home's Todas / Não lidas, a list's pills under its top bar): on, the
+/// accent's tint behind the accent; off, muted. A number after the label when there is one.
+struct FilterChip: View {
+    let label: Text
+    var count: Int? = nil
+    let on: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: 5) {
+                label
+                if let count { Text("\(count)").monospacedDigit() }
+            }
+            .font(.inter(size: 15, weight: on ? .semibold : .medium))
+            .padding(.horizontal, 14).frame(height: 32)
+            .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
+            .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// web list-pills/ListPills.svelte (decocms/chat#1564, version B): the row of pills under a list's top bar, each a
+/// FilterChip as wide as its label and its number, scrolling sideways when it does not fit. One pill is chosen; a
+/// number of 0 is no number.
+struct ListPillsRow<ID: Hashable>: View {
+    struct Pill: Identifiable {
+        let id: ID
+        let label: LocalizedStringKey
+        var count: Int? = nil
+        var a11y: String
+    }
+
+    let pills: [Pill]
+    let active: ID
+    let pick: (ID) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(pills) { pill in
+                    FilterChip(label: Text(pill.label), count: (pill.count ?? 0) > 0 ? pill.count : nil, on: active == pill.id) {
+                        if pill.id != active { pick(pill.id) }
+                    }
+                    .accessibilityIdentifier(pill.a11y)
+                }
+            }
+        }
+    }
+}
+
 /// web badge.ts: a status, a count or a tag. Every badge is the same white pill with an edge (h-5.5, px-2, text-xs
 /// medium); a tone does not paint the pill, it colours a 6 pt dot before the text (or the leading icon).
 struct DecoBadge: View {

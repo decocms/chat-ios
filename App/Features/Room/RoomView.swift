@@ -178,7 +178,7 @@ struct RoomView: View {
                     // opens its thread and closes the panel.
                     .overlay {
                         if showThreads {
-                            ThreadsPanel(model: model) { thread, index in
+                            ThreadsPanel(model: model, open: { thread, index in
                                 // From the list on main (the room's page), ← comes back to the list (decocms/chat#1522);
                                 // the row keeps its place while it is open (decocms/chat#1523, web heldPlace).
                                 let fromList = model.thread == RoomModel.main
@@ -186,7 +186,11 @@ struct RoomView: View {
                                 model.open(thread, fromList: fromList)
                                 pane = nil
                                 showThreads = false
-                            }
+                            }, api: api, found: { thread, message in
+                                // A hit of the top bar's search: its thread at its message, as the Busca pane's.
+                                showThreads = false
+                                Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
+                            })
                             .safeAreaInset(edge: .bottom, spacing: 0) { threadBarView(open: nil) }
                             .background(Theme.background.ignoresSafeArea(edges: .bottom))
                         }

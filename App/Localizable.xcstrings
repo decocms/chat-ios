@@ -10556,6 +10556,66 @@
           }
         }
       }
+    },
+    "Esperando você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on you"
+          }
+        }
+      }
+    },
+    "Nada novo agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new now."
+          }
+        }
+      }
+    },
+    "Nenhuma thread aberta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open threads."
+          }
+        }
+      }
+    },
+    "Escreva a primeira mensagem…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the first message…"
+          }
+        }
+      }
+    },
+    "Primeira mensagem da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thread's first message"
+          }
+        }
+      }
+    },
+    "Não deu pra criar a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the thread."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

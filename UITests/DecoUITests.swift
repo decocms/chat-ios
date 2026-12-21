@@ -1844,12 +1844,16 @@ final class DecoUITests: XCTestCase {
         app.buttons["threadBar.threads"].tap()
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
-        // decocms/chat#1402: only Pra você and Todas; no Done chip.
-        XCTAssertEqual(app.otherElements["room.threadTabs"].buttons.count, 2, "the panel's filter isn't Pra você | Todas")
-        // web #1481: a panel in the chat's place, with the foot bar and Threads open; no "Não lidas".
+        // Version B (decocms/chat#1564): the search always open, +, and the pills Pra você, Todas, Não lidas; no Done
+        // chip, no Fixados on a phone.
+        XCTAssertEqual(app.otherElements["room.threadTabs"].buttons.count, 3, "the panel's pills aren't Pra você, Todas, Não lidas")
+        XCTAssertTrue(app.buttons["room.threadPill.unread"].exists, "the panel has no Não lidas pill")
+        XCTAssertFalse(app.buttons["room.threadPill.pins"].exists, "Fixados in the phone's panel")
+        XCTAssertTrue(app.textFields["room.threadsSearch"].exists, "the panel's search isn't open")
+        XCTAssertTrue(app.buttons["room.newThread"].exists, "the panel has no + (Nova thread)")
+        // web #1481: a panel in the chat's place, with the foot bar and Threads open.
         XCTAssertTrue(app.otherElements["room.threadsPanel"].exists, "Threads isn't a panel")
         XCTAssertTrue(app.buttons["threadBar.threads"].isSelected, "Threads isn't the open item")
-        XCTAssertFalse(app.buttons["Não lidas"].exists, "the panel has Não lidas")
         captureScreen("drawer")
         app.buttons["room.thread.b1b1b1b1"].press(forDuration: 1.2)
         app.buttons["room.threadDone.b1b1b1b1"].tap()
