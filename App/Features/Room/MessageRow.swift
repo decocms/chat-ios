@@ -959,7 +959,7 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
 }
 
 /// A webhook's picture (web HookAvatar): its own image, else a plain tile; no person in the corner.
-private struct HookFace<Placeholder: View>: View {
+struct HookFace<Placeholder: View>: View {
     let path: String?
     var size: CGFloat = 40
     @ViewBuilder var placeholder: Placeholder
