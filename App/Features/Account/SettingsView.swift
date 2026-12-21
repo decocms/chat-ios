@@ -44,7 +44,7 @@ struct SettingsView: View {
             if let places { places }
             profileSection
             AgentsSettings(api: api)
-            CloudSettings(api: api, status: $status, error: $error)
+            CloudSettings(api: api, me: me)
             deviceSection
             accountSection
             Section {} footer: {
@@ -291,52 +291,61 @@ struct AgentsSettings: View {
     }
 }
 
-/// Configurações › Agents na nuvem (sandboxes.credentials): the freestyle.sh
-/// key and the Claude token, sealed on the server; only "conectado" comes back.
+/// Configurações › Agents na nuvem (web sandboxes/CloudSettings.svelte): your Freestyle key, your Claude token and
+/// the sandboxes of one of your rooms (each sandbox listens to one room), on a page of its own. The room starts as the
+/// one with the newest activity and stays while it is in the list.
 struct CloudSettings: View {
     let api: ChatAPI
-    @Binding var status: String?
-    @Binding var error: String?
-    @State private var connected = false
-    @State private var key = ""
-    @State private var token = ""
-    @State private var confirmRemove = false
+    let me: Me
+
+    /// Your rooms a sandbox can listen to: not DMs, groups, the Inbox or the chat channel.
+    private var rooms: [Book] {
+        me.books.filter { !$0.isConversation && !$0.isOfficialChat && !SmartInbox.isID($0.id) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
 
     var body: some View {
         Section {
-            if connected {
-                LabeledContent("freestyle.sh", value: String(localized: "conectado"))
-                Button("Remover chave", role: .destructive) { confirmRemove = true }
-            } else {
-                SecureField("Chave do freestyle.sh", text: $key).accessibilityIdentifier(A11y.Sandboxes.key)
-                Button("Salvar chave") {
-                    Task {
-                        do {
-                            if !HomeModel.usesSampleData { try await api.setFreestyleKey(key) }
-                            connected = true; key = ""; status = String(localized: "Salvo")
-                        } catch { self.error = error.localizedDescription }
+            NavigationLink {
+                CloudSettingsPage(api: api, rooms: rooms)
+            } label: {
+                Label("Agents na nuvem", systemImage: "cloud")
+            }
+            .accessibilityIdentifier(A11y.Sandboxes.cloud)
+        }
+    }
+}
+
+/// The page: "Sala" (always shown: it names the room these sandboxes listen to), then that room's SandboxPanel.
+struct CloudSettingsPage: View {
+    let api: ChatAPI
+    let rooms: [Book]
+    @State private var picked: String?
+
+    private var roomID: String? {
+        [picked, rooms.first?.id].compactMap { $0 }.first { id in rooms.contains { $0.id == id } }
+    }
+
+    var body: some View {
+        List {
+            if let roomID {
+                Section {
+                    Picker("Sala", selection: Binding(get: { roomID }, set: { picked = $0 })) {
+                        ForEach(rooms) { room in
+                            Text(verbatim: room.title.isEmpty ? room.id : room.title).tag(room.id)
+                        }
                     }
+                    .accessibilityIdentifier(A11y.Sandboxes.room)
+                } footer: {
+                    Text("Seu Claude rodando na nuvem, com uma máquina por sala.")
                 }
-                .disabled(key.count < 16)
-                .accessibilityIdentifier(A11y.Sandboxes.saveKey)
-            }
-            SecureField("Token do Claude (sk-ant-…)", text: $token)
-            Button("Salvar token") {
-                Task {
-                    do {
-                        if !HomeModel.usesSampleData { try await api.setClaudeToken(token.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        token = ""; status = String(localized: "Salvo")
-                    } catch { self.error = error.localizedDescription }
-                }
-            }
-            .disabled(!token.hasPrefix("sk-ant-"))
-        } header: { Text("Agents na nuvem") }
-        .confirmationDialog("Remover a chave do freestyle.sh?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remover", role: .destructive) {
-                Task { if !HomeModel.usesSampleData { try? await api.setFreestyleKey(nil) }; connected = false }
+                SandboxesPane(bookID: roomID, api: api, embedded: true)
+            } else {
+                Text("Crie uma sala primeiro: cada sandbox ouve uma sala.").foregroundStyle(Theme.mutedForeground)
             }
         }
-        .task { connected = HomeModel.usesSampleData ? false : ((try? await api.freestyleConnected()) ?? false) }
+        .navigationTitle("Agents na nuvem")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

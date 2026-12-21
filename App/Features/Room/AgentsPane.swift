@@ -68,7 +68,7 @@ struct AgentsPane: View {
                 Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
                 if let room {
                     Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
-                        Task { await run { _ = try await api.setClaude(model.book.id, on: on) } }
+                        Task { await run { _ = try await api.setClaude(bookID, on: on) } }
                     }))
                     .accessibilityIdentifier(A11y.Agents.toggle)
                 }
@@ -78,7 +78,7 @@ struct AgentsPane: View {
                     ForEach(mine, id: \.key) { agent in
                         VStack(alignment: .leading, spacing: 6) {
                             Toggle(isOn: Binding(get: { agent.delivery ?? true }, set: { on in
-                                Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
+                                Task { await run { try await api.setDelivery(bookID, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
@@ -153,9 +153,9 @@ struct AgentsPane: View {
             if mine.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Text(Self.prompt(room: bookID)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                     Button(copied ? "Copiado" : "Copiar") {
-                        UIPasteboard.general.string = Self.prompt(room: model.book.id)
+                        UIPasteboard.general.string = Self.prompt(room: bookID)
                         copied = true
                     }
                     .accessibilityIdentifier(A11y.Agents.copySetup)
@@ -367,8 +367,8 @@ struct AddAgentSheet: View {
                     }
                 default:
                     Section {
-                        Text(AgentsPane.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced))
-                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
+                        Text(AgentsPane.prompt(room: bookID)).font(.system(.footnote, design: .monospaced))
+                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: bookID); done() }
                     } footer: { Text("Cole num agent já aberto.") }
                 }
                 if let error { Text(error).foregroundStyle(Theme.destructive) }
@@ -392,153 +392,11 @@ struct AddAgentSheet: View {
         guard !HomeModel.usesSampleData else { return done() }
         do {
             if place == "computer", let picked {
-                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: model.book.id)
+                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: bookID)
             } else if place == "cloud" {
-                try await api.createSandbox(model.book.id, name: name)
+                try await api.createSandbox(bookID, name: name)
             }
             done()
-        } catch { self.error = error.localizedDescription }
-    }
-}
-
-/// Agents na nuvem (sandboxes.*): your machines in this room, their state and
-/// cost, Ligar / Pausar, Ver log, Terminal, Apagar; Criar sandbox (max 3) and
-/// the agent do Studio.
-struct SandboxesPane: View {
-    let model: RoomModel
-    let api: ChatAPI
-    @State private var list: SandboxList?
-    @State private var error: String?
-    @State private var log: String?
-    @State private var terminal: SandboxList.Sandbox?
-    @State private var deleting: SandboxList.Sandbox?
-    @State private var studioOrg: String?
-    @State private var projects: [StudioProject] = []
-
-    private var mine: [SandboxList.Sandbox] { list?.sandboxes ?? [] }
-
-    var body: some View {
-        List {
-            if let list, !list.connected {
-                Section {
-                    Text("Conecte sua conta do freestyle.sh em Configurações → Agents na nuvem.").font(.subheadline)
-                }
-            }
-            ForEach(mine) { sandbox in
-                Section(sandbox.title ?? sandbox.name ?? sandbox.id) {
-                    HStack {
-                        Text(sandbox.preparing ? String(localized: "Preparando a máquina…") : stateLabel(sandbox.state))
-                            .foregroundStyle(sandbox.state == "running" ? Theme.success : Theme.mutedForeground)
-                            .accessibilityIdentifier(A11y.Sandboxes.state(sandbox.id))
-                        Spacer()
-                        if sandbox.provider != "studio" {
-                            Text(sandbox.cost_unknown == true || sandbox.rate == nil ? String(localized: "Estimativa indisponível")
-                                 : String(localized: "US$\(String(format: "%.2f", sandbox.rate ?? 0))/h · US$\(String(format: "%.2f", sandbox.cost ?? 0))"))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
-                                .accessibilityIdentifier(A11y.Sandboxes.cost(sandbox.id))
-                        }
-                    }
-                    if let error = sandbox.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
-                    if sandbox.provider != "studio" {
-                        HStack {
-                            Button(sandbox.state == "running" ? "Pausar" : "Ligar") {
-                                Task { await run { try await api.sandbox(sandbox.id, sandbox.state == "running" ? "pause" : "start") } }
-                            }
-                            .accessibilityIdentifier(A11y.Sandboxes.power(sandbox.id))
-                            Spacer()
-                            Button("Ver log") { log = sandbox.log ?? String(localized: "Sem log ainda.") }
-                                .accessibilityIdentifier(A11y.Sandboxes.log(sandbox.id))
-                            Spacer()
-                            Button("Terminal") { terminal = sandbox }.disabled(sandbox.state != "running")
-                                .accessibilityIdentifier(A11y.Sandboxes.terminal(sandbox.id))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Button("Apagar", role: .destructive) { deleting = sandbox }
-                }
-            }
-            Section {
-                Button { Task { await run { try await api.createSandbox(model.book.id, name: nil) } } } label: {
-                    Label("Criar sandbox", systemImage: "plus")
-                }
-                .disabled(mine.count >= 3 || list?.connected == false)
-                .accessibilityIdentifier(A11y.Sandboxes.create)
-                if mine.count >= 3 { Text("No máximo 3 sandboxes seus por sala.").font(.caption).foregroundStyle(Theme.mutedForeground) }
-            }
-            if let orgs = list?.studio_orgs, !orgs.isEmpty {
-                Section("Agent do Studio") {
-                    Picker("Organização", selection: $studioOrg) {
-                        Text("Escolha").tag(String?.none)
-                        ForEach(orgs) { Text($0.name).tag(String?.some($0.slug)) }
-                    }
-                    if let studioOrg {
-                        Button("Agent da organização") { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, nil)) } } }
-                        ForEach(projects) { project in
-                            Button(project.title) { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, project.id)) } } }
-                        }
-                    }
-                }
-            }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
-        }
-        .onChange(of: studioOrg) { _, org in
-            guard let org, !HomeModel.usesSampleData else { return }
-            Task { projects = (try? await api.studioProjects(org)) ?? [] }
-        }
-        .sheet(isPresented: Binding(get: { log != nil }, set: { if !$0 { log = nil } })) {
-            NavigationStack {
-                ScrollView { Text(log ?? "").font(.system(.caption, design: .monospaced)).padding().textSelection(.enabled) }
-                    .navigationTitle("Log").navigationBarTitleDisplayMode(.inline)
-                    .accessibilityIdentifier(A11y.Sandboxes.logView)
-            }
-        }
-        .sheet(item: $terminal) { sandbox in TerminalView(sandbox: sandbox, api: api) }
-        .confirmationDialog("Apagar a sandbox?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { sandbox in
-            Button("Apagar", role: .destructive) { Task { await run { try await api.deleteSandbox(sandbox.id) } } }
-        }
-        .task {
-            await load()
-            // While a machine prepares, look again every 5 s (as the web).
-            while !Task.isCancelled, mine.contains(where: \.preparing), !HomeModel.usesSampleData {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                await load()
-            }
-        }
-    }
-
-    private func stateLabel(_ state: String?) -> String {
-        switch state {
-        case "running": String(localized: "rodando")
-        case "paused", "suspended": String(localized: "pausado")
-        default: state ?? ""
-        }
-    }
-
-    private func load() async {
-        if HomeModel.usesSampleData {
-            list = list ?? SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
-                .init(id: "s1", name: "dev", vm_id: "vm1", ready: true, state: "running", error: nil, log: "setup ok\nclaude listening",
-                      rate: 0.13, cost: 1.2, cost_unknown: nil, provider: nil, title: nil),
-            ])
-            return
-        }
-        do { list = try await api.sandboxes(model.book.id); error = nil } catch { self.error = error.localizedDescription }
-    }
-
-    private func run(_ action: () async throws -> Void) async {
-        do {
-            if HomeModel.usesSampleData {
-                if let s = list?.sandboxes.first {
-                    let next = s.state == "running" ? "paused" : "running"
-                    list = SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
-                        .init(id: s.id, name: s.name, vm_id: s.vm_id, ready: true, state: next, error: nil, log: s.log, rate: s.rate,
-                              cost: s.cost, cost_unknown: nil, provider: nil, title: nil)])
-                }
-                return
-            }
-            try await action()
-            await load()
         } catch { self.error = error.localizedDescription }
     }
 }
