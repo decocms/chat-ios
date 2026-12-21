@@ -179,13 +179,14 @@ struct MessageRow: View {
             }
         }
         .liftedPreview(top: grouped ? 0 : 6, fill: Theme.wallpaper)
-        // chat.message-actions: reagir, responder, copiar, criar thread,
-        // selecionar/encaminhar, editar (as suas) e apagar (as suas e as dos seus agents).
+        // chat.message-actions (web MessageActions.svelte): reagir, responder, copiar, criar ou abrir a thread,
+        // selecionar/encaminhar, histórico (dono da sala), editar (as suas) e apagar (as suas e as dos seus agents).
         .contextMenu {
             MessageMenu(
                 canReply: !model.book.isChatChannel,
-                canThread: !model.book.isChatChannel && model.thread == RoomModel.main && !model.epics.contains { $0.fromMsg == message.id },
-                hasHistory: !model.book.isChatChannel && (message.edited || message.deleted),
+                canThread: !model.book.isChatChannel && model.thread == RoomModel.main && model.threadStarted(by: message) == nil,
+                threadOpen: !model.book.isChatChannel && model.threadStarted(by: message) != nil,
+                hasHistory: !model.book.isChatChannel && model.canSeeHistory(message),
                 canEdit: !model.book.isChatChannel && model.isMine(message) && !message.deleted,
                 canDelete: model.canDelete(message),
                 act: act
@@ -297,6 +298,7 @@ struct MessageRow: View {
         case .copyText: UIPasteboard.general.string = message.text
         case .copyLink: UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)#m\(message.id)"
         case .thread: Task { await model.createThread(from: message) }
+        case .openThread: if let epic = model.threadStarted(by: message) { model.open(epic.id) }
         case .select: model.selecting = true; model.selected = [message.id]
         case .forward: onForward()
         case .history: Task { await model.askHistory(message) }
@@ -569,17 +571,19 @@ private struct ShakeEffect: GeometryEffect {
 /// the row redraws on every event (typing, receipts, a new message), and each time SwiftUI replaced the menu's items,
 /// which faded them out and in and dropped the touch that was on them.
 private struct MessageMenu: View, Equatable {
-    enum Action { case react(String), emoji, reply, copyText, copyLink, thread, select, forward, history, edit, delete }
+    enum Action { case react(String), emoji, reply, copyText, copyLink, thread, openThread, select, forward, history, edit, delete }
 
     let canReply: Bool
     let canThread: Bool
+    /// The message already started a thread: "Abrir thread" instead of "Criar thread" (web Message.svelte, threadOpen).
+    let threadOpen: Bool
     let hasHistory: Bool
     let canEdit: Bool
     let canDelete: Bool
     let act: (Action) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
-        a.canReply == b.canReply && a.canThread == b.canThread && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
+        a.canReply == b.canReply && a.canThread == b.canThread && a.threadOpen == b.threadOpen && a.hasHistory == b.hasHistory && a.canEdit == b.canEdit
             && a.canDelete == b.canDelete
     }
 
@@ -603,6 +607,9 @@ private struct MessageMenu: View, Equatable {
         if canThread {
             Button { act(.thread) } label: { Label("Criar thread", systemImage: "bubble.left.and.text.bubble.right") }
                 .accessibilityIdentifier(A11y.Room.actionThread)
+        } else if threadOpen {
+            Button { act(.openThread) } label: { Label("Abrir thread", systemImage: "bubble.left.and.text.bubble.right") }
+                .accessibilityIdentifier(A11y.Room.actionOpenThread)
         }
         Button { act(.select) } label: { Label("Selecionar", image: "Icon-check-circle") }
             .accessibilityIdentifier(A11y.Room.actionSelect)

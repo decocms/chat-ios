@@ -53,6 +53,8 @@ struct ChoicesView: View {
 struct PollView: View {
     let poll: Poll
     let model: RoomModel
+    /// "Encerrar a votação?" is up (web PollView.svelte asks before poll.close).
+    @State private var closing = false
 
     var body: some View {
         let total = max(1, poll.votes.map(\.count).reduce(0, +))
@@ -84,8 +86,13 @@ struct PollView: View {
             if poll.closed {
                 Text("Votação encerrada").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if poll.author == model.me || poll.author == "ai" {
-                Button("Encerrar votação") { Task { await model.closePoll(poll) } }.font(.inter(.caption))
+                Button("Encerrar votação") { closing = true }.font(.inter(.caption))
                     .accessibilityIdentifier(A11y.Interactive.closePoll(poll.id))
+                    .alert("Encerrar a votação?", isPresented: $closing) {
+                        Button("Cancelar", role: .cancel) {}
+                        Button("Confirmar") { Task { await model.closePoll(poll) } }
+                            .accessibilityIdentifier(A11y.Interactive.confirmClosePoll)
+                    }
             }
         }
         .padding(12)

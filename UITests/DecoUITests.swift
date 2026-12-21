@@ -2109,6 +2109,74 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.2"].waitForExistence(timeout: 3), "undo didn't go back to main")
     }
 
+    /// chat.message-actions as the web's MessageActions.svelte: a message that started a thread offers "Abrir thread" and
+    /// can't be deleted; nobody deletes or edits someone else's message, the room's owner neither (chat#1446). Light and dark.
+    func testMessageMenuOpenThreadAndNoDeleteOfOthers() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            // Message 2 started "Implementar o app iOS".
+            longPress(app, message: 2)
+            let open = app.buttons["room.action.openThread"]
+            XCTAssertTrue(open.waitForExistence(timeout: 3), "no Abrir thread on a message with a thread")
+            XCTAssertFalse(app.buttons["room.action.thread"].exists, "Criar thread on a message that has one")
+            XCTAssertFalse(app.buttons["room.action.delete"].exists, "a thread's first message can be deleted")
+            captureScreen("message-menu-open-thread-\(theme)")
+            open.tap()
+            let title = NSPredicate(format: "label CONTAINS %@", "Implementar o app iOS")
+            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: title, object: app.buttons["room.title"])], timeout: 5),
+                           .completed, "Abrir thread didn't open it")
+            app.terminate()
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+
+            // Rafael's message, in Gui's room: neither Apagar nor Editar (not his; web canDelete is the author's only).
+            longPress(app, message: 4)
+            XCTAssertTrue(app.buttons["room.action.copyText"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["room.action.delete"].exists, "Apagar on someone else's message")
+            XCTAssertFalse(app.buttons["room.action.edit"].exists, "Editar on someone else's message")
+            captureScreen("message-menu-others-\(theme)")
+            app.terminate()
+        }
+    }
+
+    /// chat-interactive.polls: Encerrar votação asks first (web PollView.svelte "Encerrar a votação?"). Light and dark.
+    func testClosePollAsksFirst() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["room.message.3"].waitForExistence(timeout: 10))
+            app.buttons["room.attach"].tap()
+            app.buttons["interactive.pollCreate"].tap()
+            let q = app.textFields["interactive.pollQuestion"]
+            XCTAssertTrue(q.waitForExistence(timeout: 3))
+            q.tap(); q.typeText("Almoço?")
+            app.textFields["interactive.pollOption.0"].tap(); app.textFields["interactive.pollOption.0"].typeText("Sim")
+            app.textFields["interactive.pollOption.1"].tap(); app.textFields["interactive.pollOption.1"].typeText("Não")
+            app.buttons["interactive.pollPost"].tap()
+            let close = app.buttons["interactive.closePoll.poll2"]
+            app.scrollTo(close)
+            XCTAssertTrue(close.waitForExistence(timeout: 5), "no Encerrar votação on your poll")
+            close.tap()
+            let confirm = app.alerts.buttons["Confirmar"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Encerrar votação didn't ask first")
+            XCTAssertFalse(app.staticTexts["Votação encerrada"].exists, "closed before the confirmation")
+            captureScreen("poll-close-confirm-\(theme)")
+            confirm.tap()
+            XCTAssertTrue(app.staticTexts["Votação encerrada"].waitForExistence(timeout: 3), "poll not closed")
+            app.terminate()
+        }
+    }
+
     /// chat.jumbo-emoji
     func testEmojiOnlyMessageIsBig() {
         let app = openSampleRoom()
