@@ -421,6 +421,8 @@ enum A11y {
 
     enum Pane {
         static let doc = "pane.open.doc"
+        /// room-shell.focus-peek: the line over the foot bar while Doc covers the chat.
+        static let focusPeek = "pane.focusPeek"
         static let people = "pane.open.people"
         static let more = "pane.more"
         static let docText = "pane.docText"

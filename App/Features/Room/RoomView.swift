@@ -201,7 +201,11 @@ struct RoomView: View {
                 }
                 // The foot bar stays under the panes Busca, the bar and ⋮ open, with Doc open when it is its pane.
                 .safeAreaInset(edge: .bottom) {
-                    if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                    VStack(spacing: 0) {
+                        // room-shell.focus-peek: Doc covers the chat; what came back since shows over the foot bar.
+                        if pane == .doc { FocusPeekLine(model: model) { self.pane = nil } }
+                        if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                    }
                 }
             }
             .onChange(of: pane) { _, now in
