@@ -844,7 +844,13 @@ struct AudioChip: View {
             .accessibilityIdentifier(A11y.Room.audioPlay(file.id))
             VStack(alignment: .leading, spacing: 4) {
                 Text(file.name).font(.inter(.subheadline)).lineLimit(1)
-                ProgressView(value: progress).tint(Theme.foreground)
+                // ds.slider (web Slider.svelte): where it plays, and dragging it seeks.
+                DecoSlider(value: Binding(get: { progress }, set: { value in
+                    progress = value
+                    if let player { player.currentTime = value * player.duration }
+                }))
+                .disabled(player == nil)
+                .accessibilityLabel(Text("Posição"))
                 Text(time).font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }

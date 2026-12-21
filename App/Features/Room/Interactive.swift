@@ -61,26 +61,25 @@ struct PollView: View {
             ForEach(Array(poll.options.enumerated()), id: \.offset) { i, option in
                 let voters = poll.votes.indices.contains(i) ? poll.votes[i] : []
                 let mine = model.me.map(voters.contains) ?? false
-                Button { Task { await model.vote(poll, option: i) } } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            if poll.multi { CheckboxMark(checked: mine) } else { RadioMark(checked: mine) }
-                            Text(option)
-                            Spacer()
-                            Text("\(voters.count)").monospacedDigit()
+                HStack(alignment: .top, spacing: Spacing.md) {
+                    Button { Task { await model.vote(poll, option: i) } } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                if poll.multi { CheckboxMark(checked: mine) } else { RadioMark(checked: mine) }
+                                Text(option)
+                                Spacer()
+                                Text("\(voters.count)").monospacedDigit()
+                            }
+                            ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
                         }
-                        ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
-                        if !voters.isEmpty {
-                            Text(voters.map(model.displayName).joined(separator: ", ")).font(.inter(.caption2))
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
+                        // The whole option takes the tap, the gap before the count too (a plain button only hits its ink).
+                        .contentShape(Rectangle())
                     }
-                    // The whole option takes the tap, the gap before the count too (a plain button only hits its ink).
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .disabled(poll.closed)
+                    .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
+                    if !voters.isEmpty { PollVoters(option: option, voters: voters, model: model, id: A11y.Interactive.voters(poll.id, i)) }
                 }
-                .buttonStyle(.plain)
-                .disabled(poll.closed)
-                .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
             }
             if poll.closed {
                 Text("Votação encerrada").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
@@ -91,6 +90,42 @@ struct PollView: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+    }
+}
+
+/// Who voted for an option (web PollView.svelte): up to three faces and "+n"; a tap opens the hover card with the option,
+/// its count and every voter.
+private struct PollVoters: View {
+    let option: String
+    let voters: [String]
+    let model: RoomModel
+    let id: String
+
+    var body: some View {
+        HoverCard(label: Text("Quem votou em \(option)")) {
+            HStack(spacing: -4) {
+                ForEach(voters.prefix(3), id: \.self) { email in
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 18)
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
+                }
+                if voters.count > 3 {
+                    Text(verbatim: "+\(voters.count - 3)").font(.inter(size: 9, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(width: 18, height: 18).background(Circle().fill(Theme.muted))
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
+                }
+            }
+            .padding(.top, 2)
+        } content: {
+            Text(verbatim: "\(option) · \(voters.count)").font(.inter(size: 14, weight: .medium)).padding(.bottom, Spacing.xs)
+            ForEach(voters, id: \.self) { email in
+                HStack(spacing: Spacing.md) {
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 24)
+                    Text(model.displayName(email))
+                }
+            }
+        }
+        .accessibilityIdentifier(id)
     }
 }
 

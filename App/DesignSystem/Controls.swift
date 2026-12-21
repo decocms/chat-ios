@@ -490,3 +490,125 @@ struct RadioGroup<Value: Hashable>: View {
         }
     }
 }
+
+// MARK: Slider (ds.slider)
+
+/// web Slider.svelte: a 4 pt `muted` track, the `primary` range, a white 16 thumb with shadow-edge that grows to 110 %
+/// while held. VoiceOver reads and adjusts it as a system slider.
+struct DecoSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double> = 0 ... 1
+    var step: Double?
+    var onEditingChanged: (Bool) -> Void = { _ in }
+    @State private var dragging = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let span = range.upperBound - range.lowerBound
+            let fraction = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
+            let x = CGFloat(fraction) * max(width - 16, 0)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.muted).frame(height: 4)
+                Capsule().fill(Theme.primary).frame(width: x + 8, height: 4)
+                Circle().fill(Color.white).frame(width: 16, height: 16)
+                    .decoShadow(.edge, in: Circle(), fill: .white)
+                    .scaleEffect(dragging ? 1.1 : 1)
+                    .offset(x: x)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    if !dragging { dragging = true; onEditingChanged(true) }
+                    let f = min(max((drag.location.x - 8) / max(width - 16, 1), 0), 1)
+                    var next = range.lowerBound + Double(f) * span
+                    if let step, step > 0 { next = (next / step).rounded() * step }
+                    value = next
+                }
+                .onEnded { _ in dragging = false; onEditingChanged(false) })
+        }
+        .frame(height: 24)
+        .opacity(enabled ? 1 : 0.5)
+        .animation(.easeOut(duration: 0.15), value: dragging)
+        .accessibilityRepresentation { Slider(value: $value, in: range) }
+    }
+}
+
+// MARK: Hover card (ds.hover-card)
+
+/// web HoverCard.svelte / TapTooltip.svelte on a touch screen: a tap on the trigger opens the details on a surface
+/// beside it (w-64, px-3 py-2.5, text-sm), a tap outside closes it. The trigger keeps its own label for VoiceOver.
+struct HoverCard<Trigger: View, Content: View>: View {
+    let label: Text
+    @ViewBuilder var trigger: () -> Trigger
+    @ViewBuilder var content: () -> Content
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: { trigger() }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+            .popover(isPresented: $open, arrowEdge: .top) {
+                VStack(alignment: .leading, spacing: Spacing.md) { content() }
+                    .font(.inter(size: 14))
+                    .foregroundStyle(Theme.foreground)
+                    .padding(.horizontal, Spacing.lg).padding(.vertical, 10)
+                    .frame(width: 256, alignment: .leading)
+                    .presentationCompactAdaptation(.popover)
+            }
+    }
+}
+
+// MARK: Command (ds.command)
+
+/// web CommandInput.svelte (variant underline): the magnifier and the field, h-10 px-3, a border under it.
+struct CommandInput: View {
+    let placeholder: LocalizedStringKey
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: Spacing.md) {
+            Image(systemName: "magnifyingglass").font(.inter(size: IconSize.sm)).foregroundStyle(Theme.mutedForeground)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .font(.inter(size: 16))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        }
+        .padding(.horizontal, Spacing.lg)
+        .frame(height: 40)
+        .overlay(alignment: .bottom) { Separator() }
+    }
+}
+
+/// web command.ts commandItemVariants: a row min-h-8 (lg: min-h-11, gap-3, rounded-lg, px-2.5 py-2), text-sm, muted
+/// icons, accent while pressed.
+struct CommandItemStyle: ButtonStyle {
+    var large = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.inter(size: 14))
+            .foregroundStyle(Theme.foreground)
+            .frame(maxWidth: .infinity, minHeight: large ? 44 : 32, alignment: .leading)
+            .padding(.horizontal, large ? 10 : Spacing.md).padding(.vertical, large ? Spacing.md : Spacing.sm)
+            .background(RoundedRectangle(cornerRadius: large ? Radius.md : Radius.sm).fill(configuration.isPressed ? Theme.accent : .clear))
+            .contentShape(Rectangle())
+    }
+}
+
+extension ButtonStyle where Self == CommandItemStyle {
+    /// web `<CommandItem size="lg">`.
+    static var commandItem: CommandItemStyle { CommandItemStyle() }
+}
+
+/// web CommandEmpty.svelte: px-4 py-4, centred, text-sm muted.
+struct CommandEmpty: View {
+    let text: LocalizedStringKey
+
+    var body: some View {
+        Text(text).font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(Spacing.xl)
+    }
+}

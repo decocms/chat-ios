@@ -2238,7 +2238,12 @@ final class DecoUITests: XCTestCase {
         // Out from under the top bar, where a tap lands on the bar.
         for _ in 0 ..< 3 where vote.frame.minY < 200 { app.swipeDown(velocity: .slow) }
         vote.tap()
-        XCTAssertTrue(app.staticTexts["Gui"].waitForExistence(timeout: 3), "vote doesn't show who voted")
+        // ds.hover-card: the faces of who voted; a tap opens the card with each name.
+        let voters = app.buttons["interactive.voters.poll1.1"]
+        XCTAssertTrue(voters.waitForExistence(timeout: 3), "vote doesn't show who voted")
+        voters.tap()
+        XCTAssertTrue(app.staticTexts["Gui"].waitForExistence(timeout: 3), "the voters card doesn't name who voted")
+        app.otherElements["PopoverDismissRegion"].firstMatch.tap()
 
         app.scrollTo(app.descendants(matching: .any)["interactive.card.-2"])
         XCTAssertTrue(app.descendants(matching: .any)["interactive.card.-2"].exists, "no card")

@@ -9626,6 +9626,46 @@
           }
         }
       }
+    },
+    "Quem votou em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who voted for %@"
+          }
+        }
+      }
+    },
+    "Encaminhar para…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward to…"
+          }
+        }
+      }
+    },
+    "Nada com esse nome.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing by that name."
+          }
+        }
+      }
+    },
+    "Posição": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

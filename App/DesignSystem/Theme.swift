@@ -59,7 +59,21 @@ enum Theme {
         case .codex: dynamic(0x111111, 0xECECEC)
         case .cursor: dynamic(0x2B2B2B, 0xD9D9D9)
         case .copilot: Color(hex: 0x6E40C9)
+        case .opencode: dynamic(0x211E1E, 0xF1ECEC)
         case .claude: dynamic(0xD97757, 0xE07F55)
+        }
+    }
+
+    /// The glyph on an agent's tile, by the model or client it runs on (web lib/components/agent.ts AGENT_MARKS): text
+    /// glyphs, not brand logos.
+    static func agentMark(_ via: String?) -> String {
+        switch AgentKind(via) {
+        case .claude: "✻"
+        case .codex: "◎"
+        case .gemini: "✦"
+        case .cursor: "▲"
+        case .copilot: "◉"
+        case .opencode: "▣"
         }
     }
 
@@ -67,6 +81,7 @@ enum Theme {
     static func agentGlyph(_ via: String?) -> Color {
         switch AgentKind(via) {
         case .codex, .cursor: dynamic(0xFFFFFF, 0x111111)
+        case .opencode: dynamic(0xFFFFFF, 0x211E1E)
         default: .white
         }
     }
@@ -80,11 +95,15 @@ enum Theme {
     }
 
     enum AgentKind {
-        case claude, gemini, codex, cursor, copilot
+        case claude, gemini, codex, cursor, copilot, opencode
+        /// web agent.ts agentProvider: its kind, or the model or client it reported; unknown names keep Claude.
         init(_ via: String?) {
-            let v = (via ?? "").lowercased()
-            self = v.contains("gemini") ? .gemini : v.contains("codex") || v.contains("gpt") ? .codex
-                : v.contains("cursor") ? .cursor : v.contains("copilot") ? .copilot : .claude
+            let v = via ?? ""
+            self = v.contains(/(?i)codex|gpt|openai|\bo[1-9]\b/) ? .codex
+                : v.contains(/(?i)gemini|antigravity|^agy$/) ? .gemini
+                : v.contains(/(?i)cursor/) ? .cursor
+                : v.contains(/(?i)copilot/) ? .copilot
+                : v.contains(/(?i)opencode/) ? .opencode : .claude
         }
     }
 
@@ -149,6 +168,8 @@ struct Avatar: View {
     let name: String
     var photoVersion: Double?
     var size: CGFloat = 32
+    /// web AvatarTile `selected`: a 2 pt ring in the foreground colour.
+    var selected = false
     @State private var photo: UIImage?
 
     var body: some View {
@@ -162,6 +183,9 @@ struct Avatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        // web AvatarTile: a hairline keeps a white picture from dissolving into the page.
+        .overlay { if photo != nil { Circle().strokeBorder(Theme.hairline, lineWidth: 1) } }
+        .overlay { if selected { Circle().strokeBorder(Theme.foreground, lineWidth: 2) } }
         .accessibilityHidden(true)
         .task(id: photoVersion) {
             guard let photoVersion else { return }
