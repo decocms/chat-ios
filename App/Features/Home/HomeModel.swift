@@ -400,9 +400,23 @@ final class HomeModel {
     func readNow(room: String, thread: String) {
         guard !thread.hasPrefix("pre:") else { return }  // a suggestion is no thread
         SentActivity.shared.readLocally()
+        // decocms/chat#1535: plain at once in Pra você too, until the page's read_id reaches it (web intents.ts `read`).
+        if let last = threads.first(where: { $0.book_id == room && $0.thread == thread })?.last?.id {
+            readUpTo["\(room)/\(thread)"] = max(readUpTo["\(room)/\(thread)"] ?? 0, last)
+        }
         guard let current = me else { return }
         let next = current.readingNow(room: room, thread: thread)
         if next != current { me = next }
+    }
+
+    /// The threads read here ("room/thread" → the last id read), over the page's `read_id` until it catches up.
+    private var readUpTo: [String: Int] = [:]
+
+    /// A Pra você row's bold (ThreadBold, the one rule of every list of threads, decocms/chat#1535).
+    func isBold(_ item: InboxThread, red: Int) -> Bool {
+        ThreadBold.bold(red: red, lastID: item.last?.id ?? 0,
+                        readID: max(item.readID(account: me?.email), readUpTo[item.id] ?? 0),
+                        dismissed: dismissals[item.id] != nil)
     }
 
     /// web personal.ts `alerted`: the backstop read when no "me" poke brings /api/me after an alert.

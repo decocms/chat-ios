@@ -220,7 +220,7 @@ private struct InboxRow: View {
     let request: InboxRequest?
 
     private var unread: Int { model.me?.unreadCounts(in: item.book_id)[item.thread] ?? 0 }
-    private var strong: Bool { unread > 0 }
+    private var strong: Bool { model.isBold(item, red: unread) }
 
     var body: some View {
         HStack(spacing: 12) {

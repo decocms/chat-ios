@@ -712,7 +712,18 @@ struct InboxThread: Decodable, Equatable, Identifiable {
     /// Your follow's revision (src/forYou.ts `follow_revision`): a dismissal and its undoing (a new mention) each
     /// raise it. Nil: never dismissed.
     var follow_revision: Int? = nil
+    /// Your read point in the thread (decocms/chat#1535, src/forYou.ts): new since you read it when `last.id` is past
+    /// it (ThreadBold). Nil: not known yet, drawn as read.
+    var read_id: Int? = nil
     var id: String { "\(book_id)/\(thread)" }
+
+    /// Your read point as ThreadBold reads it (web shared/state/facts.ts `readId`): a row without one (from before it)
+    /// and your own last line (not your agent's) count as read.
+    func readID(account: String?) -> Int {
+        let lastID = last?.id ?? 0
+        guard let read_id, !(last?.author == account && last?.kind == nil) else { return lastID }
+        return read_id
+    }
 }
 
 /// `POST /api/groups` (shared/schemas.ts `GroupResult`).

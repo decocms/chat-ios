@@ -33,7 +33,7 @@ struct ThreadsPanel: View {
         }
     }
 
-    private func unread(_ thread: String) -> Bool { model.isUnread(thread) }
+    private func unread(_ thread: String) -> Bool { model.isBold(thread) }
 
     /// web conversationOrder: the newest activity first, unread or not (decocms/chat#1523, "igual WhatsApp"); the open
     /// thread at the place it had when it opened, also when Pra você would leave it out now (web InboxList `heldRow`).

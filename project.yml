@@ -83,6 +83,8 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
     sources:
       - path: UITests
+      # The bold rule's unit test (UITests/ThreadBoldTests.swift) calls it directly.
+      - path: App/Core/ThreadBold.swift
     dependencies:
       - target: Deco
 
