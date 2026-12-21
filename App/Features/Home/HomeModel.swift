@@ -109,6 +109,14 @@ final class HomeModel {
     /// Conversas: your rooms. DMs, groups and chat's channel are the DMs tab; your Inbox is the bar's Inbox, in neither.
     var roomsOnly: [Book] { rooms.filter { !$0.isConversation && !SmartInbox.isID($0.id) } }
 
+    /// "Nova thread"'s rooms (web newThread.ts `threadRooms`, decocms/chat#1572): your rooms, the one you opened last
+    /// first. The first one is where the launcher starts from the Inbox.
+    var threadRooms: [NewThreadLauncher.Room] {
+        NewThreadLauncher.ordered(roomsOnly.filter { !$0.isOfficialChat }.map {
+            NewThreadLauncher.Room(id: $0.id, title: $0.title, openedAt: $0.openedAt ?? 0, updatedAt: $0.updatedAt)
+        })
+    }
+
     /// DMs: your DMs and groups (and chat's old channel, web `isConversationRoom`), newest first, as `rooms`: unread
     /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
     var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }

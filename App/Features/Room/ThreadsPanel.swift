@@ -22,6 +22,8 @@ struct ThreadsPanel: View {
     @State private var tab: RoomPill = .all
     @State private var query = ""
     @State private var composing = false
+    /// A thread made with ⌘↩ in Nova thread: the toast's Abrir.
+    @State private var madeThread: NewThreadLauncher.Made?
     @State private var preview: Int?
     @State private var limit = ThreadsPanel.page
 
@@ -109,8 +111,19 @@ struct ThreadsPanel: View {
         .onChange(of: tab) { _, _ in limit = Self.page }
         // Pra você shown: read the server's list again (web application/inbox.ts `refresh`).
         .task(id: tab) { if tab == .you { await model.readForYou() } }
+        // The + opens "Nova thread" with this room fixed (web RoomNewThread.svelte → NewThreadLauncher, decocms/chat
+        // #1572): no picker, the room's composer, and it opens in the room.
         .sheet(isPresented: $composing) {
-            RoomNewThread(model: model) { id in composing = false; open(id, nil) }
+            NewThreadLauncherSheet(target: .room(id: model.book.id, title: model.title), books: [model.book.id: model.book],
+                                   api: api, me: model.me) { made, go in
+                if go { open(made.thread, nil) } else { madeThread = made }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let made = madeThread {
+                NewThreadMadeToast(made: made, open: { madeThread = nil; open(made.thread, nil) }, close: { madeThread = nil })
+                    .padding(.bottom, 12)
+            }
         }
         .onChange(of: model.book.id) { _, _ in limit = Self.page }
         // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list.
@@ -233,56 +246,6 @@ extension ThreadsPanel {
             .contentMargins(.horizontal, 16, for: .scrollContent)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.threadTabs)
-    }
-}
-
-/// The + of the threads panel's top bar (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova
-/// thread in this room, with the focus in its first message. Return or "Criar thread" makes it and opens it.
-private struct RoomNewThread: View {
-    let model: RoomModel
-    let made: (String) -> Void
-    @State private var draft = ""
-    @State private var busy = false
-    @State private var failed = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Nova thread").font(.inter(.headline))
-            TextField("Escreva a primeira mensagem…", text: $draft)
-                .decoInput()
-                .focused($focused)
-                .disabled(busy)
-                .submitLabel(.send)
-                .onSubmit { Task { await create() } }
-                .accessibilityLabel("Primeira mensagem da thread")
-                .accessibilityIdentifier(A11y.Room.newThreadField)
-            if failed {
-                Text("Não deu pra criar a thread.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
-            }
-            HStack {
-                Spacer()
-                Button("Criar thread") { Task { await create() } }
-                    .buttonStyle(.deco)
-                    .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier(A11y.Room.newThreadSend)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .presentationDetents([.height(220)])
-        .onAppear { focused = true }
-    }
-
-    private func create() async {
-        guard !busy, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        busy = true
-        failed = false
-        let id = await model.newThread(draft)
-        busy = false
-        guard let id else { failed = true; return }
-        draft = ""
-        made(id)
     }
 }
 

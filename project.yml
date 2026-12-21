@@ -98,6 +98,8 @@ targets:
       - path: App/Core/MeReads.swift
       # Decisões' day groups and line, and the empty panes' ask (UITests/DecisionDaysTests.swift) call it directly.
       - path: App/Core/DecisionDays.swift
+      # "Nova thread"'s picker and first room (UITests/NewThreadLauncherTests.swift) call it directly.
+      - path: App/Core/NewThreadLauncher.swift
     dependencies:
       - target: Deco
 
