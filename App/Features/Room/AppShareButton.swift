@@ -73,7 +73,7 @@ struct AppShareButton: View {
     var body: some View {
         Button { showing = true } label: {
             HStack(spacing: 4) {
-                Image(systemName: "link")
+                DecoIcon("link-01", size: 20)
                 if link != nil {
                     Text("Público")
                     Circle().fill(Theme.primaryForeground).frame(width: 5, height: 5)

@@ -116,7 +116,7 @@ struct WaitCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: close) { Image(systemName: "xmark").font(.inter(.footnote)) }
+                Button(action: close) { DecoIcon("x", size: 16).font(.inter(.footnote)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)
                     .frame(width: 28, height: 28)
                     .keyboardShortcut(.escape, modifiers: [])

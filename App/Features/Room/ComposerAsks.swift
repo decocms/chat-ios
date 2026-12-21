@@ -282,7 +282,7 @@ struct ComposerAskCard: View {
 
     /// × (or Esc): closes the request without an answer.
     private var close: some View {
-        Button { Task { await dismiss() } } label: { Image(systemName: "xmark").font(.inter(.footnote)) }
+        Button { Task { await dismiss() } } label: { DecoIcon("x", size: 16).font(.inter(.footnote)) }
             .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)
             .frame(width: 28, height: 28)
             .keyboardShortcut(.escape, modifiers: [])
@@ -295,7 +295,7 @@ struct ComposerAskCard: View {
     /// ‹ › and ←/→ move between them.
     private var tabs: some View {
         HStack(spacing: 4) {
-            Button { go(by: -1) } label: { Image(systemName: "chevron.left").font(.inter(.caption)) }
+            Button { go(by: -1) } label: { DecoIcon("chevron-left", size: 12).font(.inter(.caption)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground).frame(width: 24, height: 28)
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .accessibilityLabel(Text("Pedido anterior"))
@@ -328,7 +328,7 @@ struct ComposerAskCard: View {
                     withAnimation { proxy.scrollTo(tab ?? .ask(asks.first?.id ?? -1)) }
                 }
             }
-            Button { go(by: 1) } label: { Image(systemName: "chevron.right").font(.inter(.caption)) }
+            Button { go(by: 1) } label: { DecoIcon("chevron-right", size: 12).font(.inter(.caption)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground).frame(width: 24, height: 28)
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .accessibilityLabel(Text("Próximo pedido"))
@@ -448,7 +448,7 @@ struct ComposerAskCard: View {
                             }
                         }
                         .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
-                        Image(systemName: "pencil").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                        DecoIcon("pencil-01", size: 12).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     .font(.inter(.subheadline)).foregroundStyle(Theme.foreground)
                     .padding(.horizontal, 12).frame(minHeight: 40)

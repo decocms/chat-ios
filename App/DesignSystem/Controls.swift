@@ -570,7 +570,7 @@ struct CommandInput: View {
 
     var body: some View {
         HStack(spacing: Spacing.md) {
-            Image(systemName: "magnifyingglass").font(.inter(size: IconSize.sm)).foregroundStyle(Theme.mutedForeground)
+            DecoIcon("search-md", size: 16).font(.inter(size: IconSize.sm)).foregroundStyle(Theme.mutedForeground)
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
                 .font(.inter(size: 16))

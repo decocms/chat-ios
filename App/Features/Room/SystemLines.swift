@@ -398,7 +398,7 @@ struct SystemLineRow: View {
 
     private var trigger: some View {
         HStack(spacing: 6) {
-            if kinds.contains(.reminder) { Image(systemName: "bell").imageScale(.small) }
+            if kinds.contains(.reminder) { DecoIcon("bell-01", size: 14) }
             if kinds.contains(.deploy) { Text(verbatim: "🚀") }
             if kinds.contains(.ask) { Image(systemName: "questionmark.circle").imageScale(.small) }
             Self.draw(SystemLines.summary(lines) { asks[$0.id] }).lineLimit(1)
@@ -478,7 +478,7 @@ struct SystemLineRow: View {
         return HStack(spacing: 6) {
             Group {
                 switch kind {
-                case .reminder: Image(systemName: "bell").imageScale(.small)
+                case .reminder: DecoIcon("bell-01", size: 14)
                 case .deploy: Text(verbatim: "🚀")
                 case .ask: Image(systemName: "questionmark.circle").imageScale(.small)
                 default: Color.clear

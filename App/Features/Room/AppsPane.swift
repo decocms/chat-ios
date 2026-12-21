@@ -94,7 +94,7 @@ struct AppsPane: View {
         }
         .toolbar {
             if !model.book.isChatChannel {
-                Button { connecting = true } label: { Image(systemName: "plus") }
+                Button { connecting = true } label: { DecoIcon("plus", size: 20) }
                     .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
             }
         }
@@ -204,7 +204,7 @@ struct SigninWeb: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button { done(nil) } label: { Image(systemName: "xmark") }.accessibilityLabel("Fechar")
+                        Button { done(nil) } label: { DecoIcon("x", size: 20) }.accessibilityLabel("Fechar")
                     }
                 }
         }
