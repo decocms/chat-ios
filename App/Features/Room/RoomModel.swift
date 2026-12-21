@@ -46,7 +46,11 @@ final class RoomModel {
     private(set) var unreadThreads: Set<String> = []
     /// Threads you said "Não tenho interesse" to (web room.dismissedThreads): a new line doesn't make them unread, and
     /// their menu has no "Não tenho interesse". A new mention brings one back (threadFollow).
+    /// Drawn: the room's copy (threadFollow) and the ones sent from here that the room hasn't refused (`dismissing`).
     private(set) var dismissedThreads: Set<String> = []
+    /// "Não tenho interesse" sent from here (a row of Threads or the card under its message: one path, web
+    /// state/threads.ts `dismissThread`, decocms/chat#1534): out of the room's list at once, before the room answers.
+    private var dismissing: Set<String> = []
     private var serverThreadsForYou: [String: [String]]?
     private(set) var pending: [String] = []
     private(set) var invited: [String] = []
@@ -602,7 +606,7 @@ final class RoomModel {
             }
         case let .threadFollow(dismissed, unread):
             // web shared/replica/reduce.ts threadFollow: the dismissed ones are not unread; the one brought back is.
-            dismissedThreads = Set(dismissed)
+            dismissedThreads = Set(dismissed).union(dismissing)
             unreadThreads.subtract(dismissedThreads)
             if let unread, unread != thread { unreadThreads.insert(unread) }
             // web application/inbox.ts `followingProjected`: a follow here changed, the server's list may have too.
@@ -1621,16 +1625,31 @@ final class RoomModel {
     /// you had seen; the room answers with its threadFollow. Says how it went, in web's words.
     func dismissThread(_ id: String) async {
         let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let seen = seenID(in: id)
+        dismissing.insert(id)
+        dismissedThreads.insert(id)
         do {
-            try await request("thread.dismiss", ["id": id, "seen_id": seenID(in: id), "client_id": clientID])
+            try await request("thread.dismiss", ["id": id, "seen_id": seen, "client_id": clientID])
             notice = String(localized: "Notificações dispensadas")
         } catch SocketError.unconfirmed {
             notice = String(localized: "Notificações dispensadas")
         } catch let SocketError.refused(reason, _) where reason == "thread changed" {
+            undismiss(id)
             notice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+            return
         } catch {
+            undismiss(id)
             notice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+            return
         }
+        // Taken: the room's threadFollow has it by now, or after the backstop it is the room's copy that draws.
+        backstop { $0.dismissing.remove(id) }
+    }
+
+    /// A dismissal the room didn't take: the row comes back at once.
+    private func undismiss(_ id: String) {
+        dismissing.remove(id)
+        dismissedThreads.remove(id)
     }
 
     /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
