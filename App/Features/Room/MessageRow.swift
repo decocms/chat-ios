@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import SwiftUI
 
 enum RowAttention: Equatable {
@@ -328,6 +329,8 @@ struct MessageRow: View {
                         EmbedView(file: file, model: model, api: api)
                     } else if file.type.hasPrefix("audio/") {
                         AudioChip(file: file, room: model.book.id, api: api)
+                    } else if file.type.hasPrefix("video/") {
+                        VideoChip(file: file, room: model.book.id, api: api) { onFile(file) }
                     } else if AppShareLink.appName(file.name, type: file.type) != nil {
                         HStack(spacing: 6) {
                             FileChip(file: file, room: model.book.id) { onFile(file) }
@@ -746,6 +749,62 @@ extension MessageRow {
         guard !CallPlan.isOngoing(message.text) else { return started }
         guard let range = message.text.range(of: #"\d+ min"#, options: .regularExpression) else { return Text(verbatim: message.text) }
         return started + Text(verbatim: " · ") + Text("Call de \(String(message.text[range]))")
+    }
+}
+
+/// files.inline-video: a video plays right in the message (web Attachments.svelte `<video controls>`): a tile with ▶,
+/// fetched with your session on the first tap, then the system player in place, at most 420 × 320 as on the web. Its
+/// name under it opens it in the viewer.
+struct VideoChip: View {
+    let file: Message.File
+    let room: String
+    let api: ChatAPI
+    let open: () -> Void
+    @State private var player: AVPlayer?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                if let player {
+                    VideoPlayer(player: player)
+                } else {
+                    Button { Task { await play() } } label: {
+                        ZStack {
+                            Rectangle().fill(Color.black)
+                            if loading { ProgressView().tint(.white) } else {
+                                Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+                                    .frame(width: 52, height: 52).background(Circle().fill(.white.opacity(0.2)))
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Tocar"))
+                    .accessibilityIdentifier(A11y.Room.videoPlay(file.id))
+                }
+            }
+            .frame(maxWidth: 420).frame(height: 236)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
+            Button(action: open) {
+                Text(file.name).font(.caption).underline().foregroundStyle(Theme.foreground).lineLimit(2)
+            }
+            .buttonStyle(.plain)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.file(file.id))
+        .onDisappear { player?.pause() }
+    }
+
+    private func play() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        guard let url = try? await FileDownload.local(file, room: room, api: api) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        let player = AVPlayer(url: url)
+        self.player = player
+        player.play()
     }
 }
 

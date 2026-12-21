@@ -323,6 +323,8 @@ enum A11y {
         static let pinURL = "files.pinURL"
         static let pinSave = "files.pinSave"
         static let text = "files.text"
+        static let sourceToggle = "files.sourceToggle"
+        static let close = "files.close"
         static func tab(_ id: String) -> String { "files.tab.\(id)" }
         static func folder(_ name: String) -> String { "files.folder.\(name)" }
         static func versions(_ name: String) -> String { "files.versions.\(name)" }
@@ -462,6 +464,7 @@ enum A11y {
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
         static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
         static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }
+        static func videoPlay(_ id: String) -> String { "room.video.\(id)" }
         static let artifactOpen = "room.artifact.open"
         static let welcomeNext = "room.welcome.next"
         static let welcomeBack = "room.welcome.back"

@@ -2399,6 +2399,13 @@ final class DecoUITests: XCTestCase {
         app.buttons["files.tab.md"].tap()
         app.buttons["pane.file.f5"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["files.text"].waitForExistence(timeout: 5), "markdown didn't open beside the chat")
+        // files.source-toggle: Renderizado | Código on a Markdown file; the source shows the "#".
+        let toggle = app.segmentedControls["files.sourceToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3), "no Renderizado | Código")
+        XCTAssertTrue(toggle.buttons["Renderizado"].isSelected, "Markdown doesn't open rendered")
+        toggle.buttons["Código"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '# '")).firstMatch.waitForExistence(timeout: 3),
+                      "Código doesn't show the source")
     }
 
     /// pins.add-remove

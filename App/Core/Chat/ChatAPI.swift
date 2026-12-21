@@ -359,6 +359,12 @@ struct ChatAPI {
     }
 
     /// A room file's bytes (images, audio, the viewer).
+    /// "Renderizado | Código" chosen on a Markdown file (POST /api/books/:id/file-source, web file-viewer/api.ts
+    /// reportSourceMode): the room's `file_source_mode` event.
+    func reportSourceMode(_ bookID: String, mode: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/file-source", json: ["mode": mode])
+    }
+
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
