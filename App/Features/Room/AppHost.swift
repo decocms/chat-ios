@@ -378,6 +378,9 @@ struct AppWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // apps.room-media (web AppFrame allow="autoplay"): the app's audio and video play in its frame, on their own.
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.add(context.coordinator, name: "deco")

@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UserNotifications
 
 /// Configurações (account.settings): Perfil, Este aparelho, Conta.
 /// ponytail: the Agents and Agents na nuvem sections come with their epic (7).
@@ -122,6 +123,7 @@ struct SettingsView: View {
                 LabeledContent("Idioma", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "pt") ?? "")
             }
             .accessibilityIdentifier(A11y.Account.language)
+            NotificationsRow()
             Toggle("Som de mensagem nova", isOn: $sound).accessibilityIdentifier(A11y.Account.sound)
             Toggle("Exigir Face ID ao abrir", isOn: Binding(get: { faceID }, set: { on in
                 Task {
@@ -377,5 +379,43 @@ struct AutoApproveSetting: View {
             on = before
             failed = true
         }
+    }
+}
+
+/// "Este aparelho" → Notificações (web notifications/DeviceAlerts.svelte): what iOS lets this app do. Blocked, it says
+/// so and "Como permitir" opens the app's notification settings (web `denied`, `howAllow`).
+struct NotificationsRow: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var status: UNAuthorizationStatus?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Notificações")
+            switch status {
+            case .denied?:
+                Text("Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                Button("Como permitir") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .font(.caption.weight(.medium))
+                .accessibilityIdentifier(A11y.Account.notificationsAllow)
+            case .notDetermined?:
+                Text("Receba avisos neste aparelho quando falarem com você.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                Button("Ativar") { Task { _ = await AppBadge.request(); await read() } }
+                    .font(.caption.weight(.medium))
+            default:
+                Text("Receba avisos neste aparelho quando falarem com você.")
+                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Account.notifications)
+        .task(id: phase) { await read() }
+    }
+
+    private func read() async {
+        status = HomeModel.usesSampleData ? .authorized : await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }
