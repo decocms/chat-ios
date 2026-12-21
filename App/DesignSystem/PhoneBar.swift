@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The web's phone foot bar (PhoneBar.svelte) for a bar the system tab bar can't be: a thread's bar (Doc · Apps · Chat ·
-/// Link · Chamada), five direct actions, no menus (deco.chat msgs 3268, 3272, 3279). A hairline on top, the background,
+/// The web's phone foot bar (PhoneBar.svelte) for a bar the system tab bar can't be: a thread's bar (Doc · Threads · Chat ·
+/// Apps · Arquivos), five direct actions, no menus (deco.chat msgs 3268, 3272, 3279). A hairline on top, the background,
 /// the home indicator's inset below. The items are the caller's (`PhoneBarItem`), as the web's bar takes its children.
 struct PhoneBar<Items: View>: View {
     @ViewBuilder let items: () -> Items

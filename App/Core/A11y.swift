@@ -443,8 +443,8 @@ enum A11y {
         static let bar = "threadBar"
         static let threads = "threadBar.threads"
         static let chat = "threadBar.chat"
-        static let link = "threadBar.link"
-        static let call = "threadBar.call"
+        static let apps = "threadBar.apps"
+        static let files = "threadBar.files"
     }
 
     enum Pane {
