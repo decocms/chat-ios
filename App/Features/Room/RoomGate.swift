@@ -124,14 +124,14 @@ struct RoomGate: View {
                     ProgressView()
                 }
             case .missing, .out:
-                Image(systemName: "questionmark.square.dashed").font(.largeTitle).foregroundStyle(Theme.mutedForeground)
-                Text("Sala não encontrada").font(.title3.weight(.semibold))
+                Image(systemName: "questionmark.square.dashed").font(.inter(.largeTitle)).foregroundStyle(Theme.mutedForeground)
+                Text("Sala não encontrada").font(.inter(.title3).weight(.semibold))
                     .accessibilityIdentifier(A11y.Gate.missing)
                 Text("O link pode estar errado, ou a sala foi apagada.")
-                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             case .ask:
                 title
-                Text("Você ainda não está nesta sala.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Você ainda não está nesta sala.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 primary("Pedir acesso", id: A11y.Gate.ask) {
                     if !HomeModel.usesSampleData { try await api.requestAccess(link.roomID) }
                     access = RoomAccess(state: .asked, title: access?.title, inviter: nil)
@@ -141,11 +141,11 @@ struct RoomGate: View {
                 Label("Pedido enviado", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Theme.success)
                     .accessibilityIdentifier(A11y.Gate.asked)
-                Text("Você entra quando alguém da sala liberar.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Você entra quando alguém da sala liberar.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             case .invited:
                 title
                 if let inviter = access?.inviter {
-                    Text("\(inviter) te convidou.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text("\(inviter) te convidou.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
                 primary("Entrar na sala", id: A11y.Gate.accept) {
                     if !HomeModel.usesSampleData { try await api.answerInvite(link.roomID, yes: true) }
@@ -163,14 +163,14 @@ struct RoomGate: View {
             case .member:
                 ProgressView()
             }
-            if let error, access != nil { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+            if let error, access != nil { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
         }
         .multilineTextAlignment(.center)
         .padding(32)
     }
 
     private var title: some View {
-        Text(access?.title ?? String(localized: "Sala")).font(.title3.weight(.semibold))
+        Text(access?.title ?? String(localized: "Sala")).font(.inter(.title3).weight(.semibold))
     }
 
     private func primary(_ label: LocalizedStringKey, id: String, _ action: @escaping () async throws -> Void) -> some View {
@@ -181,7 +181,7 @@ struct RoomGate: View {
                 busy = false
             }
         } label: {
-            Text(label).font(.body.weight(.semibold)).frame(minWidth: 200, minHeight: 48)
+            Text(label).font(.inter(.body).weight(.semibold)).frame(minWidth: 200, minHeight: 48)
                 .background(Capsule().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
         }
         .disabled(busy)

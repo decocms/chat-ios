@@ -41,10 +41,10 @@ struct ArchivedView: View {
     private func row(_ room: ArchivedRoom) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(room.title).font(.body)
+                Text(room.title).font(.inter(.body))
                 if let at = room.archived_at {
                     Text("Arquivada \(Date(timeIntervalSince1970: at / 1000), format: .relative(presentation: .named))")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             Spacer()
@@ -99,7 +99,7 @@ struct CompanyRoomsView: View {
                     RoomIcon(book: Book(id: room.id, title: room.title, updatedAt: 0, icon: room.icon), size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.title)
-                        Text("\(room.people) pessoas").font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text("\(room.people) pessoas").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
                     Button("Entrar") { Task { await join(room) } }

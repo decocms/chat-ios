@@ -173,22 +173,22 @@ struct BroadcastTrackCard: View {
         let labels = BroadcastTrack.countLabels(c, mode: track.mode)
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: headLine(total: BroadcastTrack.active(c)))
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 .padding(.horizontal, 12).padding(.top, 12)
             HStack(spacing: 8) {
                 ProgressView(value: BroadcastTrack.progress(c)).tint(Theme.foreground)
                 (Text(verbatim: labels.done).bold() + Text(verbatim: " · \(labels.waiting)"))
-                    .font(.subheadline).monospacedDigit()
+                    .font(.inter(.subheadline)).monospacedDigit()
                     .accessibilityIdentifier(A11y.Room.broadcastTrackCounts)
             }
             .padding(.horizontal, 12).padding(.top, 8)
-            Text(verbatim: countLine(c)).font(.caption).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+            Text(verbatim: countLine(c)).font(.inter(.caption)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
                 .padding(.horizontal, 12).padding(.top, 4)
             if !track.pending.isEmpty {
                 let names = track.pending.map { $0.name?.trimmingCharacters(in: .whitespaces).nonEmpty ?? String($0.email.split(separator: "@").first ?? "") }
                 let more = c.pending > track.pending.count ? " +\(c.pending - track.pending.count)" : ""
                 (Text("Faltam").foregroundStyle(Theme.mutedForeground) + Text(verbatim: ": \(names.joined(separator: ", "))\(more)"))
-                    .font(.subheadline).lineLimit(1)
+                    .font(.inter(.subheadline)).lineLimit(1)
                     .padding(.horizontal, 12).padding(.top, 8)
             }
             Divider().padding(.top, 12)
@@ -206,7 +206,7 @@ struct BroadcastTrackCard: View {
             .background(Theme.muted.opacity(0.4))
             if let nextAt, closedAt == nil { nudgeLine(nextAt).padding(.horizontal, 12).padding(.bottom, 6) }
             if let error {
-                Text(verbatim: error).font(.caption).foregroundStyle(Theme.destructive)
+                Text(verbatim: error).font(.inter(.caption)).foregroundStyle(Theme.destructive)
                     .padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
@@ -253,7 +253,7 @@ struct BroadcastTrackCard: View {
     }
 
     private var allButton: some View {
-        Button { panel = true } label: { Label("Ver todos", systemImage: "person.2").font(.footnote.weight(.semibold)) }
+        Button { panel = true } label: { Label("Ver todos", systemImage: "person.2").font(.inter(.footnote).weight(.semibold)) }
             .buttonStyle(.borderless)
             .padding(.horizontal, 6).padding(.vertical, 4)
             .accessibilityIdentifier(A11y.Room.broadcastTrackAll)
@@ -263,13 +263,13 @@ struct BroadcastTrackCard: View {
     @ViewBuilder private func actions(pending: Int, inPanel: Bool = false) -> some View {
         if let closedAt {
             Label("Encerrado \(BroadcastTrack.when(closedAt))", systemImage: "stop.circle")
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 .padding(.horizontal, 6)
                 .accessibilityIdentifier(A11y.Room.broadcastTrackClosed)
         } else {
             Button { Task { await nudge(pending) } } label: {
                 Label(pending == 1 ? String(localized: "Lembrar 1 pendente") : String(localized: "Lembrar \(pending) pendentes"),
-                      systemImage: "bell").font(.footnote)
+                      systemImage: "bell").font(.inter(.footnote))
             }
             .buttonStyle(.borderless)
             .disabled(nudgeBusy || nextAt != nil || pending == 0)
@@ -277,7 +277,7 @@ struct BroadcastTrackCard: View {
             .accessibilityIdentifier(A11y.Room.broadcastTrackNudge)
             if inPanel, let nextAt { nudgeLine(nextAt) }
             Spacer(minLength: 0)
-            Button { closing = true } label: { Label("Encerrar", systemImage: "stop.circle").font(.footnote) }
+            Button { closing = true } label: { Label("Encerrar", systemImage: "stop.circle").font(.inter(.footnote)) }
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 6).padding(.vertical, 4)
                 .accessibilityIdentifier(A11y.Room.broadcastTrackClose)
@@ -287,7 +287,7 @@ struct BroadcastTrackCard: View {
     private func nudgeLine(_ nextAt: Double) -> some View {
         let when = BroadcastTrack.when(nextAt)
         return Text(nudged != nil ? String(localized: "Lembrete enviado. De novo \(when)") : String(localized: "Lembrar de novo \(when)"))
-            .font(.caption).foregroundStyle(Theme.mutedForeground)
+            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
     }
 
     private func nudge(_ pending: Int) async {
@@ -359,7 +359,7 @@ struct BroadcastPanelView<Footer: View>: View {
                         ForEach(BroadcastDetail.Filter.allCases) { f in
                             if f != .out || rows.contains(where: { BroadcastDetail.isIn($0, .out) }) {
                                 Button { filter = f } label: {
-                                    Text(label(f)).font(.footnote.weight(shown == f ? .semibold : .regular))
+                                    Text(label(f)).font(.inter(.footnote).weight(shown == f ? .semibold : .regular))
                                         .padding(.horizontal, 10).padding(.vertical, 5)
                                         .background(Capsule().fill(shown == f ? Theme.foreground.opacity(0.12) : Theme.muted))
                                 }
@@ -372,11 +372,11 @@ struct BroadcastPanelView<Footer: View>: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
                 }
                 if detail == nil, let loadError {
-                    Text(verbatim: loadError).font(.footnote).foregroundStyle(Theme.destructive).padding(16)
+                    Text(verbatim: loadError).font(.inter(.footnote)).foregroundStyle(Theme.destructive).padding(16)
                 } else if detail == nil {
                     HStack(spacing: 8) { ProgressView(); Text("Carregando…") }.padding(16)
                 } else if list.isEmpty {
-                    Text(empty(shown)).font(.footnote).foregroundStyle(Theme.mutedForeground).padding(16)
+                    Text(empty(shown)).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground).padding(16)
                         .accessibilityIdentifier(A11y.Room.broadcastEmpty)
                 } else {
                     List(list) { person in row(person, closed: closed) }
@@ -385,15 +385,15 @@ struct BroadcastPanelView<Footer: View>: View {
                 Spacer(minLength: 0)
                 if let undo {
                     HStack {
-                        Text("\(undo.name) saiu da conta: sem lembrete e sem pendência.").font(.footnote)
+                        Text("\(undo.name) saiu da conta: sem lembrete e sem pendência.").font(.inter(.footnote))
                         Button("Desfazer") { Task { await dismiss(undo.email, undo.name, back: true) } }
-                            .font(.footnote.weight(.semibold))
+                            .font(.inter(.footnote).weight(.semibold))
                             .accessibilityIdentifier(A11y.Room.broadcastUndismissUndo)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 6)
                 }
                 if let rowError {
-                    Text(verbatim: rowError).font(.caption).foregroundStyle(Theme.destructive).padding(.horizontal, 16)
+                    Text(verbatim: rowError).font(.inter(.caption)).foregroundStyle(Theme.destructive).padding(.horizontal, 16)
                 }
                 Divider()
                 HStack(spacing: 4) { footer(detail.map { $0.recipients.filter { $0.status == "pending" }.count } ?? track.counts.pending) }
@@ -405,7 +405,7 @@ struct BroadcastPanelView<Footer: View>: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Fechar") { dismissSheet() } }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                Text(verbatim: description).font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: description).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4)
             }
         }
@@ -448,11 +448,11 @@ struct BroadcastPanelView<Footer: View>: View {
                 HStack(spacing: 10) {
                     Avatar(email: person.email, name: name, photoVersion: person.avatar, size: 28)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: name).font(.subheadline).lineLimit(1)
-                        Text(verbatim: BroadcastDetail.state(person, mode: track.mode)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text(verbatim: name).font(.inter(.subheadline)).lineLimit(1)
+                        Text(verbatim: BroadcastDetail.state(person, mode: track.mode)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         if let reply = person.last_reply {
                             Label { Text(verbatim: "“\(reply)”").lineLimit(1) } icon: { Image(systemName: "arrow.turn.down.right") }
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
                     }
                     Spacer(minLength: 0)
@@ -470,7 +470,7 @@ struct BroadcastPanelView<Footer: View>: View {
                     .accessibilityIdentifier(A11y.Room.broadcastDismiss(person.email))
             } else if closed == nil, person.status == "dismissed" {
                 Button("Trazer de volta") { Task { await dismiss(person.email, name, back: true) } }
-                    .font(.caption).buttonStyle(.borderless)
+                    .font(.inter(.caption)).buttonStyle(.borderless)
                     .disabled(busy == person.email)
             }
         }

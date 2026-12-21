@@ -67,7 +67,7 @@ struct ThreadsPanel: View {
                 .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
                 if all.isEmpty {
-                    Text("Nenhuma thread aqui.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text("Nenhuma thread aqui.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                         .listRowBackground(Theme.background).listRowSeparator(.hidden)
                 }
                 ForEach(shown, id: \.id) { threadRow($0, last: last[$0.id]) }
@@ -100,7 +100,7 @@ struct ThreadsPanel: View {
                     Section("Rascunhos de conversas removidas") {
                         ForEach(model.orphanDrafts, id: \.thread) { orphan in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(orphan.text).font(.subheadline).lineLimit(3)
+                                Text(orphan.text).font(.inter(.subheadline)).lineLimit(3)
                                 HStack(spacing: 16) {
                                     Button("Revisar rascunho") {
                                         let current = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,7 +111,7 @@ struct ThreadsPanel: View {
                                     Button("Copiar") { UIPasteboard.general.string = orphan.text }
                                     Button("Descartar", role: .destructive) { model.discardDraft(orphan.thread) }
                                 }
-                                .font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                                .font(.inter(.caption).weight(.semibold)).buttonStyle(.borderless)
                             }
                             .listRowBackground(Theme.background)
                             .accessibilityElement(children: .contain)
@@ -214,7 +214,7 @@ private struct Segmented: View {
                 let on = tab == item
                 Button { tab = item } label: {
                     (Text(item.label) + Text(verbatim: " \(count(item))").foregroundStyle(Theme.mutedForeground))
-                        .font(.subheadline.weight(on ? .semibold : .medium))
+                        .font(.inter(.subheadline).weight(on ? .semibold : .medium))
                         .foregroundStyle(on ? Theme.foreground : Theme.mutedForeground)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(on ? Theme.background : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -258,17 +258,17 @@ private struct ThreadRow: View {
             face
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(.body.weight(unread ? .semibold : .regular)).lineLimit(1)
+                    Text(title).font(.inter(.body).weight(unread ? .semibold : .regular)).lineLimit(1)
                         .foregroundStyle(muted ? Theme.mutedForeground : Theme.foreground)
                     Spacer(minLength: 6)
                     if let when {
                         Text(RoomRow.ago(when))
-                            .font(.footnote.weight(unread ? .semibold : .regular)).monospacedDigit()
+                            .font(.inter(.footnote).weight(unread ? .semibold : .regular)).monospacedDigit()
                             .foregroundStyle(unread ? Theme.foreground : Theme.mutedForeground)
                     }
                 }
                 HStack(spacing: 6) {
-                    preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    preview.font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     Spacer(minLength: 0)
                     // A thread's slot: an @ for a mention, else the number; at "Só menções" only the @ (#1401).
                     CountBadge(count: waits, mention: mention, level: level)
@@ -330,7 +330,7 @@ struct SuggestionPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(suggestion.title).font(.title3.weight(.bold))
+            Text(suggestion.title).font(.inter(.title3).weight(.bold))
             if let why = suggestion.why { Text(why).foregroundStyle(Theme.mutedForeground) }
             ForEach(suggestion.tasks, id: \.self) { Label($0, systemImage: "circle") }
             MutationStatus(model: model)
@@ -366,7 +366,7 @@ struct MutationStatus: View {
     var body: some View {
         if let error = model.mutationError {
             Text(verbatim: String(localized: "Não deu pra enviar agora. Tente de novo.") + " " + error)
-                .font(.caption).foregroundStyle(Theme.destructive)
+                .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 .accessibilityIdentifier(A11y.Room.mutationStatus)
         }
     }

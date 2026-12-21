@@ -65,7 +65,7 @@ struct AgentsPane: View {
     private var list: some View {
         List {
             Section {
-                Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
+                Text(state).font(.inter(.subheadline).weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
                 if let room {
                     Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
                         Task { await run { _ = try await api.setClaude(bookID, on: on) } }
@@ -81,11 +81,11 @@ struct AgentsPane: View {
                                 Task { await run { try await api.setDelivery(bookID, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
+                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.subheadline).weight(.medium))
                                     Text(agent.listening ? String(localized: "ouvindo")
                                          : agent.delivery == false ? String(localized: "entrega desligada")
                                          : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
-                                        .font(.caption).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
+                                        .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
@@ -113,7 +113,7 @@ struct AgentsPane: View {
             Section("Fila do seu agent") {
                 if model.queue.isEmpty {
                     Text("Nada na fila: tudo que você pediu nesta sala nas últimas 48h foi feito ou respondido.")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 ForEach(model.queue, id: \.message.id) { item in
                     VStack(alignment: .leading, spacing: 4) {
@@ -121,10 +121,10 @@ struct AgentsPane: View {
                         HStack {
                             Text(item.state == .blocked ? LocalizedStringKey("espera você no terminal")
                                  : item.state == .doing ? LocalizedStringKey("fazendo") : LocalizedStringKey("na fila"))
-                                .font(.caption).foregroundStyle(item.state == .blocked ? Theme.destructive : Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(item.state == .blocked ? Theme.destructive : Theme.mutedForeground)
                             Spacer()
                             Button("Tirar da fila (já resolvido)") { Task { await model.dismissFromQueue(item.message) } }
-                                .font(.caption)
+                                .font(.inter(.caption))
                                 .disabled(model.dismissPhase == .pending || model.dismissPhase == .unconfirmed)
                                 .accessibilityIdentifier(A11y.Agents.dismiss(item.message.id))
                         }
@@ -135,12 +135,12 @@ struct AgentsPane: View {
                 // web AgentQueue.svelte: a refused dismiss brought its row back; an unconfirmed one keeps the queue
                 // busy until you say you checked (roomCopy.ts `unconfirmed`, `reviewed`).
                 if model.dismissPhase == .error {
-                    Text("Não foi possível concluir. Tente novamente.").font(.caption).foregroundStyle(Theme.destructive)
+                    Text("Não foi possível concluir. Tente novamente.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 } else if model.dismissPhase == .unconfirmed {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.caption)
+                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.inter(.caption))
                         Button("Conferi o estado atual") { model.reviewDismiss() }
-                            .buttonStyle(.bordered).font(.caption)
+                            .buttonStyle(.bordered).font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Agents.reviewed)
                     }
                     .accessibilityIdentifier(A11y.Agents.unconfirmed)
@@ -153,13 +153,13 @@ struct AgentsPane: View {
             if mine.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: bookID)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Text(Self.prompt(room: bookID)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
                     Button(copied ? "Copiado" : "Copiar") {
                         UIPasteboard.general.string = Self.prompt(room: bookID)
                         copied = true
                     }
                     .accessibilityIdentifier(A11y.Agents.copySetup)
-                    Text("esperando seu agent conectar…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text("esperando seu agent conectar…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
@@ -237,7 +237,7 @@ struct AgentLimits: View {
                 let stale = usage?.at.map { abs(now - $0 / 1000) > 3600 } ?? false
                 meter(label, max(0, min(100, window.pct)), window.resets_at > 0 ? window.resets_at : nil, pace?.fraction)
                     .opacity(stale ? 0.5 : 1)
-                if let pace { Text(pace.text).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                if let pace { Text(pace.text).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
             }
         } else if let legacy, legacy.r > now {
             meter(label, legacy.p, legacy.r)
@@ -246,7 +246,7 @@ struct AgentLimits: View {
 
     private func meter(_ label: LocalizedStringKey, _ percent: Double, _ reset: Double?, _ fraction: Double? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(label).font(.caption2).frame(width: 80, alignment: .leading)
+            Text(label).font(.inter(.caption2)).frame(width: 80, alignment: .leading)
             ProgressView(value: min(percent, 100), total: 100)
                 .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                 .overlay {
@@ -258,7 +258,7 @@ struct AgentLimits: View {
                 }
             Text(reset.map { "\(Int(percent))% · " + String(localized: "reseta \(Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)))") }
                  ?? "\(Int(percent))%")
-                .font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
         }
     }
 }
@@ -299,15 +299,15 @@ struct AddAgentSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "laptopcomputer")
-                Text(card.machine.name).font(.subheadline.weight(.semibold))
+                Text(card.machine.name).font(.inter(.subheadline).weight(.semibold))
                 Spacer()
                 if card.machine.online {
-                    Text("online").font(.caption).foregroundStyle(Theme.success)
+                    Text("online").font(.inter(.caption)).foregroundStyle(Theme.success)
                 } else if let seen = card.machine.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 } else {
-                    Text("offline").font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text("offline").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             ForEach(card.agents, id: \.kind) { agent in
@@ -319,7 +319,7 @@ struct AddAgentSheet: View {
                         Text("✻ \(Self.kindName(agent.kind))")
                         Spacer()
                         Text(agent.version == nil ? String(localized: "não instalado") : agent.version!.isEmpty ? "" : "v\(agent.version!)")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .disabled(!card.machine.online || agent.version == nil)
@@ -346,7 +346,7 @@ struct AddAgentSheet: View {
                     if let picked {
                         Section {
                             LabeledContent("Agent", value: "\(Self.kindName(picked.kind)) · \(picked.machine.name)")
-                            Button("Trocar") { self.picked = nil }.font(.footnote)
+                            Button("Trocar") { self.picked = nil }.font(.inter(.footnote))
                             TextField("Nome", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .accessibilityIdentifier(A11y.Agents.name)
                         } header: { Text("Passo 2 de 2") } footer: {
@@ -357,7 +357,7 @@ struct AddAgentSheet: View {
                             ForEach(cards, id: \.machine.id) { card in machineCard(card) }
                             if cards.isEmpty {
                                 Text("Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.")
-                                    .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                             }
                         } header: { Text("Passo 1 de 2") } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
                     }
@@ -367,7 +367,7 @@ struct AddAgentSheet: View {
                     }
                 default:
                     Section {
-                        Text(AgentsPane.prompt(room: bookID)).font(.system(.footnote, design: .monospaced))
+                        Text(AgentsPane.prompt(room: bookID)).font(.inter(.footnote, design: .monospaced))
                         Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: bookID); done() }
                     } footer: { Text("Cole num agent já aberto.") }
                 }

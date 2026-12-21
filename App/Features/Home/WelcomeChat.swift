@@ -87,8 +87,8 @@ struct WelcomeChatView: View {
         HStack(spacing: 10) {
             OfficialChatFace(size: 28)
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: say("row")).font(.headline)
-                Text(verbatim: say("guideNote")).font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: say("row")).font(.inter(.headline))
+                Text(verbatim: say("guideNote")).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             Spacer()
         }
@@ -138,7 +138,7 @@ struct WelcomeChatView: View {
         case let .you(text):
             HStack {
                 Spacer(minLength: 48)
-                Text(verbatim: text).font(.body)
+                Text(verbatim: text).font(.inter(.body))
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 16).fill(Theme.primary.opacity(0.15)))
             }
@@ -155,7 +155,7 @@ struct WelcomeChatView: View {
     private func guideLine(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             OfficialChatFace(size: 28)
-            Text(verbatim: text).font(.body).foregroundStyle(Theme.foreground)
+            Text(verbatim: text).font(.inter(.body)).foregroundStyle(Theme.foreground)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -182,8 +182,8 @@ struct WelcomeChatView: View {
                     HStack(spacing: 12) {
                         AgentTile(via: agent.rawValue, size: 36).opacity(progress.pick != nil && !chosen ? 0.6 : 1)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: agent.aiName).font(.body.weight(.semibold))
-                            Text(verbatim: say(agent == .claude ? "viaClaude" : "viaCodex")).font(.caption)
+                            Text(verbatim: agent.aiName).font(.inter(.body).weight(.semibold))
+                            Text(verbatim: say(agent == .claude ? "viaClaude" : "viaCodex")).font(.inter(.caption))
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                         Spacer()
@@ -199,7 +199,7 @@ struct WelcomeChatView: View {
             }
             if progress.pick == nil {
                 Button(say("skip")) { session.skip() }
-                    .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                     .disabled(progress.skipped)
                     .accessibilityIdentifier(A11y.Onboarding.skip)
             }
@@ -210,7 +210,7 @@ struct WelcomeChatView: View {
     @ViewBuilder private var promptCard: some View {
         if live.online == nil {
             HStack(spacing: 8) {
-                Text(verbatim: prompt).font(.system(.caption, design: .monospaced)).lineLimit(1)
+                Text(verbatim: prompt).font(.inter(.caption, design: .monospaced)).lineLimit(1)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Theme.background))
@@ -240,20 +240,20 @@ struct WelcomeChatView: View {
                             .frame(width: 10, height: 10).overlay(Circle().stroke(Theme.muted, lineWidth: 2))
                     }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: live.online.map { "@\($0)" } ?? client).font(.subheadline.weight(.medium))
+                    Text(verbatim: live.online.map { "@\($0)" } ?? client).font(.inter(.subheadline).weight(.medium))
                     HStack(spacing: 5) {
                         if step == .paste || step == .connecting { ProgressView().controlSize(.mini) }
                         Text(verbatim: say(step == .online ? "agentOnline" : step == .connecting ? "mixConnecting"
                                 : step == .paste ? "mixPaste" : "mixCopy", ["client": client]))
                         if step == .online { Image(systemName: "checkmark") }
                     }
-                    .font(.caption).foregroundStyle(step == .online ? Theme.success : Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(step == .online ? Theme.success : Theme.mutedForeground)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier(A11y.Onboarding.waiting)
                 }
                 Spacer()
                 if step != .online, live.late {
-                    Button(say("notShown")) { helpOpen.toggle() }.font(.caption)
+                    Button(say("notShown")) { helpOpen.toggle() }.font(.inter(.caption))
                         .accessibilityIdentifier(A11y.Onboarding.notShown)
                 }
             }
@@ -261,9 +261,9 @@ struct WelcomeChatView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(["helpFolder", "helpLogin", "help", "helpDesktop"], id: \.self) { key in
                         Label { Text(verbatim: say(key, ["client": client])) } icon: { Image(systemName: "arrow.right") }
-                            .font(.footnote)
+                            .font(.inter(.footnote))
                     }
-                    Link(say("getApp"), destination: model.api.origin.appending(path: "download")).font(.footnote)
+                    Link(say("getApp"), destination: model.api.origin.appending(path: "download")).font(.inter(.footnote))
                 }
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
@@ -275,14 +275,14 @@ struct WelcomeChatView: View {
     @ViewBuilder private var machineCard: some View {
         HStack(spacing: 10) {
             AgentTile(via: progress.pick?.rawValue, size: 32)
-            Text(verbatim: text(of: .machine)).font(.subheadline)
+            Text(verbatim: text(of: .machine)).font(.inter(.subheadline))
             Spacer(minLength: 4)
             Button(say(session.connecting == .busy ? "connecting" : "connect")) { Task { await session.connect() } }
                 .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
                 .disabled(session.connecting == .busy)
                 .accessibilityIdentifier(A11y.Onboarding.connect)
         }
-        if session.connecting == .failed { Text(verbatim: say("connectFailed")).font(.caption).foregroundStyle(Theme.destructive) }
+        if session.connecting == .failed { Text(verbatim: say("connectFailed")).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
     }
 
     /// Your rooms, each with its last line: a look inside before you open it.
@@ -293,9 +293,9 @@ struct WelcomeChatView: View {
                     HStack(spacing: 10) {
                         RoomIcon(book: room, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: room.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(verbatim: room.title).font(.inter(.subheadline).weight(.medium)).lineLimit(1)
                             Text(verbatim: room.lastText.map { "\(room.lastByName.map { "\($0): " } ?? "")\($0)" } ?? say("peekNone"))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                         Spacer()
                         Image(systemName: "arrow.right").foregroundStyle(Theme.mutedForeground)
@@ -322,9 +322,9 @@ struct WelcomeChatView: View {
                 HStack(spacing: 10) {
                     RoomIcon(book: Book(id: room.id, title: room.title, updatedAt: 0, icon: room.icon), size: 32)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: room.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                        Text(verbatim: room.title).font(.inter(.subheadline).weight(.medium)).lineLimit(1)
                         Text(verbatim: room.people == 1 ? say("person") : say("people", ["count": "\(room.people)"]))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
                     Button(say(inside ? "open" : "join")) {
@@ -336,7 +336,7 @@ struct WelcomeChatView: View {
                 }
                 .padding(8)
             }
-            if shown.isEmpty { Text(verbatim: say("orgEmpty")).font(.caption).foregroundStyle(Theme.mutedForeground) }
+            if shown.isEmpty { Text(verbatim: say("orgEmpty")).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground) }
         }
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.muted.opacity(0.5)))
     }
@@ -345,7 +345,7 @@ struct WelcomeChatView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach([("bubble.left", "howThreads"), ("doc.text", "howDoc"), ("at", "howMention")], id: \.1) { icon, key in
                 Label { Text(verbatim: say(key)) } icon: { Image(systemName: icon).foregroundStyle(Theme.mutedForeground) }
-                    .font(.subheadline)
+                    .font(.inter(.subheadline))
             }
         }
         .accessibilityIdentifier(A11y.Onboarding.how)
@@ -360,7 +360,7 @@ struct WelcomeChatView: View {
                     TextField(say("createPlaceholder"), text: $idea, axis: .vertical).lineLimit(1 ... 3)
                         .accessibilityIdentifier(A11y.Onboarding.idea)
                     if !suggested.isEmpty {
-                        Text(verbatim: say("createName", ["title": suggested])).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text(verbatim: say("createName", ["title": suggested])).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                             .accessibilityIdentifier(A11y.Onboarding.suggested)
                     }
                 }
@@ -370,9 +370,9 @@ struct WelcomeChatView: View {
                     .accessibilityIdentifier(A11y.Onboarding.create)
             }
             .padding(10).background(RoundedRectangle(cornerRadius: 16).fill(Theme.muted))
-            if making == .failed { Text(verbatim: say("failed")).font(.caption).foregroundStyle(Theme.destructive) }
+            if making == .failed { Text(verbatim: say("failed")).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
             if !picks.isEmpty {
-                Text(verbatim: say("pickOne")).font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: say("pickOne")).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(picks, id: \.id) { room in
@@ -461,14 +461,14 @@ struct WelcomeLandingCard: View {
                         AgentTile(via: agent.kind.rawValue, size: 20)
                         switch agent.status {
                         case .away:
-                            Text(verbatim: say("landAway", ["agent": agent.name])).font(.caption)
+                            Text(verbatim: say("landAway", ["agent": agent.name])).font(.inter(.caption))
                             Button(say("landTurnOn"), action: onconnect).buttonStyle(.bordered).controlSize(.mini)
                         case .failed:
-                            Text(verbatim: say("landFailed", ["agent": agent.name])).font(.caption)
+                            Text(verbatim: say("landFailed", ["agent": agent.name])).font(.inter(.caption))
                         default:
                             if agent.status == .calling { ProgressView().controlSize(.mini) }
                             let reading = agent.sentAt > 0 && now - agent.sentAt > WelcomeLanding.readingAfterMS
-                            Text(verbatim: say(reading ? "landReading" : "landCalled", ["agent": agent.name])).font(.caption)
+                            Text(verbatim: say(reading ? "landReading" : "landCalled", ["agent": agent.name])).font(.inter(.caption))
                         }
                     }
                     .foregroundStyle(Theme.mutedForeground)
@@ -477,7 +477,7 @@ struct WelcomeLandingCard: View {
             } else {
                 HStack(alignment: .top, spacing: 8) {
                     OfficialChatFace(size: 24)
-                    Text(verbatim: say(landing.doc ? "landSkippedDoc" : "landSkipped", ["room": landing.title])).font(.subheadline)
+                    Text(verbatim: say(landing.doc ? "landSkippedDoc" : "landSkipped", ["room": landing.title])).font(.inter(.subheadline))
                 }
                 .accessibilityIdentifier(A11y.Onboarding.landingSkipped)
                 Button(action: onconnect) { Label(say("landConnect"), systemImage: "plus") }
@@ -485,7 +485,7 @@ struct WelcomeLandingCard: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(verbatim: say("inviteTitle")).font(.subheadline.weight(.medium))
+                    Text(verbatim: say("inviteTitle")).font(.inter(.subheadline).weight(.medium))
                     Spacer()
                     Button { WelcomeLandings.shared.update(landing.room) { $0.closed = true } } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)

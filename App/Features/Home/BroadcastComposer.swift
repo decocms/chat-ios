@@ -326,7 +326,7 @@ struct BroadcastComposerSheet: View {
                             Avatar(email: person.email, name: person.name ?? person.email, photoVersion: person.avatar, size: 30)
                             VStack(alignment: .leading) {
                                 Text(person.name ?? person.email).foregroundStyle(Theme.foreground).lineLimit(1)
-                                Text(person.email).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                                Text(person.email).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                             }
                         }
                     }
@@ -334,7 +334,7 @@ struct BroadcastComposerSheet: View {
                 }
                 if !typed.isEmpty, people.isEmpty, roomHits.isEmpty, domainHits.isEmpty {
                     Text(typed.count < 2 ? "Digite mais uma letra" : "Ninguém que você pode chamar na DM com esse nome")
-                        .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
             } header: {
                 Text("Para")
@@ -352,7 +352,7 @@ struct BroadcastComposerSheet: View {
                 Image(systemName: systemImage).frame(width: 30).foregroundStyle(Theme.mutedForeground)
                 Text(title).foregroundStyle(Theme.foreground).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(detail).font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text(detail).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
     }
@@ -379,9 +379,9 @@ struct BroadcastComposerSheet: View {
         Button(action: remove) {
             HStack(spacing: 4) {
                 Text(label).lineLimit(1)
-                Image(systemName: "xmark").font(.caption2.weight(.bold))
+                Image(systemName: "xmark").font(.inter(.caption2).weight(.bold))
             }
-            .font(.subheadline.weight(.medium))
+            .font(.inter(.subheadline).weight(.medium))
             .padding(.horizontal, 10).frame(height: 30)
             .background(Capsule().fill(Theme.muted))
             .foregroundStyle(Theme.foreground)
@@ -401,7 +401,7 @@ struct BroadcastComposerSheet: View {
                         VStack(alignment: .leading) {
                             Text(person.name ?? person.email).foregroundStyle(Theme.foreground).lineLimit(1)
                             Text(BroadcastDraft.via(person.via, rooms: allRooms + audience.rooms))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         Button { exclude(person.email) } label: {
@@ -414,7 +414,7 @@ struct BroadcastComposerSheet: View {
                 }
                 if preview.count > preview.recipients.count {
                     Text("e mais \(preview.count - preview.recipients.count)")
-                        .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
                 let summary = BroadcastDraft.excludedSummary(preview.excluded_count)
                 if !summary.isEmpty {
@@ -427,12 +427,12 @@ struct BroadcastComposerSheet: View {
                                 Spacer(minLength: 8)
                                 if person.reason == "removed" {
                                     Button("Desfazer") { audience.exclude.removeAll { $0 == person.email } }
-                                        .buttonStyle(.borderless).font(.footnote.weight(.medium))
+                                        .buttonStyle(.borderless).font(.inter(.footnote).weight(.medium))
                                 }
                             }
                         }
                     }
-                    .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Home.broadcastExcluded)
                 }
             }
@@ -513,7 +513,7 @@ struct BroadcastComposerSheet: View {
                     Button(action: startSend) {
                         HStack {
                             Text(count == 1 ? String(localized: "Enviar para 1 pessoa") : String(localized: "Enviar para \(count) pessoas"))
-                                .font(.body.weight(.semibold))
+                                .font(.inter(.body).weight(.semibold))
                             Spacer()
                             if sending { ProgressView() }
                         }

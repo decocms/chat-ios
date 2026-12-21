@@ -283,7 +283,7 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.newMessage)
         } label: {
             // deco's purple, not WhatsApp's green.
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
+            Image(systemName: "plus").font(.inter(size: 22, weight: .semibold))
                 .frame(width: 56, height: 56)
                 .background(Circle().fill(Theme.unread))
                 .foregroundStyle(Theme.background)
@@ -298,7 +298,7 @@ struct HomeView: View {
     private var forYou: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Pra você")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .font(.inter(size: 34, weight: .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
@@ -316,7 +316,7 @@ struct HomeView: View {
     private var you: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Você")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .font(.inter(size: 34, weight: .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
@@ -358,7 +358,7 @@ struct HomeView: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
                 TextField("Buscar", text: $model.query)
-                    .font(.system(size: 17))
+                    .font(.inter(size: 17))
                     .autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Home.search)
                     .focused($searching)
@@ -397,7 +397,7 @@ struct HomeView: View {
                     if model.kind == .rooms {
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.inter(size: 15, weight: .medium))
                             .padding(.horizontal, 14).frame(height: 32)
                             .overlay(Capsule().stroke(Theme.border))
                             .foregroundStyle(Theme.mutedForeground)
@@ -406,7 +406,7 @@ struct HomeView: View {
                     .accessibilityIdentifier(A11y.Home.order)
                     if model.order == .mine {
                         Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.inter(size: 15, weight: .semibold))
                             .padding(.horizontal, 6).frame(height: 32)
                             .accessibilityIdentifier(A11y.Home.organize)
                     }
@@ -435,7 +435,7 @@ struct HomeView: View {
                 label
                 if let count { Text("\(count)").monospacedDigit() }
             }
-            .font(.system(size: 15, weight: on ? .semibold : .medium))
+            .font(.inter(size: 15, weight: on ? .semibold : .medium))
             .padding(.horizontal, 14).frame(height: 32)
             .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
             .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
@@ -483,9 +483,9 @@ struct HomeView: View {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
                 NavigationLink(value: HomeScreen.archived) {
                     HStack(spacing: 12) {
-                        Image(systemName: "archivebox").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground)
+                        Image(systemName: "archivebox").font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground)
                             .frame(width: 56)
-                        Text("Arquivadas").font(.body.weight(.semibold)).foregroundStyle(Theme.foreground)
+                        Text("Arquivadas").font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.foreground)
                     }
                 }
                 .hidesLinkIndicator()
@@ -503,9 +503,9 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     Avatar(email: sent.email, name: sent.email, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(sent.email).font(.body).lineLimit(1)
+                        Text(sent.email).font(.inter(.body)).lineLimit(1)
                         Text(sent.declined == true ? LocalizedStringKey("recusou") : LocalizedStringKey("esperando resposta"))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -527,7 +527,7 @@ struct HomeView: View {
                 Text(!model.query.isEmpty ? String(localized: "Nenhuma conversa com “\(model.query)”.")
                      : model.kind == .dms && model.conversations.isEmpty ? String(localized: "Nenhuma DM ainda.")
                      : String(localized: "Tudo lido."))
-                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .refreshable { await model.load() }
@@ -541,12 +541,12 @@ struct HomeView: View {
         return Section("Link") {
             Button { open(link) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "link").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
+                    Image(systemName: "link").font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.body)
+                        Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.inter(.body))
                             .foregroundStyle(Theme.foreground).lineLimit(1)
                         Text(book != nil ? String(localized: "Abrir este link") : model.query.trimmingCharacters(in: .whitespacesAndNewlines))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1).truncationMode(.middle)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1).truncationMode(.middle)
                     }
                 }
             }
@@ -566,9 +566,9 @@ struct HomeView: View {
                     : place.title.isEmpty ? String(localized: "Thread") : place.title
                 Button { openPlace(place) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: title).font(.body).foregroundStyle(Theme.foreground).lineLimit(1)
+                        Text(verbatim: title).font(.inter(.body)).foregroundStyle(Theme.foreground).lineLimit(1)
                         if !detail.isEmpty {
-                            Text(verbatim: detail).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                            Text(verbatim: detail).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                     }
                 }
@@ -643,7 +643,7 @@ struct HomeView: View {
                         if !organizing {
                             Menu { folderMenu(folder, rooms) } label: {
                                 Image(systemName: "ellipsis").rotationEffect(.degrees(90))
-                                    .font(.body.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
                                     .frame(width: 36, height: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)

@@ -219,7 +219,7 @@ struct AgentCard: View {
                         Text(verbatim: account.email).lineLimit(1).truncationMode(.middle)
                         if let plan, !plan.isEmpty { Text(verbatim: "· \(plan.prefix(1).uppercased())\(plan.dropFirst())") }
                     }
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Profile.agentAccount)
                 }
                 if live?.model != nil || live?.machine != nil {
@@ -239,18 +239,18 @@ struct AgentCard: View {
     }
 
     @ViewBuilder private var botLines: some View {
-        Text("Bot instalado nesta sala").font(.caption).foregroundStyle(Theme.mutedForeground)
+        Text("Bot instalado nesta sala").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         if let info {
             VStack(alignment: .leading, spacing: 6) {
                 if let by = info.by {
-                    Text("Criado por \(by)").font(.caption).lineLimit(1)
+                    Text("Criado por \(by)").font(.inter(.caption)).lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.muted))
                         .accessibilityIdentifier(A11y.Profile.botCreatedBy)
                 }
                 Text("Criado em \(Date(timeIntervalSince1970: info.at / 1000).formatted(date: .abbreviated, time: .omitted))")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Profile.botCreatedAt)
             }
             .padding(.top, 8)
@@ -258,7 +258,7 @@ struct AgentCard: View {
     }
 
     private func chip(_ text: String) -> some View {
-        Text(verbatim: text).font(.caption2).lineLimit(1)
+        Text(verbatim: text).font(.inter(.caption2)).lineLimit(1)
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(Capsule().fill(Theme.muted))
     }
@@ -268,7 +268,7 @@ struct AgentCard: View {
             HStack(spacing: 6) {
                 Circle().fill(live.listening ? Theme.brandLime : Theme.mutedForeground).frame(width: 8, height: 8)
                 Text(verbatim: "\(live.on == false ? String(localized: "desligado") : String(localized: "ligado")) · \(live.working ? String(localized: "trabalhando") : live.listening ? String(localized: "ouvindo") : String(localized: "parado"))")
-                    .font(.caption).lineLimit(1)
+                    .font(.inter(.caption)).lineLimit(1)
                 Spacer(minLength: 0)
                 if let onToggle, let on = live.on {
                     Toggle("Ligar ou desligar nesta sala", isOn: Binding(get: { on }, set: { onToggle($0) }))
@@ -282,9 +282,9 @@ struct AgentCard: View {
             if let task = live.task {
                 Button { onOpen?(task.msgID, task.thread) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Fazendo agora").font(.caption2).foregroundStyle(Theme.mutedForeground)
+                        Text("Fazendo agora").font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                         Text(verbatim: task.note?.isEmpty == false ? task.note! : "#\(task.msgID)")
-                            .font(.caption).lineLimit(2).multilineTextAlignment(.leading)
+                            .font(.inter(.caption)).lineLimit(2).multilineTextAlignment(.leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8).padding(.vertical, 6)
@@ -296,7 +296,7 @@ struct AgentCard: View {
             }
             AgentLimits(context: live.context, usage: live.usage)
             if let seen = live.seenAt {
-                Text("visto \(RoomRow.ago(seen))").font(.caption2).foregroundStyle(Theme.mutedForeground)
+                Text("visto \(RoomRow.ago(seen))").font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
             }
         }
     }
@@ -305,7 +305,7 @@ struct AgentCard: View {
         Button { onOwner?(target.owner) } label: {
             HStack(spacing: 6) {
                 Avatar(email: target.owner, name: person?.name ?? handle, size: 20)
-                Text("de @\(handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("de @\(handle)").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .buttonStyle(.plain)

@@ -87,7 +87,7 @@ struct DocPane: View {
         Group {
             if editing {
                 TextEditor(text: $text)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.inter(.body, design: .monospaced))
                     .padding(8)
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
@@ -310,7 +310,7 @@ struct DocVersionsSheet: View {
                         Button { Task { await model.openDocVersion(version) } } label: {
                             VStack(alignment: .leading) {
                                 Text(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())
-                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.caption)
+                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.inter(.caption))
                                     .foregroundStyle(Theme.mutedForeground)
                             }
                         }
@@ -339,7 +339,7 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.title3)
+                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.inter(.title3))
                                     .foregroundStyle(task.done ? Theme.success : Theme.mutedForeground)
                             }
                             .buttonStyle(.plain)
@@ -352,7 +352,7 @@ struct TasksPane: View {
                                         if let owner = task.owner { Label(model.displayName(owner), systemImage: "person") }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
-                                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -462,8 +462,8 @@ struct PeoplePane: View {
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
-                if let status { Text(status).font(.footnote).foregroundStyle(Theme.success) }
-                if let error { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+                if let status { Text(status).font(.inter(.footnote)).foregroundStyle(Theme.success) }
+                if let error { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
             }
             if !model.requests.isEmpty {
                 Section("Pedindo pra entrar — \(model.requests.count)") {
@@ -612,12 +612,12 @@ struct AgentLine: View {
         HStack(spacing: 8) {
             Text("✻").foregroundStyle(Theme.brandGreenText)
             VStack(alignment: .leading, spacing: 2) {
-                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.caption.weight(.medium))
+                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.caption).weight(.medium))
                 if agent.listening {
-                    Text("ouvindo").font(.caption2).foregroundStyle(Theme.success)
+                    Text("ouvindo").font(.inter(.caption2)).foregroundStyle(Theme.success)
                 } else if let seen = agent.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             Spacer()
@@ -625,7 +625,7 @@ struct AgentLine: View {
                 ProgressView(value: Double(percent), total: 100)
                     .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                     .frame(width: 50)
-                Text("\(percent)%").font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                Text("\(percent)%").font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }
         .accessibilityElement(children: .combine)
@@ -694,7 +694,7 @@ struct FilesPane: View {
                 HStack {
                     ForEach(Self.tabs, id: \.id) { item in
                         Button { tab = item.id } label: {
-                            Text(item.label).font(.caption.weight(.medium)).padding(.horizontal, 10).frame(height: 28)
+                            Text(item.label).font(.inter(.caption).weight(.medium)).padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(tab == item.id ? Theme.primary : Theme.muted))
                                 .foregroundStyle(tab == item.id ? Theme.primaryForeground : Theme.foreground)
                         }
@@ -715,7 +715,7 @@ struct FilesPane: View {
             if let folder {
                 Button { self.folder = nil } label: { Label("Todas as pastas", systemImage: "chevron.left") }
                     .accessibilityIdentifier(A11y.Files.up)
-                Text(folder).font(.headline)
+                Text(folder).font(.inter(.headline))
             }
             ForEach(folders, id: \.self) { name in
                 Button { folder = name } label: { Label(name, systemImage: "folder") }
@@ -731,7 +731,7 @@ struct FilesPane: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text((file.name as NSString).lastPathComponent).lineLimit(1).foregroundStyle(Theme.foreground)
                             Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
                         Spacer()
                         if item.versions.count > 1 {
@@ -742,7 +742,7 @@ struct FilesPane: View {
                                     }
                                 }
                             }
-                            .font(.caption)
+                            .font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Files.versions(file.name))
                         }
                     }
@@ -818,9 +818,9 @@ struct PinsPane: View {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
             // web PinnedItems.svelte: the change in flight, then what one that did not go says.
             if model.pinsPending {
-                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Aguardando confirmação…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if let issue = model.pinIssue {
-                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+                Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id)
@@ -905,7 +905,7 @@ struct DecisionsPane: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(decision.text)
                     Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month().year())\(decision.via.map { " · via \($0)" } ?? "")")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 .swipeActions { Button("Apagar registro", role: .destructive) { deleting = decision } }
                 .contextMenu { Button("Apagar registro", role: .destructive) { deleting = decision }
@@ -939,12 +939,12 @@ struct RemindersPane: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reminder.name ?? reminder.text).lineLimit(2)
                         Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         if let next = reminder.next_at {
                             Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
-                        if let error = reminder.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
+                        if let error = reminder.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
                     }
                 }
                 .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteReminder(reminder) } } }
@@ -1023,7 +1023,7 @@ struct RoomSearchPane: View {
                 HStack {
                     ForEach(model.members, id: \.self) { email in
                         Button { from = from == email ? nil : email; Task { await search(reset: true) } } label: {
-                            Text(model.displayName(email)).font(.caption.weight(.medium))
+                            Text(model.displayName(email)).font(.inter(.caption).weight(.medium))
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(from == email ? Theme.primary : Theme.muted))
                                 .foregroundStyle(from == email ? Theme.primaryForeground : Theme.foreground)
@@ -1044,7 +1044,7 @@ struct RoomSearchPane: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(hit.snippet).foregroundStyle(Theme.foreground).lineLimit(3)
                         Text("\(model.displayName(hit.author)) · \(hit.topic ?? String(localized: "principal"))")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.searchHit(hit.id))

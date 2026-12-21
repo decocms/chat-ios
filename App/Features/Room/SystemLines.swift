@@ -389,7 +389,7 @@ struct SystemLineRow: View {
                     .onChange(of: open) { _, isOpen in if !isOpen { pinned = false } }
             }
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 4)
         .accessibilityElement(children: .contain)
@@ -465,7 +465,7 @@ struct SystemLineRow: View {
             }
             .padding(8)
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .frame(width: 340).frame(maxHeight: 320)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier(A11y.Room.systemPopover)
