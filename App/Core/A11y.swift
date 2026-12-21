@@ -422,9 +422,7 @@ enum A11y {
     }
 
     enum Tasks {
-        static let new = "tasks.new"
         static let open = "tasks.open"
-        static let add = "tasks.add"
         static let progress = "tasks.progress"
         static let title = "tasks.title"
         static let owner = "tasks.owner"

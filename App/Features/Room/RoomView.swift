@@ -134,6 +134,11 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
+                    // documents.message-box (web RoomLayoutFrame `overComposer`, decocms/chat#1199): where there is no
+                    // foot bar, the doc takes the chat's place and leaves the composer's row free, so the same message
+                    // box stays under it. The timeline keeps its place under it for the way back.
+                    .accessibilityHidden(docOverComposer)
+                    .overlay { if docOverComposer { docCover } }
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
@@ -153,6 +158,9 @@ struct RoomView: View {
                     .safeAreaInset(edge: .bottom) {
                         // A room's thread or main: the composer sits on the foot bar; the keyboard hides the bar.
                         VStack(spacing: 0) {
+                            // room-shell.focus-peek: over the composer while the doc covers the chat (web
+                            // RoomLayoutFrame: the peek in the composer's cell, above it).
+                            if docOverComposer { FocusPeekLine(model: model) { pane = nil } }
                             composer
                             if footBar && !composerFocused { threadBarView(open: nil) }
                         }
@@ -199,7 +207,7 @@ struct RoomView: View {
         }
             .background(Theme.background)
             .modifier(ThreadEdgeBack(back: goBack))
-            .navigationDestination(item: $pane) { pane in
+            .navigationDestination(item: pagePane) { pane in
                 RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp) { thread, message in
                     Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                 }
@@ -244,9 +252,11 @@ struct RoomView: View {
                 // the foot bar's, Equipe is in ⋮.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 0) {
                     if !model.book.isConversation && !footBar {
-                        Button { pane = .doc } label: { DecoIcon("file-02", size: 20) }
+                        // The Doc button closes the doc it opened (decocms/chat#1199).
+                        Button { pane = pane == .doc ? nil : .doc } label: { DecoIcon("file-02", size: 20) }
                             .accessibilityLabel("Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
+                            .accessibilityAddTraits(pane == .doc ? .isSelected : [])
                         if SmartInbox.isID(model.book.id) {
                             // Your Inbox is a room of one: no Equipe; "Seus agents" in its place.
                             Button { inboxAgents = true } label: { Image(systemName: "sparkles") }
@@ -424,7 +434,7 @@ struct RoomView: View {
         let toThread = model.threadHistory.previous.map { $0 != RoomModel.main } ?? false
         let waiting = roomSwitching?.model.me?.unreadForYou ?? 0
         // The threads list on main is the room's page: ← leaves it as Back leaves a page (web `threadsPage`).
-        let label = showThreads && inThread ? String(localized: "Voltar para o chat")
+        let label = (showThreads && inThread) || docOverComposer ? String(localized: "Voltar para o chat")
             : toThread ? String(localized: "Voltar à thread anterior")
             : !inThread ? String(localized: "Suas salas")
             : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
@@ -449,6 +459,8 @@ struct RoomView: View {
     }
 
     private func goBack() {
+        // Out of the doc that covers the chat, back to the chat it covers.
+        if docOverComposer { pane = nil; return }
         // The threads panel over a thread: ← (and the edge swipe) go back to the chat (web RoomHeader `sheetTitle`).
         // Over main it is the room's page (decocms/chat#1522): ← leaves it as from the main chat.
         if showThreads, model.thread != RoomModel.main { showThreads = false; return }
@@ -541,6 +553,21 @@ struct RoomView: View {
     /// The foot bar (web RoomHeader `footBar`): a room's or the Inbox's threads, and a room's main chat (deco.chat
     /// msg 3328); not the Inbox's main, a DM, a group or the chat channel. The top bar there is ← title · Busca · ⋮.
     private var footBar: Bool { threadBar || roomThreads }
+
+    /// web RoomLayoutFrame `overComposer`: the phone's doc where there is no foot bar (the smart Inbox's main, the chat
+    /// channel) covers the chat only, with the room's composer under it.
+    private var docOverComposer: Bool { pane == .doc && !footBar }
+
+    /// The pane pushed as a page: every one but the doc that covers the chat in place.
+    private var pagePane: Binding<RoomPane?> {
+        Binding(get: { docOverComposer ? nil : pane }, set: { if !docOverComposer { pane = $0 } })
+    }
+
+    private var docCover: some View {
+        RoomPaneView(pane: .doc, model: model, api: api, auth: auth) { thread, message in
+            Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
+        }
+    }
 
     /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Apps, Arquivos, Equipe (not in the
     /// Inbox), Lembretes.

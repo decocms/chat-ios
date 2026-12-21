@@ -377,11 +377,10 @@ struct DocApp: View {
     }
 }
 
-/// Tarefas (tasks.*): the thread's tasks with owner, due and a done box;
-/// Nova tarefa, tap to edit, swipe to delete.
+/// Tarefas (tasks.*): the thread's tasks with owner, due and a done box; tap to edit, swipe to delete. No field to add
+/// one (web TaskList.svelte, decocms/chat#1199): a task comes from a request in the message box.
 struct TasksPane: View {
     let model: RoomModel
-    @State private var newTitle = ""
     @State private var editing: Epic.Task?
 
     var body: some View {
@@ -411,12 +410,6 @@ struct TasksPane: View {
                         }
                         .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteTask(task, in: epic.id) } } }
                     }
-                    HStack {
-                        TextField("Nova tarefa", text: $newTitle).onSubmit { add(epic) }
-                            .accessibilityIdentifier(A11y.Tasks.new)
-                        Button("Adicionar") { add(epic) }.disabled(newTitle.isEmpty)
-                            .accessibilityIdentifier(A11y.Tasks.add)
-                    }
                 } header: {
                     Text("\(epic.tasksDone)/\(epic.tasks.count) feitas")
                         .accessibilityIdentifier(A11y.Tasks.progress)
@@ -428,13 +421,6 @@ struct TasksPane: View {
         .sheet(item: $editing) { task in
             if let epic = model.epic { TaskEditor(task: task, epic: epic, model: model) }
         }
-    }
-
-    private func add(_ epic: Epic) {
-        let title = newTitle.trimmingCharacters(in: .whitespaces)
-        guard !title.isEmpty else { return }
-        newTitle = ""
-        Task { await model.addTask(title, to: epic.id) }
     }
 }
 
