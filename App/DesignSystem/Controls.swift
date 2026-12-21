@@ -164,7 +164,8 @@ extension View {
 }
 
 /// web FilterChip.svelte: a list's filter pill (the home's Todas / Não lidas, a list's pills under its top bar): on, the
-/// accent's tint behind the accent; off, muted. A number after the label when there is one.
+/// accent's tint behind the accent; off, muted. A number after the label when there is one. 36 pt high inside a 44 pt
+/// hit area (Apple's 44 pt touch target; web FilterChip's phone size, decocms/chat#1574, Gimenes df22340d msg 4924).
 struct FilterChip: View {
     let label: Text
     var count: Int? = nil
@@ -178,9 +179,11 @@ struct FilterChip: View {
                 if let count { Text("\(count)").monospacedDigit() }
             }
             .font(.inter(size: 15, weight: on ? .semibold : .medium))
-            .padding(.horizontal, 14).frame(height: 32)
+            .padding(.horizontal, 14).frame(height: 36)
             .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
             .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
