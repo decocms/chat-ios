@@ -9696,6 +9696,26 @@
           }
         }
       }
+    },
+    "está trabalhando nisso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is working on it"
+          }
+        }
+      }
+    },
+    "estão trabalhando nisso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "are working on it"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
