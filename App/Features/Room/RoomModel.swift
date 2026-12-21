@@ -2396,9 +2396,14 @@ extension RoomSnapshot {
                     Attachment(id: "f4", name: "design/icone.png", type: "image/png", size: 80000, author: "gui@deco.cx", ts: now - 60000),
                     Attachment(id: "f5", name: "notas.md", type: "text/markdown", size: 400, author: "gui@deco.cx", ts: now - 20000)],
             pins: [Pin(id: "p1", kind: "link", ref: "https://chat.decocms.com", title: "deco.chat")],
-            decisions: [Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000)],
+            decisions: [Decision(id: 2, text: "Push nativo fica para depois do TestFlight", who: "Claude", ts: now - 600_000,
+                                 via: "Claude Opus 5.5", kind: "approval", msg: 3, email: "gui@deco.cx"),
+                        Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000,
+                                 kind: "decision", email: "gui@deco.cx")],
             reminders: [Reminder(id: "r1", name: "daily", text: "Status do app", owner: "gui@deco.cx", enabled: true,
-                                 every: "dias úteis às 9h", cron: nil, next_at: nil)],
+                                 every: "dias úteis às 9h", cron: nil, next_at: nil),
+                        Reminder(id: "r2", name: "semanal", text: "toda segunda: o que saiu", owner: "gui@deco.cx", enabled: false,
+                                 every: nil, cron: nil, next_at: nil, error: "Não entendi o horário: diga quando.")],
             suggestions: [Suggestion(title: "Push nativo", tasks: ["APNs", "Avisos por sala"], why: "Motivo nº 1 de ter um app")],
             counts: ["a5671a52": 1]
         ).with {

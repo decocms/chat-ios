@@ -10866,6 +10866,116 @@
           }
         }
       }
+    },
+    "aprovado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "approved"
+          }
+        }
+      }
+    },
+    "decidido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "decided"
+          }
+        }
+      }
+    },
+    "via agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "via agent"
+          }
+        }
+      }
+    },
+    "Peça pro seu Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask your Claude"
+          }
+        }
+      }
+    },
+    "Nenhuma decisão ainda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No decisions yet"
+          }
+        }
+      }
+    },
+    "O que a sala decide e cada aprovação, com quem decidiu e quando, pra ninguém precisar caçar no chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the room decides and every approval, with who decided and when, so nobody has to dig through the chat."
+          }
+        }
+      }
+    },
+    "Lê a conversa desta sala e registra as decisões que a gente já tomou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read this room's conversation and log the decisions we already made."
+          }
+        }
+      }
+    },
+    "Apagar esse registro?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this record?"
+          }
+        }
+      }
+    },
+    "Nenhum lembrete ainda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reminders yet"
+          }
+        }
+      }
+    },
+    "Algo que roda num horário. Na hora, o chat posta o texto na sala e seu Claude faz.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something that runs on a schedule. At that time, chat posts the text in the room and your Claude does it."
+          }
+        }
+      }
+    },
+    "Todo dia útil às 8h, posta um resumo do que mudou nesta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every weekday at 8am, post a summary of what changed in this room."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

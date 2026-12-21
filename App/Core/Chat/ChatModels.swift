@@ -701,12 +701,18 @@ struct Pin: Codable, Equatable, Identifiable {
     let title: String?
 }
 
-struct Decision: Codable, Equatable, Identifiable {
+struct Decision: Codable, Equatable, Identifiable, DecisionRow {
     let id: Int
     let text: String
     let who: String
     let ts: Double
     var via: String? = nil
+    /// "decision" or "approval" (anything else reads as a decision, as the web's decisionKind).
+    var kind: String? = nil
+    /// The message it was decided in, when the agent that logged it said so.
+    var msg: Int? = nil
+    /// Whose decision it is (their name).
+    var email: String? = nil
 }
 
 struct Reminder: Codable, Equatable, Identifiable {
