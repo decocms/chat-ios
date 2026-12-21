@@ -382,6 +382,10 @@ enum A11y {
         static func tab(_ id: String) -> String { "files.tab.\(id)" }
         static func folder(_ name: String) -> String { "files.folder.\(name)" }
         static func versions(_ name: String) -> String { "files.versions.\(name)" }
+        /// "Fixar na lateral" / "Desafixar" on a file of the list.
+        static func pin(_ id: String) -> String { "files.pin.\(id)" }
+        /// The pin mark on a pinned file's row.
+        static func pinned(_ id: String) -> String { "files.pinned.\(id)" }
     }
 
     enum Doc {
@@ -402,6 +406,12 @@ enum A11y {
         static let card = "doc.card"
         static let appSize = "doc.appSize"
         static let oldVersion = "doc.oldVersion"
+        static let oldVersionTitle = "doc.oldVersionTitle"
+        static let oldVersionChat = "doc.oldVersionChat"
+        static let restore = "doc.restore"
+        static let confirmRestore = "doc.confirmRestore"
+        static let backToLive = "doc.backToLive"
+        static let live = "doc.live"
         static func app(_ name: String) -> String { "doc.app.\(name)" }
         static func version(_ id: Int) -> String { "doc.version.\(id)" }
     }

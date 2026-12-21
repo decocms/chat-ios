@@ -10666,6 +10666,116 @@
           }
         }
       }
+    },
+    "Atual (ao vivo)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current (live)"
+          }
+        }
+      }
+    },
+    "Ao vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        }
+      }
+    },
+    "editor ao vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "live editor"
+          }
+        }
+      }
+    },
+    "tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tasks"
+          }
+        }
+      }
+    },
+    "Versão %@ · %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %1$@ · %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "Ver na conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See in the chat"
+          }
+        }
+      }
+    },
+    "Voltar ao atual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to current"
+          }
+        }
+      }
+    },
+    "Restaurar esta versão?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore this version?"
+          }
+        }
+      }
+    },
+    "O doc atual vira uma versão também, nada se perde.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current doc becomes a version too, nothing is lost."
+          }
+        }
+      }
+    },
+    "Fixar na lateral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin to the sidebar"
+          }
+        }
+      }
+    },
+    "Fixado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

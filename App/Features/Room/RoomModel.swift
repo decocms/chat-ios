@@ -100,7 +100,7 @@ final class RoomModel {
     private(set) var docVersions: [DocVersion] = []
     /// Bumped on `conns`, so the Apps pane reads its list again.
     private(set) var connectionsVersion = 0
-    private(set) var oldDoc: (id: Int, text: String)?
+    private(set) var oldDoc: OldDoc?
     /// Docs by thread ("" = the room's own doc), as last fetched.
     private(set) var docs: [String: String] = [:]
     /// Removed from the room (or never in it): the socket stops and the screen says so.
@@ -130,7 +130,11 @@ final class RoomModel {
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
-    private(set) var thread = RoomModel.main
+    private(set) var thread = RoomModel.main {
+        // Another doc on screen: the last one's versions go (web `$docVersionList.epic === key`), not shown until its
+        // own list comes.
+        didSet { if thread != oldValue { docVersions = []; oldDoc = nil } }
+    }
     private(set) var loadingOlder = false
     var replyingTo: Message? {
         // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
@@ -700,10 +704,13 @@ final class RoomModel {
             byID[id]?.card = card
         case let .history(id, versions):
             history = (id, versions)
-        case let .docVersions(_, versions):
+        case let .docVersions(epic, versions):
+            // Only the doc on screen's list (web DocumentVersions: `$docVersionList.epic === key`).
+            guard (epic ?? "") == docKey else { break }
             docVersions = versions.sorted { $0.ts > $1.ts }
-        case let .docVersion(id, text):
-            oldDoc = (id, text)
+        case let .docVersion(old):
+            guard old.epic == docKey else { break }
+            oldDoc = old
         case .connections:
             connectionsVersion += 1
         case let .older(thread, messages, more):
@@ -1069,18 +1076,48 @@ final class RoomModel {
 
     func fetchDocVersions() async {
         if HomeModel.usesSampleData {
-            docVersions = [DocVersion(id: 1, by: ["gui@deco.cx"], ts: Date().timeIntervalSince1970 * 1000 - 3_600_000, size: 120)]
+            let now = Date().timeIntervalSince1970 * 1000
+            docVersions = [DocVersion(id: 7, by: ["agent"], ts: now - 600_000, size: 300, msg_id: 3),
+                           DocVersion(id: 1, by: ["gui@deco.cx"], ts: now - 3_600_000, size: 120, msg_id: 2)]
             return
         }
         await command("doc.versions", docKey.isEmpty ? [:] : ["epic": docKey])
     }
 
     func openDocVersion(_ version: DocVersion) async {
-        if HomeModel.usesSampleData { oldDoc = (version.id, "# Versão antiga\n\nO texto de antes."); return }
+        if HomeModel.usesSampleData {
+            oldDoc = OldDoc(id: version.id, epic: docKey, text: "# Versão antiga\n\nO texto de antes.", by: version.by,
+                            msgID: version.msg_id, ts: version.ts)
+            return
+        }
         await command("doc.version", ["id": version.id])
     }
 
     func closeOldDoc() { oldDoc = nil }
+
+    /// Restaurar (web DocumentVersions.restore): the old text becomes the live doc, itself a new version.
+    func restoreOldDoc() async {
+        guard let old = oldDoc, old.epic == docKey else { return }
+        oldDoc = nil
+        await saveDoc(old.text)
+        await fetchDocVersions()
+    }
+
+    // MARK: Files (pins.add-remove from Arquivos)
+
+    /// The pin of a room file, if it is pinned.
+    func pin(ofFile id: String) -> Pin? { pins.first { $0.kind == "file" && $0.ref == id } }
+
+    /// "Fixar na lateral" / "Desafixar" (web Files.svelte): the file in Fixados, or out of it.
+    func togglePin(file: Attachment) async {
+        if let pin = pin(ofFile: file.id) { await unpin(pin); return }
+        let title = String((file.name as NSString).lastPathComponent.prefix(80))
+        if HomeModel.usesSampleData {
+            pins.append(Pin(id: UUID().uuidString, kind: "file", ref: file.id, title: title))
+            return
+        }
+        await command("pin.add", ["kind": "file", "ref": file.id, "title": title])
+    }
 
     // MARK: Tasks (tasks.*)
 
