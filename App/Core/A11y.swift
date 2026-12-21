@@ -695,6 +695,7 @@ enum A11y {
         static func attachment(_ id: String) -> String { "room.attachment.\(id)" }
         static func file(_ id: String) -> String { "room.file.\(id)" }
         static let status = "room.status"
+        static func statusChoice(_ status: String) -> String { "room.statusChoice.\(status)" }
         static let skeleton = "room.skeleton"
         static let lost = "room.lost"
         static let start = "room.start"

@@ -475,7 +475,8 @@ struct RoomView: View {
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
     /// threads and main, the Inbox's threads; decocms/chat#1584, deco.chat df22340d msgs 5130, 5160), in sections with
-    /// their names: "Thread" ("Sala" in the main chat) with the link, Status, Renomear and Matar thread (who may);
+    /// their names: "Status" in a thread, the four states inline (decocms/chat#1586); "Thread" ("Sala" in the main chat)
+    /// with the link, Renomear and Matar thread (who may);
     /// "Chamada" with Iniciar chamada and Call sem gravar, while the room can call; then the panes not in the foot bar,
     /// Equipe (not in the Inbox) and Lembretes. Elsewhere: the open thread's link, rename and kill; the call; Arquivos,
     /// Apps and Lembretes. Then the iOS-only items.
@@ -483,30 +484,28 @@ struct RoomView: View {
     private func moreItems(epic: Epic?, call: String?, renamable: Bool, killable: Bool, plain: Bool) -> some View {
         if footBar {
             let inMain = model.thread == RoomModel.main
+            if let epic, !inMain {
+                // "Status" first, the four states inline, the current checked; a tap sets it and closes ⋮ (web
+                // EpicStatusChoices in ⋮'s status section, decocms/chat#1586; df22340d msgs 3651, 5173).
+                Section("Status") {
+                    ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
+                        Button { Task { await model.setStatus(epic.id, status) } } label: {
+                            if status == epic.displayStatus {
+                                Label(StatusPill.label(status), systemImage: "checkmark")
+                            } else {
+                                Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
+                            }
+                        }
+                        .accessibilityIdentifier(A11y.Room.statusChoice(status))
+                    }
+                }
+            }
             Section(inMain ? LocalizedStringKey("Sala") : LocalizedStringKey("Thread")) {
                 Button { if inMain { copyRoomLink() } else if let epic { copyThreadLink(epic) } } label: {
                     Label(inMain ? LocalizedStringKey("Copiar link da sala") : LocalizedStringKey("Copiar link da thread"), image: "Icon-link-01")
                 }
                 .disabled(!inMain && epic == nil)
                 .accessibilityIdentifier(A11y.Room.copyThreadLink)
-                if let epic, !inMain {
-                    // ⋮ → Status: the four states (web EpicStatusChoices, df22340d msgs 3651, 3677), the current checked.
-                    Menu {
-                        ForEach(["todo", "doing", "review", "done"], id: \.self) { status in
-                            Button { Task { await model.setStatus(epic.id, status) } } label: {
-                                if status == epic.displayStatus {
-                                    Label(StatusPill.label(status), systemImage: "checkmark")
-                                } else {
-                                    Label(StatusPill.label(status), systemImage: StatusPill.icon(status))
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Status", systemImage: StatusPill.icon(epic.displayStatus))
-                        Text(StatusPill.label(epic.displayStatus))
-                    }
-                    .accessibilityIdentifier(A11y.Room.status)
-                }
                 if let epic, renamable { renameAndKill(epic.id, killable: killable) }
             }
             if let call {
@@ -1797,7 +1796,7 @@ struct StatusPill: View {
     static func label(_ status: String) -> LocalizedStringKey {
         switch status {
         case "doing": "Fazendo"
-        case "review": "Requer ação"
+        case "review": "Em revisão"
         case "done": "Feito"
         case "dismissed": "Descartada"
         default: "A fazer"
