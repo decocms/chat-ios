@@ -113,20 +113,21 @@ scripts/        simulator resolution and boot
 
 ## CI, or a local signoff
 
-Every PR needs the `ci-ok` commit status. GitHub Actions posts it when `.github/workflows/ci.yml` passes. You can post
-it from your Mac instead, with the same checks and the simulator `make test` uses
+Two checks, each with its own commit status: `ci-ok/build` and `ci-ok/ui-tests`. GitHub Actions posts
+`ci-ok/build` when the PR's `build` job passes; it runs the UI tests only on a manual run. You can post either from
+your Mac, with the same commands and the simulator `make test` uses
 ([decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)):
 
 ```bash
 gh extension install decocms/gh-ci-ok   # once
-git push && gh ci-ok                    # make build && make test (.github/ci-ok.yml)
-gh ci-ok --quick                        # make build only, the PR's `build` job
+git push && gh ci-ok ui-tests           # make test here; the build stays in Actions
+gh ci-ok                                # both checks here (make build, make test); cancels the Actions runs
+gh ci-ok status                         # the statuses of HEAD
 ```
 
-It refuses uncommitted changes and an unpushed HEAD, cancels the Actions runs for the commit, and posts `ci-ok` =
-success or failure. While it runs, or after it passed, a new Actions run skips `build`. Anyone with write access can
-post a status, so `ci-ok` is a statement by a named person ("local signoff by <login>") or by Actions (with a link to
-the run).
+It refuses uncommitted changes and an unpushed HEAD, and posts success or failure per check. While a check runs here,
+or after it passed, a new Actions run skips that check's job. Anyone with write access can post a status, so each one
+is a statement by a named person ("local signoff by <login>") or by Actions (with a link to the run).
 
 ## Working on this with an agent
 

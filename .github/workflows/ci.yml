@@ -2,8 +2,9 @@
 # On demand only ("Run workflow", pick the branch): the XCUITest flows on sample data (DECO_SAMPLE_DATA=1) on an iPhone
 # simulator, about an hour; the screenshots they leave behind (`make uishots`) go up as the `screenshots` artifact.
 # Signs nothing, releases nothing.
-# ci-ok (https://github.com/decocms/gh-ci-ok): `gate` skips `build` when the PR head already has the `ci-ok` status
-# (a local `gh ci-ok` run passed, or is running), and the `ci-ok` job posts `ci-ok` = success when the jobs passed.
+# ci-ok (https://github.com/decocms/gh-ci-ok): two checks, `build` and `ui-tests`, each with its own status
+# (ci-ok/build, ci-ok/ui-tests). `gate` skips a check's job when its status is already success or a local `gh ci-ok`
+# run of it is alive; `ci-ok-build` and `ci-ok-ui-tests` post success when that job passed.
 name: CI
 on:
   pull_request:
@@ -21,14 +22,21 @@ jobs:
     permissions:
       statuses: read
     outputs:
-      skip: ${{ steps.gate.outputs.skip }}
+      skip-build: ${{ steps.build.outputs.skip }}
+      skip-ui-tests: ${{ steps.ui-tests.outputs.skip }}
     steps:
-      - id: gate
+      - id: build
         uses: decocms/gh-ci-ok/gate@v1
+        with:
+          check: build
+      - id: ui-tests
+        uses: decocms/gh-ci-ok/gate@v1
+        with:
+          check: ui-tests
 
   build:
     needs: gate
-    if: needs.gate.outputs.skip != 'true'
+    if: needs.gate.outputs.skip-build != 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -44,8 +52,10 @@ jobs:
         run: make build
 
   ui-tests:
-    # Not on every merge: an hour of a macOS runner each, and the org's Actions budget ran out on it.
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    # Not on every merge: an hour of a macOS runner each, and the org's Actions budget ran out on it. On a PR,
+    # ci-ok/ui-tests comes from `gh ci-ok ui-tests` on a Mac. The gate never skips a manual run.
+    needs: gate
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.gate.outputs.skip-ui-tests != 'true' }}
     # The Xcode 27 image: macos-26 tops out at Xcode 26.6 and iOS 26.5, where 31 UI tests failed that pass on the
     # iOS 27 simulator every Mac here runs (iOS 26.5 lays the glass bar out wider and doesn't expose tab badges).
     runs-on: xcode-27
@@ -93,9 +103,9 @@ jobs:
             .build/ci/*.log
           if-no-files-found: ignore
 
-  # The one status for branch protection to require: posted by `gh ci-ok` (local) or here. Never posts failure.
-  ci-ok-post:
-    needs: [gate, build, ui-tests]
+  # The statuses for branch protection to require: posted by `gh ci-ok` (local) or here. Never post failure.
+  ci-ok-build:
+    needs: [gate, build]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -103,4 +113,17 @@ jobs:
     steps:
       - uses: decocms/gh-ci-ok/post@v1
         with:
+          check: build
+          needs: ${{ toJSON(needs) }}
+
+  ci-ok-ui-tests:
+    needs: [gate, ui-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - uses: decocms/gh-ci-ok/post@v1
+        with:
+          check: ui-tests
           needs: ${{ toJSON(needs) }}

@@ -60,14 +60,15 @@ In this repo:
   simulator) run on demand only (`gh workflow run ci.yml --ref <branch>`). Put `make loop`'s screenshot of a visible change in the PR.
 - Flags: none yet. `DECO_SAMPLE_DATA=1` is test data, not a flag. For a per-person flag, read the server's `flags` from
   `/api/me` (decocms/chat `src/flags.ts`; adding a flag there is a core change).
-- Local signoff (`gh ci-ok`, [decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)): the `ci-ok` commit status is
-  green when either Actions or your Mac ran the checks. Push, then `gh ci-ok` runs `.github/ci-ok.yml` (`make build &&
-  make test` on the pinned simulator; `gh ci-ok --quick` is `make build` only, what the PR's `build` job runs). It
-  refuses a dirty tree or an unpushed HEAD, cancels the Actions runs for the commit at start, and posts `ci-ok` =
-  success or failure at the end (`gh ci-ok rerun` hands a failed commit back to Actions). In `ci.yml`, the `gate` job
-  skips `build` when `ci-ok` is already success or a local run is alive, and the `ci-ok-post` job posts success when the
-  jobs passed. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
-  status; the description says who signed off.
+- Local signoff (`gh ci-ok`, [decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)): two checks, each with its own
+  commit status, green when either Actions or your Mac ran it: `ci-ok/build` (`make build`) and `ci-ok/ui-tests`
+  (`make test` on the pinned simulator). Push, then `gh ci-ok ui-tests` runs the UI tests here and leaves the build to
+  Actions; `gh ci-ok` runs both and cancels the commit's Actions runs. It refuses a dirty tree or an unpushed HEAD and
+  posts success or failure per check (`gh ci-ok rerun` hands a failed commit back to Actions). In `ci.yml`, the `gate`
+  job skips a check's job when its status is already success or a local run of it is alive; `ci-ok-build` and
+  `ci-ok-ui-tests` post success when that job passed. On a PR, Actions runs only `build`, so `ci-ok/ui-tests` comes
+  from a Mac (or a manual run). Branch protection will require these statuses. Trust: anyone with write access can
+  post a status; the description says who signed off.
 - Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic;
   `main` has no branch protection yet.
 
