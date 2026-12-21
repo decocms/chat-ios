@@ -506,6 +506,8 @@ struct PeoplePane: View {
                     }
                 }
             }
+            // web PeoplePanel.svelte: the room's channel bots (not in a DM).
+            if !model.book.isDM { BotsSection(model: model, api: api) }
         }
         .confirmationDialog("Remover da sala?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { email in
