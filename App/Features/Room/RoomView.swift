@@ -71,8 +71,9 @@ struct RoomView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     // New messages as in WhatsApp (web chat#1498, chat-viewport/controller.ts; NewMessages.swift).
-    /// chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) as it was when the room opened,
-    /// before this open reads it; nil = not known, so a thread opens at its newest message.
+    /// chat.unread-divider: your read point in the room (ReadPoints: /api/me's `read_id`, or a read here a moment ago)
+    /// as it was when the room opened, before this open reads it; nil = not known, so a thread opens at its newest
+    /// message (decocms/chat#1537).
     @State private var readFrom: Int?
     /// Per thread, the newest message you saw there in this visit (web controller.ts `seen`): a later open starts after.
     @State private var seenIn: [String: Int] = [:]
@@ -95,8 +96,8 @@ struct RoomView: View {
     @State private var hiddenAt: Int?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, waits: [Me.Wait] = [], unreadCounts: [String: Int] = [:],
-         notificationLevel: String = "mentions") {
+    init(book: Book, auth: AuthModel, api: ChatAPI, link: RoomLink, readFrom: Int?, waits: [Me.Wait] = [],
+         unreadCounts: [String: Int] = [:], notificationLevel: String = "mentions") {
         self.auth = auth
         self.api = api
         // A room opened by itself opens on its threads list over its main chat (web `roomHome`, `?threads=1`,
@@ -110,7 +111,7 @@ struct RoomView: View {
         model.notificationLevel = notificationLevel
         self.link = link
         _model = State(initialValue: model)
-        _readFrom = State(initialValue: book.readID > 0 ? book.readID : nil)
+        _readFrom = State(initialValue: readFrom)
     }
 
     var body: some View {
@@ -366,7 +367,11 @@ struct RoomView: View {
             // The room's socket reads the thread it opens at, and each one picked here: the home's lists draw it read at
             // once (web session.ts `readNow`, decocms/chat#1504), so Back does not re-sort them when /api/me comes.
             .onChange(of: model.thread, initial: true) { _, thread in roomSwitching?.model.readNow(room: model.book.id, thread: thread) }
-            .onDisappear { model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil } }
+            .onDisappear {
+                // decocms/chat#1537: what you read here is your read point at the next open, until /api/me has it.
+                if let upTo = readUpTo { roomSwitching?.model.read(room: model.book.id, upTo: upTo) }
+                model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil }
+            }
     }
 
     // ponytail: measured, not derived from the bar's layout; re-measure if a new iOS folds the buttons again.
@@ -1208,6 +1213,14 @@ struct RoomView: View {
     }
 
     // MARK: New messages (web chat#1498, chat-viewport/controller.ts)
+
+    /// The newest line you read in this visit (web controller.ts `seen`): the threads you left and the one on screen,
+    /// or only up to where the app went to the background (what came after is still unread).
+    private var readUpTo: Int? {
+        if let hiddenAt { return hiddenAt }
+        let here = model.messages.last { model.outgoing($0) == nil }?.id
+        return [here, seenIn.values.max()].compactMap { $0 }.max()
+    }
 
     /// A thread opens: its line is found once its messages are here, and the ↓ and @ start again.
     private func beginThread(_ thread: String) {

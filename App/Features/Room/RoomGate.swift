@@ -84,6 +84,8 @@ struct RoomGate: View {
     let api: ChatAPI
     let auth: AuthModel
     let known: Book?
+    /// Your read point in the room as it opens (HomeModel.readPoint): where its unread line goes.
+    var readFrom: Int?
     var waits: [Me.Wait] = []
     var unreadCounts: [String: Int] = [:]
     var notificationLevel = "mentions"
@@ -95,11 +97,12 @@ struct RoomGate: View {
 
     var body: some View {
         if let known {
-            RoomView(book: known, auth: auth, api: api, link: link,
+            RoomView(book: known, auth: auth, api: api, link: link, readFrom: readFrom,
                      waits: waits.filter { $0.book_id == known.id }, unreadCounts: unreadCounts,
                      notificationLevel: notificationLevel)
         } else if access?.state == .member {
-            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link)
+            RoomView(book: Book(id: link.roomID, title: access?.title ?? "", updatedAt: 0), auth: auth, api: api, link: link,
+                     readFrom: readFrom)
         } else {
             gate
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

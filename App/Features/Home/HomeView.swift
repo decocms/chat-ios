@@ -90,10 +90,12 @@ struct HomeView: View {
             .tint(Theme.unread)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: RoomLink.self) { link in
-                RoomGate(link: link, api: model.api, auth: auth,
-                         // The Inbox is in no list of rooms: its row is made here, so it opens without asking for access.
-                         known: SmartInbox.isID(link.roomID) ? model.inboxBook(link.roomID)
-                             : model.me?.books.first(where: { $0.id == link.roomID }),
+                // The Inbox is in no list of rooms: its row is made here, so it opens without asking for access.
+                let known = SmartInbox.isID(link.roomID) ? model.inboxBook(link.roomID)
+                    : model.me?.books.first(where: { $0.id == link.roomID })
+                RoomGate(link: link, api: model.api, auth: auth, known: known,
+                         // decocms/chat#1537: the unread line from the one read point (ReadPoints), as the room opens.
+                         readFrom: model.readPoint(room: link.roomID, server: known?.readID),
                          waits: model.me?.waits ?? [],
                          unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:],
                          notificationLevel: model.me?.notificationLevel ?? "mentions") { await model.load() }
