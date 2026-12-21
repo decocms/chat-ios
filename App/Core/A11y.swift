@@ -164,14 +164,29 @@ enum A11y {
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }
 
+    /// onboarding.welcome-chat (web welcome data-welcome-*).
     enum Onboarding {
-        static let step = "onboarding.step"
-        static let name = "onboarding.name"
-        static let room = "onboarding.room"
-        static let agentConnected = "onboarding.agentConnected"
-        static let back = "onboarding.back"
+        static let welcome = "onboarding.welcome"
+        static func agent(_ kind: String) -> String { "onboarding.agent.\(kind)" }
         static let skip = "onboarding.skip"
-        static let next = "onboarding.next"
+        static let copyPrompt = "onboarding.copyPrompt"
+        static let waiting = "onboarding.waiting"
+        static let notShown = "onboarding.notShown"
+        static let connect = "onboarding.connect"
+        static func room(_ id: String) -> String { "onboarding.room.\(id)" }
+        static func org(_ id: String) -> String { "onboarding.org.\(id)" }
+        static let orgSearch = "onboarding.orgSearch"
+        static let how = "onboarding.how"
+        static let idea = "onboarding.idea"
+        static let suggested = "onboarding.suggested"
+        static let create = "onboarding.create"
+        static func pick(_ id: String) -> String { "onboarding.pick.\(id)" }
+        static let landing = "onboarding.landing"
+        static let landingAgent = "onboarding.landingAgent"
+        static let landingSkipped = "onboarding.landingSkipped"
+        static let landingClose = "onboarding.landingClose"
+        static let inviteCopy = "onboarding.inviteCopy"
+        static let inviteEmail = "onboarding.inviteEmail"
     }
 
     /// Configurações, perfil, trava.

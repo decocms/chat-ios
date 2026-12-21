@@ -946,6 +946,11 @@ struct RoomView: View {
     }
 
     @ViewBuilder private var composer: some View {
+        // onboarding.welcome-chat: the welcome's end, over the composer of the room it landed in (web WelcomeLanding).
+        if let landing = WelcomeLandings.shared.current, landing.room == model.book.id, !landing.closed,
+           model.thread == RoomModel.main {
+            WelcomeLandingCard(landing: landing, model: model, onconnect: { pane = .agents }, oninvite: { pane = .people })
+        }
         if model.selecting {
             selectionBar
         } else if model.book.isChatChannel {

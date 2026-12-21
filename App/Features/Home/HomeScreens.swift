@@ -132,103 +132,11 @@ struct CompanyRoomsView: View {
     }
 }
 
-/// First run with no rooms (onboarding.steps, onboarding.agent-wait): your
-/// name, your Claude, your first room — "Passo n de 3", each skippable.
+/// First run with no rooms: the welcome conversation (WelcomeChatView) until it lands in a room.
 enum Onboarding {
     static let key = "onboarding.done"
     static var done: Bool {
         get { UserDefaults.standard.bool(forKey: key) }
         set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
-}
-
-struct OnboardingView: View {
-    let model: HomeModel
-    let opened: (String) -> Void
-    @State private var step = 1
-    @State private var name = ""
-    @State private var room = ""
-    @State private var agentConnected = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Passo \(step) de 3").font(.caption.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
-                .accessibilityIdentifier(A11y.Onboarding.step)
-            switch step {
-            case 1:
-                Text("Como te chamam?").font(.title2.weight(.bold))
-                TextField("Seu nome", text: $name).textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier(A11y.Onboarding.name)
-            case 2:
-                Text("Conecte o seu Claude").font(.title2.weight(.bold))
-                Text("No computador, rode no terminal:").foregroundStyle(Theme.mutedForeground)
-                Text("npm i -g @decocms/chat && deco-chat login").font(.system(.footnote, design: .monospaced))
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.muted))
-                    .textSelection(.enabled)
-                if agentConnected {
-                    Label("Seu agent conectou.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
-                        .accessibilityIdentifier(A11y.Onboarding.agentConnected)
-                } else {
-                    HStack(spacing: 8) { ProgressView(); Text("Esperando o seu agent…").foregroundStyle(Theme.mutedForeground) }
-                }
-            default:
-                Text("Sua primeira sala").font(.title2.weight(.bold))
-                TextField("O que é e com quem?", text: $room, axis: .vertical).lineLimit(2 ... 5)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier(A11y.Onboarding.room)
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
-            Spacer()
-            HStack {
-                if step > 1 { Button("Voltar") { step -= 1 }.accessibilityIdentifier(A11y.Onboarding.back) }
-                Spacer()
-                Button("Pular") { next() }.accessibilityIdentifier(A11y.Onboarding.skip)
-                Button(step == 3 ? "Criar sala" : "Continuar") { Task { await advance() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
-                    .accessibilityIdentifier(A11y.Onboarding.next)
-            }
-        }
-        .padding(24)
-        .task(id: step) { if step == 2 { await waitForAgent() } }
-        // Home checks again on foreground, even after the 150 attempts have ended.
-        .onChange(of: model.agentConnected) { _, connected in
-            if step == 2, connected == true { agentConnected = true }
-        }
-        .onAppear { name = model.me?.name ?? ""; if !(model.me?.name ?? "").isEmpty { step = 2 } }
-    }
-
-    private func next() {
-        if step < 3 { step += 1 } else { Onboarding.done = true; Task { await model.load() } }
-    }
-
-    private func advance() async {
-        do {
-            switch step {
-            case 1:
-                if !name.isEmpty, !HomeModel.usesSampleData { try await model.api.setName(name) }
-                next()
-            case 2:
-                next()
-            default:
-                guard !room.trimmingCharacters(in: .whitespaces).isEmpty else { return next() }
-                let id = HomeModel.usesSampleData ? "5eb8262ac56f" : try await model.api.startRoom(room).id
-                Onboarding.done = true
-                opened(id)
-                await model.load()
-            }
-            error = nil
-        } catch { self.error = error.localizedDescription }
-    }
-
-    /// Polls every 4 s, at most 150 times (as the web), until a Claude shows up.
-    private func waitForAgent() async {
-        if HomeModel.usesSampleData { try? await Task.sleep(nanoseconds: 800_000_000); agentConnected = true; return }
-        for _ in 0 ..< 150 where !Task.isCancelled {
-            if agentConnected || model.agentConnected == true { agentConnected = true; return }
-            if (try? await model.api.agentsConnected()) == true { agentConnected = true; return }
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-        }
     }
 }
