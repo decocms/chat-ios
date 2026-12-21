@@ -471,6 +471,11 @@ enum A11y {
         static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
+        static let waitPill = "room.waitPill"
+        static let waitClose = "room.waitClose"
+        static let waitUndo = "room.waitUndo"
+        static func waitCard(_ ref: String) -> String { "room.waitCard.\(ref)" }
+        static func waitAction(_ i: Int) -> String { "room.waitAction.\(i)" }
         /// inbox.agent-off-composer: the bar in the Inbox composer's place, and its Ligar.
         static let agentOff = "room.agentOff"
         static let agentOn = "room.agentOn"

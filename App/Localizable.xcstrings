@@ -8386,6 +8386,36 @@
           }
         }
       }
+    },
+    "Uma mensagem pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message for you"
+          }
+        }
+      }
+    },
+    "Uma tarefa sua em revisão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task of yours in review"
+          }
+        }
+      }
+    },
+    "Devolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send back"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -13,6 +13,11 @@ struct RoomView: View {
     /// composer.agent-ask: the composer has the turn from your Claude's ask ("Outra coisa…"), the asks the room took
     /// from the card (they leave it before the room's update), and the clock of their 15 min (re-read every 30 s).
     @State private var askAway = false
+    /// composer.wait-done: the thread's wait is opened from its pill (web Composer.svelte `opened`).
+    @State private var waitOpen = false
+    @State private var waitBusy = false
+    /// ✓ Feito waiting 5 s for Desfazer before it reaches the server (web Composer.svelte `undo`).
+    @State private var waitUndo: WaitUndo?
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
     /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
@@ -157,6 +162,9 @@ struct RoomView: View {
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
                         .onChange(of: model.thread) { _, _ in
+                            // Leaving the thread sends what Desfazer still held (web onDestroy(settleUndo)).
+                            settleWaitUndo()
+                            waitOpen = false
                             askAway = false
                             askState = ComposerAsks.Slider()
                             askChoice = ""
@@ -380,6 +388,7 @@ struct RoomView: View {
             // once (web session.ts `readNow`, decocms/chat#1504), so Back does not re-sort them when /api/me comes.
             .onChange(of: model.thread, initial: true) { _, thread in roomSwitching?.model.readNow(room: model.book.id, thread: thread) }
             .onDisappear {
+                settleWaitUndo()
                 // decocms/chat#1537: what you read here is your read point at the next open, until /api/me has it.
                 if let upTo = readUpTo { roomSwitching?.model.read(room: model.book.id, upTo: upTo) }
                 model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil }
@@ -964,9 +973,87 @@ struct RoomView: View {
                 }
                 composerBody
             }
+        } else if let wait = waitHere, waitOpen, model.editing == nil {
+            // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
+            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
         } else {
-            composerBody
+            VStack(spacing: 0) {
+                if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitUndo != nil { WaitUndoRow { undoWait() } }
+                composerBody
+            }
         }
+    }
+
+    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m › t), with no question of
+    /// your Claude waiting (web Composer.svelte `waitHere`).
+    private var waitHere: Me.Wait? {
+        guard waitingAsks.isEmpty else { return nil }
+        return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    struct WaitUndo {
+        let wait: Me.Wait
+        let hidden: [Me.Wait]
+        let timer: Task<Void, Never>
+    }
+
+    /// One action of the thread's wait (web ComposerAsk.svelte `runWait`).
+    private func runWait(_ wait: Me.Wait, _ action: DoneWaits.Action) {
+        switch action.effect {
+        case .compose:
+            // Responder: a reply to the message that waits (m, b), else a message in the thread; sending it resolves it.
+            if "mb".contains(wait.ref.first ?? " "), let id = Int(wait.ref.dropFirst()), let message = model.message(id),
+               !message.deleted {
+                model.replyingTo = message
+            }
+            waitOpen = false
+            composerFocused = true
+        case .resolve:
+            // ✓ Feito: the wait leaves every list at once and reaches the server after 5 s, unless Desfazer.
+            settleWaitUndo()
+            let hidden = model.hideWaits { $0.id == wait.id }
+            waitOpen = false
+            let timer = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { settleWaitUndo() }
+            }
+            waitUndo = WaitUndo(wait: wait, hidden: hidden, timer: timer)
+        case let .task(status):
+            waitBusy = true
+            Task {
+                await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": status])
+                waitBusy = false
+                if model.notice == nil {
+                    model.hideWaits { $0.id == wait.id }
+                    waitOpen = false
+                }
+            }
+        }
+    }
+
+    /// Sends what Desfazer still held: the room's resolve; a refusal brings the wait back.
+    private func settleWaitUndo() {
+        guard let undo = waitUndo else { return }
+        undo.timer.cancel()
+        waitUndo = nil
+        guard !HomeModel.usesSampleData else { return }
+        let room = model.book.id
+        Task {
+            do { try await api.resolveWait(room, ref: undo.wait.ref) } catch {
+                let back = undo.hidden.filter { wait in !model.waits.contains { $0.id == wait.id } }
+                model.waits.append(contentsOf: back)
+            }
+        }
+    }
+
+    /// Desfazer: the wait comes back and nothing reaches the server.
+    private func undoWait() {
+        guard let undo = waitUndo else { return }
+        undo.timer.cancel()
+        waitUndo = nil
+        let back = undo.hidden.filter { wait in !model.waits.contains { $0.id == wait.id } }
+        model.waits.append(contentsOf: back)
     }
 
     /// composer.agent-ask (web asks.ts composerAsks): your Claude's asks that wait on you in this thread,
@@ -1500,7 +1587,8 @@ struct RoomView: View {
     private func refreshWaits() async {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
-        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        // A wait under Desfazer stays hidden until its resolve is sent (web hideWait's hold).
+        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id && $0.id != waitUndo?.wait.id }
         // web application/inbox.ts: what waits on you changed, so Pra você reads the server's list again.
         if waits != model.waits { model.readForYouSoon() }
         model.waits = waits
