@@ -759,6 +759,11 @@ final class DecoUITests: XCTestCase {
         app.buttons["Automático"].tap()
         // The form re-renders dark: its cell background is no longer light.
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
+        // notifications.blocked-help: Notificações in Este aparelho (samples: allowed, so no Como permitir).
+        let notifications = app.descendants(matching: .any).matching(identifier: "account.notifications").firstMatch
+        app.scrollTo(notifications)
+        XCTAssertTrue(notifications.exists, "no Notificações row")
+        XCTAssertFalse(app.buttons["account.notificationsAllow"].exists, "Como permitir while allowed")
         app.scrollTo(app.switches["account.faceID"])
         XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
         // account.auto-approve: "Aprovar tudo", on by default (web AutoApproveSetting).

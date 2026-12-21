@@ -8416,6 +8416,56 @@
           }
         }
       }
+    },
+    "Notificações": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
+    "Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked on this device. Allow deco.chat's notifications in the iPhone's Settings."
+          }
+        }
+      }
+    },
+    "Como permitir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to allow"
+          }
+        }
+      }
+    },
+    "Receba avisos neste aparelho quando falarem com você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get alerts on this device when someone talks to you."
+          }
+        }
+      }
+    },
+    "Ativar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
