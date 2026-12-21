@@ -140,7 +140,7 @@ struct AgentsPane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.inter(.caption))
                         Button("Conferi o estado atual") { model.reviewDismiss() }
-                            .buttonStyle(.bordered).font(.inter(.caption))
+                            .buttonStyle(.deco(.outline)).font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Agents.reviewed)
                     }
                     .accessibilityIdentifier(A11y.Agents.unconfirmed)

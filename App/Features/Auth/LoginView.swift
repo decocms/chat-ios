@@ -48,7 +48,7 @@ struct LoginView: View {
                     Task { await auth.signIn() }
                 } label: {
                     HStack(spacing: 8) {
-                        if auth.state == .signingIn { ProgressView().tint(Theme.primaryForeground) }
+                        if auth.state == .signingIn { Spinner().foregroundStyle(Theme.primaryForeground) }
                         Text(auth.state == .signingIn ? LocalizedStringKey("Entrando…")
                              : auth.pageFailed ? LocalizedStringKey("Tentar novamente") : LocalizedStringKey("Entrar com a deco"))
                     }

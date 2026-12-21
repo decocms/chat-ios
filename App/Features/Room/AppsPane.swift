@@ -80,6 +80,7 @@ struct AppsPane: View {
                             }
                         }
                     }
+                    .disclosureGroupStyle(.deco)
                     if connection.mine {
                         Button("Remover conexão", role: .destructive) { removing = connection }
                             .accessibilityIdentifier(A11y.Apps.remove(connection.id))

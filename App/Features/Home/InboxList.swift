@@ -173,7 +173,7 @@ struct InboxList<Header: View>: View {
                     .listRowSeparator(.hidden)
             }
             if model.inboxNext != nil {
-                ProgressView().frame(maxWidth: .infinity)
+                Spinner().frame(maxWidth: .infinity)
                     .listRowBackground(Theme.background).listRowSeparator(.hidden)
                     // An Inbox-only page advances the cursor without adding rows. A failed read keeps the cursor.
                     .task(id: model.inboxNext) { await model.loadMoreInbox() }
@@ -188,16 +188,13 @@ struct InboxList<Header: View>: View {
             if model.threads.isEmpty && model.inboxNext == nil {
                 switch model.inboxState {
                 case .loading:
-                    ProgressView()
+                    ListSkeleton(face: 36)
                 case .ready:
                     Text("Nada pra você agora.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                         .accessibilityIdentifier(A11y.Inbox.empty)
                 case let .failed(message):
-                    ContentUnavailableView {
-                        Label("Não deu pra carregar a caixa de entrada", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(message)
-                    } actions: {
+                    EmptyState(title: Text("Não deu pra carregar a caixa de entrada"), description: Text(message),
+                               icon: "wifi.exclamationmark", tone: .error) {
                         Button("Tentar de novo") { Task { await model.loadInbox() } }
                     }
                 }

@@ -121,7 +121,7 @@ struct AppShareButton: View {
                                 .accessibilityIdentifier(A11y.Apps.shareCopy)
                                 .disabled(busy)
                         }
-                        if busy { ProgressView() }
+                        if busy { Spinner() }
                         if let feedback { Text(feedback).foregroundStyle(Theme.success) }
                         if let failure { Text(failure).foregroundStyle(Theme.destructive) }
                         if failure != nil || (visibility == nil && !busy) {

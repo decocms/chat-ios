@@ -93,7 +93,7 @@ struct WelcomeChatView: View {
             Spacer()
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { Separator() }
     }
 
     // MARK: The pace
@@ -221,7 +221,7 @@ struct WelcomeChatView: View {
                 } label: {
                     Label(say(copied ? "copied" : "copyPrompt"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                .buttonStyle(.deco).controlSize(.small)
                 .accessibilityIdentifier(A11y.Onboarding.copyPrompt)
             }
         }
@@ -242,7 +242,7 @@ struct WelcomeChatView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: live.online.map { "@\($0)" } ?? client).font(.inter(.subheadline).weight(.medium))
                     HStack(spacing: 5) {
-                        if step == .paste || step == .connecting { ProgressView().controlSize(.mini) }
+                        if step == .paste || step == .connecting { Spinner().controlSize(.mini) }
                         Text(verbatim: say(step == .online ? "agentOnline" : step == .connecting ? "mixConnecting"
                                 : step == .paste ? "mixPaste" : "mixCopy", ["client": client]))
                         if step == .online { Image(systemName: "checkmark") }
@@ -278,7 +278,7 @@ struct WelcomeChatView: View {
             Text(verbatim: text(of: .machine)).font(.inter(.subheadline))
             Spacer(minLength: 4)
             Button(say(session.connecting == .busy ? "connecting" : "connect")) { Task { await session.connect() } }
-                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                .buttonStyle(.deco).controlSize(.small)
                 .disabled(session.connecting == .busy)
                 .accessibilityIdentifier(A11y.Onboarding.connect)
         }
@@ -330,7 +330,7 @@ struct WelcomeChatView: View {
                     Button(say(inside ? "open" : "join")) {
                         if inside { land(WelcomeRoom(id: room.id, title: room.title)) } else { Task { await join(room.id) } }
                     }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.deco(.outline)).controlSize(.small)
                     .disabled(joining == room.id)
                     .accessibilityIdentifier(A11y.Onboarding.org(room.id))
                 }
@@ -365,7 +365,7 @@ struct WelcomeChatView: View {
                     }
                 }
                 Button(say(making == .busy ? "creating" : "create")) { Task { await make() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                    .buttonStyle(.deco).controlSize(.small)
                     .disabled(idea.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || making == .busy)
                     .accessibilityIdentifier(A11y.Onboarding.create)
             }
@@ -376,7 +376,7 @@ struct WelcomeChatView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(picks, id: \.id) { room in
-                            Button(room.title) { land(room) }.buttonStyle(.bordered).controlSize(.small)
+                            Button(room.title) { land(room) }.buttonStyle(.deco(.outline)).controlSize(.small)
                                 .disabled(going != nil || making == .busy)
                                 .accessibilityIdentifier(A11y.Onboarding.pick(room.id))
                         }
@@ -462,11 +462,11 @@ struct WelcomeLandingCard: View {
                         switch agent.status {
                         case .away:
                             Text(verbatim: say("landAway", ["agent": agent.name])).font(.inter(.caption))
-                            Button(say("landTurnOn"), action: onconnect).buttonStyle(.bordered).controlSize(.mini)
+                            Button(say("landTurnOn"), action: onconnect).buttonStyle(.deco(.outline)).controlSize(.mini)
                         case .failed:
                             Text(verbatim: say("landFailed", ["agent": agent.name])).font(.inter(.caption))
                         default:
-                            if agent.status == .calling { ProgressView().controlSize(.mini) }
+                            if agent.status == .calling { Spinner().controlSize(.mini) }
                             let reading = agent.sentAt > 0 && now - agent.sentAt > WelcomeLanding.readingAfterMS
                             Text(verbatim: say(reading ? "landReading" : "landCalled", ["agent": agent.name])).font(.inter(.caption))
                         }
@@ -481,14 +481,14 @@ struct WelcomeLandingCard: View {
                 }
                 .accessibilityIdentifier(A11y.Onboarding.landingSkipped)
                 Button(action: onconnect) { Label(say("landConnect"), systemImage: "plus") }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.deco(.outline)).controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(verbatim: say("inviteTitle")).font(.inter(.subheadline).weight(.medium))
                     Spacer()
                     Button { WelcomeLandings.shared.update(landing.room) { $0.closed = true } } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)
+                        .buttonStyle(.decoIcon).controlSize(.small).foregroundStyle(Theme.mutedForeground)
                         .accessibilityLabel(Text(verbatim: say("close")))
                         .accessibilityIdentifier(A11y.Onboarding.landingClose)
                 }
@@ -501,7 +501,7 @@ struct WelcomeLandingCard: View {
                     Button(action: oninvite) { Label(say("inviteEmail"), systemImage: "envelope") }
                         .accessibilityIdentifier(A11y.Onboarding.inviteEmail)
                 }
-                .buttonStyle(.bordered).controlSize(.small)
+                .buttonStyle(.deco(.outline)).controlSize(.small)
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.muted))

@@ -103,7 +103,7 @@ struct DocPane: View {
                                 .accessibilityIdentifier(A11y.Pane.docText)
                         }
                     } else {
-                        ProgressView().padding(.top, 40)
+                        Spinner().padding(.top, 40)
                     }
                 }
             }
@@ -260,7 +260,7 @@ struct DocApp: View {
             if let host {
                 AppFrame(host: host).id(size)
             } else {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(ProgressView())
+                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(Spinner())
             }
         }
         .accessibilityElement(children: .contain)
@@ -472,10 +472,10 @@ struct PeoplePane: View {
                             Text(request.name ?? request.email)
                             Spacer()
                             Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
-                                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                                .buttonStyle(.deco).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
                             Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
-                                .buttonStyle(.bordered).controlSize(.small)
+                                .buttonStyle(.deco(.outline)).controlSize(.small)
                         }
                     }
                 }

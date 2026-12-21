@@ -228,10 +228,10 @@ struct RequestRow: View {
                     if let id { open(id) }
                 }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+            .buttonStyle(.deco).controlSize(.small)
             .accessibilityIdentifier(A11y.Home.accept(request.email))
             Button("Recusar") { Task { await model.run { try await model.api.dismissRequest(request.email) } } }
-                .buttonStyle(.bordered).controlSize(.small)
+                .buttonStyle(.deco(.outline)).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.decline(request.email))
         }
         .accessibilityElement(children: .contain)

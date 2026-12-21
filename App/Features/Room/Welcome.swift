@@ -58,7 +58,7 @@ struct WelcomeSheet: View {
                 .accessibilityLabel("\(step + 1) de 4")
                 Spacer()
                 Button(step == 3 ? "Entrar na sala" : "Próximo") { if step == 3 { close() } else { withAnimation { step += 1 } } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
+                    .buttonStyle(.deco)
                     .accessibilityIdentifier(A11y.Room.welcomeNext)
             }
         }

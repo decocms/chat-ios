@@ -456,7 +456,7 @@ struct SystemLineRow: View {
                 ForEach(lines) { line in event(line) }
                 let readers = faces.filter { $0.read == true }
                 if !readers.isEmpty {
-                    Divider().padding(.vertical, 4)
+                    Separator().padding(.vertical, 4)
                     let names = ListFormatter.localizedString(byJoining: readers.map { face in
                         face.agent.map { model.agentLabel($0, of: face.email) } ?? model.displayName(face.email)
                     })

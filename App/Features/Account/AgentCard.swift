@@ -147,7 +147,7 @@ struct AgentCard: View {
                 if loaded || target.isBot { card } else { skeleton }
                 if let bot = target.botID, let onManage {
                     Button { onManage(bot) } label: { Text("Gerenciar").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.deco)
                         .accessibilityIdentifier(A11y.Profile.manageBot)
                 }
             }
