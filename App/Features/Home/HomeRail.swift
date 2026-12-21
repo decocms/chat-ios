@@ -114,8 +114,7 @@ struct FolderNameRow: View {
                     .submitLabel(.done)
                     .onSubmit { done(name) }
                     .textInputAutocapitalization(.sentences)
-                    .padding(.horizontal, 12).frame(height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.foreground.opacity(0.85), lineWidth: 2))
+                    .decoInput()
                     .accessibilityIdentifier(A11y.Home.folderName)
                     .onChange(of: name) { _, now in if now.count > Rail.nameMax { name = String(now.prefix(Rail.nameMax)) } }
                 Button(action: cancel) {

@@ -88,6 +88,8 @@ struct DocPane: View {
             if editing {
                 TextEditor(text: $text)
                     .font(.inter(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .decoInput(multiline: true)
                     .padding(8)
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
@@ -339,8 +341,7 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.inter(.title3))
-                                    .foregroundStyle(task.done ? Theme.success : Theme.mutedForeground)
+                                CheckboxMark(checked: task.done, size: 20)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -831,12 +832,39 @@ struct PinsPane: View {
             Button { adding = true } label: { Image(systemName: "pin") }
                 .accessibilityLabel("Fixar um link").accessibilityIdentifier(A11y.Files.pinLink)
         }
-        .alert("Fixar um link", isPresented: $adding) {
-            TextField("https://…", text: $url).accessibilityIdentifier(A11y.Files.pinURL)
-            TextField("Nome (opcional)", text: $title)
-            Button("Fixar") { Task { await model.pin(url: url, title: title); url = ""; title = "" } }
-                .accessibilityIdentifier(A11y.Files.pinSave)
-            Button("Cancelar", role: .cancel) {}
+        // web PinnedItems.svelte data-pin-form: "Link pra fixar" and "Nome (opcional)", each its label above the field.
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
+                    LabeledField("Link pra fixar") {
+                        TextField("Cole um link (site, repo, painel…)", text: $url)
+                            .keyboardType(.URL).textContentType(.URL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinURL)
+                    }
+                    LabeledField("Nome (opcional)") {
+                        TextField("", text: Binding(get: { title }, set: { title = String($0.prefix(80)) }))
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinTitle)
+                    }
+                    Spacer()
+                }
+                .padding(Spacing.xl)
+                .navigationTitle("Fixar um link").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { adding = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fixar") {
+                            adding = false
+                            Task { await model.pin(url: url, title: title); url = ""; title = "" }
+                        }
+                        .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier(A11y.Files.pinSave)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }

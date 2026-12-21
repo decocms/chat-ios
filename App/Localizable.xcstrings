@@ -9396,6 +9396,26 @@
           }
         }
       }
+    },
+    "Link pra fixar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to pin"
+          }
+        }
+      }
+    },
+    "Cole um link (site, repo, painel…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a link (site, repo, dashboard…)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

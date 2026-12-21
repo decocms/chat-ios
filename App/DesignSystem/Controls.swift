@@ -352,3 +352,141 @@ extension DisclosureGroupStyle where Self == DecoDisclosureStyle {
     /// web `<Collapsible>`.
     static var deco: DecoDisclosureStyle { DecoDisclosureStyle() }
 }
+
+// MARK: Input, textarea, label (ds.input, ds.textarea, ds.label)
+
+/// web input.ts / Textarea.svelte: the field on `--vb-studio-input-background` (card in light, input in dark) with
+/// shadow-edge, corners of 10; one line 36 tall with px-3, several lines min-h-16 with px-3 py-2; 16 pt text on a
+/// touch screen (pointer-coarse:text-[16px]); invalid: destructive/10 with a 1 pt destructive inset.
+struct DecoInput: ViewModifier {
+    var multiline = false
+    var invalid = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        let fill = invalid ? Theme.destructive.opacity(0.1) : scheme == .dark ? Theme.input : Theme.card
+        content
+            .font(.inter(size: 16))
+            .foregroundStyle(enabled ? Theme.foreground : Theme.subtleForeground)
+            .tint(Theme.foreground)
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, multiline ? Spacing.md : Spacing.xs)
+            .frame(minHeight: multiline ? 64 : 36, alignment: multiline ? .topLeading : .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(fill))
+            .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.control), fill: fill)
+            .overlay {
+                if invalid { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.destructive, lineWidth: 1) }
+            }
+    }
+}
+
+extension View {
+    /// web `<Input>`; `multiline`: web `<Textarea>`.
+    func decoInput(multiline: Bool = false, invalid: Bool = false) -> some View {
+        modifier(DecoInput(multiline: multiline, invalid: invalid))
+    }
+}
+
+/// web `<Label>` above its field (text-sm medium, space-y-1.5 / gap-2), not floating and not beside it.
+struct LabeledField<Field: View>: View {
+    let label: Text
+    @ViewBuilder var field: () -> Field
+
+    init(_ label: Text, @ViewBuilder field: @escaping () -> Field) { self.label = label; self.field = field }
+    init(_ key: LocalizedStringKey, @ViewBuilder field: @escaping () -> Field) { self.init(Text(key), field: field) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            label.font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+            field()
+        }
+    }
+}
+
+// MARK: Checkbox and radio (ds.checkbox, ds.radio-group)
+
+/// web Checkbox.svelte: 16, rounded-[4px], a 1.5 pt `input` line; checked fills `primary` and draws the tick in
+/// `primary-foreground`.
+struct CheckboxMark: View {
+    let checked: Bool
+    var size: CGFloat = 16
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4).fill(checked ? Theme.primary : Theme.card)
+            if checked {
+                Path { p in
+                    p.move(to: CGPoint(x: size * 0.25, y: size * 0.52))
+                    p.addLine(to: CGPoint(x: size * 0.43, y: size * 0.7))
+                    p.addLine(to: CGPoint(x: size * 0.76, y: size * 0.32))
+                }
+                .stroke(Theme.primaryForeground, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            } else {
+                RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.input, lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.2), value: checked)
+        .accessibilityHidden(true)
+    }
+}
+
+/// web RadioGroupItem.svelte: 16 round with the same line; checked fills `primary` with a 6 pt `primary-foreground`
+/// dot.
+struct RadioMark: View {
+    let checked: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().fill(checked ? Theme.primary : Theme.card)
+            if checked { Circle().fill(Theme.primaryForeground).frame(width: 6, height: 6) }
+            else { Circle().strokeBorder(Theme.input, lineWidth: 1.5) }
+        }
+        .frame(width: 16, height: 16)
+        .animation(.timingCurve(0.34, 1.56, 0.64, 1, duration: 0.2), value: checked)
+        .accessibilityHidden(true)
+    }
+}
+
+/// `Toggle(...).toggleStyle(.checkbox)`: web `<Checkbox>` with its label beside it (gap-2).
+struct CheckboxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: Spacing.md) {
+                CheckboxMark(checked: configuration.isOn)
+                configuration.label
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? [.isSelected] : [])
+    }
+}
+
+extension ToggleStyle where Self == CheckboxToggleStyle {
+    static var checkbox: CheckboxToggleStyle { CheckboxToggleStyle() }
+}
+
+/// web `<RadioGroup>`: one choice among options, each a radio and its label (gap-3 between them).
+struct RadioGroup<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, label: Text)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.lg) {
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i]
+                Button { selection = option.value } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.md) {
+                        RadioMark(checked: selection == option.value).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        option.label.font(.inter(size: 14)).foregroundStyle(Theme.foreground).multilineTextAlignment(.leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option.value ? [.isSelected] : [])
+            }
+        }
+    }
+}

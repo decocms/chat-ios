@@ -313,7 +313,7 @@ struct WelcomeChatView: View {
     private var orgList: some View {
         VStack(alignment: .leading, spacing: 6) {
             if (open?.count ?? 0) > WelcomeModel.orgSearchAt {
-                TextField(say("orgSearch"), text: $query).textFieldStyle(.roundedBorder)
+                TextField(say("orgSearch"), text: $query).decoInput()
                     .accessibilityIdentifier(A11y.Onboarding.orgSearch)
             }
             let shown = WelcomeModel.filterRooms(open ?? [], query: query)

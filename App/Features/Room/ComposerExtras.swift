@@ -27,8 +27,7 @@ struct EmojiPicker: View {
         NavigationStack {
             TextField("Buscar emoji…", text: $query)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(.horizontal, 14).frame(height: 40)
-                .background(Capsule().fill(Theme.muted))
+                .decoInput()
                 .padding(.horizontal, 12)
                 .accessibilityIdentifier("emoji.search")
             ScrollView {

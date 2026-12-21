@@ -1151,9 +1151,7 @@ struct RoomView: View {
                                 }
                                 .accessibilityLabel("Remover trecho")
                             }
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .background(Capsule().fill(Theme.muted))
-                            .foregroundStyle(Theme.foreground)
+                            .chip()
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier(A11y.Room.quote(quote.label))
                         }
