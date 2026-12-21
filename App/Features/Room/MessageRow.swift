@@ -311,6 +311,7 @@ struct MessageRow: View {
             HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(note) }
                 .font(.subheadline).foregroundStyle(Theme.mutedForeground)
         } else {
+            MessageFold(enabled: model.editing?.id != message.id && !model.selecting) {
             VStack(alignment: .leading, spacing: 4) {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
@@ -345,9 +346,14 @@ struct MessageRow: View {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }
                 }
+                // rich-text.tweet-cards: a card for each post on X the text links to (at most 2), not while editing.
+                if !message.text.isEmpty, model.editing?.id != message.id {
+                    ForEach(Tweets.ids(message.text), id: \.self) { TweetCard(id: $0, api: api) }
+                }
                 if message.edited {
                     Text("(editada)").font(.caption2).foregroundStyle(Theme.mutedForeground)
                 }
+            }
             }
         }
     }
@@ -958,7 +964,7 @@ struct SideSwipe: UIGestureRecognizerRepresentable {
 }
 
 /// A webhook's picture (web HookAvatar): its own image, else a plain tile; no person in the corner.
-private struct HookFace<Placeholder: View>: View {
+struct HookFace<Placeholder: View>: View {
     let path: String?
     var size: CGFloat = 40
     @ViewBuilder var placeholder: Placeholder

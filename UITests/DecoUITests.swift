@@ -771,6 +771,10 @@ final class DecoUITests: XCTestCase {
         app.scrollTo(autoApprove)
         XCTAssertTrue(autoApprove.waitForExistence(timeout: 3), "no Aprovar tudo switch")
         XCTAssertEqual(autoApprove.value as? String, "1", "Aprovar tudo is not on by default")
+        // account.settings: Nível de notificações in Conta (web NotificationLevelSetting).
+        let level = app.descendants(matching: .any).matching(identifier: "account.notificationLevel").firstMatch
+        app.scrollTo(level)
+        XCTAssertTrue(level.exists, "no Nível de notificações")
         let email = app.descendants(matching: .any).matching(identifier: "account.email").firstMatch
         app.scrollTo(email)
         XCTAssertTrue(email.exists, "no account email")
@@ -2387,6 +2391,18 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(pick.waitForExistence(timeout: 3), "no bot suggestion")
         pick.tap()
         XCTAssertEqual(composer.value as? String, "oi @deploy-bot ")
+    }
+
+    /// chat.channel-bots + composer.mentions: @ lists another person's agent by its full form, @<handle>-<agent>.
+    func testMentionAgentFullForm() {
+        let app = openSampleRoom()
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("oi @rafael-cl")
+        let pick = app.buttons["interactive.mention.agent:rafael-claude"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 3), "no agent suggestion")
+        pick.tap()
+        XCTAssertEqual(composer.value as? String, "oi @rafael-claude ")
     }
 
     // MARK: Epic 5 — doc, tasks, decisions, reminders

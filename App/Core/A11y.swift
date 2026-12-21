@@ -229,6 +229,7 @@ enum A11y {
         static let sound = "account.sound"
         static let email = "account.email"
         static let autoApprove = "account.autoApprove"
+        static let notificationLevel = "account.notificationLevel"
         static let notifications = "account.notifications"
         static let notificationsAllow = "account.notificationsAllow"
         static let logins = "account.logins"
@@ -513,6 +514,8 @@ enum A11y {
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
         static let waitPill = "room.waitPill"
+        static let messageFold = "room.messageFold"
+        static func tweet(_ id: String) -> String { "room.tweet.\(id)" }
         static let waitClose = "room.waitClose"
         static let waitUndo = "room.waitUndo"
         static func waitCard(_ ref: String) -> String { "room.waitCard.\(ref)" }
