@@ -121,22 +121,25 @@ struct InboxRequest {
 }
 
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, the newest
-/// first, unread or not (`HomeModel.forYouRows`, decocms/chat#1523).
+/// first, a red number or not (`HomeModel.forYouRows`, decocms/chat#1556).
 /// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
 /// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
+    /// The Threads tab's pill (web HomePanel `threadsPill`, decocms/chat#1564): Pra você, or one of its filters.
+    var pill: InboxPill = .all
     /// The thread to open (at its last read point).
     let open: (InboxThread) -> Void
     let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
     var body: some View {
+        let rows = model.forYouRows(pill)
         List {
             header
-            ForEach(model.forYouRows) { item in
+            ForEach(rows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
                 Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
                     // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
@@ -144,14 +147,14 @@ struct InboxList<Header: View>: View {
                     .contextMenu {
                         Button {
                             UIPasteboard.general.string = "https://chat.decocms.com/b/\(item.book_id)?t=\(item.thread)"
-                        } label: { Label("Copiar link da thread", systemImage: "link") }
+                        } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                         .accessibilityIdentifier(A11y.Inbox.copyLink)
                         Button { dismiss(item, InboxRequest.seenID(item, request, waits: model.me?.waits ?? [])) } label: {
-                            Label("Não tenho interesse", systemImage: "bell.slash")
+                            Label("Não tenho interesse", image: "Icon-bell-off-01")
                         }
                         .accessibilityIdentifier(A11y.Inbox.dismiss)
                         Button { Task { await model.markDone(item) } } label: {
-                            Label("Marcar como feita", systemImage: "checkmark.circle")
+                            Label("Marcar como feita", image: "Icon-check-circle")
                         }
                         .accessibilityIdentifier(A11y.Inbox.markDone)
                     } preview: {
@@ -159,7 +162,7 @@ struct InboxList<Header: View>: View {
                         if let request {
                             VStack(alignment: .leading, spacing: 8) {
                                 let tip = request.tip(item.title)
-                                Text(verbatim: tip[0]).font(.headline)
+                                Text(verbatim: tip[0]).font(.inter(.headline))
                                 ForEach(Array(tip.dropFirst().enumerated()), id: \.offset) { _, line in
                                     Text(verbatim: line).lineLimit(8)
                                 }
@@ -173,7 +176,7 @@ struct InboxList<Header: View>: View {
                     .listRowSeparator(.hidden)
             }
             if model.inboxNext != nil {
-                ProgressView().frame(maxWidth: .infinity)
+                Spinner().frame(maxWidth: .infinity)
                     .listRowBackground(Theme.background).listRowSeparator(.hidden)
                     // An Inbox-only page advances the cursor without adding rows. A failed read keeps the cursor.
                     .task(id: model.inboxNext) { await model.loadMoreInbox() }
@@ -182,32 +185,48 @@ struct InboxList<Header: View>: View {
         }
         .listStyle(.plain)
         // inbox.send-to-top: a thread with a new message slides to its place (web InboxList.svelte, flipList.ts).
-        .rowSlide(model.forYouRows.map(\.id))
+        .rowSlide(rows.map(\.id), scope: pill.rawValue)
         .scrollContentBackground(.hidden)
         .overlay {
             if model.threads.isEmpty && model.inboxNext == nil {
                 switch model.inboxState {
                 case .loading:
-                    ProgressView()
+                    ListSkeleton(face: 36)
                 case .ready:
-                    Text("Nada pra você agora.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
-                        .accessibilityIdentifier(A11y.Inbox.empty)
+                    empty
                 case let .failed(message):
-                    ContentUnavailableView {
-                        Label("Não deu pra carregar a caixa de entrada", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(message)
-                    } actions: {
+                    EmptyState(title: Text("Não deu pra carregar a caixa de entrada"), description: Text(message),
+                               icon: "wifi.exclamationmark", tone: .error) {
                         Button("Tentar de novo") { Task { await model.loadInbox() } }
                     }
                 }
             }
+        }
+        .overlay {
+            // A pill with nothing to list (web HomePanel `empty`), while Pra você has rows.
+            if pill != .all, rows.isEmpty, !model.threads.isEmpty, model.inboxNext == nil { empty }
         }
         .refreshable { await model.loadInbox() }
         .alert(model.dismissNotice ?? "", isPresented: Binding(
             get: { model.dismissNotice != nil }, set: { if !$0 { model.dismissNotice = nil } }
         )) {}
         .accessibilityIdentifier(A11y.Inbox.list)
+    }
+}
+
+extension InboxList {
+    /// The empty list under each pill (web HomePanel / InboxNav `empty`).
+    fileprivate var empty: some View {
+        Group {
+            switch pill {
+            case .unread: Text("Nada novo agora.")
+            case .waiting: Text("Nada esperando você agora.")
+            case .open: Text("Nenhuma thread aberta.")
+            case .all, .dms: Text("Nada pra você agora.")
+            }
+        }
+        .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
+        .accessibilityIdentifier(A11y.Inbox.empty)
     }
 }
 
@@ -233,14 +252,14 @@ private struct InboxRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(item.title).font(.body.weight(strong ? .semibold : .regular)).lineLimit(1)
+                    Text(item.title).font(.inter(.body).weight(strong ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(RoomRow.ago(item.ts))
-                        .font(.footnote.weight(strong ? .semibold : .regular)).monospacedDigit()
+                        .font(.inter(.footnote).weight(strong ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
                 }
                 HStack(spacing: 6) {
-                    preview.font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    preview.font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     Spacer(minLength: 0)
                     CountBadge(count: unread,
                                mention: model.me?.mentioned(in: item.book_id, thread: item.thread) ?? false,

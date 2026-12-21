@@ -31,7 +31,7 @@ enum Team {
         /// When its process was last seen (epoch ms).
         let seenAt: Double?
         /// Its plan usage: only your own agents report it.
-        let usage: AgentUsage?
+        let usage: InboxAgents.Usage?
         var id: String { key }
         var provider: String { Team.providerName(via) }
         var title: String { name.map { "@\($0)" } ?? provider }
@@ -65,9 +65,9 @@ enum Team {
             } else {
                 marks = (room.mine ?? []).map { row in
                     let process = room.agents.first { row.process != nil && $0.id == row.process }
-                    return Mark(key: "agent:\(row.id)", name: row.name, via: row.kind,
-                                state: state(on: row.on, working: row.working == true || working(row.name), listening: row.listening),
-                                on: row.on, model: process.map { prettyModel($0.who) },
+                    return Mark(key: "agent:\(row.id)", name: row.name, via: row.kind ?? process?.who ?? "claude",
+                                state: state(on: row.on == true, working: row.working == true || working(row.name), listening: row.listening == true),
+                                on: row.on == true, model: process.map { prettyModel($0.who) },
                                 machine: row.machine_name ?? room.machines?.first { $0.id == row.machine }?.name,
                                 context: process?.context?.percent, seenAt: process?.seen_at, usage: row.usage)
                 }
@@ -164,18 +164,19 @@ enum Team {
     }
 
     /// 5h and Semana, each only when known and not reset yet; nil when none is left.
-    static func meters(_ usage: AgentUsage?, now: Double = Date().timeIntervalSince1970 * 1000) -> Meters? {
+    static func meters(_ usage: InboxAgents.Usage?, now: Double = Date().timeIntervalSince1970 * 1000) -> Meters? {
         guard let usage else { return nil }
+        let at = usage.at ?? 0
         // A session that stands still sends its last percents again with a new `at`: no projection from such a reading.
-        let old = [usage.five_hour, usage.seven_day].contains { w in w.map { $0.resets_at > 0 && $0.resets_at * 1000 <= usage.at } ?? false }
+        let old = [usage.five_hour, usage.seven_day].contains { w in w.map { $0.resets_at > 0 && $0.resets_at * 1000 <= at } ?? false }
         let meters: [Meter] = [(Window.fiveHour, usage.five_hour), (.week, usage.seven_day)].compactMap { window, w in
             guard let w, !(w.resets_at > 0 && w.resets_at * 1000 < now) else { return nil }
             let pct = min(100, max(0, w.pct))
             return Meter(window: window, pct: Int(pct.rounded()), resetsMs: w.resets_at > 0 ? w.resets_at * 1000 : nil,
-                         pace: old ? nil : pace(window, pct: pct, resetsAt: w.resets_at, at: usage.at, now: now))
+                         pace: old ? nil : pace(window, pct: pct, resetsAt: w.resets_at, at: at, now: now))
         }
         if meters.isEmpty { return nil }
-        return Meters(meters: meters, stale: max(0, now - usage.at) > hourMs)
+        return Meters(meters: meters, stale: max(0, now - at) > hourMs)
     }
 
     /// The pace and projection of one window read at `at` (epoch ms), as the web's planPace. Nil: the window just

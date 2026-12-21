@@ -51,6 +51,10 @@ struct InboxAgents: Decodable, Equatable {
         var five_hour: Window? = nil
         var seven_day: Window? = nil
         var at: Double? = nil
+        var plan: String? = nil
+        /// The account it belongs to: email, and plan and org when known (an agent card's "email · plano").
+        struct Account: Decodable, Equatable { let email: String; var plan: String? = nil; var org: String? = nil }
+        var account: Account? = nil
 
         func forecast(_ window: Window, weekly: Bool, now: Double) -> (fraction: Double, text: String)? {
             guard let at else { return nil }
@@ -238,12 +242,12 @@ struct InboxAgentsSheet: View {
                     case .usage: usage
                     }
                     if let error {
-                        Text(error).font(.footnote).foregroundStyle(Theme.destructive)
+                        Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive)
                     }
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
-                .overlay { if data == nil, error == nil { ProgressView() } }
+                .overlay { if data == nil, error == nil { Spinner() } }
             }
             .background(Theme.background)
             .navigationTitle("Seus agents")
@@ -269,8 +273,8 @@ struct InboxAgentsSheet: View {
                 HStack(spacing: 12) {
                     AgentTile(via: agent.kind, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: "@\(agent.name)").font(.body.weight(.medium)).lineLimit(1)
-                        Text(subtitle(agent)).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                        Text(verbatim: "@\(agent.name)").font(.inter(.body).weight(.medium)).lineLimit(1)
+                        Text(subtitle(agent)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                     }
                     Spacer(minLength: 8)
                     Toggle(isOn: Binding(get: { agent.on }, set: { on in Task { await switchAgent(agent, on: on) } })) {
@@ -284,7 +288,7 @@ struct InboxAgentsSheet: View {
                 .accessibilityIdentifier(A11y.InboxAgents.agent(agent.id))
             }
             if data != nil, mine.isEmpty {
-                Text("Nenhum agent seu nesta sala ainda.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Nenhum agent seu nesta sala ainda.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             }
         } header: {
             Text("Agents")
@@ -299,12 +303,12 @@ struct InboxAgentsSheet: View {
                         HStack(spacing: 12) {
                             AgentTile(via: option.kind, size: 36)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Ligar como @\(option.name)").font(.body.weight(.medium))
+                                Text("Ligar como @\(option.name)").font(.inter(.body).weight(.medium))
                                 Text(verbatim: "\(AddAgentSheet.kindName(option.kind)) · \(option.machine.name)")
-                                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                             }
                             Spacer(minLength: 8)
-                            if busy == option.id { ProgressView() }
+                            if busy == option.id { Spinner() }
                         }
                     }
                     .foregroundStyle(Theme.foreground)
@@ -313,7 +317,7 @@ struct InboxAgentsSheet: View {
                 }
                 if ligar.isEmpty {
                     Text("Nenhum computador seu com o app do deco.chat aberto. Abra o app no computador para ligar um agent.")
-                        .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
             } header: {
                 Text("Ligar agent")
@@ -341,7 +345,7 @@ struct InboxAgentsSheet: View {
         Section {
             ForEach(lines) { line in UsageRow(line: line) }
             if data != nil, lines.isEmpty {
-                Text("Nenhum agent seu com leitura de plano ainda.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Nenhum agent seu com leitura de plano ainda.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             }
         } header: {
             Text("Uso da semana")
@@ -409,13 +413,13 @@ private struct UsageRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 AgentTile(via: line.kind, size: 24)
-                Text(verbatim: AddAgentSheet.kindName(line.kind)).font(.subheadline.weight(.medium))
-                Text(verbatim: "@\(line.name)").font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                Text(verbatim: AddAgentSheet.kindName(line.kind)).font(.inter(.subheadline).weight(.medium))
+                Text(verbatim: "@\(line.name)").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                 Spacer(minLength: 4)
                 if let pace = line.pace {
-                    Text("\(Int(pace.week.rounded()))% da semana").font(.subheadline).monospacedDigit()
+                    Text("\(Int(pace.week.rounded()))% da semana").font(.inter(.subheadline)).monospacedDigit()
                 } else {
-                    Text("sem dado").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text("sem dado").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             if let pace = line.pace {
@@ -427,14 +431,14 @@ private struct UsageRow: View {
                             Text("Renova \(reset.formatted(.dateTime.weekday(.wide).hour().minute())).")
                         }
                     }
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 paceText(pace)
-                    .font(.caption.weight(pace.tone == .tight ? .medium : .regular)).monospacedDigit()
+                    .font(.inter(.caption).weight(pace.tone == .tight ? .medium : .regular)).monospacedDigit()
                     .foregroundStyle(pace.tone == .tight ? Theme.destructive : Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.InboxAgents.pace(line.id))
                 if let five = pace.fiveHour {
-                    Text("Janela de 5h: \(Int(five.pct.rounded()))% usado").font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text("Janela de 5h: \(Int(five.pct.rounded()))% usado").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
         }

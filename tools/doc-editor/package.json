@@ -1,0 +1,12 @@
+{
+  "name": "deco-doc-editor",
+  "private": true,
+  "dependencies": {
+    "@codemirror/state": "6.5.2",
+    "@codemirror/view": "6.38.6",
+    "codemirror": "6.0.2",
+    "y-codemirror.next": "0.3.5",
+    "y-websocket": "3.1.0",
+    "yjs": "13.6.33"
+  }
+}

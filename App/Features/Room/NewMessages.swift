@@ -98,7 +98,7 @@ struct UnreadDivider: View {
         HStack(spacing: 12) {
             Rectangle().fill(Theme.unread.opacity(0.4)).frame(height: 1)
             Text(verbatim: NewMessages.dividerLabel(count))
-                .font(.caption.weight(.semibold))
+                .font(.inter(.caption).weight(.semibold))
                 .foregroundStyle(Theme.foreground)
                 .padding(.horizontal, 12).padding(.vertical, 4)
                 .background(Capsule().fill(Theme.card))
@@ -126,17 +126,17 @@ struct JumpButtons: View {
         VStack(spacing: 8) {
             if mentions > 0 {
                 round(label: NewMessages.mentionLabel(mentions), id: A11y.Room.mentionNext, action: mention) {
-                    Text(verbatim: "@").font(.body.weight(.semibold))
+                    Text(verbatim: "@").font(.inter(.body).weight(.semibold))
                 }
             }
             if showLatest {
                 round(label: NewMessages.latestLabel(count), id: A11y.Room.latest, action: latest) {
-                    Image(systemName: "arrow.down").font(.body.weight(.semibold))
+                    DecoIcon("arrow-down", size: IconSize.sm)
                 }
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
                         Text(verbatim: NewMessages.badge(count))
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .font(.inter(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
                             .frame(minWidth: 18, minHeight: 18)

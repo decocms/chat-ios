@@ -40,7 +40,7 @@ enum RoomEvent: Equatable {
     case card(id: Int, card: String)
     case history(id: Int, versions: [MessageVersion])
     case docVersions(epic: String?, versions: [DocVersion])
-    case docVersion(id: Int, text: String)
+    case docVersion(OldDoc)
     /// The room's MCP connections changed.
     case connections
     case older(thread: String, messages: [Message], more: Bool)
@@ -152,7 +152,9 @@ enum RoomEvent: Equatable {
             return .connections
         case "docVersion":
             guard let id = params["id"] as? Int else { return nil }
-            return .docVersion(id: id, text: params["text"] as? String ?? "")
+            return .docVersion(OldDoc(id: id, epic: params["epic"] as? String ?? "", text: params["text"] as? String ?? "",
+                                      by: params["by"] as? [String] ?? [], msgID: params["msg_id"] as? Int,
+                                      ts: (params["ts"] as? NSNumber)?.doubleValue ?? 0))
         case "history":
             guard let id = params["id"] as? Int else { return nil }
             return .history(id: id, versions: decode([MessageVersion].self, params["versions"]) ?? [])
@@ -189,7 +191,7 @@ enum RoomEvent: Equatable {
 
 /// One of the person's WebSockets (`/ws/<room>?t=<thread>` or `/ws-me`).
 ///
-/// Reconnects on its own, backing off 1 s doubling to 30 s and reset by any
+/// Reconnects on its own, backing off 1 s doubling to 30 s (each wait jittered ×0.5–1.5) and reset by any
 /// frame, as the desktop and the web do; pings every 25 s.
 @MainActor
 final class RoomSocket {
@@ -345,7 +347,9 @@ final class RoomSocket {
             up = false
             onConnected(false)
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
+            // Jittered ×0.5–1.5, as the web's: a deploy closes every socket at once, and they must not all come back in
+            // the same second (MeReads.jittered, decocms/chat-desktop#379).
+            try? await Task.sleep(nanoseconds: UInt64(MeReads.jittered(TimeInterval(backoff)) * 1_000_000_000))
             backoff = min(backoff * 2, 30)
         }
     }

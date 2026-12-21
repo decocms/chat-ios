@@ -4,19 +4,20 @@ import WebKit
 /// Where an app comes from: a room app (`apps/<name>.html`) or a connection's.
 enum AppSource: Hashable, Identifiable {
     case room(name: String, fileID: String)
-    case connection(id: String, tool: String, title: String)
+    /// `args`: its default arguments (apps.default-args, a doc marker's or a link's `?a=b`).
+    case connection(id: String, tool: String, title: String, args: [String: String] = [:])
 
     var id: String {
         switch self {
         case let .room(name, _): "room/\(name)"
-        case let .connection(id, tool, _): "\(id)/\(tool)"
+        case let .connection(id, tool, _, args): args.isEmpty ? "\(id)/\(tool)" : "\(id)/\(tool)?\(AppArgs.format(args))"
         }
     }
 
     var title: String {
         switch self {
         case let .room(name, _): name
-        case let .connection(_, _, title): title
+        case let .connection(_, _, title, _): title
         }
     }
 }
@@ -78,6 +79,8 @@ final class AppHost {
     /// Set by the view so the host can answer the page.
     var deliver: (String) -> Void = { _ in }
     private var firstResult: Any = [:]
+    /// The opening call's input: the default args the tool takes (apps.default-args).
+    private var toolInput: [String: Any] = [:]
     @ObservationIgnored private var audioTail: Task<Void, Never>?
     private var page = UUID()
 
@@ -95,9 +98,12 @@ final class AppHost {
             case let .room(name, fileID):
                 html = HomeModel.usesSampleData ? Self.sampleApp(name) : String(decoding: try await api.file(model.book.id, fileID), as: UTF8.self)
                 firstResult = Self.textResult(roomRead())
-            case let .connection(id, tool, _):
-                html = try await api.appUI(model.book.id, connection: id, tool: tool)
-                firstResult = (try? await api.callTool(model.book.id, connection: id, name: tool, arguments: [String: Any]())) ?? [:]
+            case let .connection(id, tool, _, args):
+                let ui = try await api.appUI(model.book.id, connection: id, tool: tool)
+                html = ui.html
+                // Default args: only the keys the tool's inputSchema declares (all when it declares none), web AppFrame.
+                toolInput = AppArgs.input(args, schema: ui.inputSchema)
+                firstResult = (try? await api.callTool(model.book.id, connection: id, name: tool, arguments: toolInput)) ?? [:]
             }
         } catch let failure as APIError where failure.status == 401 {
             error = String(localized: "Entre na conexão pra usar este app.")
@@ -139,7 +145,7 @@ final class AppHost {
     private func notify(_ method: String, _ params: [String: Any]) {
         switch method {
         case "ui/notifications/initialized":
-            send(["jsonrpc": "2.0", "method": "ui/notifications/tool-input", "params": ["arguments": [String: Any]()]])
+            send(["jsonrpc": "2.0", "method": "ui/notifications/tool-input", "params": ["arguments": toolInput]])
             send(["jsonrpc": "2.0", "method": "ui/notifications/tool-result", "params": firstResult])
         case "ui/notifications/size-changed":
             if let h = (params["height"] as? NSNumber)?.doubleValue, h > 40 { height = min(CGFloat(h), maxHeight) }
@@ -189,7 +195,7 @@ final class AppHost {
             let name = params["name"] as? String ?? ""
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             switch source {
-            case let .connection(id, _, _):
+            case let .connection(id, _, _, _):
                 return try await api.callTool(model.book.id, connection: id, name: name, arguments: arguments)
             case .room:
                 return try await runRoomTool(name, arguments)
@@ -218,7 +224,7 @@ final class AppHost {
             await UIApplication.shared.open(url)
             return [String: Any]()
         case "ui/update-model-context":
-            if case let .connection(id, tool, _) = source {
+            if case let .connection(id, tool, _, _) = source {
                 let text = (params["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n") ?? ""
                 try await api.setAppContext(model.book.id, connection: id, tool: tool, text: text)
             }
@@ -378,6 +384,9 @@ struct AppWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // apps.room-media (web AppFrame allow="autoplay"): the app's audio and video play in its frame, on their own.
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.add(context.coordinator, name: "deco")
@@ -430,7 +439,7 @@ struct AppFrame: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack {
-                Text(host.source.title).font(.subheadline.weight(.semibold))
+                Text(host.source.title).font(.inter(.subheadline).weight(.semibold))
                 Spacer()
                 if let shareFile {
                     AppShareButton(file: shareFile, model: host.model, api: host.api, placement: "viewer")
@@ -441,7 +450,7 @@ struct AppFrame: View {
                     .accessibilityLabel("Expandir").accessibilityIdentifier(A11y.Apps.expand)
             }
             if let error = host.error {
-                Text(error).font(.footnote).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading)
+                Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading)
             }
             AppWebView(host: host, scrolls: host.maxHeight > 600).id(reloads).frame(height: host.height)
                 .clipShape(RoundedRectangle(cornerRadius: 10))

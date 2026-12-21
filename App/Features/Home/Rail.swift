@@ -24,6 +24,13 @@ enum Rail {
         }
     }
 
+    /// Favoritos (navigation.favorites): the rooms you starred, in the order of their stars. Web home/model.ts
+    /// favoriteRooms.
+    static func favorites(_ me: Me?) -> [Book] {
+        (me?.books ?? []).filter { !$0.isConversation && $0.isFavorite }
+            .sorted { ($0.favoriteAt ?? 0) < ($1.favoriteAt ?? 0) }
+    }
+
     /// Rooms (not DMs nor group conversations) and folders by position; a folder's rooms in their own
     /// order. A room whose folder is gone stands alone.
     static func entries(_ me: Me?) -> [Entry] {

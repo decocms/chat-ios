@@ -389,7 +389,7 @@ struct SystemLineRow: View {
                     .onChange(of: open) { _, isOpen in if !isOpen { pinned = false } }
             }
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 4)
         .accessibilityElement(children: .contain)
@@ -398,7 +398,7 @@ struct SystemLineRow: View {
 
     private var trigger: some View {
         HStack(spacing: 6) {
-            if kinds.contains(.reminder) { Image(systemName: "bell").imageScale(.small) }
+            if kinds.contains(.reminder) { DecoIcon("bell-01", size: 14) }
             if kinds.contains(.deploy) { Text(verbatim: "🚀") }
             if kinds.contains(.ask) { Image(systemName: "questionmark.circle").imageScale(.small) }
             Self.draw(SystemLines.summary(lines) { asks[$0.id] }).lineLimit(1)
@@ -456,7 +456,7 @@ struct SystemLineRow: View {
                 ForEach(lines) { line in event(line) }
                 let readers = faces.filter { $0.read == true }
                 if !readers.isEmpty {
-                    Divider().padding(.vertical, 4)
+                    Separator().padding(.vertical, 4)
                     let names = ListFormatter.localizedString(byJoining: readers.map { face in
                         face.agent.map { model.agentLabel($0, of: face.email) } ?? model.displayName(face.email)
                     })
@@ -465,7 +465,7 @@ struct SystemLineRow: View {
             }
             .padding(8)
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .frame(width: 340).frame(maxHeight: 320)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier(A11y.Room.systemPopover)
@@ -478,7 +478,7 @@ struct SystemLineRow: View {
         return HStack(spacing: 6) {
             Group {
                 switch kind {
-                case .reminder: Image(systemName: "bell").imageScale(.small)
+                case .reminder: DecoIcon("bell-01", size: 14)
                 case .deploy: Text(verbatim: "🚀")
                 case .ask: Image(systemName: "questionmark.circle").imageScale(.small)
                 default: Color.clear

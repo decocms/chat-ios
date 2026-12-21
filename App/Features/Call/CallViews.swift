@@ -13,21 +13,21 @@ struct CallStage: View {
         let people = CallPlan.people(peers: call.peers, me: call.me)
         VStack(spacing: 0) {
             HStack {
-                Button { hub.showStage = false } label: { Image(systemName: "chevron.down").font(.title3.weight(.semibold)) }
+                Button { hub.showStage = false } label: { Image(systemName: "chevron.down").font(.inter(.title3).weight(.semibold)) }
                     .accessibilityLabel("Minimizar").accessibilityIdentifier(A11y.Call.minimize)
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(call.roomTitle).font(.headline).lineLimit(1)
+                    Text(call.roomTitle).font(.inter(.headline)).lineLimit(1)
                     if let joined = call.joinedAt {
-                        Text(timerInterval: joined ... Date.distantFuture, countsDown: false).font(.caption).monospacedDigit()
+                        Text(timerInterval: joined ... Date.distantFuture, countsDown: false).font(.inter(.caption)).monospacedDigit()
                             .foregroundStyle(.white.opacity(0.7))
                     } else {
-                        Text("Entrando…").font(.caption).foregroundStyle(.white.opacity(0.7))
+                        Text("Entrando…").font(.inter(.caption)).foregroundStyle(.white.opacity(0.7))
                     }
                 }
                 Spacer()
                 if CallPlan.recording(call.peers) {
-                    Label("Gravando", systemImage: "record.circle").font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    Label("Gravando", systemImage: "record.circle").font(.inter(.caption).weight(.semibold)).foregroundStyle(.red)
                         .accessibilityIdentifier(A11y.Call.recording)
                 } else {
                     Color.clear.frame(width: 24, height: 24)
@@ -35,7 +35,7 @@ struct CallStage: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
             if let error = call.error {
-                Text(error).font(.footnote).foregroundStyle(.white).padding(10)
+                Text(error).font(.inter(.footnote)).foregroundStyle(.white).padding(10)
                     .background(RoundedRectangle(cornerRadius: 10).fill(.red.opacity(0.8)))
             }
             Spacer(minLength: 0)
@@ -67,9 +67,9 @@ struct CallStage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 4) {
-                if peer.muted == true { Image(systemName: "mic.slash.fill").font(.caption2) }
-                if peer.tracks.contains("screen") { Image(systemName: "rectangle.on.rectangle").font(.caption2) }
-                Text(name).font(.caption.weight(.semibold)).lineLimit(1)
+                if peer.muted == true { Image(systemName: "mic.slash.fill").font(.inter(.caption2)) }
+                if peer.tracks.contains("screen") { Image(systemName: "rectangle.on.rectangle").font(.inter(.caption2)) }
+                Text(name).font(.inter(.caption).weight(.semibold)).lineLimit(1)
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Capsule().fill(.black.opacity(0.5)))
@@ -79,7 +79,7 @@ struct CallStage: View {
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(speaking ? Color(hex: 0x009A41) : .clear, lineWidth: 3))
         .overlay(alignment: .topTrailing) {
             if peer.email != call.me, call.volume(of: peer.email) == 0 {
-                Image(systemName: "speaker.slash.fill").font(.caption).padding(8)
+                Image(systemName: "speaker.slash.fill").font(.inter(.caption)).padding(8)
                     .accessibilityLabel("Silenciado pra você").accessibilityIdentifier(A11y.Call.silenced(peer.email))
             }
         }
@@ -126,7 +126,7 @@ struct CallStage: View {
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis").font(.title3)
+                Image(systemName: "ellipsis").font(.inter(.title3))
                     .frame(width: 60, height: 60).background(Circle().fill(.white.opacity(0.15)))
             }
             .accessibilityLabel("Mais opções").accessibilityIdentifier(A11y.Call.more)
@@ -134,7 +134,7 @@ struct CallStage: View {
                 .frame(width: 60, height: 60).background(Circle().fill(.white.opacity(0.15)))
                 .accessibilityLabel("Saída de áudio").accessibilityIdentifier(A11y.Call.output)
             Button { Task { await hub.leave() } } label: {
-                Image(systemName: "phone.down.fill").font(.title3)
+                Image(systemName: "phone.down.fill").font(.inter(.title3))
                     .frame(width: 60, height: 60).background(Circle().fill(Color(hex: 0xDF2225)))
             }
             .accessibilityLabel("Desligar").accessibilityIdentifier(A11y.Call.hangUp)
@@ -144,7 +144,7 @@ struct CallStage: View {
 
     private func round(_ icon: String, on: Bool, label: LocalizedStringKey, id: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.title3)
+            Image(systemName: icon).font(.inter(.title3))
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(on ? .white.opacity(0.15) : .white))
                 .foregroundStyle(on ? .white : .black)
@@ -193,10 +193,10 @@ struct CallStrip: View {
     var body: some View {
         Button { hub.showStage = true } label: {
             HStack(spacing: 8) {
-                Image(systemName: "phone.fill").font(.caption)
-                Text("Na call · \(call.roomTitle)").font(.footnote.weight(.semibold)).lineLimit(1)
+                Image(systemName: "phone.fill").font(.inter(.caption))
+                Text("Na call · \(call.roomTitle)").font(.inter(.footnote).weight(.semibold)).lineLimit(1)
                 if let joined = call.joinedAt {
-                    Text(timerInterval: joined ... Date.distantFuture, countsDown: false).font(.footnote).monospacedDigit()
+                    Text(timerInterval: joined ... Date.distantFuture, countsDown: false).font(.inter(.footnote)).monospacedDigit()
                 }
             }
             .foregroundStyle(.white)
@@ -215,16 +215,16 @@ struct RingCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(ring.name).font(.title3.weight(.semibold))
-            Text("está ligando…").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            Text(ring.name).font(.inter(.title3).weight(.semibold))
+            Text("está ligando…").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             HStack(spacing: 40) {
                 Button(action: decline) {
-                    Image(systemName: "phone.down.fill").font(.title3).foregroundStyle(.white)
+                    Image(systemName: "phone.down.fill").font(.inter(.title3)).foregroundStyle(.white)
                         .frame(width: 60, height: 60).background(Circle().fill(Color(hex: 0xDF2225)))
                 }
                 .accessibilityLabel("Recusar").accessibilityIdentifier(A11y.Call.decline)
                 Button(action: answer) {
-                    Image(systemName: "phone.fill").font(.title3).foregroundStyle(.white)
+                    Image(systemName: "phone.fill").font(.inter(.title3)).foregroundStyle(.white)
                         .frame(width: 60, height: 60).background(Circle().fill(Color(hex: 0x009A41)))
                 }
                 .accessibilityLabel("Atender").accessibilityIdentifier(A11y.Call.answer)

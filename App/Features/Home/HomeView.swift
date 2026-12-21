@@ -17,9 +17,12 @@ struct HomeView: View {
     /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
     @State private var archiving: Book?
     @FocusState private var searching: Bool
+    /// The Threads tab's pill (web HomePanel `threadsPill`, not kept: it opens on Pra você).
+    @State private var threadsPill: InboxPill = .all
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
     @State private var recent: [RecentPlaces.Place] = []
+    @State private var deleting: Book?
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -83,7 +86,7 @@ struct HomeView: View {
                     .tag(HomeTab.forYou)
                     .badge(model.tabCounts.threads)
                 you
-                    .tabItem { Label("Você", systemImage: "person.crop.circle") }
+                    .tabItem { Label("Você", image: "Icon-user-01") }
                     .tag(HomeTab.you)
             }
             // The tab bar in the accent; what's inside keeps the app's tint.
@@ -161,6 +164,20 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.confirmLeave)
         } message: { book in
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
+        }
+        // "Apagar sala" (web AppNavigationDialogs, home/copy.ts deleteTitle / deleteHelp / deleteAction).
+        .confirmationDialog(Text("Apagar “\(deleting?.title ?? "")” pra todos?"),
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { book in
+            Button("Apagar sala", role: .destructive) { Task { await model.delete(book) } }
+                .accessibilityIdentifier(A11y.Home.confirmDelete)
+        } message: { _ in
+            Text("Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.")
+        }
+        .alert("Não deu pra apagar a sala", isPresented: Binding(get: { model.deleteError != nil }, set: { if !$0 { model.deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.deleteError ?? "").accessibilityIdentifier(A11y.Home.deleteError)
         }
         .task {
             // A device that left the app on Pra você comes back to it, with its list.
@@ -247,12 +264,15 @@ struct HomeView: View {
     /// Conversas: the list under its header.
     private var chats: some View {
         Group {
-            if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
-                OnboardingView(model: model) { id in open(RoomLink(roomID: id, thread: RoomModel.main)) }
+            // onboarding.welcome-chat: a new person (no room yet, the first run not done) gets the welcome
+            // conversation; once it opened it stays until it lands in a room (WelcomeSession.inProgress).
+            if model.state == .ready, !Onboarding.done, let email = model.me?.email,
+               model.me?.books.isEmpty == true || WelcomeSession.inProgress(email) {
+                WelcomeChatView(model: model, session: WelcomeSession.of(email, api: model.api)) { id in open(RoomLink(roomID: id, thread: RoomModel.main)) }
             } else {
                 VStack(spacing: 0) {
                     header
-                    content
+                    content.tourTarget("rooms")
                 }
                 // "<Nome> excluída · Desfazer" sits at the foot, and the floating + rises above it while it shows.
                 .overlay(alignment: .bottomTrailing) {
@@ -261,6 +281,8 @@ struct HomeView: View {
                         if let gone = model.deletedFolder { FolderDeletedToast(deleted: gone, model: model) }
                     }
                 }
+                // onboarding.tour: over the home's own areas (Buscar, the rooms, the +); the rest are passed.
+                .tourOverlay()
             }
         }
         .background(Theme.background)
@@ -274,13 +296,13 @@ struct HomeView: View {
             Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                 .accessibilityIdentifier(A11y.Home.newRoom)
             // "Novo comunicado" (web NewMessage `data-new-broadcast`): one message to many, a thread each.
-            Button { sheet = .newBroadcast(nil) } label: { Label("Novo comunicado", systemImage: "bell") }
+            Button { sheet = .newBroadcast(nil) } label: { Label("Novo comunicado", image: "Icon-bell-01") }
                 .accessibilityIdentifier(A11y.Home.newBroadcast)
             Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
                 .accessibilityIdentifier(A11y.Home.newMessage)
         } label: {
             // deco's purple, not WhatsApp's green.
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
+            DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .semibold))
                 .frame(width: 56, height: 56)
                 .background(Circle().fill(Theme.unread))
                 .foregroundStyle(Theme.background)
@@ -288,6 +310,7 @@ struct HomeView: View {
         }
         .accessibilityLabel("Novo")
         .accessibilityIdentifier(A11y.Home.plus)
+        .tourTarget("new")
         .padding(.trailing, 16).padding(.bottom, 16)
     }
 
@@ -295,11 +318,25 @@ struct HomeView: View {
     private var forYou: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Pra você")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .font(.inter(size: 34, weight: .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
-            InboxList(model: model) { item in
+            // Version B's pills (web HomePanel `threadsPills`, decocms/chat#1564): Pra você and its filters, no DMs
+            // pill (the tab bar's DMs is that list).
+            let counts = model.forYouCounts
+            ListPillsRow(pills: ListPills.threadsTabPills.map { pill in
+                switch pill {
+                case .all, .dms: .init(id: pill, label: "Pra você", a11y: A11y.Inbox.pill(pill.rawValue))
+                case .unread: .init(id: pill, label: "Não lidas", count: counts.unread, a11y: A11y.Inbox.pill(pill.rawValue))
+                case .waiting: .init(id: pill, label: "Esperando você", count: counts.waiting, a11y: A11y.Inbox.pill(pill.rawValue))
+                case .open: .init(id: pill, label: "Abertas", a11y: A11y.Inbox.pill(pill.rawValue))
+                }
+            }, active: threadsPill) { threadsPill = $0 }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier(A11y.Inbox.pills)
+            InboxList(model: model, pill: threadsPill) { item in
                 open(RoomLink(roomID: item.book_id, thread: item.thread))
             } dismiss: { item, seen in
                 Task { await model.dismiss(item, seenID: seen, auth: auth) }
@@ -313,14 +350,14 @@ struct HomeView: View {
     private var you: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Você")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                .font(.inter(size: 34, weight: .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
             if let me = model.me {
                 SettingsView(api: model.api, auth: auth, lock: lock, me: me, inTab: true, places: AnyView(places)) { await model.load() }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -330,7 +367,7 @@ struct HomeView: View {
     /// What the old header's ⋯ and 📖 opened, now on the Você tab (web #1484 moved your account to the foot bar).
     @ViewBuilder private var places: some View {
         Section {
-            Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
+            Button { openInbox(then: true) } label: { Label("Seus agents", image: "Icon-stars-01") }
                 .accessibilityIdentifier(A11y.Home.agents)
             // navigation.guide: the guide is a room of your own the server keeps up to date.
             Button {
@@ -340,7 +377,10 @@ struct HomeView: View {
                 }
             } label: { Label("Guia do deco.chat", systemImage: "book") }
                 .accessibilityIdentifier(A11y.Home.guide)
-            Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
+            // onboarding.tour: "Ver o tour" (web the guide's menu, AppNavigation.svelte), on the home's tab.
+            Button { tab = .chats; Tour.shared.start() } label: { Label { Text("Ver o tour") } icon: { DecoIcon("play", size: IconSize.sm) } }
+                .accessibilityIdentifier(A11y.Home.tour)
+            Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", image: "Icon-archive") }
                 .accessibilityIdentifier(A11y.Home.archived)
             Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
                 .accessibilityIdentifier(A11y.Home.company)
@@ -353,9 +393,9 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
+                DecoIcon("search-md", size: 16).foregroundStyle(Theme.mutedForeground)
                 TextField("Buscar", text: $model.query)
-                    .font(.system(size: 17))
+                    .font(.inter(size: 17))
                     .autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Home.search)
                     .focused($searching)
@@ -375,6 +415,7 @@ struct HomeView: View {
             .padding(.horizontal, 10)
             .frame(height: 38)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+            .tourTarget("search")
             // No title on screen (web: an sr-only h1); VoiceOver still finds the page's heading.
             .background(alignment: .leading) {
                 Text(model.kind == .dms ? "DMs" : "Conversas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)
@@ -394,7 +435,7 @@ struct HomeView: View {
                     if model.kind == .rooms {
                     Button { model.order = model.order == .recent ? .mine : .recent } label: {
                         Label(model.order == .recent ? "Recentes" : "Minha ordem", systemImage: "line.3.horizontal")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.inter(size: 15, weight: .medium))
                             .padding(.horizontal, 14).frame(height: 32)
                             .overlay(Capsule().stroke(Theme.border))
                             .foregroundStyle(Theme.mutedForeground)
@@ -403,7 +444,7 @@ struct HomeView: View {
                     .accessibilityIdentifier(A11y.Home.order)
                     if model.order == .mine {
                         Button(organizing ? "Pronto" : "Organizar") { withAnimation { organizing.toggle() } }
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.inter(size: 15, weight: .semibold))
                             .padding(.horizontal, 6).frame(height: 32)
                             .accessibilityIdentifier(A11y.Home.organize)
                     }
@@ -425,44 +466,31 @@ struct HomeView: View {
         .padding(.bottom, 8)
     }
 
-    /// A filter chip: on, the accent's tint behind the accent; off, muted.
+    /// A filter chip (FilterChip, the DS's; the same pill as a list's pills).
     private func chip(_ label: Text, count: Int?, on: Bool, select: @escaping () -> Void) -> some View {
-        Button(action: select) {
-            HStack(spacing: 5) {
-                label
-                if let count { Text("\(count)").monospacedDigit() }
-            }
-            .font(.system(size: 15, weight: on ? .semibold : .medium))
-            .padding(.horizontal, 14).frame(height: 32)
-            .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
-            .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        FilterChip(label: label, count: count, on: on, select: select)
     }
 
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().frame(maxHeight: .infinity).accessibilityIdentifier(A11y.Home.loading)
+            ListSkeleton().accessibilityIdentifier(A11y.Home.loading)
         case let .failed(message):
-            ContentUnavailableView {
-                Label("Não deu pra carregar suas salas", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
+            EmptyState(title: Text("Não deu pra carregar suas salas"), description: Text(message),
+                       icon: "wifi.exclamationmark", tone: .error) {
                 Button("Tentar de novo") { Task { await model.load() } }
             }
+            .frame(maxHeight: .infinity)
             .accessibilityIdentifier(A11y.Home.error)
         case .ready:
             list
         }
     }
 
-    /// What waits on you outside a thread: your agent's asks, message requests and invites. Over both lists.
+    /// What waits on you outside a thread: your agent's state, message requests and invites. Over both lists.
     @ViewBuilder private var waiting: some View {
-        if !model.agentAsks.isEmpty || model.agentConnected == false {
-            UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
+        if model.agentConnected == false {
+            UserCenterBox(model: model)
                 .listRowBackground(Theme.background).listRowSeparator(.hidden)
         }
         // Invites, message requests and company rooms as one-line cards (dms.requests, auth.invite-accept, web #1484).
@@ -480,9 +508,9 @@ struct HomeView: View {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
                 NavigationLink(value: HomeScreen.archived) {
                     HStack(spacing: 12) {
-                        Image(systemName: "archivebox").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground)
+                        DecoIcon("archive", size: IconSize.md).foregroundStyle(Theme.mutedForeground)
                             .frame(width: 56)
-                        Text("Arquivadas").font(.body.weight(.semibold)).foregroundStyle(Theme.foreground)
+                        Text("Arquivadas").font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.foreground)
                     }
                 }
                 .hidesLinkIndicator()
@@ -500,9 +528,9 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     Avatar(email: sent.email, name: sent.email, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(sent.email).font(.body).lineLimit(1)
+                        Text(sent.email).font(.inter(.body)).lineLimit(1)
                         Text(sent.declined == true ? LocalizedStringKey("recusou") : LocalizedStringKey("esperando resposta"))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -524,7 +552,7 @@ struct HomeView: View {
                 Text(!model.query.isEmpty ? String(localized: "Nenhuma conversa com “\(model.query)”.")
                      : model.kind == .dms && model.conversations.isEmpty ? String(localized: "Nenhuma DM ainda.")
                      : String(localized: "Tudo lido."))
-                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .refreshable { await model.load() }
@@ -538,12 +566,12 @@ struct HomeView: View {
         return Section("Link") {
             Button { open(link) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "link").font(.system(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
+                    DecoIcon("link-01", size: 20).font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.body)
+                        Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.inter(.body))
                             .foregroundStyle(Theme.foreground).lineLimit(1)
                         Text(book != nil ? String(localized: "Abrir este link") : model.query.trimmingCharacters(in: .whitespacesAndNewlines))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1).truncationMode(.middle)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1).truncationMode(.middle)
                     }
                 }
             }
@@ -563,9 +591,9 @@ struct HomeView: View {
                     : place.title.isEmpty ? String(localized: "Thread") : place.title
                 Button { openPlace(place) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: title).font(.body).foregroundStyle(Theme.foreground).lineLimit(1)
+                        Text(verbatim: title).font(.inter(.body)).foregroundStyle(Theme.foreground).lineLimit(1)
                         if !detail.isEmpty {
-                            Text(verbatim: detail).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                            Text(verbatim: detail).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                     }
                 }
@@ -597,7 +625,7 @@ struct HomeView: View {
         .listRowSeparatorTint(Theme.border)
         .swipeActions(edge: .leading) {
             if model.roomUnread(book) {
-                Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
+                Button { Task { await model.markRead(book) } } label: { Label("Lida", image: "Icon-check") }
                     .tint(Color(hex: 0x216BF2))
             }
         }
@@ -607,6 +635,7 @@ struct HomeView: View {
     /// navigation.reorder + navigation.folders: rooms and folders in your
     /// order (drag a row while organizing, or "Mover para pasta" / "Reordenar"). DMs and groups are the DMs tab.
     @ViewBuilder private var rail: some View {
+        favorites
         ForEach(Rail.entries(model.me)) { entry in
             switch entry {
             case let .room(book):
@@ -638,8 +667,8 @@ struct HomeView: View {
                         .accessibilityValue(open ? "aberta" : "fechada")
                         if !organizing {
                             Menu { folderMenu(folder, rooms) } label: {
-                                Image(systemName: "ellipsis").rotationEffect(.degrees(90))
-                                    .font(.body.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
+                                DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
+                                    .font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
                                     .frame(width: 36, height: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
@@ -665,10 +694,34 @@ struct HomeView: View {
         } : nil)
     }
 
+    /// navigation.favorites (web PinnedRooms.svelte): the starred rooms on top of your rail, in the order of their
+    /// stars, in a folder behind a star that opens and closes and stays so on this device. No star, no folder.
+    @ViewBuilder private var favorites: some View {
+        let rooms = Rail.favorites(model.me)
+        if !rooms.isEmpty {
+            let open = model.favoritesOpen
+            Button { withAnimation(.snappy) { model.favoritesOpen.toggle() } } label: {
+                FolderRow(folder: Me.Folder(id: "favorites", name: String(localized: "Favoritos"), tint: nil),
+                          rooms: rooms, open: open, model: model, glyph: "star")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Salas fixadas"))
+            .accessibilityIdentifier(A11y.Home.favorites)
+            .accessibilityValue(open ? "aberta" : "fechada")
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 8))
+            .listRowBackground(Theme.background)
+            .listRowSeparator(.hidden)
+            .moveDisabled(true)
+            if open {
+                ForEach(rooms) { book in roomLink(book, inFolder: true).moveDisabled(true) }
+            }
+        }
+    }
+
     /// The folder's menu (⋮ or a long press; mock pastas-mobile 1): Renomear first, Cor, Marcar como lida, Reordenar
     /// and, apart and in red, Excluir pasta.
     @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {
-        Button { model.finishNewFolder(""); renaming = folder.id } label: { Label("Renomear pasta", systemImage: "pencil") }
+        Button { model.finishNewFolder(""); renaming = folder.id } label: { Label("Renomear pasta", image: "Icon-pencil-01") }
             .accessibilityIdentifier(A11y.Home.folderRename)
         // "Cor da pasta ›" (web FolderMenu): no colour and the six, the current one checked; a tap applies it.
         Picker(selection: Binding(get: { folder.tint }, set: { model.setFolderTint(folder.id, $0) })) {
@@ -678,17 +731,17 @@ struct HomeView: View {
                 Label { Text(tint.label) } icon: { Image(uiImage: FolderTile.dot(tint)) }
                     .tag(String?.some(tint.rawValue))
             }
-        } label: { Label("Cor da pasta", systemImage: "paintpalette") }
+        } label: { Label("Cor da pasta", image: "Icon-palette") }
         .pickerStyle(.menu)
         .accessibilityIdentifier(A11y.Home.folderSettings)
         if rooms.contains(where: model.roomUnread) {
-            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
                 .accessibilityIdentifier(A11y.Home.folderRead)
         }
         reorder(folder.id)
         Divider()
         Button(role: .destructive) { withAnimation(.snappy) { model.deleteFolder(folder.id) } } label: {
-            Label("Excluir pasta", systemImage: "trash")
+            Label("Excluir pasta", image: "Icon-trash-01")
         }
         .accessibilityIdentifier(A11y.Home.folderDelete)
     }
@@ -727,14 +780,22 @@ struct HomeView: View {
         }
         if showsRail, !book.isConversation { reorder(book.id) }
         if model.roomUnread(book) {
-            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
         }
+        // web RoomMenu: the star of the room's top bar, on every room that is not a DM.
+        if !book.isConversation {
+            let on = book.isFavorite
+            Button { Task { await model.favorite(book, !on) } } label: {
+                Label(on ? "Tirar dos favoritos" : "Favoritar sala", systemImage: on ? "star.slash" : "star")
+            }
+            .accessibilityIdentifier(A11y.Home.favorite)
+        }
         Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
-            Label("Copiar link", systemImage: "link")
+            Label("Copiar link", image: "Icon-link-01")
         }
         if !book.isConversation {
-            Button { sheet = .edit(book) } label: { Label("Editar sala…", systemImage: "pencil") }
+            Button { sheet = .edit(book) } label: { Label("Editar sala…", image: "Icon-pencil-01") }
                 .accessibilityIdentifier(A11y.Home.edit)
         }
         // web RoomMenu: "Novo comunicado" with this room's members, in any room that is not a DM, a smart Inbox or a
@@ -743,14 +804,18 @@ struct HomeView: View {
             Button {
                 let name = book.title.trimmingCharacters(in: .whitespaces)
                 sheet = .newBroadcast(.init(id: book.id, title: name.isEmpty ? book.id : name))
-            } label: { Label("Comunicado para a sala", systemImage: "bell") }
+            } label: { Label("Comunicado para a sala", image: "Icon-bell-01") }
                 .accessibilityIdentifier(A11y.Home.roomBroadcast)
         }
-        Button { archiving = book } label: { Label("Arquivar", systemImage: "archivebox") }
+        Button { archiving = book } label: { Label("Arquivar", image: "Icon-archive") }
             .accessibilityIdentifier(A11y.Home.archive)
         if !book.isDM, !book.isChatChannel {
-            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
+            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", image: "Icon-log-out-01") }
                 .accessibilityIdentifier(A11y.Home.leave)
+        }
+        if book.deletable(by: model.me?.email) {
+            Button(role: .destructive) { deleting = book } label: { Label("Apagar sala", image: "Icon-trash-01") }
+                .accessibilityIdentifier(A11y.Home.delete)
         }
     }
 }

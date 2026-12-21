@@ -21,7 +21,7 @@ struct ChoicesView: View {
                     if message.isPermissionAsk { Task { await model.answerNow(option, to: message) } } else { model.pick(option, on: message) }
                 } label: {
                     HStack {
-                        Text(option).font(.subheadline.weight(.medium))
+                        Text(option).font(.inter(.subheadline).weight(.medium))
                         Spacer()
                         if picked.contains(option) { Image(systemName: "checkmark") }
                     }
@@ -35,15 +35,15 @@ struct ChoicesView: View {
             }
             if canAnswer, !message.isPermissionAsk {
                 Button("Outro…") { model.replyingTo = message; model.draft = "" }
-                    .font(.caption).accessibilityIdentifier(A11y.Interactive.other(message.id))
+                    .font(.inter(.caption)).accessibilityIdentifier(A11y.Interactive.other(message.id))
             }
             if answer != nil, !picked.isEmpty, !choices.options.contains(where: picked.contains) {
-                Text("Outro").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Outro").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             if choices.closed == .terminal {
-                Text("foi pro terminal").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("foi pro terminal").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if !canAnswer, answer == nil {
-                Text("esperando \(model.displayName(message.author))").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("esperando \(model.displayName(message.author))").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
     }
@@ -53,45 +53,86 @@ struct ChoicesView: View {
 struct PollView: View {
     let poll: Poll
     let model: RoomModel
+    /// "Encerrar a votação?" is up (web PollView.svelte asks before poll.close).
+    @State private var closing = false
 
     var body: some View {
         let total = max(1, poll.votes.map(\.count).reduce(0, +))
         VStack(alignment: .leading, spacing: 8) {
-            Label(poll.question, systemImage: "chart.bar.xaxis").font(.subheadline.weight(.semibold))
+            Label(poll.question, image: "Icon-bar-chart-square-02").font(.inter(.subheadline).weight(.semibold))
             ForEach(Array(poll.options.enumerated()), id: \.offset) { i, option in
                 let voters = poll.votes.indices.contains(i) ? poll.votes[i] : []
                 let mine = model.me.map(voters.contains) ?? false
-                Button { Task { await model.vote(poll, option: i) } } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: mine ? (poll.multi ? "checkmark.square.fill" : "largecircle.fill.circle")
-                                : (poll.multi ? "square" : "circle"))
-                            Text(option)
-                            Spacer()
-                            Text("\(voters.count)").monospacedDigit()
+                HStack(alignment: .top, spacing: Spacing.md) {
+                    Button { Task { await model.vote(poll, option: i) } } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                if poll.multi { CheckboxMark(checked: mine) } else { RadioMark(checked: mine) }
+                                Text(option)
+                                Spacer()
+                                Text("\(voters.count)").monospacedDigit()
+                            }
+                            ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
                         }
-                        ProgressView(value: Double(voters.count), total: Double(total)).tint(Theme.special)
-                        if !voters.isEmpty {
-                            Text(voters.map(model.displayName).joined(separator: ", ")).font(.caption2)
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
+                        // The whole option takes the tap, the gap before the count too (a plain button only hits its ink).
+                        .contentShape(Rectangle())
                     }
-                    // The whole option takes the tap, the gap before the count too (a plain button only hits its ink).
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .disabled(poll.closed)
+                    .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
+                    if !voters.isEmpty { PollVoters(option: option, voters: voters, model: model, id: A11y.Interactive.voters(poll.id, i)) }
                 }
-                .buttonStyle(.plain)
-                .disabled(poll.closed)
-                .accessibilityIdentifier(A11y.Interactive.vote(poll.id, i))
             }
             if poll.closed {
-                Text("Votação encerrada").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Votação encerrada").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if poll.author == model.me || poll.author == "ai" {
-                Button("Encerrar votação") { Task { await model.closePoll(poll) } }.font(.caption)
+                Button("Encerrar votação") { closing = true }.font(.inter(.caption))
                     .accessibilityIdentifier(A11y.Interactive.closePoll(poll.id))
+                    .alert("Encerrar a votação?", isPresented: $closing) {
+                        Button("Cancelar", role: .cancel) {}
+                        Button("Confirmar") { Task { await model.closePoll(poll) } }
+                            .accessibilityIdentifier(A11y.Interactive.confirmClosePoll)
+                    }
             }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+    }
+}
+
+/// Who voted for an option (web PollView.svelte): up to three faces and "+n"; a tap opens the hover card with the option,
+/// its count and every voter.
+private struct PollVoters: View {
+    let option: String
+    let voters: [String]
+    let model: RoomModel
+    let id: String
+
+    var body: some View {
+        HoverCard(label: Text("Quem votou em \(option)")) {
+            HStack(spacing: -4) {
+                ForEach(voters.prefix(3), id: \.self) { email in
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 18)
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
+                }
+                if voters.count > 3 {
+                    Text(verbatim: "+\(voters.count - 3)").font(.inter(size: 9, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(width: 18, height: 18).background(Circle().fill(Theme.muted))
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 1.5))
+                }
+            }
+            .padding(.top, 2)
+        } content: {
+            Text(verbatim: "\(option) · \(voters.count)").font(.inter(size: 14, weight: .medium)).padding(.bottom, Spacing.xs)
+            ForEach(voters, id: \.self) { email in
+                HStack(spacing: Spacing.md) {
+                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 24)
+                    Text(model.displayName(email))
+                }
+            }
+        }
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -102,6 +143,9 @@ struct CardView: View {
     let model: RoomModel
     let api: ChatAPI
     @State private var fileState: [String: Any] = [:]
+    /// The card's own state (setState buttons): per viewer, in memory, never posted (web CardView `local`).
+    @State private var local: [String: Any] = [:]
+    @Environment(\.openURL) private var openURL
     @State private var fileLine: String?
     @State private var expanded: String?
 
@@ -111,13 +155,11 @@ struct CardView: View {
         if let spec {
             VStack(alignment: .leading, spacing: 8) {
                 element(spec.root, spec)
-                if let fileLine { Text(fileLine).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
             }
-            // Web CardView: up to 576 wide, radius 16, 16 inside, a hairline edge.
-            .padding(16)
-            .frame(maxWidth: 576, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card).shadow(color: .black.opacity(0.05), radius: 1, y: 1))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+            // Web CardView: up to 576 wide, the web's Card (radius 16, shadow-edge), 16 inside.
+            .frame(maxWidth: 576 - 32, alignment: .leading)
+            .decoCard(.tile)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Interactive.card(message.id))
             .task { await loadFile(spec) }
@@ -130,7 +172,7 @@ struct CardView: View {
     private struct Expanded: Identifiable { let id: String }
 
     private func value(_ raw: Any?, _ spec: CardSpec) -> Any? {
-        spec.resolve(raw, state: fileState)
+        spec.resolve(raw, state: fileState.merging(local) { _, new in new })
     }
 
     private func text(_ raw: Any?, _ spec: CardSpec) -> String {
@@ -152,40 +194,40 @@ struct CardView: View {
         switch node.type {
         case "Card":
             return AnyView(VStack(alignment: .leading, spacing: 8) {
-                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.headline) }
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.inter(.headline)) }
                 if !text(props["subtitle"], spec).isEmpty {
-                    Text(text(props["subtitle"], spec)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text(text(props["subtitle"], spec)).font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
                 ForEach(children.indices, id: \.self) { children[$0] }
             })
         case "Section":
             return AnyView(VStack(alignment: .leading, spacing: 6) {
-                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.subheadline.weight(.semibold)) }
+                if !text(props["title"], spec).isEmpty { Text(text(props["title"], spec)).font(.inter(.subheadline).weight(.semibold)) }
                 ForEach(children.indices, id: \.self) { children[$0] }
             })
         case "Text":
             let style = props["style"] as? String
             return AnyView(Text(MarkdownBlock.inline(text(props["content"], spec)))
-                .font(style == "code" ? .system(.footnote, design: .monospaced) : style == "bold" ? .body.weight(.semibold) : .body)
+                .font(style == "code" ? .inter(.footnote, design: .monospaced) : style == "bold" ? .inter(.body).weight(.semibold) : .inter(.body))
                 .foregroundStyle(style == "muted" ? Theme.mutedForeground : Theme.foreground))
         case "Fields":
             return AnyView(LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
                                      alignment: .leading, spacing: 8) { ForEach(children.indices, id: \.self) { children[$0] } })
         case "Field", "Stat":
             return AnyView(VStack(alignment: .leading, spacing: 2) {
-                Text(text(props["label"], spec)).font(.caption).foregroundStyle(Theme.mutedForeground)
-                Text(text(props["value"], spec)).font(.headline).monospacedDigit()
-                if !text(props["delta"], spec).isEmpty { Text(text(props["delta"], spec)).font(.caption2) }
+                Text(text(props["label"], spec)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                Text(text(props["value"], spec)).font(.inter(.headline)).monospacedDigit()
+                if !text(props["delta"], spec).isEmpty { Text(text(props["delta"], spec)).font(.inter(.caption2)) }
             })
         case "Table":
             let headers = (value(props["headers"], spec) as? [Any] ?? []).map { "\($0)" }
             let rows = (value(props["rows"], spec) as? [[Any]] ?? []).prefix(50).map { $0.map { "\($0)" } }
             return AnyView(ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                    GridRow { ForEach(headers, id: \.self) { Text($0).font(.caption.weight(.semibold)) } }
-                    Divider()
+                    GridRow { ForEach(headers, id: \.self) { Text($0).font(.inter(.caption).weight(.semibold)) } }
+                    Separator()
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.caption) } }
+                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text($0.element).font(.inter(.caption)) } }
                     }
                 }
             })
@@ -194,7 +236,7 @@ struct CardView: View {
                 .onTapGesture { expanded = id }
                 .accessibilityIdentifier(A11y.Interactive.chart(message.id)))
         case "Divider":
-            return AnyView(Divider())
+            return AnyView(Separator())
         case "Image":
             return AnyView(FileChip(file: Message.File(id: (text(props["url"], spec) as NSString).lastPathComponent,
                                                       name: text(props["alt"], spec), type: "image/png"), room: model.book.id) {})
@@ -202,19 +244,42 @@ struct CardView: View {
             return AnyView(HStack { ForEach(children.indices, id: \.self) { children[$0] } })
         case "Button":
             let action = props["action"] as? [String: Any]
+            let tone: DecoButtonStyle.Variant = props["style"] as? String == "danger" ? .destructive
+                : props["style"] as? String == "primary" ? .primary : .outline
+            // A button with an action that is not a reply (a webhook's setState, an agent's callTool): web CardView
+            // `run` — setState changes the card's own state here; callTool does not run in the app.
+            if let action, action["reply"] == nil {
+                let label = text(props["label"], spec)
+                return AnyView(Button {
+                    if let changes = action["setState"] as? [String: Any] {
+                        for (bind, value) in changes { local = CardSpec.setting(local, bind, value) }
+                    }
+                } label: { Text(label).multilineTextAlignment(.leading) }
+                    .buttonStyle(.deco(tone)).controlSize(.small)
+                    .disabled(action["callTool"] != nil)
+                    .accessibilityIdentifier(A11y.Interactive.button(message.id, label)))
+            }
             let answer = (action?["reply"] as? String) ?? (props["value"] as? String) ?? text(props["label"], spec)
             let off = action?["callTool"] != nil || action?["setState"] != nil
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
-                .buttonStyle(.borderedProminent)
-                .tint(props["style"] as? String == "danger" ? Theme.destructive : Theme.primary)
-                .foregroundStyle(props["style"] as? String == "danger" ? .white : Theme.primaryForeground)
+                .buttonStyle(.deco(props["style"] as? String == "danger" ? .destructive : .primary))
                 .controlSize(.small)
                 .disabled(off || !model.canAnswer(message))
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
         case "LinkButton":
+            // web CardView: the same DS pill as the card's buttons (outline, primary with style "primary"), → for a link
+            // inside the room (#m, #e), ↗ for a page outside; a long label wraps.
             let url = text(props["url"], spec)
-            return AnyView(Link(text(props["label"], spec), destination: Self.link(url, room: model.book.id))
-                .font(.subheadline.weight(.medium)))
+            let label = text(props["label"], spec)
+            return AnyView(Button { openURL(Self.link(url, room: model.book.id)) } label: {
+                HStack(spacing: 6) {
+                    Text(label).multilineTextAlignment(.leading)
+                    DecoIcon(url.hasPrefix("#") ? "arrow-right" : "link-external-01", size: 14)
+                }
+            }
+            .buttonStyle(.deco(props["style"] as? String == "primary" ? .primary : .outline)).controlSize(.small)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityIdentifier(A11y.Interactive.link(message.id, label)))
         case "List":
             return AnyView(VStack(alignment: .leading) { ForEach(children.indices, id: \.self) { children[$0] } })
         default:
@@ -316,6 +381,18 @@ struct CardSpec {
         return CardSpec(root: root, elements: elements, state: object["state"] as? [String: Any] ?? [:])
     }
 
+    /// `state` with `value` at the JSON pointer `bind` ("/a/b"), its dictionaries made on the way (web setPtr).
+    static func setting(_ state: [String: Any], _ bind: String, _ value: Any) -> [String: Any] {
+        let keys = bind.split(separator: "/").map(String.init)
+        func set(_ node: [String: Any], _ rest: ArraySlice<String>) -> [String: Any] {
+            guard let key = rest.first else { return node }
+            var node = node
+            node[key] = rest.count == 1 ? value : set(node[key] as? [String: Any] ?? [:], rest.dropFirst())
+            return node
+        }
+        return keys.isEmpty ? state : set(state, keys[...])
+    }
+
     /// `{"$state": "/ptr"}` and `${/ptr}` templates, against the card's state
     /// merged with the bound file's.
     func resolve(_ raw: Any?, state extra: [String: Any]) -> Any? {
@@ -370,11 +447,11 @@ struct SeenFaces: View {
                 }
             }
             if faces.count > 3 {
-                Text(verbatim: "+\(faces.count - 3)").font(.caption2.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: "+\(faces.count - 3)").font(.inter(.caption2).weight(.medium)).foregroundStyle(Theme.mutedForeground)
             }
             // web MessageFooter `check`: after the faces, ✓✓ once someone read it, ✓ when it only got there.
             if !readers.isEmpty {
-                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.inter(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
                     .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
                     .background(Capsule().fill(Theme.muted))
             }
@@ -413,7 +490,7 @@ struct MessageFooter: View {
                     Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
                 } else if ack.status == "doing", model.isFresh(ack) {
                     HStack(spacing: 4) {
-                        ProgressView().controlSize(.mini)
+                        Spinner().controlSize(.mini)
                         Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
                     }
                 }
@@ -421,7 +498,7 @@ struct MessageFooter: View {
                 // (web model.ts messageFooters `passed`, Valls: no "✓ claude-2 did it" line).
             }
         }
-        .font(.caption2)
+        .font(.inter(.caption2))
         .foregroundStyle(Theme.mutedForeground)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(A11y.Interactive.footer(message.id))
@@ -482,10 +559,10 @@ struct HistorySheet: View {
         NavigationStack {
             List(Array(versions.enumerated()), id: \.offset) { _, version in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(version.kind == "delete" ? "Apagada" : "Editada").font(.caption.weight(.semibold))
+                    Text(version.kind == "delete" ? "Apagada" : "Editada").font(.inter(.caption).weight(.semibold))
                     Text(version.text.isEmpty ? "—" : version.text)
                     Text("\(model.displayName(version.by)) · \(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             .navigationTitle("Histórico da mensagem").navigationBarTitleDisplayMode(.inline)
@@ -555,16 +632,25 @@ struct MentionSuggestions: View {
                     .compactMap { i, bot in MentionRank.rank(String(q), handle: bot.handle, names: [bot.name], email: bot.email).map { ($0, i, bot) } }
                     .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
                 : []
+            // Every agent by its full form, yours first; found by the person's handle and name and by the agent's name.
+            let agents = token.hasPrefix("@")
+                ? (model.mentionRoster?.agents(me: model.me, handles: model.handles) ?? []).enumerated()
+                    .compactMap { i, agent in
+                        MentionRank.rank(String(q), handle: agent.handle, names: [model.displayName(agent.email), agent.name],
+                                         email: agent.email).map { ($0, i, agent) }
+                    }
+                    .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+                : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             let suggestsChat = token.hasPrefix("@") && !q.isEmpty && OfficialChat.name.hasPrefix(String(q))
-            if suggestsChat || !people.isEmpty || !bots.isEmpty || !threads.isEmpty {
+            if suggestsChat || !people.isEmpty || !agents.isEmpty || !bots.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if suggestsChat {
                             Button { insert("@chat ") } label: {
                                 HStack(spacing: 6) {
                                     OfficialChatFace(size: 22)
-                                    Text("@chat").font(.caption.weight(.medium)).foregroundStyle(Theme.special)
+                                    Text("@chat").font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.special)
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -576,7 +662,7 @@ struct MentionSuggestions: View {
                             Button { insert("@\(handle(of: email)) ") } label: {
                                 HStack(spacing: 6) {
                                     Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 22)
-                                    Text(model.displayName(email)).font(.caption.weight(.medium))
+                                    Text(model.displayName(email)).font(.inter(.caption).weight(.medium))
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -584,11 +670,28 @@ struct MentionSuggestions: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Interactive.mention(email))
                         }
+                        ForEach(agents.prefix(8), id: \.handle) { agent in
+                            Button { insert("@\(agent.handle) ") } label: {
+                                HStack(spacing: 6) {
+                                    Text("✻").foregroundStyle(Theme.agentName(nil))
+                                    Text("@\(agent.handle)").font(.inter(.caption).weight(.medium))
+                                    Text(agent.mine
+                                         ? (agent.sandbox ? String(localized: "seu agent no sandbox") : String(localized: "seu agent nesta sala"))
+                                         : "\(model.displayName(agent.email)) · \(agent.name)")
+                                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention("agent:\(agent.handle)"))
+                        }
                         ForEach(bots.prefix(8), id: \.handle) { bot in
                             Button { insert("@\(bot.handle) ") } label: {
                                 HStack(spacing: 6) {
-                                    Text(bot.name).font(.caption.weight(.medium))
-                                    Text("@\(bot.handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    HookFace(path: Self.botPicture(bot.email, room: model.book.id), size: 22)
+                                    Text(bot.name).font(.inter(.caption).weight(.medium))
+                                    Text("@\(bot.handle)").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Capsule().fill(Theme.muted))
@@ -598,7 +701,7 @@ struct MentionSuggestions: View {
                         }
                         ForEach(threads.prefix(8)) { epic in
                             Button { insert("https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id) ") } label: {
-                                Text("# \(epic.title)").font(.caption.weight(.medium)).lineLimit(1)
+                                Text("# \(epic.title)").font(.inter(.caption).weight(.medium)).lineLimit(1)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .background(Capsule().fill(Theme.muted))
                             }
@@ -609,6 +712,12 @@ struct MentionSuggestions: View {
                 }
             }
         }
+    }
+
+    /// A channel bot's picture (web shared/avatar.ts botAvatarUrl), from its `bot-<id>@channel.invalid`.
+    static func botPicture(_ email: String, room: String) -> String? {
+        guard let match = email.wholeMatch(of: /bot-([0-9a-f]{16})@channel\.invalid/) else { return nil }
+        return "/api/books/\(room)/bot-avatar/\(match.1)"
     }
 
     /// The word being typed, when it starts with @ or #.

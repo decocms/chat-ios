@@ -8,6 +8,8 @@ struct FolderRow: View {
     let rooms: [Book]
     let open: Bool
     let model: HomeModel
+    /// Favoritos draws the same row behind a star (web PinnedRooms.svelte).
+    var glyph = "folder"
 
     var body: some View {
         let waits = rooms.reduce(0) { $0 + (model.me?.unreadForYou(in: $1.id) ?? 0) }
@@ -20,11 +22,11 @@ struct FolderRow: View {
         let color = Tint.color(folder.tint) ?? Theme.mutedForeground
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.18))
-                .overlay { Image(systemName: open ? "folder" : "folder.fill").font(.title3).foregroundStyle(color) }
+                .overlay { Image(systemName: open ? glyph : "\(glyph).fill").font(.inter(.title3)).foregroundStyle(color) }
                 .frame(width: 48, height: 48)
                 .overlay(alignment: .topTrailing) {
                     if waits > 0, !open {
-                        Text(verbatim: "\(waits)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                        Text(verbatim: "\(waits)").font(.inter(.caption2).weight(.bold)).monospacedDigit().foregroundStyle(.white)
                             .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
                             .background(Capsule().fill(Theme.destructive))
                             .overlay(Capsule().stroke(Theme.background, lineWidth: 2))
@@ -33,20 +35,20 @@ struct FolderRow: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(folder.name?.isEmpty == false ? folder.name! : String(localized: "Pasta"))
-                    .font(.body.weight(!open && hasNews ? .semibold : .regular))
+                    .font(.inter(.body).weight(!open && hasNews ? .semibold : .regular))
                     .foregroundStyle(Theme.foreground).lineLimit(1)
-                Text(verbatim: Self.roomsLabel(rooms.count)).accessibilityIdentifier(A11y.Home.folderCount(folder.id)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: Self.roomsLabel(rooms.count)).accessibilityIdentifier(A11y.Home.folderCount(folder.id)).font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             }
             Spacer(minLength: 6)
             if open {
                 EmptyView()
             } else if unread > 0 {
                 Text(verbatim: unread > 99 ? "99+" : "\(unread)")
-                    .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.background)
+                    .font(.inter(.footnote).weight(.semibold)).monospacedDigit().foregroundStyle(Theme.background)
                     .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                     .background(Capsule().fill(Theme.unread))
             }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+            DecoIcon("chevron-right", size: 16).font(.inter(.footnote).weight(.semibold))
                 .foregroundStyle(Theme.mutedForeground)
                 .rotationEffect(.degrees(open ? 90 : 0))
         }
@@ -68,7 +70,7 @@ struct FolderTile: View {
     var body: some View {
         let color = Tint.color(tint) ?? Theme.mutedForeground
         RoundedRectangle(cornerRadius: size / 4).fill(color.opacity(0.18))
-            .overlay { Image(systemName: "folder").font(.system(size: size * 0.42)).foregroundStyle(color) }
+            .overlay { DecoIcon("folder", size: size * 0.42).foregroundStyle(color) }
             .frame(width: size, height: size)
     }
 
@@ -112,19 +114,18 @@ struct FolderNameRow: View {
                     .submitLabel(.done)
                     .onSubmit { done(name) }
                     .textInputAutocapitalization(.sentences)
-                    .padding(.horizontal, 12).frame(height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.foreground.opacity(0.85), lineWidth: 2))
+                    .decoInput()
                     .accessibilityIdentifier(A11y.Home.folderName)
                     .onChange(of: name) { _, now in if now.count > Rail.nameMax { name = String(now.prefix(Rail.nameMax)) } }
                 Button(action: cancel) {
-                    Image(systemName: "xmark").font(.callout.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
+                    DecoIcon("x", size: 16).font(.inter(.callout).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
                         .frame(width: 38, height: 38).overlay(Circle().stroke(Theme.border))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Cancelar")
                 .accessibilityIdentifier(A11y.Home.folderNameCancel)
                 Button { done(name) } label: {
-                    Image(systemName: "checkmark").font(.callout.weight(.bold)).foregroundStyle(Theme.background)
+                    DecoIcon("check", size: IconSize.sm).foregroundStyle(Theme.background)
                         .frame(width: 38, height: 38).background(Circle().fill(Theme.foreground))
                 }
                 .buttonStyle(.borderless)
@@ -132,7 +133,7 @@ struct FolderNameRow: View {
                 .accessibilityIdentifier(A11y.Home.folderSave)
             }
             Text("Toque em ✓ ou Concluído para salvar · ✕ cancela")
-                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 .padding(.leading, 58)
         }
         .onAppear {
@@ -164,11 +165,11 @@ struct MoveToFolderSheet: View {
                 HStack(spacing: 12) {
                     RoomIcon(book: book, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Mover para pasta").font(.headline)
+                        Text("Mover para pasta").font(.inter(.headline))
                         Group {
                             if let currentName { Text("\(book.title) · hoje em \(currentName)") } else { Text("\(book.title) · sem pasta") }
                         }
-                        .font(.footnote).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 10)
@@ -188,11 +189,11 @@ struct MoveToFolderSheet: View {
                     VStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 12).fill(Theme.muted)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
-                            .overlay { Image(systemName: "folder").font(.title3).foregroundStyle(Theme.mutedForeground) }
+                            .overlay { DecoIcon("folder", size: IconSize.md).foregroundStyle(Theme.mutedForeground) }
                             .frame(width: 48, height: 48)
-                        Text("Você ainda não tem pastas").font(.headline)
+                        Text("Você ainda não tem pastas").font(.inter(.headline))
                         Text("Pastas agrupam salas na lista. \(book.title) entra na primeira.")
-                            .font(.subheadline).foregroundStyle(Theme.mutedForeground).multilineTextAlignment(.center)
+                            .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 28).padding(.vertical, 12)
@@ -213,7 +214,7 @@ struct MoveToFolderSheet: View {
                     .accessibilityIdentifier(A11y.Home.moveOut)
                 }
                 Button { dismiss() } label: {
-                    Text("Cancelar").font(.body.weight(.medium)).foregroundStyle(Theme.foreground)
+                    Text("Cancelar").font(.inter(.body).weight(.medium)).foregroundStyle(Theme.foreground)
                         .frame(maxWidth: .infinity).frame(height: 48)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.muted))
                 }
@@ -241,7 +242,7 @@ struct MoveToFolderSheet: View {
     private func actionTile(_ symbol: String) -> some View {
         RoundedRectangle(cornerRadius: 8).fill(Theme.muted)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
-            .overlay { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Theme.foreground) }
+            .overlay { Image(systemName: symbol).font(.inter(size: 15)).foregroundStyle(Theme.foreground) }
             .frame(width: 32, height: 32)
     }
 
@@ -250,11 +251,11 @@ struct MoveToFolderSheet: View {
             HStack(spacing: 14) {
                 tile
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: title).font(.body).foregroundStyle(Theme.foreground).lineLimit(1)
-                    if let sub { Text(verbatim: sub).font(.footnote).foregroundStyle(Theme.mutedForeground) }
+                    Text(verbatim: title).font(.inter(.body)).foregroundStyle(Theme.foreground).lineLimit(1)
+                    if let sub { Text(verbatim: sub).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground) }
                 }
                 Spacer(minLength: 8)
-                if checked { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.foreground) }
+                if checked { DecoIcon("check", size: IconSize.sm).foregroundStyle(Theme.foreground) }
             }
             .padding(.horizontal, 20).frame(minHeight: 52)
             .contentShape(Rectangle())
@@ -275,10 +276,10 @@ struct FolderDeletedToast: View {
                 .foregroundStyle(Theme.background)
             Spacer(minLength: 8)
             Button("Desfazer") { withAnimation(.snappy) { model.undoDeleteFolder(deleted) } }
-                .font(.body.weight(.semibold)).foregroundStyle(Theme.background)
+                .font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.background)
                 .accessibilityIdentifier(A11y.Home.folderUndo)
         }
-        .font(.subheadline)
+        .font(.inter(.subheadline))
         .padding(.horizontal, 16).frame(height: 48)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.foreground))
         .padding(.horizontal, 12).padding(.bottom, 10)
