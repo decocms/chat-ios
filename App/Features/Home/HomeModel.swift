@@ -70,6 +70,10 @@ final class HomeModel {
     var closedFolders = Set(UserDefaults.standard.stringArray(forKey: "home.closedFolders") ?? []) {
         didSet { UserDefaults.standard.set(Array(closedFolders), forKey: "home.closedFolders") }
     }
+    /// The Favoritos folder open or closed, kept on the device (web PinnedRooms.svelte: open by default).
+    var favoritesOpen = UserDefaults.standard.object(forKey: "home.favoritesOpen") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(favoritesOpen, forKey: "home.favoritesOpen") }
+    }
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
 
@@ -693,6 +697,18 @@ final class HomeModel {
             me?.counts?.removeValue(forKey: book.id)
         }
         await run { try await self.api.markRead(book.id) }
+    }
+
+    /// "Favoritar sala" / "Tirar dos favoritos" (web app-navigation controller `favorite`): the star shows now; a
+    /// new star goes after your last one, a repeated star keeps its place (src/favorite.ts).
+    func favorite(_ book: Book, _ on: Bool) async {
+        let last = Rail.favorites(me).last?.favoriteAt ?? 0
+        me = me?.replacing(book.id) { room in
+            var copy = room
+            copy.favoriteAt = on ? (room.favoriteAt ?? max(Date().timeIntervalSince1970 * 1000, last + 1)) : nil
+            return copy
+        }
+        await run { try await self.api.setFavorite(book.id, on) }
     }
 
     func archive(_ book: Book) async {

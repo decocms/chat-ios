@@ -189,6 +189,10 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     /// the folder it sits in, yours only.
     var position: Double? = nil
     var railFolder: String? = nil
+    /// Your star on the room (navigation.favorites, per person): when it got it, nil without one. Web home/model.ts
+    /// isFavorite; `POST /api/books/:id/favorite`.
+    var favoriteAt: Double? = nil
+    var isFavorite: Bool { (favoriteAt ?? 0) > 0 }
     var createdAt: Double = 0
     /// Who made the room.
     var owner: String? = nil
@@ -197,7 +201,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, dm, group, icon, summary, members, tint, position
-        case railFolder = "rail_folder", createdAt = "created_at", owner, inCall = "in_call"
+        case railFolder = "rail_folder", favoriteAt = "favorite_at", createdAt = "created_at", owner, inCall = "in_call"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -250,6 +254,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         tint = (try? c.decodeIfPresent(String.self, forKey: .tint)) ?? nil
         position = (try? c.decodeIfPresent(Double.self, forKey: .position)) ?? nil
         railFolder = (try? c.decodeIfPresent(String.self, forKey: .railFolder)) ?? nil
+        favoriteAt = (try? c.decodeIfPresent(Double.self, forKey: .favoriteAt)) ?? nil
         createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
         owner = (try? c.decodeIfPresent(String.self, forKey: .owner)) ?? nil
         if let raw = (try? c.decodeIfPresent(String.self, forKey: .inCall)) ?? nil, let data = raw.data(using: .utf8) {

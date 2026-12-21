@@ -171,6 +171,28 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["pane.more"].isHittable, "⋮ pushed into the overflow menu")
     }
 
+    /// navigation.favorites: "Favoritar sala" in a room's menu puts it in Favoritos, on top of the rail behind a star
+    /// that closes and opens; "Tirar dos favoritos" takes it out, and with no star there's no folder.
+    func testFavoritesFolder() {
+        let app = launch(accessToken: "test-token")
+        XCTAssertTrue(app.buttons["home.order"].waitForExistence(timeout: 10))
+        app.buttons["home.order"].tap()
+        let favorites = app.buttons["home.favorites"]
+        XCTAssertFalse(favorites.waitForExistence(timeout: 1), "Favoritos without a star")
+        let room = app.buttons["home.row.5eb8262ac56f"]
+        XCTAssertTrue(room.waitForExistence(timeout: 3))
+        room.press(forDuration: 1.0)
+        app.buttons["home.room.favorite"].tap()
+        XCTAssertTrue(favorites.waitForExistence(timeout: 3), "starred room but no Favoritos")
+        XCTAssertEqual(app.buttons.matching(identifier: "home.row.5eb8262ac56f").count, 2, "starred room not in Favoritos")
+        favorites.tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "home.row.5eb8262ac56f").count, 1, "closed Favoritos still shows its rooms")
+        favorites.tap()
+        room.press(forDuration: 1.0)
+        app.buttons["home.room.favorite"].tap()
+        XCTAssertFalse(favorites.waitForExistence(timeout: 2), "Favoritos stays with no star")
+    }
+
     /// navigation.reorder + navigation.folders: Minha ordem shows your folders; a folder closes; "Mover para pasta"
     /// puts a room in it; "Renomear pasta" renames it in its row; "Nova pasta…" opens with the name field; "Excluir
     /// pasta" frees its rooms and Desfazer brings it back.

@@ -237,6 +237,11 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/rail/folders/\(id)", json: ["name": name ?? NSNull(), "tint": tint ?? NSNull()])
     }
 
+    /// The star on a room (navigation.favorites): in or out of your Favoritos. Web home/api.ts `favorite`.
+    func setFavorite(_ bookID: String, _ favorite: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/favorite", json: ["favorite": favorite])
+    }
+
     func setTint(_ bookID: String, _ tint: String?) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/tint", json: ["tint": tint ?? NSNull()])
     }

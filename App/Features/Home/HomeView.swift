@@ -607,6 +607,7 @@ struct HomeView: View {
     /// navigation.reorder + navigation.folders: rooms and folders in your
     /// order (drag a row while organizing, or "Mover para pasta" / "Reordenar"). DMs and groups are the DMs tab.
     @ViewBuilder private var rail: some View {
+        favorites
         ForEach(Rail.entries(model.me)) { entry in
             switch entry {
             case let .room(book):
@@ -663,6 +664,30 @@ struct HomeView: View {
             shape.move(fromOffsets: from, toOffset: to)
             Task { await model.saveRail(shape) }
         } : nil)
+    }
+
+    /// navigation.favorites (web PinnedRooms.svelte): the starred rooms on top of your rail, in the order of their
+    /// stars, in a folder behind a star that opens and closes and stays so on this device. No star, no folder.
+    @ViewBuilder private var favorites: some View {
+        let rooms = Rail.favorites(model.me)
+        if !rooms.isEmpty {
+            let open = model.favoritesOpen
+            Button { withAnimation(.snappy) { model.favoritesOpen.toggle() } } label: {
+                FolderRow(folder: Me.Folder(id: "favorites", name: String(localized: "Favoritos"), tint: nil),
+                          rooms: rooms, open: open, model: model, glyph: "star")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Salas fixadas"))
+            .accessibilityIdentifier(A11y.Home.favorites)
+            .accessibilityValue(open ? "aberta" : "fechada")
+            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 8))
+            .listRowBackground(Theme.background)
+            .listRowSeparator(.hidden)
+            .moveDisabled(true)
+            if open {
+                ForEach(rooms) { book in roomLink(book, inFolder: true).moveDisabled(true) }
+            }
+        }
     }
 
     /// The folder's menu (⋮ or a long press; mock pastas-mobile 1): Renomear first, Cor, Marcar como lida, Reordenar
@@ -729,6 +754,14 @@ struct HomeView: View {
         if model.roomUnread(book) {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
+        }
+        // web RoomMenu: the star of the room's top bar, on every room that is not a DM.
+        if !book.isConversation {
+            let on = book.isFavorite
+            Button { Task { await model.favorite(book, !on) } } label: {
+                Label(on ? "Tirar dos favoritos" : "Favoritar sala", systemImage: on ? "star.slash" : "star")
+            }
+            .accessibilityIdentifier(A11y.Home.favorite)
         }
         Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
             Label("Copiar link", systemImage: "link")
