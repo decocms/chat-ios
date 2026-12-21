@@ -2111,6 +2111,16 @@
         }
       }
     },
+    "Copiar doc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy doc"
+          }
+        }
+      }
+    },
     "Copiado": {
       "localizations": {
         "en": {

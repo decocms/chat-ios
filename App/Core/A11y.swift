@@ -334,6 +334,7 @@ enum A11y {
         static let editor = "doc.editor"
         static let done = "doc.done"
         static let edit = "doc.edit"
+        static let copy = "doc.copy"
         static let versions = "doc.versions"
         static let expand = "doc.expand"
         static let exitFull = "doc.exitFull"

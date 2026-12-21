@@ -426,10 +426,21 @@ extension EnvironmentValues {
     }
 }
 
+/// Told when a control inside the text takes a tap, so a doc that edits on a tap leaves that one alone.
+private struct TapClaimedKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+
+extension EnvironmentValues {
+    var tapClaimed: () -> Void {
+        get { self[TapClaimedKey.self] }
+        set { self[TapClaimedKey.self] = newValue }
+    }
+}
+
 /// Web CodeBlock: mono 12/20 on muted, radius 10, scrolls sideways, Copiar at the corner.
 private struct CodeBlock: View {
     let text: String
     @State private var copied = false
+    @Environment(\.tapClaimed) private var tapClaimed
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -439,6 +450,7 @@ private struct CodeBlock: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
         .overlay(alignment: .topTrailing) {
             Button {
+                tapClaimed()
                 UIPasteboard.general.string = text
                 copied = true
                 Task { try? await Task.sleep(nanoseconds: 2_000_000_000); copied = false }
