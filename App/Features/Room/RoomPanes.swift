@@ -1018,7 +1018,7 @@ struct RemindersPane: View {
             }
         }
         .toolbar {
-            Button { fixed = false; name = ""; text = ""; error = nil; creating = true } label: { Image(systemName: "plus") }
+            Button { fixed = false; name = ""; text = ""; error = nil; creating = true } label: { DecoIcon("plus", size: 20) }
                 .accessibilityLabel("Novo lembrete")
                 .accessibilityIdentifier(A11y.Pane.newReminder)
         }

@@ -487,7 +487,7 @@ struct WelcomeLandingCard: View {
                 HStack {
                     Text(verbatim: say("inviteTitle")).font(.inter(.subheadline).weight(.medium))
                     Spacer()
-                    Button { WelcomeLandings.shared.update(landing.room) { $0.closed = true } } label: { Image(systemName: "xmark") }
+                    Button { WelcomeLandings.shared.update(landing.room) { $0.closed = true } } label: { DecoIcon("x", size: 16) }
                         .buttonStyle(.decoIcon).controlSize(.small).foregroundStyle(Theme.mutedForeground)
                         .accessibilityLabel(Text(verbatim: say("close")))
                         .accessibilityIdentifier(A11y.Onboarding.landingClose)

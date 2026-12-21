@@ -48,7 +48,7 @@ struct FolderRow: View {
                     .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                     .background(Capsule().fill(Theme.unread))
             }
-            Image(systemName: "chevron.right").font(.inter(.footnote).weight(.semibold))
+            DecoIcon("chevron-right", size: 16).font(.inter(.footnote).weight(.semibold))
                 .foregroundStyle(Theme.mutedForeground)
                 .rotationEffect(.degrees(open ? 90 : 0))
         }
@@ -118,7 +118,7 @@ struct FolderNameRow: View {
                     .accessibilityIdentifier(A11y.Home.folderName)
                     .onChange(of: name) { _, now in if now.count > Rail.nameMax { name = String(now.prefix(Rail.nameMax)) } }
                 Button(action: cancel) {
-                    Image(systemName: "xmark").font(.inter(.callout).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
+                    DecoIcon("x", size: 16).font(.inter(.callout).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
                         .frame(width: 38, height: 38).overlay(Circle().stroke(Theme.border))
                 }
                 .buttonStyle(.borderless)

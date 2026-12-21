@@ -240,7 +240,7 @@ struct RoomView: View {
                 // the foot bar's, Equipe is in ⋮.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 0) {
                     if !model.book.isConversation && !footBar {
-                        Button { pane = .doc } label: { Image(systemName: "doc.text") }
+                        Button { pane = .doc } label: { DecoIcon("file-02", size: 20) }
                             .accessibilityLabel("Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
                         if SmartInbox.isID(model.book.id) {
@@ -249,13 +249,13 @@ struct RoomView: View {
                                 .accessibilityLabel("Seus agents")
                                 .accessibilityIdentifier(A11y.InboxAgents.open)
                         } else {
-                            Button { pane = .people } label: { Image(systemName: "person.2") }
+                            Button { pane = .people } label: { DecoIcon("users-01", size: 20) }
                                 .accessibilityLabel("Equipe")
                                 .accessibilityIdentifier(A11y.Pane.people)
                         }
                     }
                     // The search opens its pane (a DM's and a group's: "Buscar na conversa").
-                    Button { pane = .search } label: { Image(systemName: "magnifyingglass") }
+                    Button { pane = .search } label: { DecoIcon("search-md", size: 20) }
                         .accessibilityLabel(searchLabel)
                         .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
                     let epic = model.book.isChatChannel ? nil : model.epic
@@ -266,7 +266,7 @@ struct RoomView: View {
                     StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable, plain: plain)
                     } label: {
-                        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                        DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
                     }
                     .accessibilityLabel("Mais opções")
                     .accessibilityIdentifier(A11y.Pane.more)
@@ -612,11 +612,11 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.crumb)
                 if model.mainDraft { mainDraftPencil }
                 if !model.connected {
-                    Image(systemName: "chevron.right").font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
+                    DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text("reconectando…").lineLimit(1).foregroundStyle(Theme.destructive)
                         .accessibilityIdentifier(A11y.Room.offline)
                 } else if !subtitle.isEmpty {
-                    Image(systemName: "chevron.right").font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
+                    DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text(subtitle).lineLimit(1)
                         .accessibilityIdentifier(A11y.Room.presence)
                 }
@@ -633,7 +633,7 @@ struct RoomView: View {
 
     /// room-sidebar.draft-row (web RoomBarTitle `data-main-draft`): main's unsent draft, a pencil after the room's name.
     private var mainDraftPencil: some View {
-        Image(systemName: "pencil").font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.warning)
+        DecoIcon("pencil-01", size: 12).font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.warning)
             .accessibilityLabel(Text("Rascunho não enviado"))
     }
 
@@ -702,7 +702,7 @@ struct RoomView: View {
                                 .layoutPriority(-1)
                                 .accessibilityIdentifier(A11y.Room.crumb)
                             if model.mainDraft { mainDraftPencil }
-                            Image(systemName: "chevron.right").font(.inter(size: 14, weight: .medium))
+                            DecoIcon("chevron-right", size: 16).font(.inter(size: 14, weight: .medium))
                                 .foregroundStyle(Theme.subtleForeground)
                         }
                         Text(soloMain ? OfficialChat.name : model.threadTitle).lineLimit(1)
@@ -1151,7 +1151,7 @@ struct RoomView: View {
                                 Image(systemName: "text.quote").font(.inter(.caption))
                                 Text(quote.label).font(.inter(.caption).weight(.medium)).lineLimit(1)
                                 Button { model.threadQuotes.removeAll { $0.id == quote.id } } label: {
-                                    Image(systemName: "xmark").font(.inter(.caption2).weight(.bold))
+                                    DecoIcon("x", size: 12).font(.inter(.caption2).weight(.bold))
                                 }
                                 .accessibilityLabel("Remover trecho")
                             }
@@ -1246,7 +1246,7 @@ struct RoomView: View {
                     Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
                         .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
-                    Image(systemName: "plus").font(.inter(size: 22, weight: .regular))
+                    DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .regular))
                         .frame(width: 36, height: 36).contentShape(Circle())
                 }
                 .foregroundStyle(Theme.foreground)
@@ -1263,7 +1263,7 @@ struct RoomView: View {
                     .onChange(of: composerFocused) { _, focused in if !focused { model.typingStopped() } }
                     .accessibilityIdentifier(A11y.Room.composer)
                 Button { showEmoji = true } label: {
-                    Image(systemName: "face.smiling").font(.inter(size: 17))
+                    DecoIcon("face-smile", size: 20).font(.inter(size: 17))
                 }
                 .buttonStyle(.decoIcon)
                 .foregroundStyle(Theme.mutedForeground)
@@ -1584,7 +1584,7 @@ struct RoomView: View {
             }
             .font(.inter(.subheadline).weight(.semibold))
             .accessibilityIdentifier(A11y.Room.artifactOpen)
-            Button { withAnimation { self.artifact = nil } } label: { Image(systemName: "xmark") }
+            Button { withAnimation { self.artifact = nil } } label: { DecoIcon("x", size: 20) }
                 .buttonStyle(.decoIcon).controlSize(.small)
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Fechar")
@@ -1717,7 +1717,7 @@ extension RoomView {
                 .accessibilityIdentifier(A11y.Room.status)
                 // room-sidebar.thread-copy-link: 🔗 right after the status, as on the web.
                 Button { copyThreadLink(epic) } label: {
-                    Image(systemName: "link").font(.inter(.caption).weight(.semibold)).frame(width: 32, height: 26).contentShape(Rectangle())
+                    DecoIcon("link-01", size: 16).font(.inter(.caption).weight(.semibold)).frame(width: 32, height: 26).contentShape(Rectangle())
                 }
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Copiar link da thread")

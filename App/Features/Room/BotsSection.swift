@@ -29,7 +29,7 @@ struct BotsSection: View {
             HStack {
                 Text("Bots")
                 Spacer()
-                Button { adding = true } label: { Image(systemName: "plus") }
+                Button { adding = true } label: { DecoIcon("plus", size: 20) }
                     .buttonStyle(.decoIcon).controlSize(.mini)
                     .accessibilityLabel(Text("Adicionar bot"))
                     .accessibilityIdentifier(A11y.Pane.addBot)
@@ -56,7 +56,7 @@ struct BotsSection: View {
             Text(verbatim: bot.name ?? bot.id).lineLimit(1)
             BotTag(label: "Bot instalado nesta sala")
             Spacer()
-            Button { error = nil; removing = bot } label: { Image(systemName: "xmark") }
+            Button { error = nil; removing = bot } label: { DecoIcon("x", size: 16) }
                 .buttonStyle(.decoIcon).controlSize(.mini).foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel(Text("Remover \(bot.name ?? "")"))
                 .accessibilityIdentifier(A11y.Pane.removeBot(bot.id))

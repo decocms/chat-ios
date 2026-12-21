@@ -283,7 +283,7 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.newMessage)
         } label: {
             // deco's purple, not WhatsApp's green.
-            Image(systemName: "plus").font(.inter(size: 22, weight: .semibold))
+            DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .semibold))
                 .frame(width: 56, height: 56)
                 .background(Circle().fill(Theme.unread))
                 .foregroundStyle(Theme.background)
@@ -356,7 +356,7 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.mutedForeground)
+                DecoIcon("search-md", size: 16).foregroundStyle(Theme.mutedForeground)
                 TextField("Buscar", text: $model.query)
                     .font(.inter(size: 17))
                     .autocorrectionDisabled()
@@ -539,7 +539,7 @@ struct HomeView: View {
         return Section("Link") {
             Button { open(link) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "link").font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
+                    DecoIcon("link-01", size: 20).font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground).frame(width: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(book.map(model.title) ?? String(localized: "Abrir este link")).font(.inter(.body))
                             .foregroundStyle(Theme.foreground).lineLimit(1)
@@ -640,7 +640,7 @@ struct HomeView: View {
                         .accessibilityValue(open ? "aberta" : "fechada")
                         if !organizing {
                             Menu { folderMenu(folder, rooms) } label: {
-                                Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                                DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
                                     .font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.mutedForeground)
                                     .frame(width: 36, height: 44).contentShape(Rectangle())
                             }

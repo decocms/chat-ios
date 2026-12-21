@@ -149,7 +149,7 @@ struct NewMessageSheet: View {
                         Button { toggle(person) } label: {
                             HStack(spacing: 4) {
                                 Text(person.name ?? person.email).lineLimit(1)
-                                Image(systemName: "xmark").font(.inter(.caption2).weight(.bold))
+                                DecoIcon("x", size: 12).font(.inter(.caption2).weight(.bold))
                             }
                             .font(.inter(.subheadline).weight(.medium))
                             .padding(.horizontal, 10).frame(height: 30)

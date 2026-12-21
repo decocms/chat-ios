@@ -102,7 +102,7 @@ struct HomeNotices: View {
             Spacer(minLength: 4)
             if let decline {
                 Button(action: decline) {
-                    Image(systemName: "xmark").font(.inter(size: 13, weight: .semibold))
+                    DecoIcon("x", size: 16).font(.inter(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.mutedForeground)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -130,7 +130,7 @@ struct HomeNotices: View {
             HStack {
                 label.font(.inter(.subheadline).weight(.medium))
                 Spacer()
-                Image(systemName: "chevron.right").font(.inter(.caption).weight(.semibold))
+                DecoIcon("chevron-right", size: 12).font(.inter(.caption).weight(.semibold))
             }
             .foregroundStyle(Theme.mutedForeground)
             .padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
