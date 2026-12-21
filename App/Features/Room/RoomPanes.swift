@@ -826,7 +826,7 @@ struct PinsPane: View {
                 Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
             ForEach(model.pins) { pin in
-                PinRow(pin: pin, room: model.book.id)
+                PinRow(pin: pin, room: model.book.id, files: model.files)
                     .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }
             }
         }
@@ -876,6 +876,8 @@ struct PinsPane: View {
 struct PinRow: View {
     let pin: Pin
     var room: String = ""
+    /// The room's files, for a file pin's name and "PDF · 2.1 MB" (web pinFileDetail).
+    var files: [Attachment] = []
 
     /// `#app:<connection>/<tool>?<args>` for an app pin's ref; the connection is "room" when the ref has none.
     static func appLink(_ ref: String, room: String) -> URL? {
@@ -899,8 +901,26 @@ struct PinRow: View {
             default: if let url = URL(string: pin.ref), url.scheme?.hasPrefix("http") == true { openURL(url) }
             }
         } label: {
-            Label(pin.title ?? pin.ref, systemImage: pin.kind == "file" ? "paperclip" : pin.kind == "app" ? "square.grid.2x2" : "link")
-                .lineLimit(1)
+            let target = PinTarget.of(pin, files: files)
+            HStack(spacing: Spacing.md) {
+                // web PinnedItems.svelte: the kind's tile (a globe, the GitHub branch, the live globe on warning/15, the
+                // file, the app's tile), the label and its detail, and the marker of where it opens.
+                Image(systemName: target.kind == .file ? "doc" : target.kind == .app ? "square.grid.2x2"
+                      : target.github ? "arrow.triangle.branch" : "globe")
+                    .font(.inter(size: target.kind == .link ? 18 : 16))
+                    .foregroundStyle(target.kind == .live ? Theme.warning : Theme.mutedForeground)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: Radius.md).fill(target.kind == .live ? Theme.warning.opacity(0.15) : Theme.muted))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: target.label).font(.inter(size: 14)).foregroundStyle(Theme.foreground).lineLimit(1)
+                    if let detail = target.detail {
+                        Text(verbatim: detail).font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: target.kind == .link ? "arrow.up.right.square" : "chevron.right")
+                    .font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
+            }
         }
         .accessibilityIdentifier(A11y.Pane.pin(pin.id))
         .sheet(isPresented: $live) {

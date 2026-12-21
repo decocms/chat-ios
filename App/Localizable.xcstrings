@@ -9666,6 +9666,36 @@
           }
         }
       }
+    },
+    "Link inválido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid link"
+          }
+        }
+      }
+    },
+    "Ao vivo · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live · %@"
+          }
+        }
+      }
+    },
+    "Item indisponível": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item unavailable"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
