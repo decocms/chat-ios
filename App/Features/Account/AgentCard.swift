@@ -80,6 +80,9 @@ struct RoomBots: Decodable {
         let id: String
         var created_by_name: String? = nil
         let created_at: Double
+        /// Pessoas' Bots section (web BotsSection.svelte): its name and picture (on our origin).
+        var name: String? = nil
+        var avatar_url: String? = nil
     }
 
     let bots: [Bot]

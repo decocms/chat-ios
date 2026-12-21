@@ -9476,6 +9476,156 @@
           }
         }
       }
+    },
+    "Bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        }
+      }
+    },
+    "Adicionar bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add bot"
+          }
+        }
+      }
+    },
+    "Não deu pra carregar os bots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load the bots."
+          }
+        }
+      }
+    },
+    "Remover bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove bot"
+          }
+        }
+      }
+    },
+    "Não deu pra remover o bot. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t remove the bot. Try again."
+          }
+        }
+      }
+    },
+    "Nome do bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot name"
+          }
+        }
+      }
+    },
+    "URL do bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot URL"
+          }
+        }
+      }
+    },
+    "Copie agora: o token e o segredo de assinatura aparecem só desta vez. Trate como senha.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy them now: the token and the signing secret show only this once. Treat them like a password."
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "Segredo de assinatura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing secret"
+          }
+        }
+      }
+    },
+    "Dê um nome ao bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the bot a name."
+          }
+        }
+      }
+    },
+    "Use uma URL https (porta 443), como https://exemplo.com/deco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an https URL (port 443), like https://exemplo.com/deco."
+          }
+        }
+      }
+    },
+    "Não deu pra adicionar o bot. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add the bot. Try again."
+          }
+        }
+      }
+    },
+    "Remover o bot %@ desta sala? Ele para de receber mensagens daqui e as mensagens antigas ficam na sala. Se esta for a última sala do bot, o bot é apagado e o token deixa de valer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the bot %@ from this room? It stops getting messages from here and its old messages stay in the room. If this is the bot’s last room, the bot is deleted and its token stops working."
+          }
+        }
+      }
+    },
+    "@%@ é de uma pessoa, então o bot ficou @%@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ belongs to a person, so the bot became @%@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

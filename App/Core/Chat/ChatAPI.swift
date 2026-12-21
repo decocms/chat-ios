@@ -264,6 +264,28 @@ struct ChatAPI {
     /// The room's channel bots (GET /api/books/:id/bots): a bot's card reads who made it and when.
     func bots(_ bookID: String) async throws -> RoomBots { try await get("/api/books/\(bookID)/bots") }
 
+    /// What installing a bot answers (shared/schemas.ts InstalledBot): the bot, its token and signing secret once, and
+    /// the @handle asked for when a person has it.
+    struct InstalledBot: Decodable, Equatable {
+        let id: String
+        var name: String? = nil
+        let created_at: Double
+        var avatar_url: String? = nil
+        var token: String? = nil
+        var signing_secret: String? = nil
+        var asked: String? = nil
+    }
+
+    /// A new channel bot in this room (web hooks/botsApi.ts `install`: POST /api/books/:id/bots {name, url}).
+    func installBot(_ bookID: String, name: String, url: String) async throws -> InstalledBot {
+        try await send("POST", "/api/books/\(bookID)/bots", json: ["name": name, "url": url])
+    }
+
+    /// Takes a bot out of this room (web botsApi.ts `remove`: DELETE /api/books/:id/bots/:botId).
+    func removeBot(_ bookID: String, bot: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)/bots/\(bot.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? bot)", json: [:])
+    }
+
     /// The star on a room (navigation.favorites): in or out of your Favoritos. Web home/api.ts `favorite`.
     func setFavorite(_ bookID: String, _ favorite: Bool) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/favorite", json: ["favorite": favorite])

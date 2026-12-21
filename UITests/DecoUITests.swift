@@ -2456,6 +2456,26 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
     }
 
+    /// profile.bot-card: Pessoas lists the room's bots (where a bot card's Gerenciar leads); Adicionar bot shows the
+    /// token once.
+    func testBotsInPeople() {
+        let app = openSampleRoom()
+        openPane(app, "people")
+        let bot = app.descendants(matching: .any)["pane.bot.b1"]
+        app.scrollTo(bot)
+        XCTAssertTrue(bot.waitForExistence(timeout: 5), "no Bots section in Pessoas")
+        app.buttons["pane.addBot"].tap()
+        let name = app.textFields["pane.botName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText("ci")
+        let url = app.textFields["pane.botURL"]
+        url.tap(); url.typeText("https://example.com/deco")
+        app.buttons["pane.botSave"].tap()
+        XCTAssertTrue(app.staticTexts["dct_sample"].waitForExistence(timeout: 3), "the token is not shown")
+        app.buttons["pane.botDone"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.bot.b2"].waitForExistence(timeout: 3), "the new bot is not listed")
+    }
+
     /// reminders.edit: Editar opens the form with the name fixed and the text; Salvar writes it again.
     func testEditAReminder() {
         let app = openSampleRoom()

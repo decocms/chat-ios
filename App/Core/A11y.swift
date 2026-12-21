@@ -432,6 +432,14 @@ enum A11y {
         static let deleteDecision = "pane.deleteDecision"
         static let confirmDeleteDecision = "pane.confirmDeleteDecision"
         static let newReminder = "pane.newReminder"
+        static let addBot = "pane.addBot"
+        static let confirmRemoveBot = "pane.confirmRemoveBot"
+        static let botName = "pane.botName"
+        static let botURL = "pane.botURL"
+        static let botSave = "pane.botSave"
+        static let botDone = "pane.botDone"
+        static func bot(_ id: String) -> String { "pane.bot.\(id)" }
+        static func removeBot(_ id: String) -> String { "pane.removeBot.\(id)" }
         static let reminderName = "pane.reminderName"
         static let reminderText = "pane.reminderText"
         static let saveReminder = "pane.saveReminder"
