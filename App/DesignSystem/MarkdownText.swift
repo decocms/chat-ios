@@ -318,7 +318,7 @@ struct MarkdownText: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(marker).foregroundStyle(Theme.mutedForeground)
                         if let task {
-                            Image(systemName: task ? "checkmark.square.fill" : "square").foregroundStyle(task ? Theme.foreground : Theme.mutedForeground)
+                            CheckboxMark(checked: task)
                         }
                         MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                             .strikethrough(task == true, color: Theme.mutedForeground)

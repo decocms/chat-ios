@@ -64,8 +64,7 @@ struct PollView: View {
                 Button { Task { await model.vote(poll, option: i) } } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Image(systemName: mine ? (poll.multi ? "checkmark.square.fill" : "largecircle.fill.circle")
-                                : (poll.multi ? "square" : "circle"))
+                            if poll.multi { CheckboxMark(checked: mine) } else { RadioMark(checked: mine) }
                             Text(option)
                             Spacer()
                             Text("\(voters.count)").monospacedDigit()

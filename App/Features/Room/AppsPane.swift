@@ -209,11 +209,13 @@ struct ConnectSheet: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Apps.url)
                 TextField("Nome (opcional)", text: $title)
-                Picker("Quem pode usar", selection: $scope) {
-                    Text("Só minha: só eu e meus agents").tag("me")
-                    Text("Da sala: todo mundo vê; cada um entra com a própria conta").tag("room")
+                Section("Quem pode usar") {
+                    RadioGroup(selection: $scope, options: [
+                        ("me", Text("Só minha: só eu e meus agents")),
+                        ("room", Text("Da sala: todo mundo vê; cada um entra com a própria conta")),
+                    ])
+                    .padding(.vertical, Spacing.xs)
                 }
-                .pickerStyle(.inline)
                 if let error { Text(error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Conectar app").navigationBarTitleDisplayMode(.inline)

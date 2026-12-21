@@ -366,6 +366,7 @@ enum A11y {
         static let pinLink = "files.pinLink"
         static let pinURL = "files.pinURL"
         static let pinSave = "files.pinSave"
+        static let pinTitle = "files.pinTitle"
         static let text = "files.text"
         static let sourceToggle = "files.sourceToggle"
         static let close = "files.close"

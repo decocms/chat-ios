@@ -2491,10 +2491,11 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         openPane(app, "pins")
         app.buttons["files.pinLink"].tap()
-        let url = app.alerts.textFields.firstMatch
+        let url = app.textFields["files.pinURL"]
         XCTAssertTrue(url.waitForExistence(timeout: 3))
+        url.tap()
         url.typeText("https://decocms.com")
-        app.alerts.buttons["Fixar"].firstMatch.tap()
+        app.buttons["files.pinSave"].tap()
         XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'decocms.com'")).firstMatch.waitForExistence(timeout: 3),
                       "pinned link missing")
     }
