@@ -79,6 +79,12 @@ final class HomeModel {
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
+    /// The poked /api/me read's timer (MeReads): when it is due, and when the last read started.
+    private var meReadTimer: Task<Void, Never>?
+    private var meDue: Date?
+    private var meReadAt: Date?
+    /// The person's socket connected once: the next connect is a reconnect (MeReads.connectDue).
+    private var meConnected = false
     private var searchTask: Task<Void, Never>?
 
     init(api: ChatAPI) { self.api = api }
@@ -188,6 +194,7 @@ final class HomeModel {
         if me == nil { state = .loading }
         let armed = singleAlert?.armed == true
         do {
+            meReadAt = Date()
             let (fresh, raw) = try await api.meWithData()
             // web personal.ts: a read that a "me" poke brought after the alert and that counts it confirms the alert,
             // so the backstop does not read again; any other read drops the guess (an unrelated poke can remove it).
@@ -374,8 +381,9 @@ final class HomeModel {
     }
 
     /// The person's channel (/ws-me): `me` means /api/me changed; `presence`
-    /// says which DM contacts have the app open. Refetch at most every 300 ms,
-    /// and once on every (re)connect, as the desktop does.
+    /// says which DM contacts have the app open. A burst of pokes is one read, never sooner than 1.5 s after the last
+    /// read started; the first connect reads, a reconnect reads after a random 0–10 s (MeReads, decocms/chat#1562,
+    /// chat-desktop#379).
     func goLive(auth: AuthModel) {
         if Self.usesSampleData { sampleTraffic(); return }
         guard live == nil else { return }
@@ -387,7 +395,7 @@ final class HomeModel {
                 // web personal.ts `invalidated` / `observe`: a poke after the alert arms the next read to confirm it;
                 // one more poke after a confirmation brings the backstop back.
                 if singleAlert?.confirmed == true { singleAlert = nil } else { singleAlert?.armed = true }
-                scheduleLoad()
+                scheduleLoad(MeReads.pokeDue(now: Date(), due: meDue, last: meReadAt))
             case let .alert(book, unread):
                 // The red number and the chime come from the same notice (web personal-channel.ts onAlert).
                 guard book != Chime.openRoom else { break }
@@ -404,7 +412,14 @@ final class HomeModel {
             default: break
             }
         }
-        socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
+        socket.onConnected = { [weak self] up in
+            guard let self, up else { return }
+            // Pokes may have been missed while it was down. A reconnect (not the first connect) waits a random 0–10 s,
+            // so the apps a deploy disconnected do not all read /api/me in the same second.
+            let reconnect = meConnected
+            meConnected = true
+            scheduleLoad(MeReads.connectDue(now: Date(), due: meDue, last: meReadAt, reconnect: reconnect))
+        }
         live = socket
         socket.start()
     }
@@ -489,15 +504,22 @@ final class HomeModel {
             let confirmed = singleAlert.map { $0.confirmed && $0.readRevision == SentActivity.shared.readRevision } ?? false
             singleAlert = nil
             if confirmed { return }
-            await load()
+            // Its read, but not sooner than 1.5 s after the last one started (MeReads.alertDue).
+            scheduleLoad(MeReads.alertDue(now: Date(), due: meDue, last: meReadAt))
         }
     }
 
-    private func scheduleLoad() {
-        guard reload == nil else { return }
-        reload = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            reload = nil
+    /// The poked /api/me read, at `due` (MeReads): one timer, moved only to an earlier time.
+    private func scheduleLoad(_ due: Date) {
+        if let meDue, meDue <= due, meReadTimer != nil { return }
+        meDue = due
+        meReadTimer?.cancel()
+        meReadTimer = Task { [weak self] in
+            let wait = max(0, due.timeIntervalSinceNow)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard let self, !Task.isCancelled else { return }
+            meReadTimer = nil
+            meDue = nil
             await load()
         }
     }

@@ -189,7 +189,7 @@ enum RoomEvent: Equatable {
 
 /// One of the person's WebSockets (`/ws/<room>?t=<thread>` or `/ws-me`).
 ///
-/// Reconnects on its own, backing off 1 s doubling to 30 s and reset by any
+/// Reconnects on its own, backing off 1 s doubling to 30 s (each wait jittered ×0.5–1.5) and reset by any
 /// frame, as the desktop and the web do; pings every 25 s.
 @MainActor
 final class RoomSocket {
@@ -345,7 +345,9 @@ final class RoomSocket {
             up = false
             onConnected(false)
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
+            // Jittered ×0.5–1.5, as the web's: a deploy closes every socket at once, and they must not all come back in
+            // the same second (MeReads.jittered, decocms/chat-desktop#379).
+            try? await Task.sleep(nanoseconds: UInt64(MeReads.jittered(TimeInterval(backoff)) * 1_000_000_000))
             backoff = min(backoff * 2, 30)
         }
     }
