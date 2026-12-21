@@ -459,10 +459,10 @@ struct HomeView: View {
         }
     }
 
-    /// What waits on you outside a thread: your agent's asks, message requests and invites. Over both lists.
+    /// What waits on you outside a thread: your agent's state, message requests and invites. Over both lists.
     @ViewBuilder private var waiting: some View {
-        if !model.agentAsks.isEmpty || model.agentConnected == false {
-            UserCenterBox(model: model, auth: auth) { ask in open(RoomLink(roomID: ask.book_id, thread: ask.thread)) }
+        if model.agentConnected == false {
+            UserCenterBox(model: model)
                 .listRowBackground(Theme.background).listRowSeparator(.hidden)
         }
         // Invites, message requests and company rooms as one-line cards (dms.requests, auth.invite-accept, web #1484).

@@ -275,12 +275,11 @@ struct SearchSections: View {
     }
 }
 
-/// The phone's user center (user-center.box, user-center.agent-ask): your
-/// agent's state, and what it is asking you, with Aprovar or Responder.
+/// The phone's user center (user-center.box): your agent's state. No agent's question here (user-center.agent-ask): as on
+/// the web's phone (HomePanel.svelte, Gimenes df22340d msg 3484), the bar's Inbox tab carries that number and opens the
+/// Inbox, where it is answered; it also waits in its room's composer.
 struct UserCenterBox: View {
     let model: HomeModel
-    let auth: AuthModel
-    let open: (Me.Wait) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -293,24 +292,6 @@ struct UserCenterBox: View {
                 case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
                 case nil: EmptyView()
                 }
-            }
-            ForEach(model.agentAsks) { ask in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ask.room ?? "").font(.caption.weight(.semibold)).foregroundStyle(Theme.mutedForeground)
-                    Text(String.strippingMarkdownForPreview(ask.text ?? "")).font(.subheadline).lineLimit(3)
-                    HStack {
-                        Button("Aprovar") { Task { await model.approve(ask, auth: auth) } }
-                            .buttonStyle(.borderedProminent).tint(Theme.success)
-                            .accessibilityIdentifier(A11y.Home.askApprove(ask.id))
-                        Button("Responder") { open(ask) }.buttonStyle(.bordered)
-                            .accessibilityIdentifier(A11y.Home.askReply(ask.id))
-                    }
-                    .controlSize(.small)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier(A11y.Home.agentAsk(ask.id))
             }
         }
         .padding(12)

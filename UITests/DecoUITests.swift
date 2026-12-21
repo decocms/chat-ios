@@ -1004,7 +1004,6 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(rows[1].label.contains("claude-2: Todas as tarefas feitas"), rows[1].label)
             XCTAssertFalse(rows[1].label.contains("não lida"), "a number on a thread you read")
             XCTAssertTrue(rows[2].label.contains("Você: manda o link"), rows[2].label)
-            XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].exists, "your agent's ask isn't over the list")
             captureScreen("inbox-\(theme)")
         }
         let app = XCUIApplication()
@@ -1856,15 +1855,13 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Você foi removido desta sala."].waitForExistence(timeout: 5))
     }
 
-    /// user-center.box + agent-ask: your agent, and its question with Aprovar.
-    func testUserCenterApprovesAnAgentAsk() {
+    /// user-center.agent-ask: as on the web's phone, your agent's question is not over the home's list (the bar's Inbox
+    /// tab carries its number); your connected agent shows no box either.
+    func testHomeHasNoAgentAskBox() {
         let app = launch(accessToken: "test-token")
-        XCTAssertTrue(app.descendants(matching: .any)["home.userCenter"].waitForExistence(timeout: 10))
-        let approve = app.buttons["home.askApprove.5eb8262ac56f:b95"]
-        XCTAssertTrue(approve.exists, "agent ask missing")
-        XCTAssertTrue(app.buttons["home.askReply.5eb8262ac56f:b95"].exists)
-        approve.tap()
-        XCTAssertFalse(approve.waitForExistence(timeout: 3), "approved ask still there")
+        XCTAssertTrue(app.buttons["home.row.5eb8262ac56f"].waitForExistence(timeout: 10), "no rooms")
+        XCTAssertFalse(app.descendants(matching: .any)["home.userCenter"].exists, "the agent's ask box is over the list")
+        XCTAssertFalse(app.buttons["Aprovar"].exists, "an ask is answered from the home")
     }
 
     // MARK: Epic 4 — chat and composer
