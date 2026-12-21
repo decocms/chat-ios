@@ -3,8 +3,9 @@ import SwiftUI
 /// The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens it in the chat's
 /// place under the top bar, as Doc and the ⋮ panes, and the foot bar stays with Threads open. The room's main, then its
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
-/// number), under the computer's top bar and pills (version B, decocms/chat#1564, msg 4745): the search, always open,
-/// and + (Nova thread in this room), then Pra você · Todas · Não lidas N. A done thread stays in Todas, muted. No
+/// number), under the phone home's search field (HomeSearchField, web HomeSearch `room`, decocms/chat#1587, msg 5184:
+/// "Buscar na sala") and the pills Pra você · Todas · Não lidas N, with the phone home's floating + over the foot bar
+/// (HomeFabButton, web RoomNewThread `fab`: Nova thread in this room). A done thread stays in Todas, muted. No
 /// Fixados on a phone (msg 3381). Words in the search put the room's search results in the list's place. No manual order (web chat#961, #1090: room-sidebar.reorder is gone): the rows follow
 /// web conversationOrder, the newest first, a red number or not (decocms/chat#1556, df22340d msg 4594); the open
 /// thread keeps its place (HeldRow). Pra você is the server's list
@@ -102,6 +103,8 @@ struct ThreadsPanel: View {
                 // inbox.send-to-top: a thread with a new message slides to its place (web room-sidebar/InboxList.svelte,
                 // flipList.ts); another tab or room takes its rows at once.
                 .rowSlide(shown.map(\.id), scope: "\(model.book.id)|\(tab)")
+                // The last row scrolls clear of the floating + (web `max-md:pb-24`).
+                .contentMargins(.bottom, 88, for: .scrollContent)
                 .scrollContentBackground(.hidden)
             }
         }
@@ -113,6 +116,17 @@ struct ThreadsPanel: View {
             RoomNewThread(model: model) { id in composing = false; open(id, nil) }
         }
         .onChange(of: model.book.id) { _, _ in limit = Self.page }
+        // The phone home's floating + (web RoomNewThread `fab`, home/shape.ts HOME_FAB_OVER_TABS): Nova thread in this
+        // room, 16pt in from the end and over the foot bar.
+        .overlay(alignment: .bottomTrailing) {
+            if model.canMakeThread {
+                Button { composing = true } label: { HomeFabButton() }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Nova thread")
+                    .accessibilityIdentifier(A11y.Room.newThread)
+                    .padding(.trailing, 16).padding(.bottom, 16)
+            }
+        }
         // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list.
         .overlay(alignment: .bottom) {
             if model.noticeOfKill, let notice = model.notice {
@@ -185,37 +199,9 @@ private struct PanelRow: ViewModifier {
 }
 
 extension ThreadsPanel {
-    /// The top bar (web list-pills/ListTopBar.svelte): the search, always open and the bar's whole width ("Buscar"),
-    /// then + (Nova thread in this room, for its members).
+    /// The top (web InboxList on a phone, decocms/chat#1587): the phone home's search field, scoped to the room.
     fileprivate var topBar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                DecoIcon("search-md", size: 16).foregroundStyle(Theme.mutedForeground)
-                TextField("Buscar", text: $query)
-                    .font(.inter(size: 17))
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .accessibilityLabel("Buscar na sala")
-                    .accessibilityIdentifier(A11y.Room.threadsSearch)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(Theme.mutedForeground)
-                        .accessibilityLabel("Limpar busca")
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
-            if model.canMakeThread {
-                Button { composing = true } label: {
-                    DecoIcon("plus", size: 20).frame(width: 38, height: 38).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.mutedForeground)
-                .accessibilityLabel("Nova thread")
-                .accessibilityIdentifier(A11y.Room.newThread)
-            }
-        }
+        HomeSearchField(text: $query, placeholder: "Buscar na sala", id: A11y.Room.threadsSearch)
     }
 
     /// The pills (web list-pills/ListPills.svelte): Pra você, Todas, Não lidas N (every thread of the room with
@@ -236,7 +222,7 @@ extension ThreadsPanel {
     }
 }
 
-/// The + of the threads panel's top bar (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova
+/// The threads panel's floating + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, #1587, msg 4765): Nova
 /// thread in this room, with the focus in its first message. Return or "Criar thread" makes it and opens it.
 private struct RoomNewThread: View {
     let model: RoomModel
