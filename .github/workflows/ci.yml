@@ -94,7 +94,7 @@ jobs:
           if-no-files-found: ignore
 
   # The one status for branch protection to require: posted by `gh ci-ok` (local) or here. Never posts failure.
-  ci-ok:
+  ci-ok-post:
     needs: [gate, build, ui-tests]
     if: always()
     runs-on: ubuntu-latest
