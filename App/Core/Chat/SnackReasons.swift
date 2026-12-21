@@ -8,9 +8,10 @@ extension Snack {
 
     /// The snackbar's kind for a failed action; logs what really happened.
     static func kind(for error: Error, fallback: Kind, context: String = "") -> Kind {
-        let kind = kind(status: status(of: error), reason: reason(of: error), offline: offline(error), fallback: fallback)
+        let result = Self.kind(status: status(of: error), reason: reason(of: error), offline: offline(error),
+                               fallback: fallback)
         log.error("\(context, privacy: .public) failed: \(String(describing: error), privacy: .public)")
-        return kind
+        return result
     }
 
     /// An HTTP action (an upload, an app, a card's file) that failed: "Muitas tentativas" or "Não deu certo."; the
