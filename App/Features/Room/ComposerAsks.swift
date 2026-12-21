@@ -307,7 +307,7 @@ struct ComposerAskCard: View {
                             let on = state.current(asks)?.id == ask.id
                             tabButton(on: on, action: { go(.ask(ask.id)) }) {
                                 if state.answers[ask.id] != nil {
-                                    Image(systemName: "checkmark").font(.inter(.caption2).weight(.bold))
+                                    DecoIcon("check", size: IconSize.xs)
                                 } else {
                                     Text("\(index + 1)")
                                 }
@@ -317,7 +317,7 @@ struct ComposerAskCard: View {
                             .accessibilityIdentifier(A11y.ComposerAsk.tab(ask.id))
                         }
                         tabButton(on: state.reviewing(asks), action: { go(.review) }) {
-                            Image(systemName: "list.bullet").font(.inter(.caption2))
+                            DecoIcon("list", size: IconSize.xs)
                             Text("Revisar")
                         }
                         .id(ComposerAsks.Slider.Tab.review)
@@ -356,7 +356,7 @@ struct ComposerAskCard: View {
         let multi = choices.multi == true
         let picked = state.picked[ask.id] ?? []
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "clock").font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+            DecoIcon("clock", size: 14).foregroundStyle(Theme.mutedForeground)
                 .frame(width: 24, height: 24)
             (Text(ComposerAsks.title(view.kind)).fontWeight(.medium)
                 + Text(view.header.isEmpty ? "" : " · \(view.header)").foregroundColor(Theme.mutedForeground))
@@ -490,7 +490,7 @@ struct ComposerAskCard: View {
             HStack(spacing: 12) {
                 Group {
                     if on {
-                        Image(systemName: "checkmark").font(.inter(.caption2).weight(.bold))
+                        DecoIcon("check", size: IconSize.xs)
                             .foregroundStyle(Theme.primaryForeground)
                     } else {
                         Text(index < 9 ? "\(index + 1)" : "").font(.inter(.caption).monospacedDigit())

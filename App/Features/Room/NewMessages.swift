@@ -131,7 +131,7 @@ struct JumpButtons: View {
             }
             if showLatest {
                 round(label: NewMessages.latestLabel(count), id: A11y.Room.latest, action: latest) {
-                    Image(systemName: "arrow.down").font(.inter(.body).weight(.semibold))
+                    DecoIcon("arrow-down", size: IconSize.sm)
                 }
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {

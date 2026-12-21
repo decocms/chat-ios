@@ -71,7 +71,7 @@ struct FocusPeekLine: View {
                 Button(action: onOpen) {
                     HStack(spacing: Spacing.sm) {
                         if line.failed {
-                            Image(systemName: "exclamationmark.circle").font(.inter(size: 14)).foregroundStyle(Theme.destructive)
+                            DecoIcon("alert-circle", size: 14).foregroundStyle(Theme.destructive)
                         }
                         if line.working {
                             Text(verbatim: "✻").foregroundStyle(Theme.agentName(nil))

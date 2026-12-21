@@ -328,8 +328,7 @@ struct DecoDisclosureStyle: DisclosureGroupStyle {
                     HStack {
                         configuration.label.foregroundStyle(Theme.foreground)
                         Spacer()
-                        Image(systemName: "chevron.down")
-                            .font(.inter(size: IconSize.xs, weight: .semibold))
+                        DecoIcon("chevron-down", size: IconSize.xs)
                             .foregroundStyle(Theme.mutedForeground)
                             .rotationEffect(.degrees(configuration.isExpanded ? 0 : -90))
                             .animation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.3), value: configuration.isExpanded)
