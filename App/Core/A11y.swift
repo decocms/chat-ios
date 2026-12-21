@@ -275,6 +275,10 @@ enum A11y {
         static let create = "agents.create"
         static let grants = "agents.grants"
         static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
+        /// The status line of one of your agents (agentStatus), its one action, and the summary under "Seus agents aqui".
+        static func status(_ id: String) -> String { "agents.status.\(id)" }
+        static func action(_ id: String) -> String { "agents.action.\(id)" }
+        static let summary = "agents.summary"
         static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
         static func dismiss(_ id: Int) -> String { "agents.dismiss.\(id)" }
         /// system.unconfirmed: the queue's unconfirmed dismiss and its "Conferi o estado atual".

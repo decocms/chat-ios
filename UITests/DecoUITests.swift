@@ -2507,6 +2507,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.switches["agents.toggle"].exists, "no Ligar/Desligar")
         XCTAssertTrue(app.switches["agents.delivery.a1"].exists, "no per-agent delivery switch")
         XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].label.contains("Sessão de 5h"), "no limits")
+        // agentStatus: the summary under "Seus agents aqui", and the one button of the agent that needs a login.
+        let summary = app.descendants(matching: .any)["agents.summary"]
+        XCTAssertTrue(summary.exists, "no status summary")
+        XCTAssertEqual(summary.label, "1 ouvindo · 1 precisa de você")
+        XCTAssertEqual(app.buttons["agents.action.a_login"].label, "Fazer login", "no Fazer login on the agent that needs one")
+        XCTAssertFalse(app.buttons["agents.action.a_sample"].exists, "a listening agent has a button")
         let dismiss = app.buttons["agents.dismiss.1"]
         app.scrollTo(dismiss)
         XCTAssertTrue(dismiss.exists, "message not in the queue")

@@ -464,6 +464,16 @@ struct ChatAPI {
                                         json: ["machine": machine, "kind": kind, "name": name])
     }
 
+    /// Login / Abrir o agent: the person's runner brings the room's terminal to the front on its computer.
+    func focusTerminal(_ bookID: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/focus", json: [:])
+    }
+
+    /// Tentar de novo: the server relaunches a room agent of yours without touching its switch.
+    func retryRoomAgent(_ bookID: String, agent: String) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/room-agents/\(agent)/retry", json: [:])
+    }
+
     func setClaude(_ bookID: String, on: Bool) async throws -> Bool {
         struct Result: Decodable { let claude_on: Bool }
         return try await (send("POST", "/api/books/\(bookID)/claude", json: ["on": on]) as Result).claude_on
@@ -928,10 +938,19 @@ struct AgentsRoom: Decodable, Equatable {
     let machines: [Machine]?
     let personas: [Persona]?
     let callable: [Callable]?
+    /// One of your agents in this room (RoomAgentRow): its plan usage and, from a server that sends it, its switch
+    /// (`on`, the person's intent only) and its status line (shared/agentStatus.ts).
     struct Reading: Decodable, Equatable {
         let id: String
         let process: String?
         let usage: InboxAgents.Usage?
+        var name: String? = nil
+        var kind: String? = nil
+        var machine_name: String? = nil
+        var on: Bool? = nil
+        var status: AgentStatus? = nil
+        /// Automatic relaunches since it last listened.
+        var attempts: Int? = nil
     }
     var mine: [Reading]? = nil
 }

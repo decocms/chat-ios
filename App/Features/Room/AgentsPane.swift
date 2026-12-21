@@ -16,6 +16,20 @@ struct AgentsPane: View {
         (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
     }
 
+    /// Your agents here with the status the server computes (RoomAgentRow `status`, decocms/chat shared/agentStatus.ts).
+    /// Empty from an older server: the pane keeps its old rows then.
+    private var statusRows: [AgentsRoom.Reading] {
+        let gone = (room?.agents ?? []).filter { removedLocally.contains($0.persona ?? "") }
+        return (room?.mine ?? []).filter { row in
+            row.status != nil && !gone.contains { $0.agent == row.id || ($0.id != nil && $0.id == row.process) }
+        }
+    }
+
+    /// The session row of one of your room agents (its context, and its persona to rename or remove it).
+    private func sessionOf(_ row: AgentsRoom.Reading) -> FullAgent? {
+        mine.first { $0.agent == row.id || ($0.id != nil && $0.id == row.process) }
+    }
+
     /// The web's agentStatus wording (agents/roomCopy.ts).
     private var state: String {
         guard let room else { return "" }
@@ -61,6 +75,9 @@ struct AgentsPane: View {
     @State private var removing: (id: String, name: String)?
     @State private var renamedLocally: [String: String] = [:]
     @State private var removedLocally: Set<String> = []
+    /// The row whose command was just copied ("Copiado"), and the row whose action is on its way.
+    @State private var copiedRow: String?
+    @State private var acting: String?
 
     private var list: some View {
         List {
@@ -73,7 +90,18 @@ struct AgentsPane: View {
                     .accessibilityIdentifier(A11y.Agents.toggle)
                 }
             }
-            if !mine.isEmpty {
+            if !statusRows.isEmpty {
+                Section {
+                    ForEach(statusRows, id: \.id) { row in statusRow(row) }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Seus agents aqui")
+                        Text(AgentStatus.summary(statusRows.compactMap(\.status)))
+                            .textCase(nil)
+                            .accessibilityIdentifier(A11y.Agents.summary)
+                    }
+                }
+            } else if !mine.isEmpty {
                 Section("Seus agents aqui") {
                     ForEach(mine, id: \.key) { agent in
                         VStack(alignment: .leading, spacing: 6) {
@@ -150,7 +178,7 @@ struct AgentsPane: View {
                 Button { adding = true } label: { Label("Adicionar agent", systemImage: "plus") }
                     .accessibilityIdentifier(A11y.Agents.add)
             }
-            if mine.isEmpty {
+            if mine.isEmpty && statusRows.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
                     Text(Self.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
@@ -169,6 +197,106 @@ struct AgentsPane: View {
         .refreshable { await load(again: true) }
         // A read the room got meanwhile (the /ws-me `agents` notice, an action in "Seus agents").
         .onChange(of: model.agentsRoom) { _, read in if let read, !HomeModel.usesSampleData { room = read } }
+    }
+
+    /// One of your agents with its status (the approved "Seus agents" mock, phone): @name, one short line (strong and
+    /// red only when it needs you, a spinner while the app reconnects it), at most one button, and its switch, which
+    /// shows only your intent (`on`).
+    @ViewBuilder
+    private func statusRow(_ row: AgentsRoom.Reading) -> some View {
+        let status = row.status ?? AgentStatus(kind: "off", tone: "off", needs_you: false)
+        let session = sessionOf(row)
+        let kind = row.kind ?? "claude"
+        let client = AddAgentSheet.kindName(kind)
+        let name = renamedLocally[session?.persona ?? ""] ?? row.name ?? session?.name ?? session?.who ?? client
+        let key = session?.key ?? row.id
+        let tone = Self.color(status.toneKind)
+        let on = row.on ?? session?.delivery ?? true
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { on }, set: { on in
+                Task { await run { try await api.setDelivery(model.book.id, on: on, agent: row.id) } }
+            })) {
+                HStack(alignment: .top, spacing: 10) {
+                    AgentTile(via: kind, size: 32)
+                        .opacity(on ? 1 : 0.5)
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(tone).frame(width: 9, height: 9)
+                                .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
+                                .offset(x: 2, y: 2)
+                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: "@\(name)").font(.subheadline.weight(.medium)).lineLimit(1)
+                        HStack(spacing: 4) {
+                            if status.busy { ProgressView().controlSize(.mini) }
+                            Text(status.line(client: client, machine: row.machine_name) ?? fallback(session))
+                                .font(status.toneKind == .bad ? Font.caption.weight(.semibold) : Font.caption)
+                                .foregroundStyle(status.toneKind == .bad ? Theme.destructive : Theme.mutedForeground)
+                                .lineLimit(2)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(A11y.Agents.status(row.id))
+                    }
+                }
+            }
+            .accessibilityIdentifier(A11y.Agents.delivery(key))
+            if let title = status.button(client: client), let act = status.act(kind: kind) {
+                Button(copiedRow == row.id ? String(localized: "Copiado") : title) { Task { await perform(act, row: row) } }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(acting == row.id)
+                    .padding(.leading, 42)
+                    .accessibilityIdentifier(A11y.Agents.action(row.id))
+            }
+            AgentLimits(context: session?.context, usage: row.usage)
+        }
+        .contextMenu {
+            if let persona = session?.persona {
+                Button { renaming = (persona, name); newName = name } label: {
+                    Label("Renomear", systemImage: "pencil")
+                }
+                .accessibilityIdentifier(A11y.Agents.rename(key))
+                Button(role: .destructive) { removing = (persona, name) } label: {
+                    Label("Remover agent", systemImage: "trash")
+                }
+                .accessibilityIdentifier(A11y.Agents.remove(key))
+            }
+        }
+    }
+
+    /// The dot: green listening, amber while the app handles it, grey stopped, red when it needs you.
+    private static func color(_ tone: AgentStatus.Tone) -> Color {
+        switch tone {
+        case .on: Theme.success
+        case .warn: Theme.warning
+        case .bad: Theme.destructive
+        case .off: Theme.mutedForeground
+        }
+    }
+
+    /// Today's wording, for a status kind this build doesn't know.
+    private func fallback(_ session: FullAgent?) -> String {
+        guard let session else { return String(localized: "offline") }
+        return session.listening ? String(localized: "ouvindo")
+            : session.delivery == false ? String(localized: "entrega desligada")
+            : session.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline")
+    }
+
+    /// The row's one action: bring the terminal to the front (login, open), relaunch it (retry), or copy the command
+    /// that runs on the computer (update, install).
+    private func perform(_ act: AgentStatus.Act, row: AgentsRoom.Reading) async {
+        switch act {
+        case let .copy(command):
+            UIPasteboard.general.string = command
+            copiedRow = row.id
+            try? await Task.sleep(for: .seconds(2))
+            if copiedRow == row.id { copiedRow = nil }
+        case .focus, .retry:
+            acting = row.id
+            defer { acting = nil }
+            await run {
+                if act == .focus { try await api.focusTerminal(model.book.id) }
+                else { try await api.retryRoomAgent(model.book.id, agent: row.id) }
+            }
+        }
     }
 
     static func prompt(room: String) -> String {
@@ -190,7 +318,11 @@ struct AgentsPane: View {
                 personas: nil, callable: nil, mine: [
                     .init(id: "a_sample", process: "a1", usage: .init(
                         five_hour: .init(pct: 50, resets_at: Date().timeIntervalSince1970 + 9000),
-                        at: Date().timeIntervalSince1970 * 1000))
+                        at: Date().timeIntervalSince1970 * 1000),
+                      name: "claude-2", kind: "claude", machine_name: "MacBook do Gui", on: true,
+                      status: .init(kind: "listening", tone: "on", needs_you: false)),
+                    .init(id: "a_login", process: nil, usage: nil, name: "claudin", kind: "claude", machine_name: "MacBook do Gui",
+                          on: true, status: .init(kind: "login", tone: "bad", action: "login", needs_you: true)),
                 ])
             return
         }
