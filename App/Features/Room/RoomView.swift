@@ -1204,7 +1204,7 @@ struct RoomView: View {
                     Rectangle().fill(Theme.brandGreen).frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Respondendo a \(model.name(of: reply))").font(.inter(.caption).weight(.semibold))
-                        Text(String.strippingMarkdownForPreview(reply.text)).font(.inter(.caption)).lineLimit(1)
+                        Text(String.quotePreview(reply.text)).font(.inter(.caption)).lineLimit(1)
                             .foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
