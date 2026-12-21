@@ -203,6 +203,20 @@ enum A11y {
     }
 
     /// A room opened from a link: access, invite, missing.
+    /// profile.agent-card, profile.bot-card (web profile/AgentCard.svelte data-agent-*).
+    enum Profile {
+        static let agentCard = "profile.agentCard"
+        static let agentFull = "profile.agentFull"
+        static let agentAccount = "profile.agentAccount"
+        static let agentState = "profile.agentState"
+        static let agentSwitch = "profile.agentSwitch"
+        static let agentTask = "profile.agentTask"
+        static let agentOwner = "profile.agentOwner"
+        static let botCreatedBy = "profile.botCreatedBy"
+        static let botCreatedAt = "profile.botCreatedAt"
+        static let manageBot = "profile.manageBot"
+    }
+
     enum Gate {
         static let ask = "gate.ask"
         static let asked = "gate.asked"

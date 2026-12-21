@@ -175,11 +175,13 @@ struct ProfileView: View {
     }
 }
 
-/// A mention link's profile: a person's at once, an agent's through its person (`/auth/agent/:id`).
+/// A mention link's profile: a person's at once; an agent's own card in large (`/auth/agent/:id`, web
+/// profile/AgentPage.svelte), whose person's face opens their profile.
 struct MentionProfile: View {
     let api: ChatAPI
     let link: ProfileLink
 
+    @State private var agent: AgentInfo?
     @State private var owner: String?
     @State private var failed = false
 
@@ -190,12 +192,15 @@ struct MentionProfile: View {
         case let .agent(id):
             if let owner {
                 ProfileView(api: api, who: owner)
+            } else if let agent {
+                AgentCard(api: api, target: AgentCardTarget(owner: agent.owner, name: agent.name, kind: agent.kind, full: agent.full),
+                          large: true, onOwner: { owner = $0 })
             } else if failed {
                 ContentUnavailableView("Perfil indisponível", systemImage: "person.crop.circle.badge.questionmark")
             } else {
                 ProgressView().task {
-                    if HomeModel.usesSampleData { owner = "gui"; return }
-                    do { owner = try await api.agent(id).owner } catch { failed = true }
+                    if HomeModel.usesSampleData { agent = AgentInfo(id: id, name: "claude", owner: "gui", full: "gui-claude"); return }
+                    do { agent = try await api.agent(id) } catch { failed = true }
                 }
             }
         }
