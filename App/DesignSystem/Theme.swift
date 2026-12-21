@@ -25,10 +25,33 @@ enum Theme {
     /// Your own name in a message, a poll's bars.
     static let special = dynamic(0x6F5FE0, 0x816BD8)
     static let brandLime = Color(hex: 0xD0EC1A)
+    /// Web --vb-brand-soft (light) / --vb-brand (dark): the lime badge's dot.
+    static let brandSoft = dynamic(0x8CAA25, 0xD0EC1A)
     static let brandGreen = Color(hex: 0x07401A)
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
     static let highlight = dynamic(0xE6EDFC, 0x263866)
+    /// Web --vb-popover: menus, popovers.
+    static let popover = dynamic(0xFFFFFD, 0x1B1B1B)
+    /// Web --vb-accent (= --vb-secondary): a chosen segment, a pressed row, a chosen chip.
+    static let accent = dynamic(0xF5F4F2, 0x242424)
+    static let secondary = accent
+    /// Web --vb-sidebar: the rail and the threads sidebar.
+    static let sidebar = dynamic(0xFAF9F7, 0x0C0C0C)
+    /// Web --vb-ring: the focus ring.
+    static let ring = dynamic(0x0A0A09, 0xC4C4C4)
+    /// Web --vb-primary-hover: a pressed primary button.
+    static let primaryHover = dynamic(0x2A2A28, 0xABABAB)
+    /// Web --vb-hairline: a 1 px line over any surface.
+    static let hairline = dynamicAlpha(0x000000, 0.06, 0xFFFFFF, 0.10)
+    /// Web --vb-scrim: under a sheet or a dialog.
+    static let scrim = dynamicAlpha(0x000000, 0.18, 0x000000, 0.40)
+    /// Web --vb-glass / --vb-glass-raised / --vb-glass-rim: a floating bar over content.
+    static let glass = dynamicAlpha(0xFFFFFF, 0.86, 0x1C1C1C, 0.72)
+    static let glassRaised = dynamicAlpha(0xFFFFFF, 0.70, 0x2A2A2A, 0.60)
+    static let glassRim = dynamicAlpha(0xFFFFFF, 0.90, 0xFFFFFF, 0.08)
+    /// Web --vb-success as a fill (a dot, a badge's tone): the dark theme's own green.
+    static let successFill = dynamic(0x009A41, 0x006A1E)
     /// An agent's tile and name colours by its model (web --vb-agent-*).
     static func agentTile(_ via: String?) -> Color {
         switch AgentKind(via) {
@@ -36,7 +59,21 @@ enum Theme {
         case .codex: dynamic(0x111111, 0xECECEC)
         case .cursor: dynamic(0x2B2B2B, 0xD9D9D9)
         case .copilot: Color(hex: 0x6E40C9)
+        case .opencode: dynamic(0x211E1E, 0xF1ECEC)
         case .claude: dynamic(0xD97757, 0xE07F55)
+        }
+    }
+
+    /// The glyph on an agent's tile, by the model or client it runs on (web lib/components/agent.ts AGENT_MARKS): text
+    /// glyphs, not brand logos.
+    static func agentMark(_ via: String?) -> String {
+        switch AgentKind(via) {
+        case .claude: "✻"
+        case .codex: "◎"
+        case .gemini: "✦"
+        case .cursor: "▲"
+        case .copilot: "◉"
+        case .opencode: "▣"
         }
     }
 
@@ -44,6 +81,7 @@ enum Theme {
     static func agentGlyph(_ via: String?) -> Color {
         switch AgentKind(via) {
         case .codex, .cursor: dynamic(0xFFFFFF, 0x111111)
+        case .opencode: dynamic(0xFFFFFF, 0x211E1E)
         default: .white
         }
     }
@@ -57,11 +95,15 @@ enum Theme {
     }
 
     enum AgentKind {
-        case claude, gemini, codex, cursor, copilot
+        case claude, gemini, codex, cursor, copilot, opencode
+        /// web agent.ts agentProvider: its kind, or the model or client it reported; unknown names keep Claude.
         init(_ via: String?) {
-            let v = (via ?? "").lowercased()
-            self = v.contains("gemini") ? .gemini : v.contains("codex") || v.contains("gpt") ? .codex
-                : v.contains("cursor") ? .cursor : v.contains("copilot") ? .copilot : .claude
+            let v = via ?? ""
+            self = v.contains(/(?i)codex|gpt|openai|\bo[1-9]\b/) ? .codex
+                : v.contains(/(?i)gemini|antigravity|^agy$/) ? .gemini
+                : v.contains(/(?i)cursor/) ? .cursor
+                : v.contains(/(?i)copilot/) ? .copilot
+                : v.contains(/(?i)opencode/) ? .opencode : .claude
         }
     }
 
@@ -86,6 +128,11 @@ enum Theme {
 
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
+
+    private static func dynamicAlpha(_ light: UInt32, _ lightAlpha: CGFloat, _ dark: UInt32, _ darkAlpha: CGFloat) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark).withAlphaComponent(darkAlpha)
+            : UIColor(hex: light).withAlphaComponent(lightAlpha) })
+    }
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
@@ -121,6 +168,8 @@ struct Avatar: View {
     let name: String
     var photoVersion: Double?
     var size: CGFloat = 32
+    /// web AvatarTile `selected`: a 2 pt ring in the foreground colour.
+    var selected = false
     @State private var photo: UIImage?
 
     var body: some View {
@@ -134,6 +183,9 @@ struct Avatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        // web AvatarTile: a hairline keeps a white picture from dissolving into the page.
+        .overlay { if photo != nil { Circle().strokeBorder(Theme.hairline, lineWidth: 1) } }
+        .overlay { if selected { Circle().strokeBorder(Theme.foreground, lineWidth: 2) } }
         .accessibilityHidden(true)
         .task(id: photoVersion) {
             guard let photoVersion else { return }

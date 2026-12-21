@@ -2611,6 +2611,36 @@
         }
       }
     },
+    "Encerrar a votação?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the poll?"
+          }
+        }
+      }
+    },
+    "Abrir thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open thread"
+          }
+        }
+      }
+    },
+    "Confirmar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        }
+      }
+    },
     "Entrando…": {
       "localizations": {
         "en": {
@@ -8393,6 +8423,2566 @@
           "stringUnit": {
             "state": "translated",
             "value": "File view"
+          }
+        }
+      }
+    },
+    "Uma mensagem pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message for you"
+          }
+        }
+      }
+    },
+    "Uma tarefa sua em revisão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task of yours in review"
+          }
+        }
+      }
+    },
+    "Devolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send back"
+          }
+        }
+      }
+    },
+    "Notificações": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        }
+      }
+    },
+    "Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked on this device. Allow deco.chat's notifications in the iPhone's Settings."
+          }
+        }
+      }
+    },
+    "Como permitir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to allow"
+          }
+        }
+      }
+    },
+    "Receba avisos neste aparelho quando falarem com você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get alerts on this device when someone talks to you."
+          }
+        }
+      }
+    },
+    "Ativar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        }
+      }
+    },
+    "Expandir mensagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand message"
+          }
+        }
+      }
+    },
+    "Recolher mensagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse message"
+          }
+        }
+      }
+    },
+    "Nível de notificações": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification level"
+          }
+        }
+      }
+    },
+    "Só menções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions only"
+          }
+        }
+      }
+    },
+    "Atividade": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity"
+          }
+        }
+      }
+    },
+    "Detalhado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detailed"
+          }
+        }
+      }
+    },
+    "Menções, respostas e avisos dirigidos a você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions, replies, and alerts addressed to you."
+          }
+        }
+      }
+    },
+    "Também avisa sobre atividade nas threads que você acompanha.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also alerts you about activity in threads you follow."
+          }
+        }
+      }
+    },
+    "Inclui a atividade e os avisos de threads paradas ou fechadas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes activity and alerts about stalled or closed threads."
+          }
+        }
+      }
+    },
+    "Os avisos de threads paradas continuam ligados até você escolher um nível.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stalled-thread alerts stay on until you choose a level."
+          }
+        }
+      }
+    },
+    "Abrir no X": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on X"
+          }
+        }
+      }
+    },
+    "seu agent nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your agent in this room"
+          }
+        }
+      }
+    },
+    "seu agent no sandbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your agent in the sandbox"
+          }
+        }
+      }
+    },
+    "Favoritos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites"
+          }
+        }
+      }
+    },
+    "Salas fixadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned rooms"
+          }
+        }
+      }
+    },
+    "Favoritar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite room"
+          }
+        }
+      }
+    },
+    "Tirar dos favoritos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from favorites"
+          }
+        }
+      }
+    },
+    "Gerenciar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage"
+          }
+        }
+      }
+    },
+    "Bot instalado nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot installed in this room"
+          }
+        }
+      }
+    },
+    "Criado por %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created by %@"
+          }
+        }
+      }
+    },
+    "Criado em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created on %@"
+          }
+        }
+      }
+    },
+    "desligado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "off"
+          }
+        }
+      }
+    },
+    "ligado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on"
+          }
+        }
+      }
+    },
+    "trabalhando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "working"
+          }
+        }
+      }
+    },
+    "parado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "idle"
+          }
+        }
+      }
+    },
+    "Ligar ou desligar nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on or off in this room"
+          }
+        }
+      }
+    },
+    "Fazendo agora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doing now"
+          }
+        }
+      }
+    },
+    "de @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by @%@"
+          }
+        }
+      }
+    },
+    "sandbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sandbox"
+          }
+        }
+      }
+    },
+    "1 ciente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 got it"
+          }
+        }
+      }
+    },
+    "%lld cientes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld got it"
+          }
+        }
+      }
+    },
+    "1 feito": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 done"
+          }
+        }
+      }
+    },
+    "%lld feitos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld done"
+          }
+        }
+      }
+    },
+    "1 pendente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pending"
+          }
+        }
+      }
+    },
+    "%lld pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pending"
+          }
+        }
+      }
+    },
+    "ciente %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "got it %@"
+          }
+        }
+      }
+    },
+    "feito %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done %@"
+          }
+        }
+      }
+    },
+    "leu %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "read %@"
+          }
+        }
+      }
+    },
+    "não leu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not read"
+          }
+        }
+      }
+    },
+    "enviando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending"
+          }
+        }
+      }
+    },
+    "dispensado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed"
+          }
+        }
+      }
+    },
+    "não enviado: encerrado antes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not sent: closed before"
+          }
+        }
+      }
+    },
+    "não entregue: fora do seu alcance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered: out of your reach"
+          }
+        }
+      }
+    },
+    "não entregue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered"
+          }
+        }
+      }
+    },
+    "Faltam": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still to do"
+          }
+        }
+      }
+    },
+    "Comunicado: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announcement: %@"
+          }
+        }
+      }
+    },
+    "Encerrar o comunicado?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the announcement?"
+          }
+        }
+      }
+    },
+    "Encerrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Ninguém mais recebe nem é lembrado, e os pendentes saem de “Esperam por você”. As threads continuam.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody else gets it or is reminded, and the pending people leave “Waiting on you”. The threads stay."
+          }
+        }
+      }
+    },
+    "enviado %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sent %@"
+          }
+        }
+      }
+    },
+    "leram %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "read %lld"
+          }
+        }
+      }
+    },
+    "responderam %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replied %lld"
+          }
+        }
+      }
+    },
+    "enviando %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending %lld"
+          }
+        }
+      }
+    },
+    "não entregue %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not delivered %lld"
+          }
+        }
+      }
+    },
+    "dispensados %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed %lld"
+          }
+        }
+      }
+    },
+    "Ver todos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all"
+          }
+        }
+      }
+    },
+    "Encerrado %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed %@"
+          }
+        }
+      }
+    },
+    "Lembrar 1 pendente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind 1 pending"
+          }
+        }
+      }
+    },
+    "Lembrar %lld pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind %lld pending"
+          }
+        }
+      }
+    },
+    "Lembrete enviado. De novo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder sent. Again %@"
+          }
+        }
+      }
+    },
+    "Lembrar de novo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind again %@"
+          }
+        }
+      }
+    },
+    "%@ saiu da conta: sem lembrete e sem pendência.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is out of the count: no reminder and nothing pending."
+          }
+        }
+      }
+    },
+    "Pendentes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        }
+      }
+    },
+    "Cientes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        }
+      }
+    },
+    "Feitos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Com resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replied"
+          }
+        }
+      }
+    },
+    "Fora da conta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of the count"
+          }
+        }
+      }
+    },
+    "Ninguém pendente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody pending."
+          }
+        }
+      }
+    },
+    "Ninguém marcou ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody marked it yet."
+          }
+        }
+      }
+    },
+    "Ninguém respondeu ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody replied yet."
+          }
+        }
+      }
+    },
+    "Ninguém fora da conta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody out of the count."
+          }
+        }
+      }
+    },
+    "Dispensar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss %@"
+          }
+        }
+      }
+    },
+    "Trazer de volta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back"
+          }
+        }
+      }
+    },
+    "Seu Claude rodando na nuvem, com uma máquina por sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude running in the cloud, with one machine per room."
+          }
+        }
+      }
+    },
+    "Crie uma sala primeiro: cada sandbox ouve uma sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a room first: each sandbox listens to one room."
+          }
+        }
+      }
+    },
+    "Chave do Freestyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freestyle key"
+          }
+        }
+      }
+    },
+    "Token do Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude token"
+          }
+        }
+      }
+    },
+    "não configurado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not set"
+          }
+        }
+      }
+    },
+    "Crie sua chave na API do Freestyle.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create your key in the Freestyle API."
+          }
+        }
+      }
+    },
+    "Gere um token com claude setup-token e cole aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate a token with claude setup-token and paste it here."
+          }
+        }
+      }
+    },
+    "Credencial removida.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential removed."
+          }
+        }
+      }
+    },
+    "Credencial salva.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential saved."
+          }
+        }
+      }
+    },
+    "Não foi possível concluir. Confira os dados e tente novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not finish. Check the details and try again."
+          }
+        }
+      }
+    },
+    "Remover credencial?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove credential?"
+          }
+        }
+      }
+    },
+    "Os sandboxes continuam no Freestyle, mas o deco.chat não poderá ligar, pausar ou abrir o terminal sem a chave.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sandboxes stay on Freestyle, but deco.chat can’t start, pause or open the terminal without the key."
+          }
+        }
+      }
+    },
+    "Sandboxes que já têm o token continuam logados até você apagá-los.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxes that already have the token stay signed in until you delete them."
+          }
+        }
+      }
+    },
+    "Remover sandbox?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove sandbox?"
+          }
+        }
+      }
+    },
+    "A máquina e seus arquivos serão apagados. Esta ação não pode ser desfeita.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The machine and its files will be deleted. This can’t be undone."
+          }
+        }
+      }
+    },
+    "Rodar setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run setup"
+          }
+        }
+      }
+    },
+    "aberto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open"
+          }
+        }
+      }
+    },
+    "fechado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "closed"
+          }
+        }
+      }
+    },
+    "bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bot"
+          }
+        }
+      }
+    },
+    "Mensagem enviada por um bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message sent by a bot"
+          }
+        }
+      }
+    },
+    "Link pra fixar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to pin"
+          }
+        }
+      }
+    },
+    "Cole um link (site, repo, painel…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a link (site, repo, dashboard…)"
+          }
+        }
+      }
+    },
+    "Apagar lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete reminder"
+          }
+        }
+      }
+    },
+    "Apagar este lembrete?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this reminder?"
+          }
+        }
+      }
+    },
+    "Editar lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit reminder"
+          }
+        }
+      }
+    },
+    "Texto do lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder text"
+          }
+        }
+      }
+    },
+    "nome, ex.: relatorio-diario": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name, e.g. daily-report"
+          }
+        }
+      }
+    },
+    "Diga quando e o quê. Ex.: Todo dia às 8h: puxe os números de ontem e poste aqui o que mudou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say when and what. E.g.: Every day at 8am: pull yesterday’s numbers and post here what changed."
+          }
+        }
+      }
+    },
+    "Bots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        }
+      }
+    },
+    "Adicionar bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add bot"
+          }
+        }
+      }
+    },
+    "Não deu pra carregar os bots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load the bots."
+          }
+        }
+      }
+    },
+    "Remover bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove bot"
+          }
+        }
+      }
+    },
+    "Não deu pra remover o bot. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t remove the bot. Try again."
+          }
+        }
+      }
+    },
+    "Nome do bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot name"
+          }
+        }
+      }
+    },
+    "URL do bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot URL"
+          }
+        }
+      }
+    },
+    "Copie agora: o token e o segredo de assinatura aparecem só desta vez. Trate como senha.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy them now: the token and the signing secret show only this once. Treat them like a password."
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "Segredo de assinatura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing secret"
+          }
+        }
+      }
+    },
+    "Dê um nome ao bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the bot a name."
+          }
+        }
+      }
+    },
+    "Use uma URL https (porta 443), como https://exemplo.com/deco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an https URL (port 443), like https://exemplo.com/deco."
+          }
+        }
+      }
+    },
+    "Não deu pra adicionar o bot. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add the bot. Try again."
+          }
+        }
+      }
+    },
+    "Remover o bot %@ desta sala? Ele para de receber mensagens daqui e as mensagens antigas ficam na sala. Se esta for a última sala do bot, o bot é apagado e o token deixa de valer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the bot %@ from this room? It stops getting messages from here and its old messages stay in the room. If this is the bot’s last room, the bot is deleted and its token stops working."
+          }
+        }
+      }
+    },
+    "@%@ é de uma pessoa, então o bot ficou @%@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ belongs to a person, so the bot became @%@."
+          }
+        }
+      }
+    },
+    "Quem votou em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who voted for %@"
+          }
+        }
+      }
+    },
+    "Encaminhar para…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward to…"
+          }
+        }
+      }
+    },
+    "Nada com esse nome.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing by that name."
+          }
+        }
+      }
+    },
+    "Posição": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        }
+      }
+    },
+    "Link inválido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid link"
+          }
+        }
+      }
+    },
+    "Ao vivo · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live · %@"
+          }
+        }
+      }
+    },
+    "Item indisponível": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item unavailable"
+          }
+        }
+      }
+    },
+    "está trabalhando nisso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "is working on it"
+          }
+        }
+      }
+    },
+    "estão trabalhando nisso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "are working on it"
+          }
+        }
+      }
+    },
+    "Não deu pra entrar nessa conexão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not sign in to this connection."
+          }
+        }
+      }
+    },
+    "Bom dia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good morning"
+          }
+        }
+      }
+    },
+    "Boa tarde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good afternoon"
+          }
+        }
+      }
+    },
+    "Boa noite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good evening"
+          }
+        }
+      }
+    },
+    "e": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and"
+          }
+        }
+      }
+    },
+    "Nada esperando você agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing waiting on you now."
+          }
+        }
+      }
+    },
+    "1 precisa de você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 needs you"
+          }
+        }
+      }
+    },
+    "%lld precisam de você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld need you"
+          }
+        }
+      }
+    },
+    "1 parece concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 looks done"
+          }
+        }
+      }
+    },
+    "%lld parecem concluídas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld look done"
+          }
+        }
+      }
+    },
+    "1 está parada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 is stuck"
+          }
+        }
+      }
+    },
+    "%lld estão paradas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld are stuck"
+          }
+        }
+      }
+    },
+    "Precisa de você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs you"
+          }
+        }
+      }
+    },
+    "há %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ago"
+          }
+        }
+      }
+    },
+    "Mostrar menos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show less"
+          }
+        }
+      }
+    },
+    "+%lld mais": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld more"
+          }
+        }
+      }
+    },
+    "Parecem concluídas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look done"
+          }
+        }
+      }
+    },
+    "Toque numa para abrir a thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap one to open the thread"
+          }
+        }
+      }
+    },
+    "Concluir todas (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conclude all (%lld)"
+          }
+        }
+      }
+    },
+    "Concluir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conclude"
+          }
+        }
+      }
+    },
+    "Não fechar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep open"
+          }
+        }
+      }
+    },
+    "Mantida aberta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept open"
+          }
+        }
+      }
+    },
+    "Concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "parada há %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stuck for %@"
+          }
+        }
+      }
+    },
+    "Lembrar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind %@"
+          }
+        }
+      }
+    },
+    "espera %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting on %@"
+          }
+        }
+      }
+    },
+    "%@ consegue dar uma olhada aqui?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ could you take a look here?"
+          }
+        }
+      }
+    },
+    "Enviar na thread:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send in the thread:"
+          }
+        }
+      }
+    },
+    "Triar agora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triage now"
+          }
+        }
+      }
+    },
+    "1 item · uns %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item · about %lld min"
+          }
+        }
+      }
+    },
+    "%lld itens · uns %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld items · about %lld min"
+          }
+        }
+      }
+    },
+    "1 concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 done"
+          }
+        }
+      }
+    },
+    "%lld concluídas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld done"
+          }
+        }
+      }
+    },
+    "parece concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "looks done"
+          }
+        }
+      }
+    },
+    "%lld de %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Manter aberta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep open"
+          }
+        }
+      }
+    },
+    "Adiar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze"
+          }
+        }
+      }
+    },
+    "Parar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
+    "1 adiada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 snoozed"
+          }
+        }
+      }
+    },
+    "%lld adiadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld snoozed"
+          }
+        }
+      }
+    },
+    "1 respondida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 replied"
+          }
+        }
+      }
+    },
+    "%lld respondidas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld replied"
+          }
+        }
+      }
+    },
+    "1 para depois": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 for later"
+          }
+        }
+      }
+    },
+    "%lld para depois": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld for later"
+          }
+        }
+      }
+    },
+    "próximo resumo amanhã": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "next summary tomorrow"
+          }
+        }
+      }
+    },
+    "Fim da triagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End of triage"
+          }
+        }
+      }
+    },
+    "Tudo em dia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All caught up"
+          }
+        }
+      }
+    },
+    "voltar ao resumo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "back to the summary"
+          }
+        }
+      }
+    },
+    "Adiada até amanhã": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snoozed until tomorrow"
+          }
+        }
+      }
+    },
+    "decidir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "decide"
+          }
+        }
+      }
+    },
+    "aprovar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "approve"
+          }
+        }
+      }
+    },
+    "revisar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "review"
+          }
+        }
+      }
+    },
+    "fazer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "do"
+          }
+        }
+      }
+    },
+    "confirmar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confirm"
+          }
+        }
+      }
+    },
+    "responder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reply"
+          }
+        }
+      }
+    },
+    "tarefas feitas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tasks done"
+          }
+        }
+      }
+    },
+    "entregue pelo agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "delivered by the agent"
+          }
+        }
+      }
+    },
+    "em lote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in a batch"
+          }
+        }
+      }
+    },
+    "concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done"
+          }
+        }
+      }
+    },
+    "adiada até amanhã": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "snoozed until tomorrow"
+          }
+        }
+      }
+    },
+    "respondendo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replying"
+          }
+        }
+      }
+    },
+    "lembrei %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reminded %@"
+          }
+        }
+      }
+    },
+    "mantida aberta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kept open"
+          }
+        }
+      }
+    },
+    "Ao vivo: quem editar agora aparece com o cursor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live: whoever edits now shows with their cursor."
+          }
+        }
+      }
+    },
+    "Sem conexão: o que você escrever fica guardado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline: what you write is kept."
+          }
+        }
+      }
+    },
+    "Conectando ao editor compartilhado…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the shared editor…"
+          }
+        }
+      }
+    },
+    "Editor do documento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document editor"
+          }
+        }
+      }
+    },
+    "Uma edição não foi confirmada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An edit was not confirmed"
+          }
+        }
+      }
+    },
+    "Usar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        }
+      }
+    },
+    "Caixa de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
+    "Menções, pedidos e respostas dos agents, de todas as salas, chegam aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mentions, requests and the agents' answers, from every room, arrive here."
+          }
+        }
+      }
+    },
+    "Cada quadrado é uma sala. Clique com o botão direito pra editar, mover pra uma pasta ou arquivar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each square is a room. Right-click to edit it, move it to a folder or archive it."
+          }
+        }
+      }
+    },
+    "Tópicos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topics"
+          }
+        }
+      }
+    },
+    "Cada assunto da sala vira um tópico, com dono e status.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each subject of the room becomes a topic, with an owner and a status."
+          }
+        }
+      }
+    },
+    "Escreva aqui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write here"
+          }
+        }
+      }
+    },
+    "Sua mensagem vai pra sala toda. Com @, você chama uma pessoa ou um agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your message goes to the whole room. With @, you call a person or an agent."
+          }
+        }
+      }
+    },
+    "O doc da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room's doc"
+          }
+        }
+      }
+    },
+    "O que a sala decidiu fica escrito aqui. Pessoas e agents editam o mesmo doc.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the room decided is written here. People and agents edit the same doc."
+          }
+        }
+      }
+    },
+    "Um projeto novo começa aqui. Quem você citar recebe o convite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new project starts here. Whoever you mention gets the invite."
+          }
+        }
+      }
+    },
+    "Procure salas, mensagens e pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search rooms, messages and people."
+          }
+        }
+      }
+    },
+    "Guia e tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide and tour"
+          }
+        }
+      }
+    },
+    "Aqui ficam o guia do deco.chat e este tour, se quiser ver de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The deco.chat guide and this tour are here, if you want to see them again."
+          }
+        }
+      }
+    },
+    "Pular tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip tour"
+          }
+        }
+      }
+    },
+    "Ver o tour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the tour"
+          }
+        }
+      }
+    },
+    "Esperando você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on you"
+          }
+        }
+      }
+    },
+    "Nada novo agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new now."
+          }
+        }
+      }
+    },
+    "Nenhuma thread aberta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open threads."
+          }
+        }
+      }
+    },
+    "Escreva a primeira mensagem…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the first message…"
+          }
+        }
+      }
+    },
+    "Primeira mensagem da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thread's first message"
+          }
+        }
+      }
+    },
+    "Não deu pra criar a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the thread."
+          }
+        }
+      }
+    },
+    "Rascunhos de conversas removidas: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts from removed conversations: %lld"
+          }
+        }
+      }
+    },
+    "Revisar rascunho: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review draft: %@"
+          }
+        }
+      }
+    },
+    "A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido. Descartar não desfaz um upload ou uma mensagem já enviada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original conversation isn't available. Copy or discard this local draft. Nothing will be sent or moved. Discarding doesn't undo an upload or a message already sent."
+          }
+        }
+      }
+    },
+    "Rascunho original": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original draft"
+          }
+        }
+      }
+    },
+    "Descartar rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard draft"
+          }
+        }
+      }
+    },
+    "Atual (ao vivo)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current (live)"
+          }
+        }
+      }
+    },
+    "Ao vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        }
+      }
+    },
+    "editor ao vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "live editor"
+          }
+        }
+      }
+    },
+    "tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tasks"
+          }
+        }
+      }
+    },
+    "Versão %@ · %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %1$@ · %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "Ver na conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See in the chat"
+          }
+        }
+      }
+    },
+    "Voltar ao atual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to current"
+          }
+        }
+      }
+    },
+    "Restaurar esta versão?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore this version?"
+          }
+        }
+      }
+    },
+    "O doc atual vira uma versão também, nada se perde.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current doc becomes a version too, nothing is lost."
+          }
+        }
+      }
+    },
+    "Fixar na lateral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin to the sidebar"
+          }
+        }
+      }
+    },
+    "Fixado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
+    },
+    "Apagar sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete room"
+          }
+        }
+      }
+    },
+    "Apagar “%@” pra todos?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” for everyone?"
+          }
+        }
+      }
+    },
+    "Não deu pra apagar a sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the room"
+          }
+        }
+      }
+    },
+    "Só o dono da sala pode apagar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the room's owner can delete it."
+          }
+        }
+      }
+    },
+    "Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone loses access to the room's messages, docs and files, and its agents and webhooks stop. This can't be undone."
+          }
+        }
+      }
+    },
+    "Não deu para concluir. Tente novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish. Try again."
+          }
+        }
+      }
+    },
+    "aprovado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "approved"
+          }
+        }
+      }
+    },
+    "decidido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "decided"
+          }
+        }
+      }
+    },
+    "via agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "via agent"
+          }
+        }
+      }
+    },
+    "Peça pro seu Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask your Claude"
+          }
+        }
+      }
+    },
+    "Nenhuma decisão ainda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No decisions yet"
+          }
+        }
+      }
+    },
+    "O que a sala decide e cada aprovação, com quem decidiu e quando, pra ninguém precisar caçar no chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the room decides and every approval, with who decided and when, so nobody has to dig through the chat."
+          }
+        }
+      }
+    },
+    "Lê a conversa desta sala e registra as decisões que a gente já tomou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read this room's conversation and log the decisions we already made."
+          }
+        }
+      }
+    },
+    "Apagar esse registro?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this record?"
+          }
+        }
+      }
+    },
+    "Nenhum lembrete ainda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reminders yet"
+          }
+        }
+      }
+    },
+    "Algo que roda num horário. Na hora, o chat posta o texto na sala e seu Claude faz.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something that runs on a schedule. At that time, chat posts the text in the room and your Claude does it."
+          }
+        }
+      }
+    },
+    "Todo dia útil às 8h, posta um resumo do que mudou nesta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every weekday at 8am, post a summary of what changed in this room."
           }
         }
       }

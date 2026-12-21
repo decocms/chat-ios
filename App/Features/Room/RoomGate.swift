@@ -20,8 +20,9 @@ struct RoomLink: Hashable {
         case doc
         /// `#f<id>`
         case file(String)
-        /// `#app:room/<name>`, `#app:<connection>/<tool>`; no tool: the room's apps.
-        case app(connection: String, tool: String?)
+        /// `#app:room/<name>`, `#app:<connection>/<tool>?a=b` (its default args, web apps/model.ts appRouteTarget); no
+        /// tool: the room's apps.
+        case app(connection: String, tool: String?, args: [String: String] = [:])
     }
 
     init(roomID: String, thread: String? = nil, message: Int? = nil, target: Target? = nil) {
@@ -52,8 +53,9 @@ struct RoomLink: Hashable {
             fragmentThread = match.1.map(String.init)
         } else if let match = fragment.wholeMatch(of: /f([a-z0-9]+)/) {
             target = .file(String(match.1))
-        } else if let match = fragment.wholeMatch(of: /app:(room|[a-f0-9]{12})(?:\/([\w.-]{1,100}))?/) {
-            target = .app(connection: String(match.1), tool: match.2.map(String.init))
+        } else if let match = fragment.wholeMatch(of: /app:(room|[a-f0-9]{12})(?:\/([\w.-]{1,100}))?(?:\?(.+))?/),
+                  let args = match.3.map({ AppArgs.parse(String($0)) }) ?? [:], match.2 != nil || args.isEmpty {
+            target = .app(connection: String(match.1), tool: match.2.map(String.init), args: args)
         }
         thread = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value ?? fragmentThread
     }
@@ -119,17 +121,17 @@ struct RoomGate: View {
                     Text(error).foregroundStyle(Theme.destructive)
                     Button("Tentar de novo") { Task { await load() } }
                 } else {
-                    ProgressView()
+                    Spinner()
                 }
             case .missing, .out:
-                Image(systemName: "questionmark.square.dashed").font(.largeTitle).foregroundStyle(Theme.mutedForeground)
-                Text("Sala não encontrada").font(.title3.weight(.semibold))
+                Image(systemName: "questionmark.square.dashed").font(.inter(.largeTitle)).foregroundStyle(Theme.mutedForeground)
+                Text("Sala não encontrada").font(.inter(.title3).weight(.semibold))
                     .accessibilityIdentifier(A11y.Gate.missing)
                 Text("O link pode estar errado, ou a sala foi apagada.")
-                    .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             case .ask:
                 title
-                Text("Você ainda não está nesta sala.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Você ainda não está nesta sala.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 primary("Pedir acesso", id: A11y.Gate.ask) {
                     if !HomeModel.usesSampleData { try await api.requestAccess(link.roomID) }
                     access = RoomAccess(state: .asked, title: access?.title, inviter: nil)
@@ -139,11 +141,11 @@ struct RoomGate: View {
                 Label("Pedido enviado", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Theme.success)
                     .accessibilityIdentifier(A11y.Gate.asked)
-                Text("Você entra quando alguém da sala liberar.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                Text("Você entra quando alguém da sala liberar.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
             case .invited:
                 title
                 if let inviter = access?.inviter {
-                    Text("\(inviter) te convidou.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                    Text("\(inviter) te convidou.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
                 primary("Entrar na sala", id: A11y.Gate.accept) {
                     if !HomeModel.usesSampleData { try await api.answerInvite(link.roomID, yes: true) }
@@ -159,16 +161,16 @@ struct RoomGate: View {
                 }
                 .accessibilityIdentifier(A11y.Gate.decline)
             case .member:
-                ProgressView()
+                Spinner()
             }
-            if let error, access != nil { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+            if let error, access != nil { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
         }
         .multilineTextAlignment(.center)
         .padding(32)
     }
 
     private var title: some View {
-        Text(access?.title ?? String(localized: "Sala")).font(.title3.weight(.semibold))
+        Text(access?.title ?? String(localized: "Sala")).font(.inter(.title3).weight(.semibold))
     }
 
     private func primary(_ label: LocalizedStringKey, id: String, _ action: @escaping () async throws -> Void) -> some View {
@@ -179,7 +181,7 @@ struct RoomGate: View {
                 busy = false
             }
         } label: {
-            Text(label).font(.body.weight(.semibold)).frame(minWidth: 200, minHeight: 48)
+            Text(label).font(.inter(.body).weight(.semibold)).frame(minWidth: 200, minHeight: 48)
                 .background(Capsule().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
         }
         .disabled(busy)

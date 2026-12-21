@@ -34,7 +34,7 @@ struct FileTextView: View {
                 } else if file.isMarkdown, mode == .rendered {
                     MarkdownText(text: file.body)
                 } else {
-                    Text(file.body).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Text(file.body).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
                 }
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)

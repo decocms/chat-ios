@@ -17,6 +17,8 @@ final class RoomModel {
     var agentAvatars: [String: Double] = [:]
     /// chat.channel-bots: the room's channel bots the @ list offers, by the roster's tag.
     var mentionBots: [AgentRoster.Bot] = []
+    /// The roster's agents for the @ list (AgentRoster.agents), with the room's handles applied as it draws.
+    var mentionRoster: AgentRoster?
     /// GET /api/books/:id/agents, once per open and shared (RoomAgentsReads): the pictures above, the "N agentes" below
     /// and the Inbox composer's agents are all read from it.
     @ObservationIgnored private(set) lazy var agentsReads: RoomAgentsReads = {
@@ -98,7 +100,7 @@ final class RoomModel {
     private(set) var docVersions: [DocVersion] = []
     /// Bumped on `conns`, so the Apps pane reads its list again.
     private(set) var connectionsVersion = 0
-    private(set) var oldDoc: (id: Int, text: String)?
+    private(set) var oldDoc: OldDoc?
     /// Docs by thread ("" = the room's own doc), as last fetched.
     private(set) var docs: [String: String] = [:]
     /// Removed from the room (or never in it): the socket stops and the screen says so.
@@ -128,7 +130,11 @@ final class RoomModel {
     private(set) var loaded = false
     private(set) var connected = true
     /// The thread on screen: "main" or an epic id.
-    private(set) var thread = RoomModel.main
+    private(set) var thread = RoomModel.main {
+        // Another doc on screen: the last one's versions go (web `$docVersionList.epic === key`), not shown until its
+        // own list comes.
+        didSet { if thread != oldValue { docVersions = []; oldDoc = nil } }
+    }
     private(set) var loadingOlder = false
     var replyingTo: Message? {
         // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
@@ -314,6 +320,8 @@ final class RoomModel {
             // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
             // unanswering for longer than 3 s, and the notice is gone before a query sees it.
             if let seconds = env["DECO_SAMPLE_NOTICE"].flatMap(Double.init) { noticeLife = seconds }
+            // A draft whose thread is gone, for the composer's "Rascunhos de conversas removidas".
+            if env["DECO_SAMPLE_ORPHAN"] != nil { drafts["0rphan00"] = "O que eu ia dizer na thread que sumiu" }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
@@ -324,8 +332,11 @@ final class RoomModel {
                 var notice = Message(id: 1, author: OfficialChat.author, ts: now - 3_600_000,
                                      text: "O deco.chat agora tem Inbox = chat: avisos e resumo num lugar só.")
                 notice.clientID = SmartInbox.noticePrefix + "k-sample"
+                // dms.broadcasts: a broadcast you sent, its tracking card.
+                var track = Message(id: 3, author: OfficialChat.author, ts: now - 2_000_000, text: "")
+                track.card = #"{"root":"r","elements":{"r":{"type":"Text","props":{"text":"Comunicado"}}},"state":{"broadcast_track":{"v":1,"id":"bsample","title":"Atualizar o cadastro","mode":"done","due":null,"total":3,"created_at":\#(Int(now - 2_000_000)),"sent_at":null,"closed_at":null,"nudged_at":null,"counts":{"queued":0,"failed":0,"pending":2,"done":1,"read":2,"replied":1,"dismissed":0},"pending":[{"email":"rafael@deco.cx","name":"Rafael","avatar":null}],"rev":1}}}"#
                 snapshot.messages = [notice, Message(id: 2, author: OfficialChat.author, ts: now - 3_000_000,
-                                                     text: "Bom dia! 2 threads esperam você hoje.")]
+                                                     text: "Bom dia! 2 threads esperam você hoje."), track]
             }
             if book.isChatChannel {
                 let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
@@ -337,9 +348,14 @@ final class RoomModel {
             }
             // chat.channel-bots: a channel bot in the roster, whose server tag differs from its name (the UI test).
             if !book.isGroup, !book.isChatChannel {
-                mentionBots = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
-                                                          name: "Deploy", kind: "channel", handle: "deploy-bot")],
-                                          roster_removed: nil).bots
+                // And Rafael's agent, which the @ list names by its full form (rafael-claude).
+                let roster = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
+                                                        name: "Deploy", kind: "channel", handle: "deploy-bot"),
+                                                  .init(agent_id: "a_rafael1", avatar: nil, email: "rafael@deco.cx", name: "claude",
+                                                        kind: "claude")],
+                                         roster_removed: nil)
+                mentionBots = roster.bots
+                mentionRoster = roster
             }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
@@ -392,6 +408,7 @@ final class RoomModel {
         if let roster = try? decoder.decode(AgentRoster.self, from: data) {
             agentAvatars = roster.avatars
             mentionBots = roster.bots
+            mentionRoster = roster
         }
         if let room = try? decoder.decode(AgentsRoom.self, from: data) { agentsRoom = room }
         if SmartInbox.isID(book.id), let mine = try? decoder.decode(InboxAgents.self, from: data) { inboxAgents = mine }
@@ -687,10 +704,13 @@ final class RoomModel {
             byID[id]?.card = card
         case let .history(id, versions):
             history = (id, versions)
-        case let .docVersions(_, versions):
+        case let .docVersions(epic, versions):
+            // Only the doc on screen's list (web DocumentVersions: `$docVersionList.epic === key`).
+            guard (epic ?? "") == docKey else { break }
             docVersions = versions.sorted { $0.ts > $1.ts }
-        case let .docVersion(id, text):
-            oldDoc = (id, text)
+        case let .docVersion(old):
+            guard old.epic == docKey else { break }
+            oldDoc = old
         case .connections:
             connectionsVersion += 1
         case let .older(thread, messages, more):
@@ -1056,18 +1076,48 @@ final class RoomModel {
 
     func fetchDocVersions() async {
         if HomeModel.usesSampleData {
-            docVersions = [DocVersion(id: 1, by: ["gui@deco.cx"], ts: Date().timeIntervalSince1970 * 1000 - 3_600_000, size: 120)]
+            let now = Date().timeIntervalSince1970 * 1000
+            docVersions = [DocVersion(id: 7, by: ["agent"], ts: now - 600_000, size: 300, msg_id: 3),
+                           DocVersion(id: 1, by: ["gui@deco.cx"], ts: now - 3_600_000, size: 120, msg_id: 2)]
             return
         }
         await command("doc.versions", docKey.isEmpty ? [:] : ["epic": docKey])
     }
 
     func openDocVersion(_ version: DocVersion) async {
-        if HomeModel.usesSampleData { oldDoc = (version.id, "# Versão antiga\n\nO texto de antes."); return }
+        if HomeModel.usesSampleData {
+            oldDoc = OldDoc(id: version.id, epic: docKey, text: "# Versão antiga\n\nO texto de antes.", by: version.by,
+                            msgID: version.msg_id, ts: version.ts)
+            return
+        }
         await command("doc.version", ["id": version.id])
     }
 
     func closeOldDoc() { oldDoc = nil }
+
+    /// Restaurar (web DocumentVersions.restore): the old text becomes the live doc, itself a new version.
+    func restoreOldDoc() async {
+        guard let old = oldDoc, old.epic == docKey else { return }
+        oldDoc = nil
+        await saveDoc(old.text)
+        await fetchDocVersions()
+    }
+
+    // MARK: Files (pins.add-remove from Arquivos)
+
+    /// The pin of a room file, if it is pinned.
+    func pin(ofFile id: String) -> Pin? { pins.first { $0.kind == "file" && $0.ref == id } }
+
+    /// "Fixar na lateral" / "Desafixar" (web Files.svelte): the file in Fixados, or out of it.
+    func togglePin(file: Attachment) async {
+        if let pin = pin(ofFile: file.id) { await unpin(pin); return }
+        let title = String((file.name as NSString).lastPathComponent.prefix(80))
+        if HomeModel.usesSampleData {
+            pins.append(Pin(id: UUID().uuidString, kind: "file", ref: file.id, title: title))
+            return
+        }
+        await command("pin.add", ["kind": "file", "ref": file.id, "title": title])
+    }
 
     // MARK: Tasks (tasks.*)
 
@@ -1137,6 +1187,12 @@ final class RoomModel {
             return String(localized: "Dê um nome e um texto ao lembrete.")
         }
         if HomeModel.usesSampleData {
+            if let i = reminders.firstIndex(where: { $0.name == file }) {
+                let r = reminders[i]
+                reminders[i] = Reminder(id: r.id, name: file, text: text, owner: r.owner, enabled: r.enabled, every: r.every,
+                                        cron: r.cron, next_at: r.next_at)
+                return nil
+            }
             reminders.append(Reminder(id: UUID().uuidString, name: file, text: text, owner: me ?? "", enabled: true,
                                       every: nil, cron: nil, next_at: Date().timeIntervalSince1970 * 1000 + 86_400_000))
             return nil
@@ -1429,6 +1485,14 @@ final class RoomModel {
         return last
     }
 
+    /// A thread's facts for the panel's pills (web InboxList `facts`, list-pills/model.ts): unread when bold or with a
+    /// red number, waiting on you when it asks you (`need`, not done, not dismissed), open when not done.
+    func pillFacts(_ epic: Epic) -> ListRowFacts {
+        ListRowFacts(at: epic.last ?? epic.created, unread: isBold(epic.id) || unreadForYou(in: epic.id) > 0,
+                     waitsOnYou: waitingForYou.contains(epic.id) && !epic.isDone && !dismissedThreads.contains(epic.id),
+                     open: !epic.isDone)
+    }
+
     func threadsByLatestActivity(_ threads: [Epic]) -> [Epic] {
         var latestMessage: [String: Double] = [:]
         for message in byID.values {
@@ -1460,11 +1524,21 @@ final class RoomModel {
 
     func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
 
+    /// You wrote in this room (a line of yours, not your agent's, among the ones loaded).
+    var wroteHere: Bool { byID.values.contains { isMine($0) } }
+
     /// Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
     /// or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
     func canDelete(_ message: Message) -> Bool {
-        !book.isChatChannel && me != nil && message.author == me && !message.deleted && !epics.contains { $0.fromMsg == message.id }
+        !book.isChatChannel && me != nil && message.author == me && !message.deleted && threadStarted(by: message) == nil
     }
+
+    /// The thread a message started, if any: "Abrir thread" in its menu (web model.ts threadFrom).
+    func threadStarted(by message: Message) -> Epic? { epics.first { $0.fromMsg == message.id } }
+
+    /// Histórico: only the room's owner, on an edited or deleted message (web Message.svelte `history`); the server
+    /// refuses anyone else ("only the room owner sees a message's history").
+    func canSeeHistory(_ message: Message) -> Bool { me != nil && book.owner == me && (message.edited || message.deleted) }
 
     func startEditing(_ message: Message) {
         editing = message
@@ -1515,6 +1589,37 @@ final class RoomModel {
             if madeThread == id { madeThread = nil }
         }
     }
+
+    /// The threads panel's + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova thread in this
+    /// room from its first message. It sends the room's own commands, as "Criar thread" does: `epic` (its title is the
+    /// start of the text), then `msg` in that thread. The new thread's id, or nil when the room refused (the caller
+    /// says "Não deu pra criar a thread.").
+    func newThread(_ text: String) async -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        // One id per try: a retry of a lost answer does not make a second thread.
+        let id = String(format: "%08x", UInt32.random(in: 0 ... UInt32.max))
+        let title = String(String.strippingMarkdownForPreview(text).prefix(60))
+        let name = title.isEmpty ? String(localized: "Nova thread") : title
+        if HomeModel.usesSampleData {
+            roomEpics.append(Epic(id: id, title: name, owner: me, created: Date().timeIntervalSince1970 * 1000))
+            let message = (byID.keys.max() ?? 0) + 1
+            byID[message] = Message(id: message, thread: id, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000, text: text)
+            return id
+        }
+        guard let socket else { return nil }
+        do {
+            try await socket.send("epic", ["title": name, "id": id])
+            try await socket.send("msg", ["thread": id, "text": text, "client_id": UUID().uuidString])
+        } catch {
+            return nil
+        }
+        SentActivity.shared.sent(room: book.id, thread: id)
+        return id
+    }
+
+    /// Only a member makes a thread here (web Sidebar `room.members.includes(room.me)`).
+    var canMakeThread: Bool { me.map(members.contains) ?? false }
 
     func undoThread() async {
         guard let id = madeThread else { return }
@@ -2291,9 +2396,14 @@ extension RoomSnapshot {
                     Attachment(id: "f4", name: "design/icone.png", type: "image/png", size: 80000, author: "gui@deco.cx", ts: now - 60000),
                     Attachment(id: "f5", name: "notas.md", type: "text/markdown", size: 400, author: "gui@deco.cx", ts: now - 20000)],
             pins: [Pin(id: "p1", kind: "link", ref: "https://chat.decocms.com", title: "deco.chat")],
-            decisions: [Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000)],
+            decisions: [Decision(id: 2, text: "Push nativo fica para depois do TestFlight", who: "Claude", ts: now - 600_000,
+                                 via: "Claude Opus 5.5", kind: "approval", msg: 3, email: "gui@deco.cx"),
+                        Decision(id: 1, text: "Repo renomeado deco-ios → chat-ios", who: "Gui", ts: now - 80_000_000,
+                                 kind: "decision", email: "gui@deco.cx")],
             reminders: [Reminder(id: "r1", name: "daily", text: "Status do app", owner: "gui@deco.cx", enabled: true,
-                                 every: "dias úteis às 9h", cron: nil, next_at: nil)],
+                                 every: "dias úteis às 9h", cron: nil, next_at: nil),
+                        Reminder(id: "r2", name: "semanal", text: "toda segunda: o que saiu", owner: "gui@deco.cx", enabled: false,
+                                 every: nil, cron: nil, next_at: nil, error: "Não entendi o horário: diga quando.")],
             suggestions: [Suggestion(title: "Push nativo", tasks: ["APNs", "Avisos por sala"], why: "Motivo nº 1 de ter um app")],
             counts: ["a5671a52": 1]
         ).with {

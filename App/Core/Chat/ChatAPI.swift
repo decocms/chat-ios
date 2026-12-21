@@ -46,6 +46,13 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/auto-approve", json: ["on": on]) as Result).on
     }
 
+    /// "Nível de notificações" (POST /api/me/notification-level, web account/NotificationLevelSetting.svelte): the
+    /// saved level.
+    func setNotificationLevel(_ level: String) async throws -> String {
+        struct Result: Decodable { let level: String }
+        return try await (send("POST", "/api/me/notification-level", json: ["level": level]) as Result).level
+    }
+
     func setProfilePublic(_ on: Bool) async throws -> ProfileSettings {
         try await send("POST", "/api/me/profile", json: ["public": on])
     }
@@ -106,6 +113,27 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
     }
 
+    /// Several waits at once (POST /api/waits/resolve-many), as the summary's "Concluir" clears a row's waits.
+    func resolveWaits(_ items: [(book: String, ref: String, thread: String?)]) async throws {
+        let list: [[String: Any]] = items.map { item in
+            var o: [String: Any] = ["book_id": item.book, "ref": item.ref]
+            if let thread = item.thread { o["thread"] = thread }
+            return o
+        }
+        let _: Ignored = try await send("POST", "/api/waits/resolve-many", json: ["items": list])
+    }
+
+    /// "Adiar" in chat's summary of the smart Inbox: the row is hidden until `until` (ms) (POST /api/smart-inbox/snooze).
+    func snoozeBrief(_ bookID: String, thread: String, until: Double) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: ["book_id": bookID, "thread": thread, "until": Int64(until)])
+    }
+
+    /// "Não fechar" on a "parece concluída" row of the summary (decocms/chat#1379): the thread is not offered as done
+    /// again until it has a newer line (POST /api/smart-inbox/keep).
+    func keepBrief(_ bookID: String, thread: String) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
+    }
+
     /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
     /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
     /// 75 s, but the room reads nothing for you.
@@ -130,6 +158,13 @@ struct ChatAPI {
 
     func leave(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/leave", json: [:])
+    }
+
+    /// "Apagar sala" (decocms/chat#1147): the owner deletes the room for everyone. The server answers 403 to anyone
+    /// else, 400 for a DM or a group (those are only archived) and 404 for a room that is gone. A native request carries
+    /// no Origin, which the route's same-origin guard lets through (it only refuses another site's Origin).
+    func deleteRoom(_ bookID: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)", body: nil, contentType: nil)
     }
 
     func archived() async throws -> [ArchivedRoom] {
@@ -211,6 +246,30 @@ struct ChatAPI {
         return try await (get("/api/broadcasts/\(id)") as Result).broadcast.tracker
     }
 
+    /// One broadcast and its people ("Ver todos"); `fromPanel`: the panel opened (its event on the server).
+    func broadcastDetail(_ id: String, fromPanel: Bool = false) async throws -> BroadcastDetail {
+        try await get("/api/broadcasts/\(id)\(fromPanel ? "?from=panel" : "")")
+    }
+
+    /// "Lembrar pendentes"; a 429 means too soon.
+    func broadcastNudge(_ id: String) async throws -> (nudged: Int, next_at: Double?) {
+        struct Result: Decodable { let nudged: Int; let next_at: Double? }
+        let out: Result = try await send("POST", "/api/broadcasts/\(id)/nudge", json: [:])
+        return (out.nudged, out.next_at)
+    }
+
+    /// "Encerrar".
+    func broadcastClose(_ id: String) async throws {
+        let _: Ignored = try await send("POST", "/api/broadcasts/\(id)/close", json: [:])
+    }
+
+    /// "Dispensar" one person; `undo` brings them back.
+    func broadcastDismiss(_ id: String, email: String, undo: Bool) async throws {
+        var body: [String: Any] = ["email": email]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/broadcasts/\(id)/dismiss", json: body)
+    }
+
     func dismissRequest(_ email: String) async throws {
         let _: Ignored = try await send("DELETE", "/api/friends/\(email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email)", json: [:])
     }
@@ -228,6 +287,36 @@ struct ChatAPI {
     /// "Configurações da pasta": its name (empty = none) and color.
     func setFolder(_ id: String, name: String?, tint: String?) async throws {
         let _: Ignored = try await send("POST", "/api/rail/folders/\(id)", json: ["name": name ?? NSNull(), "tint": tint ?? NSNull()])
+    }
+
+    /// The room's channel bots (GET /api/books/:id/bots): a bot's card reads who made it and when.
+    func bots(_ bookID: String) async throws -> RoomBots { try await get("/api/books/\(bookID)/bots") }
+
+    /// What installing a bot answers (shared/schemas.ts InstalledBot): the bot, its token and signing secret once, and
+    /// the @handle asked for when a person has it.
+    struct InstalledBot: Decodable, Equatable {
+        let id: String
+        var name: String? = nil
+        let created_at: Double
+        var avatar_url: String? = nil
+        var token: String? = nil
+        var signing_secret: String? = nil
+        var asked: String? = nil
+    }
+
+    /// A new channel bot in this room (web hooks/botsApi.ts `install`: POST /api/books/:id/bots {name, url}).
+    func installBot(_ bookID: String, name: String, url: String) async throws -> InstalledBot {
+        try await send("POST", "/api/books/\(bookID)/bots", json: ["name": name, "url": url])
+    }
+
+    /// Takes a bot out of this room (web botsApi.ts `remove`: DELETE /api/books/:id/bots/:botId).
+    func removeBot(_ bookID: String, bot: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)/bots/\(bot.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? bot)", json: [:])
+    }
+
+    /// The star on a room (navigation.favorites): in or out of your Favoritos. Web home/api.ts `favorite`.
+    func setFavorite(_ bookID: String, _ favorite: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/favorite", json: ["favorite": favorite])
     }
 
     func setTint(_ bookID: String, _ tint: String?) async throws {
@@ -340,6 +429,37 @@ struct ChatAPI {
         }
     }
 
+    /// The Location of a redirect, read and not followed (Android ChatApi.redirect), asked as you (Bearer).
+    private func redirect(_ url: URL) async throws -> URL? {
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
+        let (_, response) = try await session.data(for: request, delegate: NoAudioRedirect())
+        guard let http = response as? HTTPURLResponse, (300 ..< 400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location") else { return nil }
+        return URL(string: location, relativeTo: url)?.absoluteURL
+    }
+
+    /// apps.signin, step 1 (Android ChatApi.connectionSignin): the server answers its connection's sign-in page as a
+    /// redirect, read as you; the sheet opens that page.
+    func connectionSignin(_ book: String, id: String) async throws -> URL {
+        guard let url = try await redirect(origin.appending(path: "/api/books/\(book)/connections/\(id)/signin")) else {
+            throw APIError(status: 0, message: "sem redirecionamento")
+        }
+        return url
+    }
+
+    /// The server's OAuth comes back to this, on our origin.
+    func isSigninCallback(_ url: URL) -> Bool {
+        url.scheme == origin.scheme && url.host == origin.host && url.path == "/api/mcp-oauth/callback"
+    }
+
+    /// apps.signin, step 2 (Android finishConnectionSignin): finishing the callback with the Bearer stores your grant.
+    /// True when the server took it (it redirects back to the room); false on its error page.
+    func finishConnectionSignin(_ callback: URL) async -> Bool {
+        guard isSigninCallback(callback) else { return false }
+        return ((try? await redirect(callback)) ?? nil) != nil
+    }
+
     func roomAudio(_ room: String, id: String) async throws -> (String, Data) {
         guard Self.validAppFileID(id) else { throw APIError(status: 400, message: "invalid file_id") }
         var request = URLRequest(url: origin.appending(path: "/api/books/\(room)/files/\(id)"), timeoutInterval: 60)
@@ -358,13 +478,13 @@ struct ChatAPI {
         return (type, data)
     }
 
-    /// A room file's bytes (images, audio, the viewer).
     /// "Renderizado | Código" chosen on a Markdown file (POST /api/books/:id/file-source, web file-viewer/api.ts
     /// reportSourceMode): the room's `file_source_mode` event.
     func reportSourceMode(_ bookID: String, mode: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/file-source", json: ["mode": mode])
     }
 
+    /// A room file's bytes (images, audio, the viewer).
     func file(_ bookID: String, _ fileID: String) async throws -> Data {
         try await raw("GET", "/api/books/\(bookID)/files/\(fileID)")
     }
@@ -417,10 +537,13 @@ struct ChatAPI {
     }
 
     /// An app's UI: its HTML and the tool it belongs to.
-    func appUI(_ bookID: String, connection: String, tool: String) async throws -> String {
-        struct Result: Decodable { let html: String }
+    /// The app's page and its tool's inputSchema (the answer's `tool`, web AppFrame appToolInfo), nil when not said.
+    func appUI(_ bookID: String, connection: String, tool: String) async throws -> (html: String, inputSchema: Any?) {
         let t = tool.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tool
-        return try await (get("/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)") as Result).html
+        let data = try await raw("GET", "/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)", body: nil, contentType: nil)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let html = object?["html"] as? String else { throw APIError(status: 500, message: String(localized: "App sem página")) }
+        return (html, (object?["tool"] as? [String: Any])?["inputSchema"])
     }
 
     /// A connection's tool; the answer is the MCP CallToolResult as JSON.
@@ -436,8 +559,6 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/connections/\(connection)/context",
                                         json: ["tool": tool, "text": String(text.prefix(4000))])
     }
-
-    var signinBase: URL { origin }
 
     // MARK: Agents (agents.*)
 
@@ -455,6 +576,12 @@ struct ChatAPI {
     func addRoomAgent(_ bookID: String, machine: String, kind: String, name: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/room-agents",
                                         json: ["machine": machine, "kind": kind, "name": name])
+    }
+
+    /// One of your computers' agents joins this room (web agents/api.ts addAgent, POST room-agents): the name it got.
+    func addAgent(_ bookID: String, machine: String, kind: String) async throws -> String? {
+        struct Result: Decodable { let name: String? }
+        return try await (send("POST", "/api/books/\(bookID)/room-agents", json: ["machine": machine, "kind": kind]) as Result).name
     }
 
     func setClaude(_ bookID: String, on: Bool) async throws -> Bool {
@@ -556,6 +683,14 @@ struct ChatAPI {
         else { let _: Ignored = try await send("DELETE", "/api/claude-token", json: [:]) }
     }
 
+    /// A post on X for its card (GET /api/tweets/:id, web link-preview/tweets.ts): nil when X has no visible post; a
+    /// rate limit or a network failure throws, so the next view asks again.
+    func tweet(_ id: String) async throws -> Tweet? {
+        do { return try await get("/api/tweets/\(id)") } catch let error as APIError where error.status != 429 {
+            return nil
+        }
+    }
+
     func studioProjects(_ org: String) async throws -> [StudioProject] {
         struct Result: Decodable { let projects: [StudioProject] }
         return try await (get("/api/studio/orgs/\(org)/projects") as Result).projects
@@ -624,6 +759,8 @@ struct APIError: Error, LocalizedError, Equatable {
     let status: Int
     let message: String
     var errorDescription: String? { message }
+    /// The server said why (a JSON `error`), not just the status: a route it doesn't have answers a bare 404.
+    var saysWhy: Bool { message != "HTTP \(status)" }
 }
 
 struct Login: Decodable, Equatable, Identifiable {
@@ -660,6 +797,9 @@ struct AgentInfo: Decodable, Equatable {
     let name: String
     /// The handle of the agent's person.
     let owner: String
+    /// `<handle>-<agent>`, and its kind (shared/schemas.ts AgentResult).
+    var full: String? = nil
+    var kind: String? = nil
 }
 
 struct Profile: Decodable, Equatable {
@@ -914,6 +1054,9 @@ struct AgentsRoom: Decodable, Equatable {
         let machine: String?
         let on: Bool
         let listening: Bool
+        /// The connection that runs it now, when one does (its card's model and context).
+        var process: String? = nil
+        var context: FullAgent.Context? = nil
     }
 
     let claude_on: Bool
@@ -925,6 +1068,31 @@ struct AgentsRoom: Decodable, Equatable {
         let id: String
         let process: String?
         let usage: InboxAgents.Usage?
+        /// Its card's live lines (shared/schemas.ts RoomAgentRow).
+        var name: String? = nil
+        var kind: String? = nil
+        var machine: String? = nil
+        var machine_name: String? = nil
+        var on: Bool? = nil
+        var listening: Bool? = nil
+        var working: Bool? = nil
+        /// Its machine's runner opens it (false: a session opened by hand).
+        var managed: Bool? = nil
+        /// Why the server turned its switch off (shared/agentStage.ts AgentStageReason), and what its terminal showed.
+        var off_reason: String? = nil
+        var off_detail: String? = nil
+
+        /// agents.off-reason (web AgentRows.svelte agentStatus): "desligou: <why>" and the fix, when the server
+        /// turned it off with a reason.
+        var offReason: (label: String, fix: String, offline: Bool)? {
+            guard on != true, let reason = off_reason else { return nil }
+            let lang = AgentStageText.lang
+            let machine = machine_name ?? (lang == .pt ? "computador" : "computer")
+            guard let why = AgentStageText.of(lang, reason: reason,
+                                              vars: .init(machine: machine, kind: kind ?? "claude", managed: managed ?? true,
+                                                          detail: off_detail)) else { return nil }
+            return (AgentStageText.rowLabel(lang, why.message), why.fix, reason == "offline")
+        }
     }
     var mine: [Reading]? = nil
 }
@@ -1020,8 +1188,37 @@ struct AgentRoster: Decodable {
         let handle: String
     }
 
+    /// An agent of the @ list (web composer/model.ts mentionPicks): its full form `@<handle>-<agent>`, and the line
+    /// under it ("seu agent nesta sala", or "Ana · claude").
+    struct Agent: Equatable {
+        let email: String
+        let name: String
+        let handle: String
+        let mine: Bool
+        let sandbox: Bool
+    }
+
     let roster: [Seat]?
     let roster_removed: [Seat]?
+
+    /// chat.channel-bots + composer.mentions: every agent of the room by its full form, yours first (web mentionPicks:
+    /// no short aliases). Another person's needs its id; the server's tag wins, else `<owner handle>-<name>` (web
+    /// agentTagOf). Channel bots are `bots`. One row per tag.
+    func agents(me: String?, handles: [String: String]) -> [Agent] {
+        let seats = (roster ?? []).filter { $0.kind != "channel" }
+        var out: [Agent] = []
+        for seat in seats.filter({ $0.email == me }) + seats.filter({ $0.email != me }) {
+            guard let email = seat.email, let name = seat.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty
+            else { continue }
+            let mine = email == me
+            if !mine, seat.agent_id == nil { continue }
+            let owner = MentionRank.fold(handles[email] ?? String(email.split(separator: "@").first ?? ""))
+            let handle = seat.handle ?? MentionRank.fold("\(owner)-\(name)")
+            if handle.isEmpty || out.contains(where: { $0.handle == handle }) { continue }
+            out.append(Agent(email: email, name: name, handle: handle, mine: mine, sandbox: seat.agent_id == nil))
+        }
+        return out
+    }
 
     var avatars: [String: Double] {
         var out: [String: Double] = [:]

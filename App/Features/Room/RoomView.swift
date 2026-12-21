@@ -13,6 +13,11 @@ struct RoomView: View {
     /// composer.agent-ask: the composer has the turn from your Claude's ask ("Outra coisa…"), the asks the room took
     /// from the card (they leave it before the room's update), and the clock of their 15 min (re-read every 30 s).
     @State private var askAway = false
+    /// composer.wait-done: the thread's wait is opened from its pill (web Composer.svelte `opened`).
+    @State private var waitOpen = false
+    @State private var waitBusy = false
+    /// ✓ Feito waiting 5 s for Desfazer before it reaches the server (web Composer.svelte `undo`).
+    @State private var waitUndo: WaitUndo?
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
     /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
@@ -51,6 +56,8 @@ struct RoomView: View {
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
+    /// profile.agent-card / profile.bot-card: the agent or bot whose card is open.
+    @State private var agentCard: AgentCardTarget?
     @State private var pane: RoomPane?
     @State private var showEmoji = false
     @State private var emojiFor: Message?
@@ -120,9 +127,10 @@ struct RoomView: View {
         Group {
             if let removed = model.lost {
                 // room-shell.access-lost
-                ContentUnavailableView(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…",
-                                       systemImage: "lock",
-                                       description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."))
+                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…"),
+                           description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."),
+                           icon: "lock")
+                    .frame(maxHeight: .infinity)
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
@@ -157,6 +165,9 @@ struct RoomView: View {
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
                         .onChange(of: model.thread) { _, _ in
+                            // Leaving the thread sends what Desfazer still held (web onDestroy(settleUndo)).
+                            settleWaitUndo()
+                            waitOpen = false
                             askAway = false
                             askState = ComposerAsks.Slider()
                             askChoice = ""
@@ -167,7 +178,7 @@ struct RoomView: View {
                     // opens its thread and closes the panel.
                     .overlay {
                         if showThreads {
-                            ThreadsPanel(model: model) { thread, index in
+                            ThreadsPanel(model: model, open: { thread, index in
                                 // From the list on main (the room's page), ← comes back to the list (decocms/chat#1522);
                                 // the row keeps its place while it is open (decocms/chat#1523, web heldPlace).
                                 let fromList = model.thread == RoomModel.main
@@ -175,7 +186,11 @@ struct RoomView: View {
                                 model.open(thread, fromList: fromList)
                                 pane = nil
                                 showThreads = false
-                            }
+                            }, api: api, found: { thread, message in
+                                // A hit of the top bar's search: its thread at its message, as the Busca pane's.
+                                showThreads = false
+                                Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
+                            })
                             .safeAreaInset(edge: .bottom, spacing: 0) { threadBarView(open: nil) }
                             .background(Theme.background.ignoresSafeArea(edges: .bottom))
                         }
@@ -190,7 +205,11 @@ struct RoomView: View {
                 }
                 // The foot bar stays under the panes Busca, the bar and ⋮ open, with Doc open when it is its pane.
                 .safeAreaInset(edge: .bottom) {
-                    if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                    VStack(spacing: 0) {
+                        // room-shell.focus-peek: Doc covers the chat; what came back since shows over the foot bar.
+                        if pane == .doc { FocusPeekLine(model: model) { self.pane = nil } }
+                        if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                    }
                 }
             }
             .onChange(of: pane) { _, now in
@@ -225,7 +244,7 @@ struct RoomView: View {
                 // the foot bar's, Equipe is in ⋮.
                 ToolbarItem(placement: .topBarTrailing) { HStack(spacing: 0) {
                     if !model.book.isConversation && !footBar {
-                        Button { pane = .doc } label: { Image(systemName: "doc.text") }
+                        Button { pane = .doc } label: { DecoIcon("file-02", size: 20) }
                             .accessibilityLabel("Doc")
                             .accessibilityIdentifier(A11y.Pane.doc)
                         if SmartInbox.isID(model.book.id) {
@@ -234,13 +253,13 @@ struct RoomView: View {
                                 .accessibilityLabel("Seus agents")
                                 .accessibilityIdentifier(A11y.InboxAgents.open)
                         } else {
-                            Button { pane = .people } label: { Image(systemName: "person.2") }
+                            Button { pane = .people } label: { DecoIcon("users-01", size: 20) }
                                 .accessibilityLabel("Equipe")
                                 .accessibilityIdentifier(A11y.Pane.people)
                         }
                     }
                     // The search opens its pane (a DM's and a group's: "Buscar na conversa").
-                    Button { pane = .search } label: { Image(systemName: "magnifyingglass") }
+                    Button { pane = .search } label: { DecoIcon("search-md", size: 20) }
                         .accessibilityLabel(searchLabel)
                         .accessibilityIdentifier(A11y.Pane.open(RoomPane.search.rawValue))
                     let epic = model.book.isChatChannel ? nil : model.epic
@@ -251,7 +270,7 @@ struct RoomView: View {
                     StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable, plain: plain)
                     } label: {
-                        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                        DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
                     }
                     .accessibilityLabel("Mais opções")
                     .accessibilityIdentifier(A11y.Pane.more)
@@ -295,7 +314,10 @@ struct RoomView: View {
                 if loaded, let span = RoomView.openSpan {
                     DispatchQueue.main.async { RoomView.signposter.endInterval("RoomOpen", span); RoomView.openSpan = nil }
                 }
-                if loaded, Welcome.shows(book: model.book, me: model.me) { welcoming = true }
+                // A room you wrote in is not your first (decocms/chat-desktop#376). The UI tests' sample room has your
+                // lines in every room, so it does not count there.
+                if loaded, Welcome.shows(book: model.book, me: model.me,
+                                         beenHere: !HomeModel.usesSampleData && model.wroteHere) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
                 WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {
@@ -310,6 +332,7 @@ struct RoomView: View {
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
             }
+            .sheet(item: $agentCard) { target in agentCardSheet(target) }
             .sheet(isPresented: $showEmoji) {
                 EmojiPicker { emoji in
                     if let target = emojiFor { model.react(target.id, emoji); emojiFor = nil } else { model.draft += emoji }
@@ -380,6 +403,7 @@ struct RoomView: View {
             // once (web session.ts `readNow`, decocms/chat#1504), so Back does not re-sort them when /api/me comes.
             .onChange(of: model.thread, initial: true) { _, thread in roomSwitching?.model.readNow(room: model.book.id, thread: thread) }
             .onDisappear {
+                settleWaitUndo()
                 // decocms/chat#1537: what you read here is your read point at the next open, until /api/me has it.
                 if let upTo = readUpTo { roomSwitching?.model.read(room: model.book.id, upTo: upTo) }
                 model.stop(); if Chime.openRoom == model.book.id { Chime.openRoom = nil }
@@ -405,7 +429,7 @@ struct RoomView: View {
             : !inThread ? String(localized: "Suas salas")
             : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
-            Image(systemName: "arrow.left").font(.system(size: 20))
+            DecoIcon("arrow-left", size: IconSize.md)
                 .frame(width: 40, height: 40)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
@@ -464,7 +488,7 @@ struct RoomView: View {
             if plain { callPlainItem }
         } else {
             if let epic {
-                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
+                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
                 if renamable { renameAndKill(epic.id, killable: killable) }
                 Divider()
@@ -487,8 +511,8 @@ struct RoomView: View {
         Divider()
         if let epic {
             Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
-                epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
-                    : Label("Marcar como feita", systemImage: "checkmark.circle")
+                epic.isDone ? Label("Reabrir", image: "Icon-reverse-left")
+                    : Label("Marcar como feita", image: "Icon-check-circle")
             }
             .accessibilityIdentifier(A11y.Room.threadDoneMenu)
         }
@@ -595,20 +619,20 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.crumb)
                 if model.mainDraft { mainDraftPencil }
                 if !model.connected {
-                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Theme.subtleForeground)
+                    DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text("reconectando…").lineLimit(1).foregroundStyle(Theme.destructive)
                         .accessibilityIdentifier(A11y.Room.offline)
                 } else if !subtitle.isEmpty {
-                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Theme.subtleForeground)
+                    DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text(subtitle).lineLimit(1)
                         .accessibilityIdentifier(A11y.Room.presence)
                 }
             }
-            .font(.system(size: 12))
+            .font(.inter(size: 12))
             .foregroundStyle(Theme.mutedForeground)
             .frame(minHeight: 16)
             Text(model.threadTitle).lineLimit(1)
-                .font(.system(size: 15, weight: .medium))
+                .font(.inter(size: 15, weight: .medium))
                 .frame(minHeight: 20)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -616,7 +640,7 @@ struct RoomView: View {
 
     /// room-sidebar.draft-row (web RoomBarTitle `data-main-draft`): main's unsent draft, a pencil after the room's name.
     private var mainDraftPencil: some View {
-        Image(systemName: "pencil").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.warning)
+        DecoIcon("pencil-01", size: 12).font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.warning)
             .accessibilityLabel(Text("Rascunho não enviado"))
     }
 
@@ -665,9 +689,9 @@ struct RoomView: View {
                 if showThreads {
                     // The panel's bar (web RoomHeader `sheetTitle`, msg 3364): "Threads", the room under it.
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Threads").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text("Threads").font(.inter(size: 15, weight: .semibold)).lineLimit(1)
                             .frame(minHeight: 20)
-                        Text(model.title).font(.system(size: 12)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        Text(model.title).font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                             .frame(minHeight: 16)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -685,29 +709,29 @@ struct RoomView: View {
                                 .layoutPriority(-1)
                                 .accessibilityIdentifier(A11y.Room.crumb)
                             if model.mainDraft { mainDraftPencil }
-                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
+                            DecoIcon("chevron-right", size: 16).font(.inter(size: 14, weight: .medium))
                                 .foregroundStyle(Theme.subtleForeground)
                         }
                         Text(soloMain ? OfficialChat.name : model.threadTitle).lineLimit(1)
                     }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.inter(size: 15, weight: .medium))
                     .frame(minHeight: 20)
                     if model.book.isChatChannel, model.connected {
-                        Text("Perfil oficial do deco.chat").font(.system(size: 12)).lineLimit(1)
+                        Text("Perfil oficial do deco.chat").font(.inter(size: 12)).lineLimit(1)
                             .foregroundStyle(Theme.mutedForeground)
                     } else if !model.loaded, model.connected {
                         // Who's here isn't known yet (it read "0 pessoas").
                         Skeleton(width: 72, height: 10).frame(height: 16)
                     } else if !model.connected {
-                        Text("reconectando…").font(.system(size: 12)).lineLimit(1).frame(minHeight: 16)
+                        Text("reconectando…").font(.inter(size: 12)).lineLimit(1).frame(minHeight: 16)
                             .foregroundStyle(Theme.destructive)
                             .accessibilityIdentifier(A11y.Room.offline)
                     } else if !subtitle.isEmpty {
                         HStack(spacing: 4) {
-                            if soloMain { Image(systemName: "lock").font(.system(size: 10, weight: .medium)) }
+                            if soloMain { DecoIcon("lock-01", size: 10) }
                             Text(subtitle).lineLimit(1)
                         }
-                        .font(.system(size: 12)).frame(minHeight: 16)
+                        .font(.inter(size: 12)).frame(minHeight: 16)
                         .foregroundStyle(Theme.mutedForeground)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier(A11y.Room.presence)
@@ -734,7 +758,7 @@ struct RoomView: View {
                     if !model.loaded {
                         RoomSkeleton()
                     } else if model.hasOlder {
-                        ProgressView().frame(maxWidth: .infinity).padding(8)
+                        Spinner().frame(maxWidth: .infinity).padding(8)
                             .onAppear {
                                 // iOS 17: the spinner coming into view is the cue (iOS 18+ reads the scroll offset).
                                 if #unavailable(iOS 18) { loadOlder(proxy) }
@@ -804,6 +828,7 @@ struct RoomView: View {
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
+                            onAgent: { agentCard = AgentCardTarget($0, room: model.book.id) },
                             onThread: { model.open($0) },
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
@@ -831,7 +856,7 @@ struct RoomView: View {
                     // A done broadcast names its recipient (web broadcastDoneLine).
                     if model.thread != RoomModel.main, let epic = model.epic,
                        let line = Broadcast.doneLine(epic, name: { model.displayName($0) }) {
-                        Text(verbatim: "✓ " + line).font(.subheadline.weight(.semibold))
+                        Text(verbatim: "✓ " + line).font(.inter(.subheadline).weight(.semibold))
                             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
                             .padding(14)
@@ -839,7 +864,7 @@ struct RoomView: View {
                     }
                     if model.loaded, model.timelineMessages.isEmpty {
                         Text(model.book.isChatChannel ? "Nada aqui ainda." : "Nada aqui ainda. Escreva a primeira mensagem.")
-                            .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
                     if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
@@ -933,11 +958,16 @@ struct RoomView: View {
     }
 
     @ViewBuilder private var composer: some View {
+        // onboarding.welcome-chat: the welcome's end, over the composer of the room it landed in (web WelcomeLanding).
+        if let landing = WelcomeLandings.shared.current, landing.room == model.book.id, !landing.closed,
+           model.thread == RoomModel.main {
+            WelcomeLandingCard(landing: landing, model: model, onconnect: { pane = .agents }, oninvite: { pane = .people })
+        }
         if model.selecting {
             selectionBar
         } else if model.book.isChatChannel {
             Text("Esta conversa é só para receber.")
-                .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 .padding(.vertical, 12).frame(maxWidth: .infinity)
                 .background(.bar)
                 .accessibilityIdentifier(A11y.Room.receiveOnly)
@@ -964,9 +994,87 @@ struct RoomView: View {
                 }
                 composerBody
             }
+        } else if let wait = waitHere, waitOpen, model.editing == nil {
+            // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
+            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
         } else {
-            composerBody
+            VStack(spacing: 0) {
+                if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitUndo != nil { WaitUndoRow { undoWait() } }
+                composerBody
+            }
         }
+    }
+
+    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m › t), with no question of
+    /// your Claude waiting (web Composer.svelte `waitHere`).
+    private var waitHere: Me.Wait? {
+        guard waitingAsks.isEmpty else { return nil }
+        return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    struct WaitUndo {
+        let wait: Me.Wait
+        let hidden: [Me.Wait]
+        let timer: Task<Void, Never>
+    }
+
+    /// One action of the thread's wait (web ComposerAsk.svelte `runWait`).
+    private func runWait(_ wait: Me.Wait, _ action: DoneWaits.Action) {
+        switch action.effect {
+        case .compose:
+            // Responder: a reply to the message that waits (m, b), else a message in the thread; sending it resolves it.
+            if "mb".contains(wait.ref.first ?? " "), let id = Int(wait.ref.dropFirst()), let message = model.message(id),
+               !message.deleted {
+                model.replyingTo = message
+            }
+            waitOpen = false
+            composerFocused = true
+        case .resolve:
+            // ✓ Feito: the wait leaves every list at once and reaches the server after 5 s, unless Desfazer.
+            settleWaitUndo()
+            let hidden = model.hideWaits { $0.id == wait.id }
+            waitOpen = false
+            let timer = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { settleWaitUndo() }
+            }
+            waitUndo = WaitUndo(wait: wait, hidden: hidden, timer: timer)
+        case let .task(status):
+            waitBusy = true
+            Task {
+                await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": status])
+                waitBusy = false
+                if model.notice == nil {
+                    model.hideWaits { $0.id == wait.id }
+                    waitOpen = false
+                }
+            }
+        }
+    }
+
+    /// Sends what Desfazer still held: the room's resolve; a refusal brings the wait back.
+    private func settleWaitUndo() {
+        guard let undo = waitUndo else { return }
+        undo.timer.cancel()
+        waitUndo = nil
+        guard !HomeModel.usesSampleData else { return }
+        let room = model.book.id
+        Task {
+            do { try await api.resolveWait(room, ref: undo.wait.ref) } catch {
+                let back = undo.hidden.filter { wait in !model.waits.contains { $0.id == wait.id } }
+                model.waits.append(contentsOf: back)
+            }
+        }
+    }
+
+    /// Desfazer: the wait comes back and nothing reaches the server.
+    private func undoWait() {
+        guard let undo = waitUndo else { return }
+        undo.timer.cancel()
+        waitUndo = nil
+        let back = undo.hidden.filter { wait in !model.waits.contains { $0.id == wait.id } }
+        model.waits.append(contentsOf: back)
     }
 
     /// composer.agent-ask (web asks.ts composerAsks): your Claude's asks that wait on you in this thread,
@@ -991,15 +1099,15 @@ struct RoomView: View {
     private var agentOffBar: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Ligue seu agent para conversar aqui").font(.system(size: 15, weight: .medium))
+                Text("Ligue seu agent para conversar aqui").font(.inter(size: 15, weight: .medium))
                     .foregroundStyle(Theme.foreground)
-                Text("Os avisos e o seu resumo chegam mesmo sem agent").font(.system(size: 12))
+                Text("Os avisos e o seu resumo chegam mesmo sem agent").font(.inter(size: 12))
                     .foregroundStyle(Theme.mutedForeground)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Ligar") { inboxAgents = true }
-                .font(.system(size: 14, weight: .medium))
-                .buttonStyle(.bordered)
+                .font(.inter(size: 14, weight: .medium))
+                .buttonStyle(.deco(.outline))
                 .accessibilityIdentifier(A11y.Room.agentOn)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -1021,7 +1129,7 @@ struct RoomView: View {
         HStack(spacing: 16) {
             Button("Cancelar") { model.selecting = false; model.selected = [] }
             Spacer()
-            Text("\(model.selected.count) selecionadas").font(.subheadline.weight(.medium))
+            Text("\(model.selected.count) selecionadas").font(.inter(.subheadline).weight(.medium))
             Spacer()
             Button { model.copySelection() } label: { Image(systemName: "doc.on.doc") }
                 .accessibilityLabel("Copiar")
@@ -1047,16 +1155,14 @@ struct RoomView: View {
                     HStack(spacing: 6) {
                         ForEach(model.threadQuotes) { quote in
                             HStack(spacing: 6) {
-                                Image(systemName: "text.quote").font(.caption)
-                                Text(quote.label).font(.caption.weight(.medium)).lineLimit(1)
+                                Image(systemName: "text.quote").font(.inter(.caption))
+                                Text(quote.label).font(.inter(.caption).weight(.medium)).lineLimit(1)
                                 Button { model.threadQuotes.removeAll { $0.id == quote.id } } label: {
-                                    Image(systemName: "xmark").font(.caption2.weight(.bold))
+                                    DecoIcon("x", size: 12).font(.inter(.caption2).weight(.bold))
                                 }
                                 .accessibilityLabel("Remover trecho")
                             }
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .background(Capsule().fill(Theme.muted))
-                            .foregroundStyle(Theme.foreground)
+                            .chip()
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier(A11y.Room.quote(quote.label))
                         }
@@ -1066,24 +1172,24 @@ struct RoomView: View {
             MentionSuggestions(model: model)
             if model.madeThread != nil {
                 HStack {
-                    Text("Thread criada").font(.caption.weight(.medium))
+                    Text("Thread criada").font(.inter(.caption).weight(.medium))
                     Spacer()
-                    Button("Desfazer") { Task { await model.undoThread() } }.font(.caption.weight(.semibold))
+                    Button("Desfazer") { Task { await model.undoThread() } }.font(.inter(.caption).weight(.semibold))
                         .accessibilityIdentifier(A11y.Room.undoThread)
                 }
             }
             if let epic = model.epic, epic.isDone {
                 // chat.thread-end: writing here reopens it.
-                Label("Thread feita. Escreva aqui pra continuar.", systemImage: "checkmark.circle")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                Label("Thread feita. Escreva aqui pra continuar.", image: "Icon-check-circle")
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Room.threadEnd)
             }
             if let editing = model.editing {
                 HStack(spacing: 8) {
                     Rectangle().fill(Theme.link).frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Editando mensagem").font(.caption.weight(.semibold))
-                        Text(String.strippingMarkdownForPreview(editing.text)).font(.caption).lineLimit(1)
+                        Text("Editando mensagem").font(.inter(.caption).weight(.semibold))
+                        Text(String.strippingMarkdownForPreview(editing.text)).font(.inter(.caption)).lineLimit(1)
                             .foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
@@ -1097,8 +1203,8 @@ struct RoomView: View {
                 HStack(spacing: 8) {
                     Rectangle().fill(Theme.brandGreen).frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Respondendo a \(model.name(of: reply))").font(.caption.weight(.semibold))
-                        Text(String.strippingMarkdownForPreview(reply.text)).font(.caption).lineLimit(1)
+                        Text("Respondendo a \(model.name(of: reply))").font(.inter(.caption).weight(.semibold))
+                        Text(String.quotePreview(reply.text)).font(.inter(.caption)).lineLimit(1)
                             .foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
@@ -1110,12 +1216,12 @@ struct RoomView: View {
                 .accessibilityIdentifier(A11y.Room.replyBar)
             }
             if let typing = model.typingLine {
-                Text(typing).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                Text(typing).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
                     .accessibilityIdentifier(A11y.Room.typing)
             }
             if let error = model.sendError ?? dictation.error {
-                Text(error).font(.caption).foregroundStyle(Theme.destructive)
+                Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive)
                     .accessibilityIdentifier(A11y.Room.sendError)
             }
             if !model.attachments.isEmpty || model.uploading > 0 {
@@ -1125,7 +1231,7 @@ struct RoomView: View {
                         ForEach(model.attachments) { file in
                             HStack(spacing: 6) {
                                 Image(systemName: file.type.hasPrefix("image/") ? "photo" : "doc")
-                                Text(file.name).font(.caption).lineLimit(1).frame(maxWidth: 120)
+                                Text(file.name).font(.inter(.caption)).lineLimit(1).frame(maxWidth: 120)
                                 Button { model.detach(file) } label: { Image(systemName: "xmark.circle.fill") }
                                     .foregroundStyle(Theme.mutedForeground).accessibilityLabel("Remover \(file.name)")
                             }
@@ -1134,7 +1240,7 @@ struct RoomView: View {
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier(A11y.Room.attachment(file.id))
                         }
-                        if model.uploading > 0 { ProgressView() }
+                        if model.uploading > 0 { Spinner() }
                     }
                 }
             }
@@ -1142,12 +1248,12 @@ struct RoomView: View {
             // send takes the mic's place once there's something to send.
             HStack(alignment: .bottom, spacing: 6) {
                 StillMenu(key: []) {
-                    Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
-                    Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
-                    Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
+                    Button { showPhotos = true } label: { Label("Fotos", image: "Icon-image-01") }
+                    Button { showFiles = true } label: { Label("Arquivos", image: "Icon-folder") }
+                    Button { showPoll = true } label: { Label("Nova votação", image: "Icon-bar-chart-square-02") }
                         .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 22, weight: .regular))
+                    DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .regular))
                         .frame(width: 36, height: 36).contentShape(Circle())
                 }
                 .foregroundStyle(Theme.foreground)
@@ -1155,7 +1261,7 @@ struct RoomView: View {
                 .accessibilityIdentifier(A11y.Room.attach)
                 HStack(alignment: .bottom, spacing: 0) {
                 TextField(composerPlaceholder, text: $model.draft, axis: .vertical)
-                    .font(.system(size: 17))
+                    .font(.inter(size: 17))
                     .lineLimit(1 ... 6)
                     .padding(.horizontal, 6).padding(.vertical, 5)
                     .frame(minHeight: 32)
@@ -1164,8 +1270,9 @@ struct RoomView: View {
                     .onChange(of: composerFocused) { _, focused in if !focused { model.typingStopped() } }
                     .accessibilityIdentifier(A11y.Room.composer)
                 Button { showEmoji = true } label: {
-                    Image(systemName: "face.smiling").font(.system(size: 17)).frame(width: 32, height: 32)
+                    DecoIcon("face-smile", size: 20).font(.inter(size: 17))
                 }
+                .buttonStyle(.decoIcon)
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Emoji")
                 .accessibilityIdentifier(A11y.Room.emoji)
@@ -1177,7 +1284,7 @@ struct RoomView: View {
                 }
                 if dictation.listening || (!canSend && model.editing == nil) {
                     Button { Task { await dictation.toggle(into: $model.draft) } } label: {
-                        Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.system(size: 19, weight: .regular))
+                        Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.inter(size: 19, weight: .regular))
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
                             .foregroundStyle(dictation.listening ? .white : Theme.foreground)
@@ -1200,7 +1307,7 @@ struct RoomView: View {
                         }
                     } label: {
                         Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.inter(size: 16, weight: .bold))
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(canSend ? Theme.unread : Theme.muted))
                             .foregroundStyle(canSend ? Theme.background : Theme.mutedForeground)
@@ -1212,6 +1319,8 @@ struct RoomView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: canSend)
+            // composer.drafts: under the field, as the web's (ComposerForm's last child, OrphanDrafts.svelte).
+            OrphanDrafts(model: model)
         }
         .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
         .background(Theme.background)
@@ -1452,9 +1561,9 @@ struct RoomView: View {
     private func joinBar(_ names: [String]) -> some View {
         Button(action: startCall) {
             HStack(spacing: 8) {
-                Image(systemName: "phone.fill").font(.caption)
+                Image(systemName: "phone.fill").font(.inter(.caption))
                 Text("Entrar na call: \(names.prefix(4).joined(separator: ", "))\(names.count > 4 ? " +\(names.count - 4)" : "")")
-                    .font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .font(.inter(.subheadline).weight(.semibold)).lineLimit(1)
                 Spacer()
             }
             .foregroundStyle(.white)
@@ -1470,7 +1579,7 @@ struct RoomView: View {
         HStack(spacing: 10) {
             Image(systemName: { if case .doc = artifact { return "doc.text" }; return "paperclip" }())
                 .foregroundStyle(Theme.mutedForeground)
-            Text(artifact.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(artifact.name).font(.inter(.subheadline).weight(.medium)).lineLimit(1)
             Spacer()
             Button("Abrir") {
                 switch artifact {
@@ -1482,15 +1591,15 @@ struct RoomView: View {
                     }
                 }
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.inter(.subheadline).weight(.semibold))
             .accessibilityIdentifier(A11y.Room.artifactOpen)
-            Button { withAnimation { self.artifact = nil } } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+            Button { withAnimation { self.artifact = nil } } label: { DecoIcon("x", size: 20) }
+                .buttonStyle(.decoIcon).controlSize(.small)
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Fechar")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+        .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .padding(.horizontal, 12).padding(.vertical, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.artifact)
@@ -1500,7 +1609,8 @@ struct RoomView: View {
     private func refreshWaits() async {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         guard !Task.isCancelled, !HomeModel.usesSampleData, let me = try? await api.me() else { return }
-        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id }
+        // A wait under Desfazer stays hidden until its resolve is sent (web hideWait's hold).
+        let waits = (me.waits ?? []).filter { $0.book_id == model.book.id && $0.id != waitUndo?.wait.id }
         // web application/inbox.ts: what waits on you changed, so Pra você reads the server's list again.
         if waits != model.waits { model.readForYouSoon() }
         model.waits = waits
@@ -1515,6 +1625,34 @@ struct RoomView: View {
     }
 }
 
+extension RoomView {
+    /// An agent's or a bot's card from the room (web RoomScene provideAgentRoom): what the room knows of it, a jump to
+    /// its current task, your own agent's switch, its person's card, and a bot's "Gerenciar" (the People pane).
+    fileprivate func agentCardSheet(_ target: AgentCardTarget) -> some View {
+        let live = AgentLive.of(model.agentsRoom, acks: model.acks, thread: { model.message($0)?.thread }, me: model.me,
+                                now: Date().timeIntervalSince1970 * 1000, owner: target.owner, name: target.name)
+        let room = model.book.id
+        return AgentCard(
+            api: api, target: target, live: live,
+            botInfo: target.botID.map { id in
+                { HomeModel.usesSampleData ? nil : (try? await api.bots(room)).flatMap { BotInfo.of($0.bots, id: id) } }
+            },
+            onOpen: { _, thread in agentCard = nil; model.open(thread) },
+            onToggle: target.owner == model.me ? live?.id.map { id in
+                { on in Task { try? await api.setDelivery(room, on: on, agent: id); _ = try? await model.agentsReads.refresh() } }
+            } : nil,
+            onOwner: { owner in
+                agentCard = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { person = owner }
+            },
+            onManage: { _ in
+                agentCard = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pane = .people }
+            }
+        )
+    }
+}
+
 private struct Person: Identifiable {
     let id: String
 }
@@ -1525,7 +1663,7 @@ private struct DaySeparator: View {
 
     var body: some View {
         // WhatsApp's day pill, in the middle of the timeline.
-        Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+        Text(label).font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.mutedForeground)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
             .frame(maxWidth: .infinity)
@@ -1545,11 +1683,11 @@ extension RoomView {
     /// room-shell.rename-thread, room-sidebar.kill-thread: in the open thread's ⋮ after "Copiar link da thread", as the
     /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename.
     @ViewBuilder private func renameAndKill(_ id: String, killable: Bool) -> some View {
-        Button { startRenaming(id) } label: { Label("Renomear thread", systemImage: "pencil") }
+        Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
             .accessibilityIdentifier(A11y.Room.renameThread)
         if killable {
             Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
-                Label("Matar thread", systemImage: "trash")
+                Label("Matar thread", image: "Icon-trash-01")
             }
             .accessibilityIdentifier(A11y.Room.killThreadMenu)
         }
@@ -1588,14 +1726,14 @@ extension RoomView {
                 .accessibilityIdentifier(A11y.Room.status)
                 // room-sidebar.thread-copy-link: 🔗 right after the status, as on the web.
                 Button { copyThreadLink(epic) } label: {
-                    Image(systemName: "link").font(.caption.weight(.semibold)).frame(width: 32, height: 26).contentShape(Rectangle())
+                    DecoIcon("link-01", size: 16).font(.inter(.caption).weight(.semibold)).frame(width: 32, height: 26).contentShape(Rectangle())
                 }
                 .foregroundStyle(Theme.mutedForeground)
                 .accessibilityLabel("Copiar link da thread")
                 .accessibilityIdentifier(A11y.Room.threadLink)
                 Button { pane = .tasks } label: {
                     Text(epic.tasks.isEmpty ? LocalizedStringKey("Tarefas") : LocalizedStringKey("\(epic.tasksDone)/\(epic.tasks.count) tarefas"))
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 .accessibilityIdentifier(A11y.Tasks.open)
                 Spacer()
@@ -1611,7 +1749,7 @@ struct StatusPill: View {
 
     var body: some View {
         Label(Self.label(status), systemImage: Self.icon(status))
-            .font(.caption.weight(.semibold))
+            .font(.inter(.caption).weight(.semibold))
             .padding(.horizontal, 10).frame(height: 26)
             .background(Capsule().fill(Self.color(status).opacity(0.15)))
             .foregroundStyle(Self.color(status))
@@ -1699,12 +1837,12 @@ struct RoomSkeleton: View {
 struct StartChecklist: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Comece por aqui").font(.subheadline.weight(.semibold))
+            Text("Comece por aqui").font(.inter(.subheadline).weight(.semibold))
             Label("Diga o que esta sala quer entregar", systemImage: "1.circle")
             Label("Chame o seu Claude com @claude", systemImage: "2.circle")
             Label("Peça a primeira thread com tarefas", systemImage: "3.circle")
         }
-        .font(.subheadline)
+        .font(.inter(.subheadline))
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
@@ -1749,7 +1887,7 @@ extension RoomView {
 private struct RoomToolbarAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 20))
+            .font(.inter(size: 20))
             .foregroundStyle(Theme.mutedForeground)
             .frame(width: 40, height: 40)
             .contentShape(Circle())
@@ -1780,28 +1918,27 @@ struct BroadcastCardView: View {
             HStack(spacing: 12) {
                 Avatar(email: card.sender, name: model.displayName(card.sender), photoVersion: model.avatars[card.sender], size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: Broadcast.head(card, name: { model.displayName($0) })).font(.subheadline.weight(.medium))
-                    Text(verbatim: Broadcast.stateLine(card)).font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text(verbatim: Broadcast.head(card, name: { model.displayName($0) })).font(.inter(.subheadline).weight(.medium))
+                    Text(verbatim: Broadcast.stateLine(card)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 Spacer(minLength: 0)
                 if card.done {
-                    Label(card.mode == .ack ? String(localized: "Ciente") : String(localized: "Feito"), systemImage: "checkmark.circle")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Label(card.mode == .ack ? String(localized: "Ciente") : String(localized: "Feito"), image: "Icon-check-circle")
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 } else if card.mine {
                     Button {
                         busy = true
                         Task { await model.markBroadcastDone(epic.id); busy = false }
                     } label: {
-                        Label(Broadcast.doneLabel(card.mode), systemImage: "checkmark").font(.subheadline.weight(.medium))
+                        Label(Broadcast.doneLabel(card.mode), image: "Icon-check").font(.inter(.subheadline).weight(.medium))
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.deco)
                     .disabled(busy)
                     .accessibilityIdentifier(A11y.Room.broadcastDone)
                 }
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+            .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
             .padding(.horizontal, 10).padding(.top, 10)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.broadcastCard)
@@ -1819,15 +1956,15 @@ struct ProductionBanner: View {
         let changedSince = !epic.isDone && model.messages.contains { $0.author == model.me && $0.ts > (prod.at ?? .infinity) }
         VStack(alignment: .leading, spacing: 4) {
             if prod.stage == "verified" {
-                Text("✓✓ Verificado em prod").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+                Text("✓✓ Verificado em prod").font(.inter(.subheadline).weight(.semibold)).foregroundStyle(Theme.success)
             } else if changedSince {
-                Text("🚀↻ Uma versão está no ar · correções em andamento").font(.subheadline.weight(.semibold))
-                Text("Você pediu mudanças depois desse deploy; a próxima versão ainda não subiu.").font(.caption)
+                Text("🚀↻ Uma versão está no ar · correções em andamento").font(.inter(.subheadline).weight(.semibold))
+                Text("Você pediu mudanças depois desse deploy; a próxima versão ainda não subiu.").font(.inter(.caption))
             } else {
-                Text("🚀 No ar").font(.subheadline.weight(.semibold))
-                Text("Falta o agent verificar em prod.").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("🚀 No ar").font(.inter(.subheadline).weight(.semibold))
+                Text("Falta o agent verificar em prod.").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
-            if let note = prod.note { Text(note).font(.caption).foregroundStyle(Theme.mutedForeground) }
+            if let note = prod.note { Text(note).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground) }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
@@ -1845,14 +1982,14 @@ private struct WorkingCard: View {
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.18))
-                .overlay { Text("✻").font(.system(size: 15, weight: .bold)) }
+                .overlay { Text("✻").font(.inter(size: 15, weight: .bold)) }
                 .frame(width: 32, height: 32)
             Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
                                     : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
-                .font(.system(size: 14, weight: .medium))
+                .font(.inter(size: 14, weight: .medium))
             Spacer(minLength: 0)
             // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.
-            ProgressView().tint(.white)
+            Spinner().foregroundStyle(.white)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -2015,11 +2152,11 @@ struct NoticePill: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(text).font(.footnote.weight(.medium))
+            Text(text).font(.inter(.footnote).weight(.medium))
                 .accessibilityIdentifier(id)
             if let undo {
                 Button("Desfazer", action: undo)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.link)
+                    .font(.inter(.footnote).weight(.semibold)).foregroundStyle(Theme.link)
                     .accessibilityIdentifier(undoID)
             }
         }
@@ -2037,13 +2174,13 @@ private struct UnsentBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.destructive)
-            Text("Não enviada").font(.caption.weight(.medium)).foregroundStyle(Theme.destructive)
+            DecoIcon("alert-circle", size: 14).foregroundStyle(Theme.destructive)
+            Text("Não enviada").font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.destructive)
             Button("Tentar de novo") { Task { await model.retry(clientID) } }
-                .font(.caption.weight(.semibold))
+                .font(.inter(.caption).weight(.semibold))
                 .accessibilityIdentifier(A11y.Room.resend)
             Button("Apagar", role: .destructive) { model.discard(clientID) }
-                .font(.caption.weight(.semibold))
+                .font(.inter(.caption).weight(.semibold))
                 .accessibilityIdentifier(A11y.Room.discardUnsent)
         }
         .padding(.horizontal, 14).padding(.bottom, 6)

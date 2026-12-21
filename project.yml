@@ -85,11 +85,19 @@ targets:
       - path: UITests
       # The bold rule's unit test (UITests/ThreadBoldTests.swift) calls it directly.
       - path: App/Core/ThreadBold.swift
+      # The badge and list order rules' unit test (UITests/StateBadgeTests.swift) calls them directly.
+      - path: App/Core/StateBadge.swift
+      # The list pills' unit test (UITests/ListPillsTests.swift) calls them directly.
+      - path: App/Core/ListPills.swift
       # The read point's unit test (UITests/ReadPointTests.swift) calls it directly.
       - path: App/Core/ReadPoint.swift
       # The account copy's unit test (UITests/AccountCopyTests.swift) calls it directly.
       - path: App/Core/AccountCopy.swift
       - path: App/Core/LocalCache.swift
+      # The /api/me read timing's unit test (UITests/MeReadsTests.swift) calls it directly.
+      - path: App/Core/MeReads.swift
+      # Decisões' day groups and line, and the empty panes' ask (UITests/DecisionDaysTests.swift) call it directly.
+      - path: App/Core/DecisionDays.swift
     dependencies:
       - target: Deco
 

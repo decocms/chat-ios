@@ -31,13 +31,28 @@ struct ForwardSheet: View {
                         }
                     }
                 } else {
-                    List(rooms.filter { !$0.isOfficialChat && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }) { book in
-                        Button { target = book; text = quote() } label: {
-                            HStack(spacing: 10) { RoomIcon(book: book, size: 30); Text(book.title).foregroundStyle(Theme.foreground) }
+                    // ds.command (web ForwardPicker.svelte: CommandInput, CommandItem size lg, CommandEmpty).
+                    let shown = rooms.filter { !$0.isOfficialChat && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }
+                    VStack(spacing: 0) {
+                        CommandInput(placeholder: "Encaminhar para…", text: $query)
+                            .accessibilityIdentifier(A11y.Forward.search)
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                if shown.isEmpty && !rooms.isEmpty { CommandEmpty(text: "Nada com esse nome.") }
+                                ForEach(shown) { book in
+                                    Button { target = book; text = quote() } label: {
+                                        HStack(spacing: Spacing.lg) {
+                                            RoomIcon(book: book, size: 36)
+                                            Text(book.title).font(.inter(size: 14, weight: .medium)).lineLimit(1)
+                                        }
+                                    }
+                                    .buttonStyle(.commandItem)
+                                    .accessibilityIdentifier(A11y.Forward.room(book.id))
+                                }
+                            }
+                            .padding(Spacing.xs)
                         }
-                        .accessibilityIdentifier(A11y.Forward.room(book.id))
                     }
-                    .searchable(text: $query, prompt: "Buscar sala")
                 }
             }
             .navigationTitle("Encaminhar").navigationBarTitleDisplayMode(.inline)

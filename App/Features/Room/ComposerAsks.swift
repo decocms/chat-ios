@@ -263,10 +263,10 @@ struct ComposerAskCard: View {
                 question(ask, choices)
             }
             if sending && !state.reviewing(asks) {
-                Text("Enviando…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Enviando…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             if !failed.isEmpty {
-                Text(failed).font(.caption).foregroundStyle(Theme.destructive)
+                Text(failed).font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
         }
         .padding(12)
@@ -282,7 +282,7 @@ struct ComposerAskCard: View {
 
     /// × (or Esc): closes the request without an answer.
     private var close: some View {
-        Button { Task { await dismiss() } } label: { Image(systemName: "xmark").font(.footnote) }
+        Button { Task { await dismiss() } } label: { DecoIcon("x", size: 16).font(.inter(.footnote)) }
             .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)
             .frame(width: 28, height: 28)
             .keyboardShortcut(.escape, modifiers: [])
@@ -295,7 +295,7 @@ struct ComposerAskCard: View {
     /// ‹ › and ←/→ move between them.
     private var tabs: some View {
         HStack(spacing: 4) {
-            Button { go(by: -1) } label: { Image(systemName: "chevron.left").font(.caption) }
+            Button { go(by: -1) } label: { DecoIcon("chevron-left", size: 12).font(.inter(.caption)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground).frame(width: 24, height: 28)
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .accessibilityLabel(Text("Pedido anterior"))
@@ -307,7 +307,7 @@ struct ComposerAskCard: View {
                             let on = state.current(asks)?.id == ask.id
                             tabButton(on: on, action: { go(.ask(ask.id)) }) {
                                 if state.answers[ask.id] != nil {
-                                    Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                                    DecoIcon("check", size: IconSize.xs)
                                 } else {
                                     Text("\(index + 1)")
                                 }
@@ -317,7 +317,7 @@ struct ComposerAskCard: View {
                             .accessibilityIdentifier(A11y.ComposerAsk.tab(ask.id))
                         }
                         tabButton(on: state.reviewing(asks), action: { go(.review) }) {
-                            Image(systemName: "list.bullet").font(.caption2)
+                            DecoIcon("list", size: IconSize.xs)
                             Text("Revisar")
                         }
                         .id(ComposerAsks.Slider.Tab.review)
@@ -328,7 +328,7 @@ struct ComposerAskCard: View {
                     withAnimation { proxy.scrollTo(tab ?? .ask(asks.first?.id ?? -1)) }
                 }
             }
-            Button { go(by: 1) } label: { Image(systemName: "chevron.right").font(.caption) }
+            Button { go(by: 1) } label: { DecoIcon("chevron-right", size: 12).font(.inter(.caption)) }
                 .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground).frame(width: 24, height: 28)
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .accessibilityLabel(Text("Próximo pedido"))
@@ -340,7 +340,7 @@ struct ComposerAskCard: View {
                                         @ViewBuilder label: () -> Label) -> some View {
         Button(action: action) {
             HStack(spacing: 6) { label() }
-                .font(.caption.weight(.medium))
+                .font(.inter(.caption).weight(.medium))
                 .foregroundStyle(on ? Theme.background : Theme.mutedForeground)
                 .padding(.horizontal, 10).frame(height: 28).frame(maxWidth: 160)
                 .background(Capsule().fill(on ? Theme.foreground : Theme.background))
@@ -356,11 +356,11 @@ struct ComposerAskCard: View {
         let multi = choices.multi == true
         let picked = state.picked[ask.id] ?? []
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "clock").font(.footnote).foregroundStyle(Theme.mutedForeground)
+            DecoIcon("clock", size: 14).foregroundStyle(Theme.mutedForeground)
                 .frame(width: 24, height: 24)
             (Text(ComposerAsks.title(view.kind)).fontWeight(.medium)
                 + Text(view.header.isEmpty ? "" : " · \(view.header)").foregroundColor(Theme.mutedForeground))
-                .font(.subheadline)
+                .font(.inter(.subheadline))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !slider { close }
         }
@@ -413,14 +413,14 @@ struct ComposerAskCard: View {
                 if sizeClass == .regular {
                     Text(slider ? String(localized: "1–9 escolhe · ←/→ muda de pedido · Esc fecha")
                          : String(localized: "1–9 escolhe · Enter confirma · Esc fecha"))
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 Spacer(minLength: 0)
                 if multi {
                     Button(slider ? String(localized: "Próxima") : String(localized: "Enviar")) {
                         confirmMulti(ask)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
+                    .buttonStyle(.deco).controlSize(.small)
                     .disabled(sending || picked.isEmpty)
                     .accessibilityIdentifier(A11y.ComposerAsk.confirm)
                 }
@@ -433,7 +433,7 @@ struct ComposerAskCard: View {
     @ViewBuilder private var review: some View {
         let some = asks.contains { state.answers[$0.id] != nil }
         let every = asks.allSatisfy { state.answers[$0.id] != nil }
-        Text("Revise suas respostas").font(.subheadline.weight(.medium))
+        Text("Revise suas respostas").font(.inter(.subheadline).weight(.medium))
         VStack(spacing: 4) {
             ForEach(asks, id: \.id) { ask in
                 Button { go(.ask(ask.id)) } label: {
@@ -448,9 +448,9 @@ struct ComposerAskCard: View {
                             }
                         }
                         .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
-                        Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.mutedForeground)
+                        DecoIcon("pencil-01", size: 12).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
-                    .font(.subheadline).foregroundStyle(Theme.foreground)
+                    .font(.inter(.subheadline)).foregroundStyle(Theme.foreground)
                     .padding(.horizontal, 12).frame(minHeight: 40)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
                     .contentShape(Rectangle())
@@ -461,18 +461,18 @@ struct ComposerAskCard: View {
         }
         HStack(spacing: 8) {
             if !every {
-                Text("Só as respondidas vão agora.").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Só as respondidas vão agora.").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             Spacer(minLength: 0)
             Button {
                 Task { await send(state.all(asks)) }
             } label: {
                 HStack(spacing: 6) {
-                    if sending { ProgressView().controlSize(.mini) }
+                    if sending { Spinner().controlSize(.mini) }
                     Text("Enviar tudo")
                 }
             }
-            .buttonStyle(.borderedProminent).controlSize(.small)
+            .buttonStyle(.deco).controlSize(.small)
             .keyboardShortcut(.return, modifiers: [])
             .disabled(!some || sending)
             .accessibilityIdentifier(A11y.ComposerAsk.sendAll)
@@ -490,17 +490,17 @@ struct ComposerAskCard: View {
             HStack(spacing: 12) {
                 Group {
                     if on {
-                        Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                        DecoIcon("check", size: IconSize.xs)
                             .foregroundStyle(Theme.primaryForeground)
                     } else {
-                        Text(index < 9 ? "\(index + 1)" : "").font(.caption.monospacedDigit())
+                        Text(index < 9 ? "\(index + 1)" : "").font(.inter(.caption).monospacedDigit())
                             .foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .frame(width: 20, height: 20)
                 .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.primary : .clear))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.primary : Theme.border))
-                Text(label).font(.subheadline).foregroundStyle(Theme.foreground)
+                Text(label).font(.inter(.subheadline)).foregroundStyle(Theme.foreground)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12).frame(minHeight: 44)
@@ -625,7 +625,7 @@ struct AskInput: View {
         case .none:
             EmptyView()
         case .code(let text):
-            Text(text).font(.caption.monospaced())
+            Text(text).font(.inter(.caption, design: .monospaced))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
                 .accessibilityIdentifier(A11y.ComposerAsk.inputCode)
@@ -635,9 +635,9 @@ struct AskInput: View {
                     let long = field.value.count > PermissionInput.fieldLimit
                     let shown = open.contains(index)
                     GridRow {
-                        Text(field.key).font(.caption.monospaced()).foregroundStyle(Theme.mutedForeground)
+                        Text(field.key).font(.inter(.caption, design: .monospaced)).foregroundStyle(Theme.mutedForeground)
                         Text(!long || shown ? field.value : PermissionInput.cut(field.value))
-                            .font(.caption.monospaced())
+                            .font(.inter(.caption, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -677,7 +677,7 @@ struct ComposerAskPill: View {
                         }
                         Text("voltar pro pedido").foregroundStyle(Theme.mutedForeground)
                     }
-                    .font(.caption.weight(.medium)).foregroundStyle(Theme.foreground)
+                    .font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.foreground)
                     .padding(.horizontal, 10).frame(height: 28)
                     .background(Capsule().fill(Theme.muted))
                     .overlay(Capsule().strokeBorder(Theme.border))
@@ -687,7 +687,7 @@ struct ComposerAskPill: View {
                 .accessibilityIdentifier(A11y.ComposerAsk.pill)
                 if view.kind != .question {
                     Text("O texto conta como Negar (o hook só repassa a decisão).")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
