@@ -1297,8 +1297,12 @@ final class RoomModel {
     /// this long after, once per burst.
     static let forYouAgainNanos: UInt64 = 2_000_000_000
 
-    /// A thread with something unread for you (the panel's dot and web conversationOrder's `unread`).
-    func isUnread(_ thread: String) -> Bool { unreadThreads.contains(thread) || unreadForYou(in: thread) > 0 }
+    /// A row's bold in the panel: ThreadBold, as every list of threads (web room-scope `boldIn`). The room knows whether
+    /// you saw a thread's newest line (`unreadThreads`), so its read point is just before or at that line (web facts.ts).
+    func isBold(_ thread: String) -> Bool {
+        ThreadBold.bold(red: unreadForYou(in: thread), lastID: 1, readID: unreadThreads.contains(thread) ? 0 : 1,
+                        dismissed: dismissedThreads.contains(thread))
+    }
 
     /// The threads this phone sees as for you (web room-sidebar/inbox.ts row `forYou`): you wrote in it or your agent
     /// was asked there, or the room's snapshot says it follows you (else you own it or a task in it). Open and not
