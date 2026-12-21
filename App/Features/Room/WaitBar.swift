@@ -81,7 +81,7 @@ struct WaitPill: View {
                 Text(DoneWaits.title(wait)).lineLimit(1).truncationMode(.tail)
                 Text("Responder").foregroundStyle(Theme.mutedForeground)
             }
-            .font(.caption.weight(.medium)).foregroundStyle(Theme.foreground)
+            .font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.foreground)
             .padding(.horizontal, 10).frame(height: 28)
             .background(Capsule().fill(Theme.muted))
             .overlay(Capsule().strokeBorder(Theme.border))
@@ -104,19 +104,19 @@ struct WaitCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: DoneWaits.icon(wait)).font(.footnote)
+                Image(systemName: DoneWaits.icon(wait)).font(.inter(.footnote))
                     .foregroundStyle(wait.ref.hasPrefix("b") ? Theme.destructive : Theme.brandPurpleText)
                     .frame(width: 24, height: 24)
                     .background(RoundedRectangle(cornerRadius: 6).fill(Theme.background))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(DoneWaits.title(wait)).font(.subheadline.weight(.medium))
+                    Text(DoneWaits.title(wait)).font(.inter(.subheadline).weight(.medium))
                     if let text = wait.text, !text.isEmpty {
-                        Text(String.strippingMarkdownForPreview(text)).font(.subheadline)
+                        Text(String.strippingMarkdownForPreview(text)).font(.inter(.subheadline))
                             .foregroundStyle(Theme.mutedForeground).lineLimit(3)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: close) { Image(systemName: "xmark").font(.footnote) }
+                Button(action: close) { DecoIcon("x", size: 16).font(.inter(.footnote)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.mutedForeground)
                     .frame(width: 28, height: 28)
                     .keyboardShortcut(.escape, modifiers: [])
@@ -132,13 +132,13 @@ struct WaitCard: View {
                             Group {
                                 if action.check { Image(systemName: "checkmark") } else { Text("\(index + 1)") }
                             }
-                            .font(.caption.weight(.medium)).frame(width: 20, height: 20)
+                            .font(.inter(.caption).weight(.medium)).frame(width: 20, height: 20)
                             .background(RoundedRectangle(cornerRadius: 5).fill(Theme.muted))
                             Text(action.label)
                                 .foregroundStyle(action.primary || action.effect == .compose ? Theme.foreground : Theme.mutedForeground)
                             Spacer(minLength: 0)
                         }
-                        .font(.subheadline)
+                        .font(.inter(.subheadline))
                         .padding(.horizontal, 10).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.background))
                         .contentShape(Rectangle())
@@ -172,7 +172,7 @@ struct WaitUndoRow: View {
                 .accessibilityIdentifier(A11y.Room.waitUndo)
             Spacer(minLength: 0)
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .padding(.horizontal, 12).padding(.top, 8)
         .accessibilityElement(children: .contain)
     }

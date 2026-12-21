@@ -24,24 +24,24 @@ struct RoomRow: View {
                     Text(model.title(book).isEmpty ? String(localized: "Sem título") : model.title(book))
                         // Unread is the bold title, the only mark when just agents wrote (web waits/badge.ts): the row's
                         // red number or news, never a wait alone (HomeModel.roomUnread, decocms/chat#1517).
-                        .font(.body.weight(model.roomUnread(book) ? .semibold : .regular))
+                        .font(.inter(.body).weight(model.roomUnread(book) ? .semibold : .regular))
                         .foregroundStyle(Theme.foreground)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     // With news the time takes the badge's colour (web ChatRowEnd, WhatsApp).
-                    Text(Self.when(book.updatedDate)).font(.footnote.weight(hasNews ? .semibold : .regular)).monospacedDigit()
+                    Text(Self.when(book.updatedDate)).font(.inter(.footnote).weight(hasNews ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(hasNews ? Theme.unread : Theme.mutedForeground)
                 }
                 HStack(alignment: .top, spacing: 5) {
                     if busy {
                         // navigation.room-badges: an agent is working here.
-                        Text("✻").font(.subheadline).foregroundStyle(Theme.brandGreenText)
+                        Text("✻").font(.inter(.subheadline)).foregroundStyle(Theme.brandGreenText)
                             .accessibilityLabel("Agent trabalhando")
                             .accessibilityIdentifier(A11y.Home.busy(book.id))
                     }
                     if let call = book.inCall {
                         // navigation.room-badges: a call is on here.
-                        Image(systemName: "phone.fill").font(.caption).foregroundStyle(Theme.success)
+                        Image(systemName: "phone.fill").font(.inter(.caption)).foregroundStyle(Theme.success)
                             .accessibilityLabel("Call agora: \(call.joined(separator: ", "))")
                             .accessibilityIdentifier(A11y.Home.call(book.id))
                     }
@@ -51,14 +51,14 @@ struct RoomRow: View {
                             Image(systemName: "checkmark")
                             Image(systemName: "checkmark")
                         }
-                        .font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(size: 11, weight: .bold)).foregroundStyle(Theme.mutedForeground)
                         .padding(.top, 3)
                         .accessibilityLabel("Enviada")
                         .accessibilityIdentifier(A11y.Home.sentMark(book.id))
                     }
                     Text(book.inCall.map { String(localized: "Na call: \($0.prefix(4).joined(separator: ", "))") }
                          ?? (busy ? String(localized: "Claude está trabalhando…") : book.preview(me: model.me?.email ?? "") ?? ""))
-                        .font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                        .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                         .accessibilityIdentifier(A11y.Home.preview(book.id))
                     Spacer(minLength: 6)
                     marks
@@ -107,7 +107,7 @@ struct RoomRow: View {
     /// then the unread count; nothing when only agents wrote (the title is bold).
     @ViewBuilder private var marks: some View {
         if (model.me?.waits ?? []).contains(where: { $0.book_id == book.id && $0.ref.hasPrefix("m") }) {
-            Text("@").font(.footnote.weight(.bold))
+            Text("@").font(.inter(.footnote).weight(.bold))
                 .foregroundStyle(Theme.background)
                 .frame(width: 20, height: 20)
                 .background(Circle().fill(Theme.unread))
@@ -115,7 +115,7 @@ struct RoomRow: View {
         }
         if case let .human(count) = book.unread {
             Text(verbatim: count > 99 ? "99+" : "\(count)")
-                .font(.footnote.weight(.semibold)).monospacedDigit()
+                .font(.inter(.footnote).weight(.semibold)).monospacedDigit()
                 .foregroundStyle(Theme.background)
                 .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
                 .background(Capsule().fill(Theme.unread))
@@ -216,8 +216,8 @@ struct RequestRow: View {
         HStack(spacing: 12) {
             Avatar(email: request.email, name: request.name ?? request.email, photoVersion: request.avatar, size: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text(request.name ?? request.email).font(.body.weight(.semibold)).lineLimit(1)
-                Text(request.msg ?? String(localized: "quer conversar com você")).font(.caption)
+                Text(request.name ?? request.email).font(.inter(.body).weight(.semibold)).lineLimit(1)
+                Text(request.msg ?? String(localized: "quer conversar com você")).font(.inter(.caption))
                     .foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
             Spacer()
@@ -228,10 +228,10 @@ struct RequestRow: View {
                     if let id { open(id) }
                 }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+            .buttonStyle(.deco).controlSize(.small)
             .accessibilityIdentifier(A11y.Home.accept(request.email))
             Button("Recusar") { Task { await model.run { try await model.api.dismissRequest(request.email) } } }
-                .buttonStyle(.bordered).controlSize(.small)
+                .buttonStyle(.deco(.outline)).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.decline(request.email))
         }
         .accessibilityElement(children: .contain)
@@ -250,8 +250,8 @@ struct SearchSections: View {
                 ForEach(result.epics) { epic in
                     Button { open(RoomLink(roomID: epic.room_id, thread: epic.id)) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(epic.title).font(.body).foregroundStyle(Theme.foreground)
-                            Text(epic.room).font(.caption).foregroundStyle(Theme.mutedForeground)
+                            Text(epic.title).font(.inter(.body)).foregroundStyle(Theme.foreground)
+                            Text(epic.room).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
                     }
                     .accessibilityIdentifier(A11y.Home.searchThread(epic.id))
@@ -263,8 +263,8 @@ struct SearchSections: View {
                 ForEach(result.messages) { hit in
                     Button { open(RoomLink(roomID: hit.room_id, thread: hit.thread)) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(hit.snippet).font(.subheadline).foregroundStyle(Theme.foreground).lineLimit(2)
-                            Text("\(hit.room) · \(hit.topic ?? String(localized: "principal"))").font(.caption)
+                            Text(hit.snippet).font(.inter(.subheadline)).foregroundStyle(Theme.foreground).lineLimit(2)
+                            Text("\(hit.room) · \(hit.topic ?? String(localized: "principal"))").font(.inter(.caption))
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                     }
@@ -285,11 +285,11 @@ struct UserCenterBox: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("✻").foregroundStyle(Theme.brandGreenText)
-                Text("Seu agent").font(.subheadline.weight(.semibold))
+                Text("Seu agent").font(.inter(.subheadline).weight(.semibold))
                 Spacer()
                 switch model.agentConnected {
-                case true?: Text("conectado").font(.caption).foregroundStyle(Theme.success)
-                case false?: Text("não conectado").font(.caption).foregroundStyle(Theme.mutedForeground)
+                case true?: Text("conectado").font(.inter(.caption)).foregroundStyle(Theme.success)
+                case false?: Text("não conectado").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 case nil: EmptyView()
                 }
             }

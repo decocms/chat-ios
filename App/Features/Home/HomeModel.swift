@@ -70,11 +70,23 @@ final class HomeModel {
     var closedFolders = Set(UserDefaults.standard.stringArray(forKey: "home.closedFolders") ?? []) {
         didSet { UserDefaults.standard.set(Array(closedFolders), forKey: "home.closedFolders") }
     }
+    /// The Favoritos folder open or closed, kept on the device (web PinnedRooms.svelte: open by default).
+    var favoritesOpen = UserDefaults.standard.object(forKey: "home.favoritesOpen") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(favoritesOpen, forKey: "home.favoritesOpen") }
+    }
     var query = "" { didSet { scheduleSearch() } }
     var error: String?
+    /// Why the last "Apagar sala" failed, for the home's alert (nil = nothing to say).
+    var deleteError: String?
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
+    /// The poked /api/me read's timer (MeReads): when it is due, and when the last read started.
+    private var meReadTimer: Task<Void, Never>?
+    private var meDue: Date?
+    private var meReadAt: Date?
+    /// The person's socket connected once: the next connect is a reconnect (MeReads.connectDue).
+    private var meConnected = false
     private var searchTask: Task<Void, Never>?
 
     init(api: ChatAPI) { self.api = api }
@@ -101,9 +113,9 @@ final class HomeModel {
     /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
     var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, the newest first, unread or not (web
-    /// `conversationOrder`, decocms/chat#1523: the same order as every other list). A thread you just sent in is the
-    /// newest at once (SentActivity, web threadInbox.ts `activity`).
+    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, the newest first, a red number or
+    /// not (web `conversationOrder`, decocms/chat#1556, df22340d msg 4594: unread first is the sort button's). A thread
+    /// you just sent in is the newest at once (SentActivity, web threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
         let sorted = SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }
         return heldOrder.map { Self.hold(sorted, $0) } ?? sorted
@@ -125,6 +137,23 @@ final class HomeModel {
         var kept = sorted.filter { held[$0.id] != nil }.sorted { held[$0.id]! < held[$1.id]! }.makeIterator()
         return sorted.map { held[$0.id] != nil ? kept.next()! : $0 }
     }
+
+    /// web threadInbox.ts `threadFacts` (decocms/chat#1564): a Pra você row for the Threads tab's pills: unread when
+    /// bold or with a red number, waiting on you when it asks you something, open (Pra você lists open threads only).
+    func threadFacts(_ item: InboxThread) -> ListRowFacts {
+        let red = me?.unreadCounts(in: item.book_id)[item.thread] ?? 0
+        return ListRowFacts(at: item.ts, unread: isBold(item, red: red) || red > 0,
+                            waitsOnYou: InboxRequest.best(for: item, in: me?.waits ?? []) != nil, open: true)
+    }
+
+    /// The Threads tab's rows through its pill (web HomePanel `filter={inboxFilter(threadsPill)}`), in Pra você's order.
+    func forYouRows(_ pill: InboxPill) -> [InboxThread] {
+        let filter = ListPills.inboxFilter(pill)
+        return filter == .all ? forYouRows : forYouRows.filter { ListPills.shows(filter, threadFacts($0)) }
+    }
+
+    /// The numbers of the Threads tab's Não lidas and Esperando você (web threadInbox.ts `inboxCounts(threadRows, [])`).
+    var forYouCounts: (unread: Int, waiting: Int) { ListPills.counts(forYouRows, facts: threadFacts) }
 
     /// The "Não lidas" chip's number in Conversas: the rooms it lists. The bar's numbers are `Me.tabCounts`.
     var unreadCount: Int { roomsOnly.filter { $0.unread != .none }.count }
@@ -184,6 +213,7 @@ final class HomeModel {
         if me == nil { state = .loading }
         let armed = singleAlert?.armed == true
         do {
+            meReadAt = Date()
             let (fresh, raw) = try await api.meWithData()
             // web personal.ts: a read that a "me" poke brought after the alert and that counts it confirms the alert,
             // so the backstop does not read again; any other read drops the guess (an unrelated poke can remove it).
@@ -370,8 +400,9 @@ final class HomeModel {
     }
 
     /// The person's channel (/ws-me): `me` means /api/me changed; `presence`
-    /// says which DM contacts have the app open. Refetch at most every 300 ms,
-    /// and once on every (re)connect, as the desktop does.
+    /// says which DM contacts have the app open. A burst of pokes is one read, never sooner than 1.5 s after the last
+    /// read started; the first connect reads, a reconnect reads after a random 0–10 s (MeReads, decocms/chat#1562,
+    /// chat-desktop#379).
     func goLive(auth: AuthModel) {
         if Self.usesSampleData { sampleTraffic(); return }
         guard live == nil else { return }
@@ -383,7 +414,7 @@ final class HomeModel {
                 // web personal.ts `invalidated` / `observe`: a poke after the alert arms the next read to confirm it;
                 // one more poke after a confirmation brings the backstop back.
                 if singleAlert?.confirmed == true { singleAlert = nil } else { singleAlert?.armed = true }
-                scheduleLoad()
+                scheduleLoad(MeReads.pokeDue(now: Date(), due: meDue, last: meReadAt))
             case let .alert(book, unread):
                 // The red number and the chime come from the same notice (web personal-channel.ts onAlert).
                 guard book != Chime.openRoom else { break }
@@ -400,7 +431,14 @@ final class HomeModel {
             default: break
             }
         }
-        socket.onConnected = { [weak self] up in if up { self?.scheduleLoad() } }
+        socket.onConnected = { [weak self] up in
+            guard let self, up else { return }
+            // Pokes may have been missed while it was down. A reconnect (not the first connect) waits a random 0–10 s,
+            // so the apps a deploy disconnected do not all read /api/me in the same second.
+            let reconnect = meConnected
+            meConnected = true
+            scheduleLoad(MeReads.connectDue(now: Date(), due: meDue, last: meReadAt, reconnect: reconnect))
+        }
         live = socket
         socket.start()
     }
@@ -485,15 +523,22 @@ final class HomeModel {
             let confirmed = singleAlert.map { $0.confirmed && $0.readRevision == SentActivity.shared.readRevision } ?? false
             singleAlert = nil
             if confirmed { return }
-            await load()
+            // Its read, but not sooner than 1.5 s after the last one started (MeReads.alertDue).
+            scheduleLoad(MeReads.alertDue(now: Date(), due: meDue, last: meReadAt))
         }
     }
 
-    private func scheduleLoad() {
-        guard reload == nil else { return }
-        reload = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            reload = nil
+    /// The poked /api/me read, at `due` (MeReads): one timer, moved only to an earlier time.
+    private func scheduleLoad(_ due: Date) {
+        if let meDue, meDue <= due, meReadTimer != nil { return }
+        meDue = due
+        meReadTimer?.cancel()
+        meReadTimer = Task { [weak self] in
+            let wait = max(0, due.timeIntervalSinceNow)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard let self, !Task.isCancelled else { return }
+            meReadTimer = nil
+            meDue = nil
             await load()
         }
     }
@@ -695,6 +740,18 @@ final class HomeModel {
         await run { try await self.api.markRead(book.id) }
     }
 
+    /// "Favoritar sala" / "Tirar dos favoritos" (web app-navigation controller `favorite`): the star shows now; a
+    /// new star goes after your last one, a repeated star keeps its place (src/favorite.ts).
+    func favorite(_ book: Book, _ on: Bool) async {
+        let last = Rail.favorites(me).last?.favoriteAt ?? 0
+        me = me?.replacing(book.id) { room in
+            var copy = room
+            copy.favoriteAt = on ? (room.favoriteAt ?? max(Date().timeIntervalSince1970 * 1000, last + 1)) : nil
+            return copy
+        }
+        await run { try await self.api.setFavorite(book.id, on) }
+    }
+
     func archive(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
         // web rooms/session.ts `archive`: the scope of archiveScopeOf (for everyone, or only for you).
@@ -704,6 +761,42 @@ final class HomeModel {
     func leave(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
         await run { try await self.api.leave(book.id) }
+    }
+
+    /// "Apagar sala" (web RoomMenu + rooms/session.ts `remove`): deletes the room for everyone. Once the server says
+    /// so, the room leaves the list, its disk cache and its drafts at once, then /api/me is read again. A refusal keeps
+    /// the room and says why (`deleteMessage`); a 404 reads /api/me too, since the room may be gone already.
+    /// On samples, `DECO_SAMPLE_DELETE_STATUS=403` makes the server refuse, in its words (the UI tests' error path).
+    @discardableResult
+    func delete(_ book: Book) async -> Bool {
+        do {
+            if Self.usesSampleData {
+                if let status = ProcessInfo.processInfo.environment["DECO_SAMPLE_DELETE_STATUS"].flatMap(Int.init) {
+                    throw APIError(status: status, message: String(localized: "Só o dono da sala pode apagar a sala."))
+                }
+            } else {
+                try await api.deleteRoom(book.id)
+            }
+        } catch is CancellationError {
+            return false
+        } catch {
+            deleteError = Self.deleteMessage(error)
+            if (error as? APIError)?.status == 404, !Self.usesSampleData { await load() }
+            return false
+        }
+        deleteError = nil
+        me = me?.removing(book.id)
+        LocalCache.remove("room-\(book.id).json")
+        Drafts.save(room: book.id, [:])
+        if !Self.usesSampleData { await load() }
+        return true
+    }
+
+    /// A refused "Apagar sala" in the server's words (decocms/chat src/rooms.ts deleteRoom: 403 not the owner, 400 a
+    /// conversation, 404 gone), as the web shows them (home/copy.ts homeIssue); without words, the web's `network` line.
+    nonisolated static func deleteMessage(_ error: Error) -> String {
+        if let error = error as? APIError, error.saysWhy { return error.message }
+        return String(localized: "Não deu para concluir. Tente novamente.")
     }
 }
 
@@ -733,6 +826,13 @@ extension Me {
 }
 
 extension Book {
+    /// "Apagar sala" in the room's menu: only its owner sees it, never in a DM or a group (web RoomMenu: those are only
+    /// archived, and the server answers 400).
+    func deletable(by email: String?) -> Bool {
+        guard !isConversation, let owner, !owner.isEmpty else { return false }
+        return owner == email
+    }
+
     func withRead() -> Book {
         var copy = self
         copy.readID = max(lastHumanID, lastAgentID)

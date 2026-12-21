@@ -52,7 +52,7 @@ struct RoomPaneView: View {
     var body: some View {
         Group {
             switch pane {
-            case .doc: DocPane(model: model, api: api)
+            case .doc: DocPane(model: model, api: api, openThread: openThread)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .agents: AgentsPane(model: model, api: api)
@@ -60,8 +60,8 @@ struct RoomPaneView: View {
             case .files: FilesPane(model: model, api: api)
             case .apps: AppsPane(model: model, api: api, auth: auth, linked: app)
             case .pins: PinsPane(model: model)
-            case .decisions: DecisionsPane(model: model)
-            case .reminders: RemindersPane(model: model, api: api)
+            case .decisions: DecisionsPane(model: model, openThread: openThread)
+            case .reminders: RemindersPane(model: model, api: api, openThread: openThread)
             case .search: RoomSearchPane(model: model, api: api, openThread: openThread)
             }
         }
@@ -78,20 +78,54 @@ struct RoomPaneView: View {
 struct DocPane: View {
     let model: RoomModel
     let api: ChatAPI
+    var openThread: (String, Int?) -> Void = { _, _ in }
     @State private var editing = false
     @State private var text = ""
     @State private var full = false
-    @State private var showVersions = false
+    /// documents.edit, live (chat-android DocsModel): the shared editor until the room refuses it.
+    @State private var live = true
+    @State private var liveStatus = LiveDocStatus.connecting
+    @State private var synced = false
+    /// Typed here since the editor opened: an edit the room may not have confirmed.
+    @State private var typed = false
+    /// An edit the room did not confirm when "Pronto" was hit, kept to review: Usar, Copiar or Descartar.
+    @State private var unsaved: String?
 
     var body: some View {
         Group {
-            if editing {
+            if editing, live, !HomeModel.usesSampleData {
+                // The web's shared editor: others editing now show with their cursors and names.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(liveStatus == .connected && synced ? "Ao vivo: quem editar agora aparece com o cursor."
+                         : liveStatus == .disconnected ? "Sem conexão: o que você escrever fica guardado."
+                         : "Conectando ao editor compartilhado…")
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                        .padding(.horizontal, Spacing.screen).padding(.vertical, Spacing.xs)
+                        .accessibilityIdentifier(A11y.Doc.liveStatus)
+                    LiveDocEditor(api: api, roomID: model.book.id, key: model.docKey, me: model.me ?? "",
+                                  name: model.displayName(model.me ?? ""),
+                                  onText: { value, local in text = value; typed = typed || local },
+                                  onStatus: { status in liveStatus = status; if status != .connected { synced = false } },
+                                  onSynced: { synced = $0 },
+                                  onDenied: { live = false })
+                        .padding(.horizontal, Spacing.lg)
+                }
+            } else if editing {
                 TextEditor(text: $text)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.inter(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .decoInput(multiline: true)
                     .padding(8)
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
                 ScrollView {
+                    if let kept = unsaved { unsavedBox(kept).padding(16) }
+                    if let old = model.oldDoc {
+                        // documents.versions: the old one, read-only, above the live doc (as the web and Android).
+                        OldDocView(old: old, model: model, openThread: openThread).padding([.horizontal, .top], 16)
+                        Text("Atual (ao vivo)").font(.caption.weight(.medium)).foregroundStyle(Theme.mutedForeground)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 8)
+                    }
                     if let doc = model.docs[model.docKey] {
                         if doc.isEmpty {
                             Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
@@ -103,7 +137,7 @@ struct DocPane: View {
                                 .accessibilityIdentifier(A11y.Pane.docText)
                         }
                     } else {
-                        ProgressView().padding(.top, 40)
+                        Spinner().padding(.top, 40)
                     }
                 }
             }
@@ -112,15 +146,30 @@ struct DocPane: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if editing {
                     Button("Pronto") {
-                        Task { await model.saveDoc(text); editing = false }
+                        Task {
+                            // Live and in sync, the room already has it: Pronto only leaves. Typed while not in sync, or
+                            // in the plain editor: it is saved as the doc.
+                            if !live || HomeModel.usesSampleData {
+                                await model.saveDoc(text)
+                            } else if typed && !(liveStatus == .connected && synced) {
+                                unsaved = text
+                            } else {
+                                await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
+                            }
+                            editing = false
+                        }
                     }
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
+                    // "Ao vivo" / "vN", only when the doc has versions (web DocumentVersions picker).
+                    if !model.docVersions.isEmpty { DocVersionPill(model: model) }
                     Menu {
-                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", systemImage: "pencil") }
+                        Button {
+                            text = model.docs[model.docKey] ?? ""
+                            live = true; liveStatus = .connecting; synced = false; typed = false
+                            editing = true
+                        } label: { Label("Editar", image: "Icon-pencil-01") }
                             .accessibilityIdentifier(A11y.Doc.edit)
-                        Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
-                            .accessibilityIdentifier(A11y.Doc.versions)
                         Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
                             .accessibilityIdentifier(A11y.Doc.expand)
                     } label: { Image(systemName: "ellipsis.circle") }
@@ -129,7 +178,6 @@ struct DocPane: View {
                 }
             }
         }
-        .sheet(isPresented: $showVersions) { DocVersionsSheet(model: model) }
         .fullScreenCover(isPresented: $full) {
             NavigationStack {
                 ScrollView { DocContent(text: model.docs[model.docKey] ?? "", model: model, api: api).padding(16).environment(\.markdownStyle, .doc) }
@@ -138,22 +186,57 @@ struct DocPane: View {
                     }
             }
         }
-        .task {
+        .task(id: model.docs[model.docKey]) {
+            // The server cuts a version after ~10 s of quiet and does not broadcast the list: read it again once the doc
+            // on screen has been still that long (the web reads it again each time its picker opens).
+            guard model.docs[model.docKey] != nil, !HomeModel.usesSampleData else { return }
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled else { return }
+            await model.fetchDocVersions()
+        }
+        .task(id: model.docKey) {
+            model.closeOldDoc()
             await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
+            await model.fetchDocVersions()
             await model.fetchFiles()
         }
     }
 }
 
+extension DocPane {
+    /// documents.edit: an edit the room did not confirm, kept to review (chat-android DocPane `Unsaved`): Usar (save
+    /// it as the doc), Copiar, Descartar.
+    func unsavedBox(_ kept: String) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text("Uma edição não foi confirmada").font(.inter(size: 14, weight: .semibold))
+            Text(verbatim: kept).font(.inter(.footnote)).lineLimit(6)
+            HStack(spacing: Spacing.xs) {
+                Button("Usar") { Task { await model.saveDoc(kept); unsaved = nil } }
+                    .accessibilityIdentifier(A11y.Doc.unsavedUse)
+                Button("Copiar") { UIPasteboard.general.string = kept }
+                    .accessibilityIdentifier(A11y.Doc.unsavedCopy)
+                Button("Descartar", role: .destructive) { unsaved = nil }
+                    .accessibilityIdentifier(A11y.Doc.unsavedDiscard)
+            }
+            .buttonStyle(.deco(.ghost)).controlSize(.small)
+        }
+        .padding(Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.destructive, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Doc.unsaved)
+    }
+}
+
 /// A doc's blocks: Markdown, with ```mermaid diagrams, ```card cards and
-/// [[app:room/<name>]] markers drawn as what they are.
+/// [[app:<connection>/<tool>?a=b|m]] markers (DocAppMarker) drawn as what they are.
 struct DocContent: View {
     let text: String
     let model: RoomModel
     let api: ChatAPI
 
     enum Part: Equatable {
-        case markdown(String), mermaid(String), card(String), app(String)
+        case markdown(String), mermaid(String), card(String), app(DocAppMarker)
     }
 
     static func parts(_ text: String) -> [Part] {
@@ -174,9 +257,10 @@ struct DocContent: View {
             } else if trimmed == "```mermaid" || trimmed == "```card" {
                 flush()
                 fence = (String(trimmed.dropFirst(3)), [])
-            } else if trimmed.hasPrefix("[[app:room/"), trimmed.hasSuffix("]]") {
+            } else if var marker = DocAppMarker.parse(trimmed) {
                 flush()
-                parts.append(.app(String(trimmed.dropFirst(11).dropLast(2))))
+                marker.occurrence = parts.reduce(0) { count, part in if case .app = part { count + 1 } else { count } }
+                parts.append(.app(marker))
             } else {
                 buffer.append(line)
             }
@@ -197,7 +281,7 @@ struct DocContent: View {
                 case let .card(json):
                     CardView(message: Message(id: 0, author: "", ts: 0, text: "", kind: "agent").withCard(json), model: model, api: api)
                         .accessibilityIdentifier(A11y.Doc.card)
-                case let .app(name): DocApp(name: name, model: model, api: api)
+                case let .app(marker): DocApp(marker: marker, doc: text, model: model, api: api)
                 }
             }
         }
@@ -229,22 +313,29 @@ struct MermaidView: View {
     }
 }
 
-/// documents.embedded-apps: a room app (`apps/<name>.html`) inside the doc,
-/// with a Tamanho picker.
+/// documents.embedded-apps + apps.default-args (web documents/DocumentApp.svelte): the app a doc marker names, a room
+/// app (`room/<name>`) or a connection's, inside the doc with its default args, and a Tamanho picker whose choice is
+/// written into the marker (`|p`, `|m`, `|g`).
 struct DocApp: View {
-    let name: String
+    let marker: DocAppMarker
+    /// The doc it sits in: a new size rewrites its marker there.
+    let doc: String
     let model: RoomModel
     let api: ChatAPI
-    /// Web DocumentApp heights: P 240, M 420, G 680.
-    @State private var size: CGFloat = 420
     @State private var host: AppHost?
+    @State private var picked: String?
+
+    /// Web DocumentApp heights: P 240, M 420, G 680.
+    static func height(_ size: String) -> CGFloat { size == "p" ? 240 : size == "g" ? 680 : 420 }
+
+    private var size: String { picked ?? marker.size }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Picker("Tamanho", selection: $size) {
-                Text("P").tag(CGFloat(240))
-                Text("M").tag(CGFloat(420))
-                Text("G").tag(CGFloat(680))
+            Picker("Tamanho", selection: Binding(get: { size }, set: { resize($0) })) {
+                Text("P").tag("p")
+                Text("M").tag("m")
+                Text("G").tag("g")
             }
             .pickerStyle(.segmented).frame(width: 150)
             .accessibilityIdentifier(A11y.Doc.appSize)
@@ -252,52 +343,37 @@ struct DocApp: View {
             if let host {
                 AppFrame(host: host).id(size)
             } else {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: size).overlay(ProgressView())
+                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(Spinner())
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Doc.app(name))
-        .onChange(of: size) { _, now in host?.maxHeight = now; host?.height = now }
+        .accessibilityIdentifier(A11y.Doc.app(marker.connection == "room" ? marker.tool : "\(marker.connection)/\(marker.tool)"))
+        .onChange(of: size) { _, now in host?.maxHeight = Self.height(now); host?.height = Self.height(now) }
         .task(id: model.files.count) {
             guard host == nil else { return }
-            let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
-            guard let id = file?.id ?? (HomeModel.usesSampleData ? "sample" : nil) else { return }
-            let made = AppHost(source: .room(name: name, fileID: id), model: model, api: api)
-            made.maxHeight = size
-            made.height = size
+            let source: AppSource
+            if marker.connection.lowercased() == "room" {
+                let name = marker.tool
+                let file = model.files.filter { $0.name == "apps/\(name).html" || $0.name == "\(name).html" }.max { $0.ts < $1.ts }
+                guard let id = file?.id ?? (HomeModel.usesSampleData ? "sample" : nil) else { return }
+                source = .room(name: name, fileID: id)
+            } else {
+                source = .connection(id: marker.connection, tool: marker.tool, title: marker.tool, args: marker.args)
+            }
+            let made = AppHost(source: source, model: model, api: api)
+            made.maxHeight = Self.height(size)
+            made.height = Self.height(size)
             host = made
         }
     }
-}
 
-/// documents.versions: the doc's saved versions; one opens read-only beside it.
-struct DocVersionsSheet: View {
-    let model: RoomModel
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let old = model.oldDoc {
-                    ScrollView { MarkdownText(text: old.text).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-                        .accessibilityIdentifier(A11y.Doc.oldVersion)
-                        .toolbar { Button("Voltar") { model.closeOldDoc() } }
-                } else {
-                    List(model.docVersions) { version in
-                        Button { Task { await model.openDocVersion(version) } } label: {
-                            VStack(alignment: .leading) {
-                                Text(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())
-                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.caption)
-                                    .foregroundStyle(Theme.mutedForeground)
-                            }
-                        }
-                        .accessibilityIdentifier(A11y.Doc.version(version.id))
-                    }
-                    .overlay { if model.docVersions.isEmpty { Text("Nenhuma versão salva.").foregroundStyle(Theme.mutedForeground) } }
-                }
-            }
-            .navigationTitle("Versões do doc").navigationBarTitleDisplayMode(.inline)
-        }
-        .task { await model.fetchDocVersions() }
+    /// The size shows at once and goes into the doc's marker (web resizeDocumentApp); a doc that changed under it keeps
+    /// the size only here.
+    private func resize(_ size: String) {
+        picked = size
+        // Only the doc as it is now (not an old version open beside it).
+        guard doc == model.docs[model.docKey], let next = marker.resized(in: doc, to: size), next != doc else { return }
+        Task { await model.saveDoc(next) }
     }
 }
 
@@ -315,8 +391,7 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.title3)
-                                    .foregroundStyle(task.done ? Theme.success : Theme.mutedForeground)
+                                CheckboxMark(checked: task.done, size: 20)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -325,10 +400,10 @@ struct TasksPane: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title).strikethrough(task.done).foregroundStyle(Theme.foreground)
                                     HStack(spacing: 8) {
-                                        if let owner = task.owner { Label(model.displayName(owner), systemImage: "person") }
+                                        if let owner = task.owner { Label(model.displayName(owner), image: "Icon-user-01") }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
-                                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -438,8 +513,8 @@ struct PeoplePane: View {
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
-                if let status { Text(status).font(.footnote).foregroundStyle(Theme.success) }
-                if let error { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+                if let status { Text(status).font(.inter(.footnote)).foregroundStyle(Theme.success) }
+                if let error { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
             }
             if !model.requests.isEmpty {
                 Section("Pedindo pra entrar — \(model.requests.count)") {
@@ -448,10 +523,10 @@ struct PeoplePane: View {
                             Text(request.name ?? request.email)
                             Spacer()
                             Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
-                                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                                .buttonStyle(.deco).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
                             Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
-                                .buttonStyle(.bordered).controlSize(.small)
+                                .buttonStyle(.deco(.outline)).controlSize(.small)
                         }
                     }
                 }
@@ -481,6 +556,8 @@ struct PeoplePane: View {
                     }
                 }
             }
+            // web PeoplePanel.svelte: the room's channel bots (not in a DM).
+            if !model.book.isDM { BotsSection(model: model, api: api) }
         }
         .confirmationDialog("Remover da sala?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { email in
@@ -588,12 +665,12 @@ struct AgentLine: View {
         HStack(spacing: 8) {
             Text("✻").foregroundStyle(Theme.brandGreenText)
             VStack(alignment: .leading, spacing: 2) {
-                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.caption.weight(.medium))
+                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.caption).weight(.medium))
                 if agent.listening {
-                    Text("ouvindo").font(.caption2).foregroundStyle(Theme.success)
+                    Text("ouvindo").font(.inter(.caption2)).foregroundStyle(Theme.success)
                 } else if let seen = agent.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             Spacer()
@@ -601,7 +678,7 @@ struct AgentLine: View {
                 ProgressView(value: Double(percent), total: 100)
                     .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                     .frame(width: 50)
-                Text("\(percent)%").font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                Text("\(percent)%").font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }
         .accessibilityElement(children: .combine)
@@ -637,6 +714,17 @@ struct FilesPane: View {
         return "other"
     }
 
+    /// "Gui · 88 KB · há 5 min": who sent it, its size and when (web Files.svelte's line under the name).
+    static func byline(_ file: Attachment, name: (String) -> String, now: Date = Date()) -> String {
+        var parts: [String] = []
+        if !file.author.isEmpty { parts.append(name(file.author)) }
+        if file.size > 0 { parts.append(Int64(file.size).formatted(.byteCount(style: .file))) }
+        if file.ts > 0 {
+            parts.append(Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named, unitsStyle: .wide)))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     static func folderOf(_ name: String) -> String? {
         guard let slash = name.lastIndex(of: "/") else { return nil }
         return String(name[..<slash])
@@ -670,7 +758,7 @@ struct FilesPane: View {
                 HStack {
                     ForEach(Self.tabs, id: \.id) { item in
                         Button { tab = item.id } label: {
-                            Text(item.label).font(.caption.weight(.medium)).padding(.horizontal, 10).frame(height: 28)
+                            Text(item.label).font(.inter(.caption).weight(.medium)).padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(tab == item.id ? Theme.primary : Theme.muted))
                                 .foregroundStyle(tab == item.id ? Theme.primaryForeground : Theme.foreground)
                         }
@@ -683,33 +771,38 @@ struct FilesPane: View {
                 Section("Nesta thread") {
                     ForEach(files) { file in
                         Button { open(Attachment(id: file.id, name: file.name, type: file.type, size: 0, author: "", ts: 0)) } label: {
-                            Label(file.n > 1 ? "\(file.name) · \(file.n)×" : file.name, systemImage: "paperclip")
+                            Label(file.n > 1 ? "\(file.name) · \(file.n)×" : file.name, image: "Icon-paperclip")
                         }
                     }
                 }
             }
             if let folder {
-                Button { self.folder = nil } label: { Label("Todas as pastas", systemImage: "chevron.left") }
+                Button { self.folder = nil } label: { Label("Todas as pastas", image: "Icon-chevron-left") }
                     .accessibilityIdentifier(A11y.Files.up)
-                Text(folder).font(.headline)
+                Text(folder).font(.inter(.headline))
             }
             ForEach(folders, id: \.self) { name in
-                Button { folder = name } label: { Label(name, systemImage: "folder") }
+                Button { folder = name } label: { Label(name, image: "Icon-folder") }
                     .accessibilityIdentifier(A11y.Files.folder(name))
             }
             if shown.isEmpty, folders.isEmpty { Text("Nenhum arquivo ainda.").foregroundStyle(Theme.mutedForeground) }
             ForEach(Self.grouped(shown), id: \.file.id) { item in
                 let file = item.file
+                let pinned = model.pin(ofFile: file.id) != nil
                 Button { open(file) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
-                            .frame(width: 24)
+                        FileThumb(file: file, room: model.book.id)
                         VStack(alignment: .leading, spacing: 2) {
                             Text((file.name as NSString).lastPathComponent).lineLimit(1).foregroundStyle(Theme.foreground)
-                            Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            Text(Self.byline(file, name: model.displayName))
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                         }
                         Spacer()
+                        if pinned {
+                            Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .accessibilityLabel("Fixado")
+                                .accessibilityIdentifier(A11y.Files.pinned(file.id))
+                        }
                         if item.versions.count > 1 {
                             Menu("\(item.versions.count) versões") {
                                 ForEach(item.versions) { version in
@@ -718,12 +811,25 @@ struct FilesPane: View {
                                     }
                                 }
                             }
-                            .font(.caption)
+                            .font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Files.versions(file.name))
                         }
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.file(file.id))
+                // pins.add-remove from Arquivos (web Files.svelte: the pin on each tile).
+                .contextMenu {
+                    Button { Task { await model.togglePin(file: file) } } label: {
+                        Label(pinned ? "Desafixar" : "Fixar na lateral", systemImage: pinned ? "pin.slash" : "pin")
+                    }
+                    .accessibilityIdentifier(A11y.Files.pin(file.id))
+                }
+                .swipeActions(edge: .leading) {
+                    Button { Task { await model.togglePin(file: file) } } label: {
+                        Label(pinned ? "Desafixar" : "Fixar na lateral", systemImage: pinned ? "pin.slash" : "pin")
+                    }
+                    .tint(Theme.link)
+                }
             }
         }
         .toolbar {
@@ -794,12 +900,12 @@ struct PinsPane: View {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
             // web PinnedItems.svelte: the change in flight, then what one that did not go says.
             if model.pinsPending {
-                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Aguardando confirmação…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if let issue = model.pinIssue {
-                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+                Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
             ForEach(model.pins) { pin in
-                PinRow(pin: pin, room: model.book.id)
+                PinRow(pin: pin, room: model.book.id, files: model.files)
                     .swipeActions { Button("Desafixar", role: .destructive) { Task { await model.unpin(pin) } } }
             }
         }
@@ -807,12 +913,39 @@ struct PinsPane: View {
             Button { adding = true } label: { Image(systemName: "pin") }
                 .accessibilityLabel("Fixar um link").accessibilityIdentifier(A11y.Files.pinLink)
         }
-        .alert("Fixar um link", isPresented: $adding) {
-            TextField("https://…", text: $url).accessibilityIdentifier(A11y.Files.pinURL)
-            TextField("Nome (opcional)", text: $title)
-            Button("Fixar") { Task { await model.pin(url: url, title: title); url = ""; title = "" } }
-                .accessibilityIdentifier(A11y.Files.pinSave)
-            Button("Cancelar", role: .cancel) {}
+        // web PinnedItems.svelte data-pin-form: "Link pra fixar" and "Nome (opcional)", each its label above the field.
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
+                    LabeledField("Link pra fixar") {
+                        TextField("Cole um link (site, repo, painel…)", text: $url)
+                            .keyboardType(.URL).textContentType(.URL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinURL)
+                    }
+                    LabeledField("Nome (opcional)") {
+                        TextField("", text: Binding(get: { title }, set: { title = String($0.prefix(80)) }))
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinTitle)
+                    }
+                    Spacer()
+                }
+                .padding(Spacing.xl)
+                .navigationTitle("Fixar um link").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { adding = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fixar") {
+                            adding = false
+                            Task { await model.pin(url: url, title: title); url = ""; title = "" }
+                        }
+                        .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier(A11y.Files.pinSave)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }
@@ -822,6 +955,17 @@ struct PinsPane: View {
 struct PinRow: View {
     let pin: Pin
     var room: String = ""
+    /// The room's files, for a file pin's name and "PDF · 2.1 MB" (web pinFileDetail).
+    var files: [Attachment] = []
+
+    /// `#app:<connection>/<tool>?<args>` for an app pin's ref; the connection is "room" when the ref has none.
+    static func appLink(_ ref: String, room: String) -> URL? {
+        let parts = ref.split(separator: "?", maxSplits: 1).map(String.init)
+        guard let target = parts.first, let match = target.wholeMatch(of: /(?:([a-f0-9]{12}|room)\/)?([\w.-]{1,100})/),
+              let args = parts.count > 1 ? AppArgs.parse(parts[1]) : [:] else { return nil }
+        let query = AppArgs.format(args)
+        return URL(string: "https://chat.decocms.com/b/\(room)#app:\(match.1.map(String.init) ?? "room")/\(match.2)\(query.isEmpty ? "" : "?" + query)")
+    }
     @Environment(\.openURL) private var openURL
     @State private var live = false
 
@@ -830,11 +974,32 @@ struct PinRow: View {
             switch pin.kind {
             case "live": live = true
             case "file": openURL(URL(string: "https://chat.decocms.com/b/\(room)#f\(pin.ref)")!)
+            // An app pin, `[<connection>/]<tool>?a=b` (web pins/model.ts pinAppTarget): the app in the Apps pane, with its
+            // default args (apps.default-args).
+            case "app": if let url = Self.appLink(pin.ref, room: room) { openURL(url) }
             default: if let url = URL(string: pin.ref), url.scheme?.hasPrefix("http") == true { openURL(url) }
             }
         } label: {
-            Label(pin.title ?? pin.ref, systemImage: pin.kind == "file" ? "paperclip" : pin.kind == "app" ? "square.grid.2x2" : "link")
-                .lineLimit(1)
+            let target = PinTarget.of(pin, files: files)
+            HStack(spacing: Spacing.md) {
+                // web PinnedItems.svelte: the kind's tile (a globe, the GitHub branch, the live globe on warning/15, the
+                // file, the app's tile), the label and its detail, and the marker of where it opens.
+                Image(systemName: target.kind == .file ? "doc" : target.kind == .app ? "square.grid.2x2"
+                      : target.github ? "arrow.triangle.branch" : "globe")
+                    .font(.inter(size: target.kind == .link ? 18 : 16))
+                    .foregroundStyle(target.kind == .live ? Theme.warning : Theme.mutedForeground)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: Radius.md).fill(target.kind == .live ? Theme.warning.opacity(0.15) : Theme.muted))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: target.label).font(.inter(size: 14)).foregroundStyle(Theme.foreground).lineLimit(1)
+                    if let detail = target.detail {
+                        Text(verbatim: detail).font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: target.kind == .link ? "arrow.up.right.square" : "chevron.right")
+                    .font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
+            }
         }
         .accessibilityIdentifier(A11y.Pane.pin(pin.id))
         .sheet(isPresented: $live) {
@@ -856,95 +1021,132 @@ struct LiveFrame: UIViewRepresentable {
     }
 }
 
-/// Decisões (decisions.*): what was decided, when, and by which agent;
-/// Apagar registro after a confirmation.
-struct DecisionsPane: View {
-    let model: RoomModel
-    @State private var deleting: Decision?
-
-    var body: some View {
-        List {
-            if model.decisions.isEmpty { Text("Nenhuma decisão registrada.").foregroundStyle(Theme.mutedForeground) }
-            ForEach(model.decisions) { decision in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(decision.text)
-                    Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month().year())\(decision.via.map { " · via \($0)" } ?? "")")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
-                }
-                .swipeActions { Button("Apagar registro", role: .destructive) { deleting = decision } }
-                .contextMenu { Button("Apagar registro", role: .destructive) { deleting = decision }
-                    .accessibilityIdentifier(A11y.Pane.deleteDecision) }
-                .accessibilityIdentifier(A11y.Pane.decision(decision.id))
-            }
-        }
-        .confirmationDialog("Apagar registro?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { decision in
-            Button("Apagar", role: .destructive) { Task { await model.deleteDecision(decision) } }
-                .accessibilityIdentifier(A11y.Pane.confirmDeleteDecision)
-        }
-    }
-}
-
-/// Lembretes (reminders.*): name, whose, next run and errors; on/off, delete,
-/// and Novo lembrete (a `reminders/<name>.md` file).
+/// Lembretes (reminders.*): name, whose, next run and errors; on/off, Editar, Apagar lembrete (confirmed), and Novo
+/// lembrete (a `reminders/<name>.md` file). The form is web RemindersPanel.svelte's: "Nome" and "Texto do lembrete"
+/// labelled above their fields; Editar opens it with the name fixed (web `open({ fixed: true })`), and saving writes
+/// the same file again.
 struct RemindersPane: View {
     let model: RoomModel
     let api: ChatAPI
+    var openThread: (String, Int?) -> Void = { _, _ in }
     @State private var creating = false
+    /// Editing a reminder: its name is fixed (web ReminderDraft.fixed).
+    @State private var fixed = false
     @State private var name = ""
     @State private var text = ""
     @State private var error: String?
+    @State private var saving = false
+    @State private var deleting: Reminder?
 
     var body: some View {
         List {
-            if model.reminders.isEmpty { Text("Nenhum lembrete.").foregroundStyle(Theme.mutedForeground) }
+            if model.reminders.isEmpty {
+                PaneEmptyAsk(icon: "clock", title: "Nenhum lembrete ainda",
+                             description: "Algo que roda num horário. Na hora, o chat posta o texto na sala e seu Claude faz.",
+                             ask: String(localized: "Todo dia útil às 8h, posta um resumo do que mudou nesta sala."),
+                             model: model, openThread: openThread)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(model.reminders) { reminder in
-                Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in Task { await model.setReminder(reminder, on: on) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reminder.name ?? reminder.text).lineLimit(2)
-                        Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
-                        if let next = reminder.next_at {
-                            Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in Task { await model.setReminder(reminder, on: on) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(reminder.name ?? reminder.text).lineLimit(2)
+                            Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                            // web: "próximo" only for a reminder that is on and reads fine.
+                            if let next = reminder.next_at, reminder.enabled, reminder.error == nil {
+                                Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                            }
                         }
-                        if let error = reminder.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
+                    }
+                    // A reminder the server couldn't read can't be switched (web: disabled={!!reminder.error}).
+                    .disabled(reminder.error != nil)
+                    .accessibilityIdentifier(A11y.Pane.reminderOn(reminder.id))
+                    if let error = reminder.error {
+                        Label { Text(error) } icon: { DecoIcon("alert-triangle", size: 16) }
+                            .font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                            .accessibilityIdentifier(A11y.Pane.reminderError(reminder.id))
                     }
                 }
-                .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteReminder(reminder) } } }
+                .swipeActions {
+                    Button("Apagar lembrete", role: .destructive) { deleting = reminder }
+                    if reminder.name != nil { Button("Editar") { edit(reminder) } }
+                }
+                .contextMenu {
+                    if reminder.name != nil {
+                        Button { edit(reminder) } label: { Label("Editar", image: "Icon-pencil-01") }
+                            .accessibilityIdentifier(A11y.Pane.editReminder)
+                    }
+                    Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", image: "Icon-trash-01") }
+                        .accessibilityIdentifier(A11y.Pane.reminderDelete(reminder.id))
+                }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
             }
         }
         .toolbar {
-            Button { creating = true } label: { Image(systemName: "plus") }
+            Button { fixed = false; name = ""; text = ""; error = nil; creating = true } label: { DecoIcon("plus", size: 20) }
                 .accessibilityLabel("Novo lembrete")
                 .accessibilityIdentifier(A11y.Pane.newReminder)
         }
+        .confirmationDialog("Apagar este lembrete?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { reminder in
+            Button("Apagar lembrete", role: .destructive) { Task { await model.deleteReminder(reminder) } }
+                .accessibilityIdentifier(A11y.Pane.confirmDeleteReminder)
+        } message: { reminder in
+            Text(verbatim: reminder.name.map { "\($0).md" } ?? reminder.text)
+        }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                Form {
-                    TextField("Nome", text: $name).accessibilityIdentifier(A11y.Pane.reminderName)
-                    Section {
-                        TextField("Ex.: todo dia útil às 9h, pergunte o status do app", text: $text, axis: .vertical)
-                            .lineLimit(3 ... 8).accessibilityIdentifier(A11y.Pane.reminderText)
-                    } footer: { Text("Diga quando e o quê; o deco.chat entende o horário.") }
-                    if let error { Text(error).foregroundStyle(Theme.destructive) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
+                        LabeledField("Nome") {
+                            TextField("nome, ex.: relatorio-diario", text: Binding(get: { name }, set: { name = String($0.prefix(60)) }))
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .disabled(fixed)
+                                .decoInput()
+                                .accessibilityIdentifier(A11y.Pane.reminderName)
+                        }
+                        LabeledField("Texto do lembrete") {
+                            TextField("Diga quando e o quê. Ex.: Todo dia às 8h: puxe os números de ontem e poste aqui o que mudou.",
+                                      text: $text, axis: .vertical)
+                                .lineLimit(3 ... 10)
+                                .decoInput(multiline: true)
+                                .accessibilityIdentifier(A11y.Pane.reminderText)
+                        }
+                        if let error { Text(error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
+                    }
+                    .padding(Spacing.xl)
                 }
-                .navigationTitle("Novo lembrete").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(fixed ? "Editar lembrete" : "Novo lembrete").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { creating = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Salvar") {
+                            saving = true
                             Task {
                                 error = await model.saveReminder(name: name, text: text, api: api)
+                                saving = false
                                 if error == nil { creating = false; name = ""; text = "" }
                             }
                         }
+                        .disabled(saving)
                         .accessibilityIdentifier(A11y.Pane.saveReminder)
                     }
                 }
             }
         }
+    }
+
+    /// web RemindersPanel `Editar`: the form with this reminder's name (fixed) and text.
+    private func edit(_ reminder: Reminder) {
+        guard let reminderName = reminder.name else { return }
+        fixed = true
+        name = reminderName
+        text = reminder.text
+        error = nil
+        creating = true
     }
 }
 
@@ -953,6 +1155,9 @@ struct RoomSearchPane: View {
     let model: RoomModel
     let api: ChatAPI
     let openThread: (String, Int?) -> Void
+    /// The words of a field outside the pane (the threads panel's top bar, decocms/chat#1564): no field of its own, and
+    /// it searches as they change. Nil: the pane's own field.
+    var words: String? = nil
     @State private var query = ""
     @State private var from: String?
     @State private var hits: [RoomSearchResult.Hit] = []
@@ -979,15 +1184,17 @@ struct RoomSearchPane: View {
 
     var body: some View {
         List {
-            TextField("Palavras", text: $query)
-                .onSubmit { Task { await search(reset: true) } }
-                .submitLabel(.search)
-                .accessibilityIdentifier(A11y.Pane.searchField)
+            if words == nil {
+                TextField("Palavras", text: $query)
+                    .onSubmit { Task { await search(reset: true) } }
+                    .submitLabel(.search)
+                    .accessibilityIdentifier(A11y.Pane.searchField)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(model.members, id: \.self) { email in
                         Button { from = from == email ? nil : email; Task { await search(reset: true) } } label: {
-                            Text(model.displayName(email)).font(.caption.weight(.medium))
+                            Text(model.displayName(email)).font(.inter(.caption).weight(.medium))
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(from == email ? Theme.primary : Theme.muted))
                                 .foregroundStyle(from == email ? Theme.primaryForeground : Theme.foreground)
@@ -1008,7 +1215,7 @@ struct RoomSearchPane: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(hit.snippet).foregroundStyle(Theme.foreground).lineLimit(3)
                         Text("\(model.displayName(hit.author)) · \(hit.topic ?? String(localized: "principal"))")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.searchHit(hit.id))
@@ -1017,6 +1224,14 @@ struct RoomSearchPane: View {
                 Button("Mostrar mais") { Task { await search(reset: false) } }
                     .accessibilityIdentifier(A11y.Pane.searchMore)
             }
+        }
+        .task(id: words) {
+            guard let words else { return }
+            // As the words change, after a short pause (one search per pause, not per letter).
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            query = words
+            await search(reset: true)
         }
     }
 
@@ -1039,5 +1254,34 @@ struct RoomSearchPane: View {
         searched = true
         searchedTerm = q
         searchedPerson = from != nil
+    }
+}
+
+
+/// A file's 40 pt tile in Arquivos: the image itself for an image (as the web's preview), else its kind's symbol.
+struct FileThumb: View {
+    let file: Attachment
+    let room: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(Theme.muted)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: file.type.hasPrefix("image") ? "photo" : file.type.contains("pdf") ? "doc.richtext" : "doc")
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+        .task(id: file.id) {
+            guard file.type.hasPrefix("image/"), !HomeModel.usesSampleData else { return }
+            let path = "/api/books/\(room)/files/\(file.id)"
+            image = RemoteImages.shared.cached(path)
+            if image == nil { image = await RemoteImages.shared.load(path) }
+        }
     }
 }

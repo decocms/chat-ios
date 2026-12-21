@@ -44,7 +44,7 @@ struct SettingsView: View {
             if let places { places }
             profileSection
             AgentsSettings(api: api)
-            CloudSettings(api: api, status: $status, error: $error)
+            CloudSettings(api: api, me: me)
             deviceSection
             accountSection
             Section {} footer: {
@@ -65,7 +65,7 @@ struct SettingsView: View {
         .safeAreaInset(edge: .bottom) {
             if let message = error ?? status {
                 Text(message)
-                    .font(.footnote.weight(.medium))
+                    .font(.inter(.footnote).weight(.medium))
                     .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Capsule().fill(.bar))
@@ -165,6 +165,8 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             AutoApproveSetting(api: api, on: me.auto_approve != false)
+            NotificationLevelSetting(api: api, level: me.notificationLevel,
+                                     legacyStale: me.notification_level == nil && me.vibe_stale_alerts == true, onChange: onChange)
             LabeledContent("Email", value: me.email)
                 .accessibilityIdentifier(A11y.Account.email)
             DisclosureGroup("Como você entra") {
@@ -175,6 +177,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .disclosureGroupStyle(.deco)
             .accessibilityIdentifier(A11y.Account.logins)
         } header: {
             Text("Conta")
@@ -265,7 +268,7 @@ struct AgentsSettings: View {
                         Text(grant.client)
                         Text(grant.used_at.map { String(localized: "usado \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") }
                              ?? String(localized: "nunca usado"))
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
                     Button(role: .destructive) {
@@ -289,52 +292,61 @@ struct AgentsSettings: View {
     }
 }
 
-/// Configurações › Agents na nuvem (sandboxes.credentials): the freestyle.sh
-/// key and the Claude token, sealed on the server; only "conectado" comes back.
+/// Configurações › Agents na nuvem (web sandboxes/CloudSettings.svelte): your Freestyle key, your Claude token and
+/// the sandboxes of one of your rooms (each sandbox listens to one room), on a page of its own. The room starts as the
+/// one with the newest activity and stays while it is in the list.
 struct CloudSettings: View {
     let api: ChatAPI
-    @Binding var status: String?
-    @Binding var error: String?
-    @State private var connected = false
-    @State private var key = ""
-    @State private var token = ""
-    @State private var confirmRemove = false
+    let me: Me
+
+    /// Your rooms a sandbox can listen to: not DMs, groups, the Inbox or the chat channel.
+    private var rooms: [Book] {
+        me.books.filter { !$0.isConversation && !$0.isOfficialChat && !SmartInbox.isID($0.id) }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
 
     var body: some View {
         Section {
-            if connected {
-                LabeledContent("freestyle.sh", value: String(localized: "conectado"))
-                Button("Remover chave", role: .destructive) { confirmRemove = true }
-            } else {
-                SecureField("Chave do freestyle.sh", text: $key).accessibilityIdentifier(A11y.Sandboxes.key)
-                Button("Salvar chave") {
-                    Task {
-                        do {
-                            if !HomeModel.usesSampleData { try await api.setFreestyleKey(key) }
-                            connected = true; key = ""; status = String(localized: "Salvo")
-                        } catch { self.error = error.localizedDescription }
+            NavigationLink {
+                CloudSettingsPage(api: api, rooms: rooms)
+            } label: {
+                Label("Agents na nuvem", image: "Icon-cloud-01")
+            }
+            .accessibilityIdentifier(A11y.Sandboxes.cloud)
+        }
+    }
+}
+
+/// The page: "Sala" (always shown: it names the room these sandboxes listen to), then that room's SandboxPanel.
+struct CloudSettingsPage: View {
+    let api: ChatAPI
+    let rooms: [Book]
+    @State private var picked: String?
+
+    private var roomID: String? {
+        [picked, rooms.first?.id].compactMap { $0 }.first { id in rooms.contains { $0.id == id } }
+    }
+
+    var body: some View {
+        List {
+            if let roomID {
+                Section {
+                    Picker("Sala", selection: Binding(get: { roomID }, set: { picked = $0 })) {
+                        ForEach(rooms) { room in
+                            Text(verbatim: room.title.isEmpty ? room.id : room.title).tag(room.id)
+                        }
                     }
+                    .accessibilityIdentifier(A11y.Sandboxes.room)
+                } footer: {
+                    Text("Seu Claude rodando na nuvem, com uma máquina por sala.")
                 }
-                .disabled(key.count < 16)
-                .accessibilityIdentifier(A11y.Sandboxes.saveKey)
-            }
-            SecureField("Token do Claude (sk-ant-…)", text: $token)
-            Button("Salvar token") {
-                Task {
-                    do {
-                        if !HomeModel.usesSampleData { try await api.setClaudeToken(token.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        token = ""; status = String(localized: "Salvo")
-                    } catch { self.error = error.localizedDescription }
-                }
-            }
-            .disabled(!token.hasPrefix("sk-ant-"))
-        } header: { Text("Agents na nuvem") }
-        .confirmationDialog("Remover a chave do freestyle.sh?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remover", role: .destructive) {
-                Task { if !HomeModel.usesSampleData { try? await api.setFreestyleKey(nil) }; connected = false }
+                SandboxesPane(bookID: roomID, api: api, embedded: true)
+            } else {
+                Text("Crie uma sala primeiro: cada sandbox ouve uma sala.").foregroundStyle(Theme.mutedForeground)
             }
         }
-        .task { connected = HomeModel.usesSampleData ? false : ((try? await api.freestyleConnected()) ?? false) }
+        .navigationTitle("Agents na nuvem")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -357,10 +369,10 @@ struct AutoApproveSetting: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Aprovar tudo")
                 Text("Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 if failed {
                     Text("Não deu para salvar. Tente de novo.")
-                        .font(.caption).foregroundStyle(Theme.destructive)
+                        .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 }
             }
         }
@@ -394,20 +406,20 @@ struct NotificationsRow: View {
             switch status {
             case .denied?:
                 Text("Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 Button("Como permitir") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-                .font(.caption.weight(.medium))
+                .font(.inter(.caption).weight(.medium))
                 .accessibilityIdentifier(A11y.Account.notificationsAllow)
             case .notDetermined?:
                 Text("Receba avisos neste aparelho quando falarem com você.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 Button("Ativar") { Task { _ = await AppBadge.request(); await read() } }
-                    .font(.caption.weight(.medium))
+                    .font(.inter(.caption).weight(.medium))
             default:
                 Text("Receba avisos neste aparelho quando falarem com você.")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .accessibilityElement(children: .contain)
@@ -417,5 +429,72 @@ struct NotificationsRow: View {
 
     private func read() async {
         status = HomeModel.usesSampleData ? .authorized : await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+}
+
+/// Settings → Conta: "Nível de notificações" (web account/NotificationLevelSetting.svelte): Só menções, Atividade or
+/// Detalhado, with what each one alerts; with the old stale-thread alerts on and no level chosen yet, says they stay
+/// on and shows no choice until you pick one. The choice goes back when the save fails.
+struct NotificationLevelSetting: View {
+    let api: ChatAPI
+    let onChange: () async -> Void
+    @State private var level: String
+    @State private var legacyStale: Bool
+    @State private var busy = false
+    @State private var failed = false
+
+    static let levels: [(value: String, label: LocalizedStringKey)] = [("mentions", "Só menções"), ("activity", "Atividade"),
+                                                                     ("verbose", "Detalhado")]
+
+    init(api: ChatAPI, level: String, legacyStale: Bool, onChange: @escaping () async -> Void) {
+        self.api = api
+        self.onChange = onChange
+        _level = State(initialValue: level)
+        _legacyStale = State(initialValue: legacyStale)
+    }
+
+    private var hint: String {
+        switch level {
+        case "activity": String(localized: "Também avisa sobre atividade nas threads que você acompanha.")
+        case "verbose": String(localized: "Inclui a atividade e os avisos de threads paradas ou fechadas.")
+        default: String(localized: "Menções, respostas e avisos dirigidos a você.")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Nível de notificações", selection: Binding(get: { legacyStale && !busy ? "" : level }, set: { pick in
+                Task { await set(pick) }
+            })) {
+                if legacyStale && !busy { Text("—").tag("") }
+                ForEach(Self.levels, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            .disabled(busy)
+            .accessibilityIdentifier(A11y.Account.notificationLevel)
+            Text(hint + (legacyStale ? " " + String(localized: "Os avisos de threads paradas continuam ligados até você escolher um nível.") : ""))
+                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+            if failed {
+                Text("Não deu para salvar. Tente de novo.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+            }
+        }
+    }
+
+    private func set(_ wanted: String) async {
+        guard !busy, Self.levels.contains(where: { $0.value == wanted }) else { return }
+        let before = (level, legacyStale)
+        level = wanted
+        legacyStale = false
+        busy = true
+        failed = false
+        defer { busy = false }
+        if HomeModel.usesSampleData { return }
+        if let saved = try? await api.setNotificationLevel(wanted) {
+            level = saved
+            await onChange()
+        } else {
+            (level, legacyStale) = before
+            failed = true
+        }
     }
 }

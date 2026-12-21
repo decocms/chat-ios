@@ -23,8 +23,10 @@ struct Me: Decodable, Equatable {
     var people: [Person]? = nil
     /// Your rail's folders (navigation.folders).
     var folders: [Folder]? = nil
-    /// Your notification level: "mentions" (Só menções), "activity" or "detailed" (decocms/chat#1389).
+    /// Your notification level: "mentions" (Só menções), "activity" or "verbose" (Detalhado) (decocms/chat#1389).
     var notification_level: String? = nil
+    /// The old "avisos de threads paradas" switch, on: kept until you pick a level (no notification_level yet).
+    var vibe_stale_alerts: Bool? = nil
     /// Absent = "mentions", as on the web and in Settings.
     var notificationLevel: String { notification_level ?? "mentions" }
     /// "Aprovar tudo" (Settings → Conta): false only when you turned it off (users.auto_approve = 0); absent = on.
@@ -187,6 +189,10 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     /// the folder it sits in, yours only.
     var position: Double? = nil
     var railFolder: String? = nil
+    /// Your star on the room (navigation.favorites, per person): when it got it, nil without one. Web home/model.ts
+    /// isFavorite; `POST /api/books/:id/favorite`.
+    var favoriteAt: Double? = nil
+    var isFavorite: Bool { (favoriteAt ?? 0) > 0 }
     var createdAt: Double = 0
     /// Who made the room.
     var owner: String? = nil
@@ -195,7 +201,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, dm, group, icon, summary, members, tint, position
-        case railFolder = "rail_folder", createdAt = "created_at", owner, inCall = "in_call"
+        case railFolder = "rail_folder", favoriteAt = "favorite_at", createdAt = "created_at", owner, inCall = "in_call"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -248,6 +254,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         tint = (try? c.decodeIfPresent(String.self, forKey: .tint)) ?? nil
         position = (try? c.decodeIfPresent(Double.self, forKey: .position)) ?? nil
         railFolder = (try? c.decodeIfPresent(String.self, forKey: .railFolder)) ?? nil
+        favoriteAt = (try? c.decodeIfPresent(Double.self, forKey: .favoriteAt)) ?? nil
         createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
         owner = (try? c.decodeIfPresent(String.self, forKey: .owner)) ?? nil
         if let raw = (try? c.decodeIfPresent(String.self, forKey: .inCall)) ?? nil, let data = raw.data(using: .utf8) {
@@ -694,12 +701,18 @@ struct Pin: Codable, Equatable, Identifiable {
     let title: String?
 }
 
-struct Decision: Codable, Equatable, Identifiable {
+struct Decision: Codable, Equatable, Identifiable, DecisionRow {
     let id: Int
     let text: String
     let who: String
     let ts: Double
     var via: String? = nil
+    /// "decision" or "approval" (anything else reads as a decision, as the web's decisionKind).
+    var kind: String? = nil
+    /// The message it was decided in, when the agent that logged it said so.
+    var msg: Int? = nil
+    /// Whose decision it is (their name).
+    var email: String? = nil
 }
 
 struct Reminder: Codable, Equatable, Identifiable {
@@ -720,6 +733,19 @@ struct DocVersion: Codable, Equatable, Identifiable {
     let by: [String]
     let ts: Double
     let size: Int?
+    /// The doc thread's message at that moment ("Ver na conversa").
+    var msg_id: Int? = nil
+}
+
+/// One old version of a doc, opened read-only above the live one (`docVersion`).
+struct OldDoc: Equatable {
+    let id: Int
+    /// The doc's thread ("" = the room's doc).
+    let epic: String
+    let text: String
+    let by: [String]
+    let msgID: Int?
+    let ts: Double
 }
 
 /// A thread chat suggests (room-sidebar.suggestions).

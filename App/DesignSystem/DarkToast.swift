@@ -18,11 +18,11 @@ struct DarkToast: View {
             Spacer(minLength: 8)
             if let button, let action {
                 Button(action: action) { button }
-                    .font(.body.weight(.semibold)).foregroundStyle(Theme.background)
+                    .font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.background)
                     .accessibilityIdentifier(buttonID ?? "")
             }
         }
-        .font(.subheadline)
+        .font(.inter(.subheadline))
         .padding(.horizontal, 16).frame(height: 48)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.foreground))
     }

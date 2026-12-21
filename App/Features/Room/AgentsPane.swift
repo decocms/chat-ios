@@ -62,10 +62,18 @@ struct AgentsPane: View {
     @State private var renamedLocally: [String: String] = [:]
     @State private var removedLocally: Set<String> = []
 
+    /// The room's live row of one of your agents (its usage, and why it went off).
+    private func reading(of agent: FullAgent) -> AgentsRoom.Reading? {
+        room?.mine?.first { reading in
+            if let id = agent.agent { return reading.id == id }
+            return agent.id != nil && reading.process == agent.id
+        }
+    }
+
     private var list: some View {
         List {
             Section {
-                Text(state).font(.subheadline.weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
+                Text(state).font(.inter(.subheadline).weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
                 if let room {
                     Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
                         Task { await run { _ = try await api.setClaude(model.book.id, on: on) } }
@@ -81,28 +89,35 @@ struct AgentsPane: View {
                                 Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.subheadline.weight(.medium))
-                                    Text(agent.listening ? String(localized: "ouvindo")
-                                         : agent.delivery == false ? String(localized: "entrega desligada")
-                                         : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
-                                        .font(.caption).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
+                                    Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.subheadline).weight(.medium))
+                                    if let off = reading(of: agent)?.offReason {
+                                        // agents.off-reason: why the server turned it off, and what to do, in full.
+                                        Text(verbatim: off.label)
+                                            .font(.inter(.caption)).foregroundStyle(off.offline ? Theme.mutedForeground : Theme.destructive)
+                                            .accessibilityIdentifier(A11y.Agents.offReason(agent.key))
+                                        Text(verbatim: off.fix).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .textSelection(.enabled)
+                                    } else {
+                                        Text(agent.listening ? String(localized: "ouvindo")
+                                             : agent.delivery == false ? String(localized: "entrega desligada")
+                                             : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
+                                            .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
+                                    }
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
-                            AgentLimits(context: agent.context, usage: room?.mine?.first { reading in
-                                if let id = agent.agent { return reading.id == id }
-                                return agent.id != nil && reading.process == agent.id
-                            }?.usage)
+                            AgentLimits(context: agent.context, usage: reading(of: agent)?.usage)
                         }
                         // agents.personas: an agent (persona) of yours can be renamed and removed.
                         .contextMenu {
                             if let persona = agent.persona {
                                 Button { renaming = (persona, agent.name ?? agent.who); newName = agent.name ?? agent.who } label: {
-                                    Label("Renomear", systemImage: "pencil")
+                                    Label("Renomear", image: "Icon-pencil-01")
                                 }
                                 .accessibilityIdentifier(A11y.Agents.rename(agent.key))
                                 Button(role: .destructive) { removing = (persona, agent.name ?? agent.who) } label: {
-                                    Label("Remover agent", systemImage: "trash")
+                                    Label("Remover agent", image: "Icon-trash-01")
                                 }
                                 .accessibilityIdentifier(A11y.Agents.remove(agent.key))
                             }
@@ -113,7 +128,7 @@ struct AgentsPane: View {
             Section("Fila do seu agent") {
                 if model.queue.isEmpty {
                     Text("Nada na fila: tudo que você pediu nesta sala nas últimas 48h foi feito ou respondido.")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 ForEach(model.queue, id: \.message.id) { item in
                     VStack(alignment: .leading, spacing: 4) {
@@ -121,10 +136,10 @@ struct AgentsPane: View {
                         HStack {
                             Text(item.state == .blocked ? LocalizedStringKey("espera você no terminal")
                                  : item.state == .doing ? LocalizedStringKey("fazendo") : LocalizedStringKey("na fila"))
-                                .font(.caption).foregroundStyle(item.state == .blocked ? Theme.destructive : Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(item.state == .blocked ? Theme.destructive : Theme.mutedForeground)
                             Spacer()
                             Button("Tirar da fila (já resolvido)") { Task { await model.dismissFromQueue(item.message) } }
-                                .font(.caption)
+                                .font(.inter(.caption))
                                 .disabled(model.dismissPhase == .pending || model.dismissPhase == .unconfirmed)
                                 .accessibilityIdentifier(A11y.Agents.dismiss(item.message.id))
                         }
@@ -135,31 +150,31 @@ struct AgentsPane: View {
                 // web AgentQueue.svelte: a refused dismiss brought its row back; an unconfirmed one keeps the queue
                 // busy until you say you checked (roomCopy.ts `unconfirmed`, `reviewed`).
                 if model.dismissPhase == .error {
-                    Text("Não foi possível concluir. Tente novamente.").font(.caption).foregroundStyle(Theme.destructive)
+                    Text("Não foi possível concluir. Tente novamente.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 } else if model.dismissPhase == .unconfirmed {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.caption)
+                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.inter(.caption))
                         Button("Conferi o estado atual") { model.reviewDismiss() }
-                            .buttonStyle(.bordered).font(.caption)
+                            .buttonStyle(.deco(.outline)).font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Agents.reviewed)
                     }
                     .accessibilityIdentifier(A11y.Agents.unconfirmed)
                 }
             }
             Section {
-                Button { adding = true } label: { Label("Adicionar agent", systemImage: "plus") }
+                Button { adding = true } label: { Label("Adicionar agent", image: "Icon-plus") }
                     .accessibilityIdentifier(A11y.Agents.add)
             }
             if mine.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Text(Self.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
                     Button(copied ? "Copiado" : "Copiar") {
                         UIPasteboard.general.string = Self.prompt(room: model.book.id)
                         copied = true
                     }
                     .accessibilityIdentifier(A11y.Agents.copySetup)
-                    Text("esperando seu agent conectar…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text("esperando seu agent conectar…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
@@ -233,8 +248,11 @@ struct AgentLimits: View {
         if let window {
             if window.resets_at == 0 || window.resets_at > now {
                 let pace = usage?.forecast(window, weekly: weekly, now: now)
+                // web planPace.ts USAGE_STALE: a reading older than an hour is dimmed and has no projection.
+                let stale = usage?.at.map { abs(now - $0 / 1000) > 3600 } ?? false
                 meter(label, max(0, min(100, window.pct)), window.resets_at > 0 ? window.resets_at : nil, pace?.fraction)
-                if let pace { Text(pace.text).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                    .opacity(stale ? 0.5 : 1)
+                if let pace { Text(pace.text).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
             }
         } else if let legacy, legacy.r > now {
             meter(label, legacy.p, legacy.r)
@@ -243,7 +261,7 @@ struct AgentLimits: View {
 
     private func meter(_ label: LocalizedStringKey, _ percent: Double, _ reset: Double?, _ fraction: Double? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(label).font(.caption2).frame(width: 80, alignment: .leading)
+            Text(label).font(.inter(.caption2)).frame(width: 80, alignment: .leading)
             ProgressView(value: min(percent, 100), total: 100)
                 .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                 .overlay {
@@ -255,7 +273,7 @@ struct AgentLimits: View {
                 }
             Text(reset.map { "\(Int(percent))% · " + String(localized: "reseta \(Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)))") }
                  ?? "\(Int(percent))%")
-                .font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
         }
     }
 }
@@ -296,15 +314,15 @@ struct AddAgentSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "laptopcomputer")
-                Text(card.machine.name).font(.subheadline.weight(.semibold))
+                Text(card.machine.name).font(.inter(.subheadline).weight(.semibold))
                 Spacer()
                 if card.machine.online {
-                    Text("online").font(.caption).foregroundStyle(Theme.success)
+                    Text("online").font(.inter(.caption)).foregroundStyle(Theme.success)
                 } else if let seen = card.machine.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 } else {
-                    Text("offline").font(.caption).foregroundStyle(Theme.mutedForeground)
+                    Text("offline").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             ForEach(card.agents, id: \.kind) { agent in
@@ -316,7 +334,7 @@ struct AddAgentSheet: View {
                         Text("✻ \(Self.kindName(agent.kind))")
                         Spacer()
                         Text(agent.version == nil ? String(localized: "não instalado") : agent.version!.isEmpty ? "" : "v\(agent.version!)")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .disabled(!card.machine.online || agent.version == nil)
@@ -343,7 +361,7 @@ struct AddAgentSheet: View {
                     if let picked {
                         Section {
                             LabeledContent("Agent", value: "\(Self.kindName(picked.kind)) · \(picked.machine.name)")
-                            Button("Trocar") { self.picked = nil }.font(.footnote)
+                            Button("Trocar") { self.picked = nil }.font(.inter(.footnote))
                             TextField("Nome", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .accessibilityIdentifier(A11y.Agents.name)
                         } header: { Text("Passo 2 de 2") } footer: {
@@ -354,7 +372,7 @@ struct AddAgentSheet: View {
                             ForEach(cards, id: \.machine.id) { card in machineCard(card) }
                             if cards.isEmpty {
                                 Text("Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.")
-                                    .font(.footnote).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                             }
                         } header: { Text("Passo 1 de 2") } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
                     }
@@ -364,7 +382,7 @@ struct AddAgentSheet: View {
                     }
                 default:
                     Section {
-                        Text(AgentsPane.prompt(room: model.book.id)).font(.system(.footnote, design: .monospaced))
+                        Text(AgentsPane.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced))
                         Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
                     } footer: { Text("Cole num agent já aberto.") }
                 }
@@ -394,148 +412,6 @@ struct AddAgentSheet: View {
                 try await api.createSandbox(model.book.id, name: name)
             }
             done()
-        } catch { self.error = error.localizedDescription }
-    }
-}
-
-/// Agents na nuvem (sandboxes.*): your machines in this room, their state and
-/// cost, Ligar / Pausar, Ver log, Terminal, Apagar; Criar sandbox (max 3) and
-/// the agent do Studio.
-struct SandboxesPane: View {
-    let model: RoomModel
-    let api: ChatAPI
-    @State private var list: SandboxList?
-    @State private var error: String?
-    @State private var log: String?
-    @State private var terminal: SandboxList.Sandbox?
-    @State private var deleting: SandboxList.Sandbox?
-    @State private var studioOrg: String?
-    @State private var projects: [StudioProject] = []
-
-    private var mine: [SandboxList.Sandbox] { list?.sandboxes ?? [] }
-
-    var body: some View {
-        List {
-            if let list, !list.connected {
-                Section {
-                    Text("Conecte sua conta do freestyle.sh em Configurações → Agents na nuvem.").font(.subheadline)
-                }
-            }
-            ForEach(mine) { sandbox in
-                Section(sandbox.title ?? sandbox.name ?? sandbox.id) {
-                    HStack {
-                        Text(sandbox.preparing ? String(localized: "Preparando a máquina…") : stateLabel(sandbox.state))
-                            .foregroundStyle(sandbox.state == "running" ? Theme.success : Theme.mutedForeground)
-                            .accessibilityIdentifier(A11y.Sandboxes.state(sandbox.id))
-                        Spacer()
-                        if sandbox.provider != "studio" {
-                            Text(sandbox.cost_unknown == true || sandbox.rate == nil ? String(localized: "Estimativa indisponível")
-                                 : String(localized: "US$\(String(format: "%.2f", sandbox.rate ?? 0))/h · US$\(String(format: "%.2f", sandbox.cost ?? 0))"))
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
-                                .accessibilityIdentifier(A11y.Sandboxes.cost(sandbox.id))
-                        }
-                    }
-                    if let error = sandbox.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
-                    if sandbox.provider != "studio" {
-                        HStack {
-                            Button(sandbox.state == "running" ? "Pausar" : "Ligar") {
-                                Task { await run { try await api.sandbox(sandbox.id, sandbox.state == "running" ? "pause" : "start") } }
-                            }
-                            .accessibilityIdentifier(A11y.Sandboxes.power(sandbox.id))
-                            Spacer()
-                            Button("Ver log") { log = sandbox.log ?? String(localized: "Sem log ainda.") }
-                                .accessibilityIdentifier(A11y.Sandboxes.log(sandbox.id))
-                            Spacer()
-                            Button("Terminal") { terminal = sandbox }.disabled(sandbox.state != "running")
-                                .accessibilityIdentifier(A11y.Sandboxes.terminal(sandbox.id))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Button("Apagar", role: .destructive) { deleting = sandbox }
-                }
-            }
-            Section {
-                Button { Task { await run { try await api.createSandbox(model.book.id, name: nil) } } } label: {
-                    Label("Criar sandbox", systemImage: "plus")
-                }
-                .disabled(mine.count >= 3 || list?.connected == false)
-                .accessibilityIdentifier(A11y.Sandboxes.create)
-                if mine.count >= 3 { Text("No máximo 3 sandboxes seus por sala.").font(.caption).foregroundStyle(Theme.mutedForeground) }
-            }
-            if let orgs = list?.studio_orgs, !orgs.isEmpty {
-                Section("Agent do Studio") {
-                    Picker("Organização", selection: $studioOrg) {
-                        Text("Escolha").tag(String?.none)
-                        ForEach(orgs) { Text($0.name).tag(String?.some($0.slug)) }
-                    }
-                    if let studioOrg {
-                        Button("Agent da organização") { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, nil)) } } }
-                        ForEach(projects) { project in
-                            Button(project.title) { Task { await run { try await api.createSandbox(model.book.id, name: nil, studio: (studioOrg, project.id)) } } }
-                        }
-                    }
-                }
-            }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
-        }
-        .onChange(of: studioOrg) { _, org in
-            guard let org, !HomeModel.usesSampleData else { return }
-            Task { projects = (try? await api.studioProjects(org)) ?? [] }
-        }
-        .sheet(isPresented: Binding(get: { log != nil }, set: { if !$0 { log = nil } })) {
-            NavigationStack {
-                ScrollView { Text(log ?? "").font(.system(.caption, design: .monospaced)).padding().textSelection(.enabled) }
-                    .navigationTitle("Log").navigationBarTitleDisplayMode(.inline)
-                    .accessibilityIdentifier(A11y.Sandboxes.logView)
-            }
-        }
-        .sheet(item: $terminal) { sandbox in TerminalView(sandbox: sandbox, api: api) }
-        .confirmationDialog("Apagar a sandbox?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { sandbox in
-            Button("Apagar", role: .destructive) { Task { await run { try await api.deleteSandbox(sandbox.id) } } }
-        }
-        .task {
-            await load()
-            // While a machine prepares, look again every 5 s (as the web).
-            while !Task.isCancelled, mine.contains(where: \.preparing), !HomeModel.usesSampleData {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                await load()
-            }
-        }
-    }
-
-    private func stateLabel(_ state: String?) -> String {
-        switch state {
-        case "running": String(localized: "rodando")
-        case "paused", "suspended": String(localized: "pausado")
-        default: state ?? ""
-        }
-    }
-
-    private func load() async {
-        if HomeModel.usesSampleData {
-            list = list ?? SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
-                .init(id: "s1", name: "dev", vm_id: "vm1", ready: true, state: "running", error: nil, log: "setup ok\nclaude listening",
-                      rate: 0.13, cost: 1.2, cost_unknown: nil, provider: nil, title: nil),
-            ])
-            return
-        }
-        do { list = try await api.sandboxes(model.book.id); error = nil } catch { self.error = error.localizedDescription }
-    }
-
-    private func run(_ action: () async throws -> Void) async {
-        do {
-            if HomeModel.usesSampleData {
-                if let s = list?.sandboxes.first {
-                    let next = s.state == "running" ? "paused" : "running"
-                    list = SandboxList(connected: true, claude: true, studio: false, studio_orgs: nil, sandboxes: [
-                        .init(id: s.id, name: s.name, vm_id: s.vm_id, ready: true, state: next, error: nil, log: s.log, rate: s.rate,
-                              cost: s.cost, cost_unknown: nil, provider: nil, title: nil)])
-                }
-                return
-            }
-            try await action()
-            await load()
         } catch { self.error = error.localizedDescription }
     }
 }

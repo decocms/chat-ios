@@ -1,0 +1,5 @@
+# `gh ci-ok` (https://github.com/decocms/gh-ci-ok): the local equivalent of .github/workflows/ci.yml.
+# run: the PR's `build` job plus the UI tests (the `ui-tests` job runs them on demand only), on the pinned simulator.
+# quick: the PR's `build` job only.
+run: make build && make test
+quick: make build
