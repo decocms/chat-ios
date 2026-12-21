@@ -434,6 +434,8 @@ enum A11y {
         static let reminderName = "pane.reminderName"
         static let reminderText = "pane.reminderText"
         static let saveReminder = "pane.saveReminder"
+        static let editReminder = "pane.editReminder"
+        static let confirmDeleteReminder = "pane.confirmDeleteReminder"
         static func open(_ pane: String) -> String { "pane.open.\(pane)" }
         static func view(_ pane: String) -> String { "pane.view.\(pane)" }
         static func person(_ email: String) -> String { "pane.person.\(email)" }

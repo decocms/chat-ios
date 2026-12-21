@@ -2456,6 +2456,25 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
     }
 
+    /// reminders.edit: Editar opens the form with the name fixed and the text; Salvar writes it again.
+    func testEditAReminder() {
+        let app = openSampleRoom()
+        openPane(app, "reminders")
+        let row = app.descendants(matching: .any)["pane.reminder.r1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.press(forDuration: 1)
+        app.buttons["pane.editReminder"].tap()
+        let name = app.textFields["pane.reminderName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        XCTAssertEqual(name.value as? String, "daily")
+        XCTAssertFalse(name.isEnabled, "an edited reminder's name is not fixed")
+        let text = app.textViews["pane.reminderText"].exists ? app.textViews["pane.reminderText"] : app.textFields["pane.reminderText"]
+        text.tap(); text.typeText(" e o build")
+        app.buttons["pane.saveReminder"].tap()
+        XCTAssertTrue(app.staticTexts["daily"].waitForExistence(timeout: 3))
+        XCTAssertFalse(name.exists, "the form did not close")
+    }
+
     // MARK: Epic 6 — files, pins, apps
 
     private func openPane(_ app: XCUIApplication, _ pane: String) {

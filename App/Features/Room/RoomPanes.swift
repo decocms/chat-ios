@@ -949,15 +949,21 @@ struct DecisionsPane: View {
     }
 }
 
-/// Lembretes (reminders.*): name, whose, next run and errors; on/off, delete,
-/// and Novo lembrete (a `reminders/<name>.md` file).
+/// Lembretes (reminders.*): name, whose, next run and errors; on/off, Editar, Apagar lembrete (confirmed), and Novo
+/// lembrete (a `reminders/<name>.md` file). The form is web RemindersPanel.svelte's: "Nome" and "Texto do lembrete"
+/// labelled above their fields; Editar opens it with the name fixed (web `open({ fixed: true })`), and saving writes
+/// the same file again.
 struct RemindersPane: View {
     let model: RoomModel
     let api: ChatAPI
     @State private var creating = false
+    /// Editing a reminder: its name is fixed (web ReminderDraft.fixed).
+    @State private var fixed = false
     @State private var name = ""
     @State private var text = ""
     @State private var error: String?
+    @State private var saving = false
+    @State private var deleting: Reminder?
 
     var body: some View {
         List {
@@ -975,40 +981,82 @@ struct RemindersPane: View {
                         if let error = reminder.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
                     }
                 }
-                .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteReminder(reminder) } } }
+                .swipeActions {
+                    Button("Apagar lembrete", role: .destructive) { deleting = reminder }
+                    if reminder.name != nil { Button("Editar") { edit(reminder) } }
+                }
+                .contextMenu {
+                    if reminder.name != nil {
+                        Button { edit(reminder) } label: { Label("Editar", systemImage: "pencil") }
+                            .accessibilityIdentifier(A11y.Pane.editReminder)
+                    }
+                    Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", systemImage: "trash") }
+                }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
             }
         }
         .toolbar {
-            Button { creating = true } label: { Image(systemName: "plus") }
+            Button { fixed = false; name = ""; text = ""; error = nil; creating = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Novo lembrete")
                 .accessibilityIdentifier(A11y.Pane.newReminder)
         }
+        .confirmationDialog("Apagar este lembrete?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { reminder in
+            Button("Apagar lembrete", role: .destructive) { Task { await model.deleteReminder(reminder) } }
+                .accessibilityIdentifier(A11y.Pane.confirmDeleteReminder)
+        } message: { reminder in
+            Text(verbatim: reminder.name.map { "\($0).md" } ?? reminder.text)
+        }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                Form {
-                    TextField("Nome", text: $name).accessibilityIdentifier(A11y.Pane.reminderName)
-                    Section {
-                        TextField("Ex.: todo dia útil às 9h, pergunte o status do app", text: $text, axis: .vertical)
-                            .lineLimit(3 ... 8).accessibilityIdentifier(A11y.Pane.reminderText)
-                    } footer: { Text("Diga quando e o quê; o deco.chat entende o horário.") }
-                    if let error { Text(error).foregroundStyle(Theme.destructive) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
+                        LabeledField("Nome") {
+                            TextField("nome, ex.: relatorio-diario", text: Binding(get: { name }, set: { name = String($0.prefix(60)) }))
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .disabled(fixed)
+                                .decoInput()
+                                .accessibilityIdentifier(A11y.Pane.reminderName)
+                        }
+                        LabeledField("Texto do lembrete") {
+                            TextField("Diga quando e o quê. Ex.: Todo dia às 8h: puxe os números de ontem e poste aqui o que mudou.",
+                                      text: $text, axis: .vertical)
+                                .lineLimit(3 ... 10)
+                                .decoInput(multiline: true)
+                                .accessibilityIdentifier(A11y.Pane.reminderText)
+                        }
+                        if let error { Text(error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
+                    }
+                    .padding(Spacing.xl)
                 }
-                .navigationTitle("Novo lembrete").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(fixed ? "Editar lembrete" : "Novo lembrete").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { creating = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Salvar") {
+                            saving = true
                             Task {
                                 error = await model.saveReminder(name: name, text: text, api: api)
+                                saving = false
                                 if error == nil { creating = false; name = ""; text = "" }
                             }
                         }
+                        .disabled(saving)
                         .accessibilityIdentifier(A11y.Pane.saveReminder)
                     }
                 }
             }
         }
+    }
+
+    /// web RemindersPanel `Editar`: the form with this reminder's name (fixed) and text.
+    private func edit(_ reminder: Reminder) {
+        guard let reminderName = reminder.name else { return }
+        fixed = true
+        name = reminderName
+        text = reminder.text
+        error = nil
+        creating = true
     }
 }
 
