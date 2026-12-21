@@ -237,6 +237,9 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/rail/folders/\(id)", json: ["name": name ?? NSNull(), "tint": tint ?? NSNull()])
     }
 
+    /// The room's channel bots (GET /api/books/:id/bots): a bot's card reads who made it and when.
+    func bots(_ bookID: String) async throws -> RoomBots { try await get("/api/books/\(bookID)/bots") }
+
     /// The star on a room (navigation.favorites): in or out of your Favoritos. Web home/api.ts `favorite`.
     func setFavorite(_ bookID: String, _ favorite: Bool) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/favorite", json: ["favorite": favorite])
@@ -680,6 +683,9 @@ struct AgentInfo: Decodable, Equatable {
     let name: String
     /// The handle of the agent's person.
     let owner: String
+    /// `<handle>-<agent>`, and its kind (shared/schemas.ts AgentResult).
+    var full: String? = nil
+    var kind: String? = nil
 }
 
 struct Profile: Decodable, Equatable {
@@ -934,6 +940,9 @@ struct AgentsRoom: Decodable, Equatable {
         let machine: String?
         let on: Bool
         let listening: Bool
+        /// The connection that runs it now, when one does (its card's model and context).
+        var process: String? = nil
+        var context: FullAgent.Context? = nil
     }
 
     let claude_on: Bool
@@ -945,6 +954,14 @@ struct AgentsRoom: Decodable, Equatable {
         let id: String
         let process: String?
         let usage: InboxAgents.Usage?
+        /// Its card's live lines (shared/schemas.ts RoomAgentRow).
+        var name: String? = nil
+        var kind: String? = nil
+        var machine: String? = nil
+        var machine_name: String? = nil
+        var on: Bool? = nil
+        var listening: Bool? = nil
+        var working: Bool? = nil
     }
     var mine: [Reading]? = nil
 }

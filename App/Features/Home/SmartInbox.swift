@@ -51,6 +51,10 @@ struct InboxAgents: Decodable, Equatable {
         var five_hour: Window? = nil
         var seven_day: Window? = nil
         var at: Double? = nil
+        var plan: String? = nil
+        /// The account it belongs to: email, and plan and org when known (an agent card's "email · plano").
+        struct Account: Decodable, Equatable { let email: String; var plan: String? = nil; var org: String? = nil }
+        var account: Account? = nil
 
         func forecast(_ window: Window, weekly: Bool, now: Double) -> (fraction: Double, text: String)? {
             guard let at else { return nil }

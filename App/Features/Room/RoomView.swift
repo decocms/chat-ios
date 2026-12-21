@@ -56,6 +56,8 @@ struct RoomView: View {
     @Environment(\.roomSwitching) private var roomSwitching
     @State private var width: CGFloat = 390
     @State private var person: String?
+    /// profile.agent-card / profile.bot-card: the agent or bot whose card is open.
+    @State private var agentCard: AgentCardTarget?
     @State private var pane: RoomPane?
     @State private var showEmoji = false
     @State private var emojiFor: Message?
@@ -318,6 +320,7 @@ struct RoomView: View {
             .sheet(item: Binding(get: { person.map(Person.init) }, set: { person = $0?.id })) { who in
                 ProfileView(api: api, who: who.id, name: model.displayName(who.id), photoVersion: model.avatars[who.id])
             }
+            .sheet(item: $agentCard) { target in agentCardSheet(target) }
             .sheet(isPresented: $showEmoji) {
                 EmojiPicker { emoji in
                     if let target = emojiFor { model.react(target.id, emoji); emojiFor = nil } else { model.draft += emoji }
@@ -813,6 +816,7 @@ struct RoomView: View {
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
+                            onAgent: { agentCard = AgentCardTarget($0, room: model.book.id) },
                             onThread: { model.open($0) },
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
@@ -1600,6 +1604,34 @@ struct RoomView: View {
         !sending && model.uploading == 0
             && (!model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || (model.editing == nil && (!model.attachments.isEmpty || !model.threadQuotes.isEmpty)))
+    }
+}
+
+extension RoomView {
+    /// An agent's or a bot's card from the room (web RoomScene provideAgentRoom): what the room knows of it, a jump to
+    /// its current task, your own agent's switch, its person's card, and a bot's "Gerenciar" (the People pane).
+    fileprivate func agentCardSheet(_ target: AgentCardTarget) -> some View {
+        let live = AgentLive.of(model.agentsRoom, acks: model.acks, thread: { model.message($0)?.thread }, me: model.me,
+                                now: Date().timeIntervalSince1970 * 1000, owner: target.owner, name: target.name)
+        let room = model.book.id
+        return AgentCard(
+            api: api, target: target, live: live,
+            botInfo: target.botID.map { id in
+                { HomeModel.usesSampleData ? nil : (try? await api.bots(room)).flatMap { BotInfo.of($0.bots, id: id) } }
+            },
+            onOpen: { _, thread in agentCard = nil; model.open(thread) },
+            onToggle: target.owner == model.me ? live?.id.map { id in
+                { on in Task { try? await api.setDelivery(room, on: on, agent: id); _ = try? await model.agentsReads.refresh() } }
+            } : nil,
+            onOwner: { owner in
+                agentCard = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { person = owner }
+            },
+            onManage: { _ in
+                agentCard = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pane = .people }
+            }
+        )
     }
 }
 

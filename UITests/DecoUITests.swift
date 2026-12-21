@@ -814,6 +814,19 @@ final class DecoUITests: XCTestCase {
         captureScreen("settings-version")
     }
 
+    /// profile.agent-card: a tap on an agent's face opens its own card, by its full form, with "de @dono" that opens
+    /// its person's card.
+    func testTappingAnAgentFaceOpensTheAgentCard() {
+        let app = openSampleRoom()
+        app.buttons["room.avatar.3"].tap()
+        let card = app.descendants(matching: .any)["profile.agentCard"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "no agent card")
+        XCTAssertTrue(app.staticTexts["@gui-claude-2"].waitForExistence(timeout: 5), "card has no full form")
+        captureScreen("agent-card")
+        app.buttons["profile.agentOwner"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.profile"].waitForExistence(timeout: 5), "owner opens no person card")
+    }
+
     /// profile.person-card: a tap on someone's face opens their card.
     func testTappingAFaceOpensThePersonCard() {
         let app = openSampleRoom()

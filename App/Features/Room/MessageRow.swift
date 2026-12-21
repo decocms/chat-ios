@@ -71,6 +71,8 @@ struct MessageRow: View {
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
+    /// An agent's or a bot's face or name: its own card (profile.agent-card, profile.bot-card).
+    var onAgent: (Message) -> Void = { _ in }
     var onThread: (String) -> Void = { _ in }
     var onFile: (Message.File) -> Void = { _ in }
     var onEmoji: () -> Void = {}
@@ -217,8 +219,10 @@ struct MessageRow: View {
                 }
                 if !grouped, !mine, !dm {
                     HStack(spacing: 6) {
+                        // The name opens the same card as the face (web CardPopover on the author's name).
                         Text(model.name(of: message)).font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(message.isAgent && !message.isBot ? Theme.agentName(message.via) : Theme.person(message.author))
+                            .onTapGesture(perform: openCard)
                         if message.isBot {
                             // web BotTag: a small solid "BOT" pill in the mention purple.
                             Text(verbatim: "BOT").font(.system(size: 10, weight: .semibold))
@@ -435,9 +439,14 @@ struct MessageRow: View {
         return parts.joined(separator: " · ")
     }
 
+    /// A face or a name: the person's card (profile.person-card), an agent's or a bot's own card (web CardPopover).
+    private func openCard() {
+        if (message.isAgent || message.isBot) && message.author != OfficialChat.author { onAgent(message) } else { onPerson(message.author) }
+    }
+
     /// A tap on a face opens the person's card (profile.person-card).
     private func faceButton(size: CGFloat) -> some View {
-        Button { onPerson(message.author) } label: { face(size: size) }
+        Button(action: openCard) { face(size: size) }
             .buttonStyle(.plain)
             .accessibilityLabel(model.displayName(message.author))
             .accessibilityIdentifier(A11y.Room.avatar(message.id))
