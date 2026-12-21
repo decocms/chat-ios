@@ -563,6 +563,14 @@ struct ChatAPI {
         else { let _: Ignored = try await send("DELETE", "/api/claude-token", json: [:]) }
     }
 
+    /// A post on X for its card (GET /api/tweets/:id, web link-preview/tweets.ts): nil when X has no visible post; a
+    /// rate limit or a network failure throws, so the next view asks again.
+    func tweet(_ id: String) async throws -> Tweet? {
+        do { return try await get("/api/tweets/\(id)") } catch let error as APIError where error.status != 429 {
+            return nil
+        }
+    }
+
     func studioProjects(_ org: String) async throws -> [StudioProject] {
         struct Result: Decodable { let projects: [StudioProject] }
         return try await (get("/api/studio/orgs/\(org)/projects") as Result).projects
