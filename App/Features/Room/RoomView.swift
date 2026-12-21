@@ -137,6 +137,7 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
+                            if let archived = model.archived { archivedBanner(archived) }
                             // system.unconfirmed: a refused rename (or other thread change) says why under the title, as
                             // the web's top bar does (RoomBarTitle.svelte `<MutationStatus>`), with the notice too
                             // (threadActions.ts renameThread). The threads panel shows its own.
@@ -971,6 +972,8 @@ struct RoomView: View {
                 .padding(.vertical, 12).frame(maxWidth: .infinity)
                 .background(.bar)
                 .accessibilityIdentifier(A11y.Room.receiveOnly)
+        } else if model.archived != nil {
+            archivedComposer
         } else if smartComposer == .off {
             agentOffBar
         } else if !waitingAsks.isEmpty, !askAway, model.editing == nil {
@@ -1096,6 +1099,57 @@ struct RoomView: View {
 
     /// With no agent of yours on in the Inbox, a quiet bar in the composer's place: the notices and the summary arrive
     /// anyway, and Ligar opens "Seus agents", where one is switched on or added (web "Seu agent · Conectar").
+    /// web RoomScene "Sala arquivada": who archived the room for everyone and when, and Restaurar (any member).
+    private func archivedBanner(_ archived: RoomArchived) -> some View {
+        let who = archived.by == model.me ? String(localized: "Você")
+            : (model.names[archived.by]?.split(separator: " ").first.map(String.init)
+                ?? archived.by.split(separator: "@").first.map(String.init) ?? "")
+        let when = Date(timeIntervalSince1970: archived.at / 1000).formatted(.dateTime.day().month(.abbreviated))
+        return HStack(spacing: 12) {
+            DecoIcon("archive", size: IconSize.md).foregroundStyle(Theme.mutedForeground)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Sala arquivada").font(.inter(.body).weight(.medium)).foregroundStyle(Theme.foreground)
+                Text("\(who) arquivou em \(when). Fora da busca geral e do Inbox; agents e lembretes pausados.")
+                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+                if let issue = model.restoreIssue {
+                    Text(issue).font(.inter(.footnote)).foregroundStyle(Theme.destructive)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                Task { await model.restoreArchived(api: api) }
+            } label: {
+                if model.restoring { Spinner() } else { Label("Restaurar", image: "Icon-reverse-left") }
+            }
+            .buttonStyle(.deco).controlSize(.small)
+            .disabled(model.restoring)
+            .accessibilityIdentifier(A11y.Room.restoreArchived)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        .padding(.horizontal, 16).padding(.top, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Room.archived)
+    }
+
+    /// web RoomScene `data-archived-composer`: the composer's place in a room archived for everyone.
+    private var archivedComposer: some View {
+        HStack(spacing: 12) {
+            DecoIcon("archive", size: IconSize.md).foregroundStyle(Theme.mutedForeground)
+            Text("Sala arquivada: só leitura.").font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Restaurar para escrever") { Task { await model.restoreArchived(api: api) } }
+                .buttonStyle(.deco(.outline)).controlSize(.small)
+                .disabled(model.restoring)
+                .accessibilityIdentifier(A11y.Room.archivedComposer)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4])))
+        .padding(12)
+        .background(.bar)
+    }
+
     private var agentOffBar: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {

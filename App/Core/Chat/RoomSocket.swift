@@ -26,7 +26,9 @@ enum RoomEvent: Equatable {
     case decisions([Decision])
     case reminders([Reminder])
     case suggestions([Suggestion])
-    case meta(title: String?)
+    /// The room's meta changed (shared/events.ts `meta`): its title, and `archived` when the event carries it (the
+    /// room archived for everyone, or restored: `.some(nil)`).
+    case meta(title: String?, archived: RoomArchived?? = nil)
     /// The room refused this socket: removed from it, or never had access.
     case accessLost(removed: Bool)
     case poll(Poll)
@@ -124,7 +126,10 @@ enum RoomEvent: Equatable {
         case "suggestions":
             return decode([Suggestion].self, params["suggestions"]).map(RoomEvent.suggestions)
         case "meta":
-            return .meta(title: params["title"] as? String)
+            // `archived` present: archived (an object) or restored (null); absent: the title only.
+            let archived: RoomArchived?? = params.keys.contains("archived")
+                ? .some(decode(RoomArchived.self, params["archived"])) : nil
+            return .meta(title: params["title"] as? String, archived: archived)
         case "poll":
             return decode(Poll.self, params["poll"]).map(RoomEvent.poll)
         case "acks", "ackRows":

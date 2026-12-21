@@ -167,10 +167,8 @@ struct ChatAPI {
         let _: Ignored = try await send("DELETE", "/api/books/\(bookID)", body: nil, contentType: nil)
     }
 
-    func archived() async throws -> [ArchivedRoom] {
-        struct Result: Decodable { let books: [ArchivedRoom] }
-        return try await (get("/api/archived") as Result).books
-    }
+    /// GET /api/archived (web shared/schemas.ts ArchivedResult).
+    func archived() async throws -> ArchivedResult { try await get("/api/archived") }
 
     func companyRooms() async throws -> CompanyRooms { try await get("/api/org/rooms") }
 
@@ -884,6 +882,40 @@ struct GroupResult: Decodable, Equatable {
     var invited: [String]? = nil
 }
 
+/// GET /api/archived (web shared/schemas.ts ArchivedResult). `books`: archived only for you (DMs, groups and the
+/// rooms archived before "Arquivar sala"). `org`: rooms of your company domain archived for everyone, member or not
+/// (with `domain`). `rooms`: the other rooms archived for everyone where you are a member.
+struct ArchivedResult: Decodable, Equatable {
+    var books: [ArchivedRoom] = []
+    var org: [ArchivedRoom] = []
+    var rooms: [ArchivedRoom] = []
+    var domain: String? = nil
+
+    init(books: [ArchivedRoom] = [], org: [ArchivedRoom] = [], rooms: [ArchivedRoom] = [], domain: String? = nil) {
+        self.books = books
+        self.org = org
+        self.rooms = rooms
+        self.domain = domain
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        books = (try? c.decodeIfPresent([ArchivedRoom].self, forKey: .books)) ?? []
+        org = (try? c.decodeIfPresent([ArchivedRoom].self, forKey: .org)) ?? []
+        rooms = (try? c.decodeIfPresent([ArchivedRoom].self, forKey: .rooms)) ?? []
+        domain = (try? c.decodeIfPresent(String.self, forKey: .domain)) ?? nil
+    }
+
+    enum CodingKeys: String, CodingKey { case books, org, rooms, domain }
+
+    var isEmpty: Bool { books.isEmpty && org.isEmpty && rooms.isEmpty }
+
+    func without(_ id: String) -> ArchivedResult {
+        ArchivedResult(books: books.filter { $0.id != id }, org: org.filter { $0.id != id },
+                       rooms: rooms.filter { $0.id != id }, domain: domain)
+    }
+}
+
 struct ArchivedRoom: Decodable, Equatable, Identifiable {
     let id: String
     let title: String
@@ -892,19 +924,31 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
     /// A DM, or a group conversation (dms.group): archived under "Conversas", not with the rooms.
     var dm = false
     var group = false
+    /// The room's members, comma-separated (web ArchivedRoom `members`).
+    var members: String? = nil
+    /// A room archived for everyone (web ArchivedForAll): who did it, and whether you are a member (a company room is
+    /// listed to its whole domain). Absent on `books`.
+    var archived_by: String? = nil
+    var archived_by_name: String? = nil
+    var member = true
 
     var isConversation: Bool { dm || group }
 
-    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false) {
+    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false,
+         members: String? = nil, archived_by: String? = nil, archived_by_name: String? = nil, member: Bool = true) {
         self.id = id
         self.title = title
         self.archived_at = archived_at
         self.summary = summary
         self.dm = dm
         self.group = group
+        self.members = members
+        self.archived_by = archived_by
+        self.archived_by_name = archived_by_name
+        self.member = member
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group }
+    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group, members, archived_by, archived_by_name, member }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -919,12 +963,20 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
         }
         dm = flag(.dm)
         group = flag(.group)
+        members = (try? c.decodeIfPresent(String.self, forKey: .members)) ?? nil
+        archived_by = (try? c.decodeIfPresent(String.self, forKey: .archived_by)) ?? nil
+        archived_by_name = (try? c.decodeIfPresent(String.self, forKey: .archived_by_name)) ?? nil
+        member = ((try? c.decodeIfPresent(Bool.self, forKey: .member)) ?? nil) ?? true
     }
 
-    /// The archive's two lists, as the web's ArchivedPanel: rooms, then DMs and groups ("Conversas").
+    /// The archive's two lists of `books`, as the web's ArchivedPanel: rooms ("Minhas", only for you), then DMs and
+    /// groups ("Conversas").
     static func split(_ all: [ArchivedRoom]) -> (rooms: [ArchivedRoom], conversations: [ArchivedRoom]) {
         (all.filter { !$0.isConversation }, all.filter(\.isConversation))
     }
+
+    /// How many members (web ArchivedPanel `count`).
+    var memberCount: Int { members.map { $0.split(separator: ",").count } ?? 0 }
 }
 
 struct CompanyRooms: Decodable, Equatable {

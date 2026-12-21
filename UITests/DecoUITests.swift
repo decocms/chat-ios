@@ -1683,6 +1683,12 @@ final class DecoUITests: XCTestCase {
         XCTAssertLessThan(room.frame.minY, conversations.frame.minY, "a room under Conversas")
         XCTAssertGreaterThan(group.frame.minY, conversations.frame.minY, "the group is with the rooms")
         XCTAssertGreaterThan(dm.frame.minY, conversations.frame.minY, "the DM is with the rooms")
+        // home.archived (web ArchivedPanel): the company's rooms archived for everyone on top, then "Minhas".
+        let org = app.staticTexts["home.archivedOrg"]
+        XCTAssertTrue(org.exists, "no company group in the archive")
+        XCTAssertLessThan(org.frame.minY, rooms.frame.minY, "the company group is under Minhas")
+        XCTAssertTrue(app.buttons["home.archivedEnter.orgold00001"].label == "Ver", "a room you aren't in has no Ver")
+        XCTAssertFalse(app.buttons["home.restore.orgold00001"].exists, "Restaurar for a room you aren't in")
         captureScreen("archived-conversations")
     }
 
@@ -1998,6 +2004,25 @@ final class DecoUITests: XCTestCase {
         app.launch()
         app.buttons["home.row.5eb8262ac56f"].tap()
         XCTAssertTrue(app.staticTexts["Você foi removido desta sala."].waitForExistence(timeout: 5))
+    }
+
+    /// navigation.leave-archive: a room archived for everyone shows "Sala arquivada" with who and Restaurar on top, and
+    /// "Só leitura" in the composer's place (web RoomScene); Restaurar brings the composer back.
+    func testArchivedRoomIsReadOnly() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-prefs.theme", "auto"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_ARCHIVED"] = "1"
+        app.launch()
+        app.buttons["home.row.5eb8262ac56f"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.archived"].waitForExistence(timeout: 5), "no archived banner")
+        XCTAssertTrue(app.staticTexts["Sala arquivada"].exists)
+        let write = app.buttons["room.archivedComposer"]
+        XCTAssertTrue(write.exists, "the composer isn't read-only")
+        captureScreen("room-archived")
+        write.tap()
+        XCTAssertFalse(app.descendants(matching: .any)["room.archived"].waitForExistence(timeout: 2), "Restaurar kept the banner")
     }
 
     /// user-center.agent-ask: as on the web's phone, your agent's question is not over the home's list (the bar's Inbox

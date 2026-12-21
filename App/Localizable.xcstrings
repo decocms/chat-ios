@@ -1521,16 +1521,6 @@
         }
       }
     },
-    "Arquivada %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archived %@"
-          }
-        }
-      }
-    },
     "Arquivadas": {
       "localizations": {
         "en": {
@@ -3703,16 +3693,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No rooms yet"
-          }
-        }
-      }
-    },
-    "Nenhuma sala arquivada.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No archived rooms."
           }
         }
       }
@@ -10863,6 +10843,156 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't finish. Try again."
+          }
+        }
+      }
+    },
+    "Fora da busca geral e do Inbox. Entre para ler ou buscar dentro, ou restaure.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Out of the search and the Inbox. Go in to read or search inside, or restore."
+          }
+        }
+      }
+    },
+    "Da empresa (%@), para todos com email @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company (%1$@), for everyone with an @%2$@ email"
+          }
+        }
+      }
+    },
+    "Só para você · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for you · %@"
+          }
+        }
+      }
+    },
+    "Arquivada por você · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived by you · %@"
+          }
+        }
+      }
+    },
+    "Arquivada por %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived by %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "1 membro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 member"
+          }
+        }
+      }
+    },
+    "%lld membros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld members"
+          }
+        }
+      }
+    },
+    "você não é membro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you're not a member"
+          }
+        }
+      }
+    },
+    "Ver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "arquivada %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "archived %@"
+          }
+        }
+      }
+    },
+    "Nada arquivado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing archived."
+          }
+        }
+      }
+    },
+    "Sala arquivada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived room"
+          }
+        }
+      }
+    },
+    "%@ arquivou em %@. Fora da busca geral e do Inbox; agents e lembretes pausados.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ archived it on %2$@. Out of the search and the Inbox; agents and reminders paused."
+          }
+        }
+      }
+    },
+    "Sala arquivada: só leitura.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived room: read-only."
+          }
+        }
+      }
+    },
+    "Restaurar para escrever": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore to write"
           }
         }
       }

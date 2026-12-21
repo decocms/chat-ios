@@ -111,7 +111,7 @@ struct HomeView: View {
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
-                case .archived: ArchivedView(api: model.api) { open(RoomLink(roomID: $0)) }
+                case .archived: ArchivedView(api: model.api, me: model.me?.email) { open(RoomLink(roomID: $0)) }
                 case .company: CompanyRoomsView(api: model.api) { open(RoomLink(roomID: $0)) }
                 }
             }

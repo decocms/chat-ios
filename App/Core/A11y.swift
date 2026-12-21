@@ -96,6 +96,9 @@ enum A11y {
         static let archivedRooms = "home.archivedRooms"
         static let archivedConversations = "home.archivedConversations"
         static func archivedRow(_ id: String) -> String { "home.archivedRow.\(id)" }
+        /// web ArchivedPanel's company group ("Da empresa (domínio)") and a row's Entrar / Ver.
+        static let archivedOrg = "home.archivedOrg"
+        static func archivedEnter(_ id: String) -> String { "home.archivedEnter.\(id)" }
         static let company = "home.company"
         static let markRead = "home.markRead"
         static let edit = "home.edit"
@@ -613,6 +616,10 @@ enum A11y {
         static let welcomeCopy = "room.welcome.copy"
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
+        /// navigation.leave-archive: the "Sala arquivada" banner, its Restaurar, and the read-only composer.
+        static let archived = "room.archived"
+        static let restoreArchived = "room.restoreArchived"
+        static let archivedComposer = "room.archivedComposer"
         static let waitPill = "room.waitPill"
         static let messageFold = "room.messageFold"
         static func tweet(_ id: String) -> String { "room.tweet.\(id)" }

@@ -608,7 +608,11 @@ struct Epic: Codable, Equatable, Identifiable {
 /// The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the
 /// fields this app draws so far.
 struct RoomSnapshot: Codable, Equatable {
-    struct BookInfo: Codable, Equatable { let title: String? }
+    struct BookInfo: Codable, Equatable {
+        let title: String?
+        /// Archived for everyone (shared/room.ts BookMetaSchema `archived`); nil when it isn't.
+        var archived: RoomArchived? = nil
+    }
     var me: String?
     /// The room's call (nil = calls off on the server: no call button).
     var call: [CallPeer]?

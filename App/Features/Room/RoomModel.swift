@@ -10,6 +10,12 @@ final class RoomModel {
     let book: Book
     let appShares = RoomAppShares()
     private(set) var title: String
+    /// Archived for everyone (web RoomScene `archived`, shared/roomArchive.ts): read-only, with who and when on top and
+    /// Restaurar in the banner and in the composer's place. The room's meta carries it (the state, the `meta` event).
+    private(set) var archived: RoomArchived?
+    /// Restaurar is on its way (web RoomScene `restoring`), and why it failed (`restoreIssue`).
+    private(set) var restoring = false
+    private(set) var restoreIssue: String?
     private(set) var me: String?
     private(set) var names: [String: String] = [:]
     private(set) var avatars: [String: Double] = [:]
@@ -372,6 +378,10 @@ final class RoomModel {
                 if env["DECO_SAMPLE_TYPING"] != nil { apply(.typer(by: "rafael@deco.cx", thread: Self.main, start: true)) }
                 if let seconds = env["DECO_SAMPLE_BUSY"].flatMap(Double.init) { await sampleTraffic(every: seconds) }
                 if env["DECO_SAMPLE_LOST"] != nil { apply(.accessLost(removed: true)) }
+                // navigation.leave-archive: a room archived for everyone, for the UI test.
+                if env["DECO_SAMPLE_ARCHIVED"] != nil {
+                    apply(.meta(title: nil, archived: .some(RoomArchived(at: 1_766_300_000_000, by: "rafael@deco.cx"))))
+                }
             }
             return
         }
@@ -558,6 +568,7 @@ final class RoomModel {
             resumeRev = snapshot.rev ?? resumeRev
             countsAt = snapshot.countsAt ?? countsAt
             if let title = snapshot.book?.title, !title.isEmpty { self.title = title }
+            if let book = snapshot.book { archived = book.archived }
             callsOn = snapshot.call != nil
             callPeers = snapshot.call ?? []
             callRecorded = snapshot.callRecorded ?? false
@@ -672,8 +683,9 @@ final class RoomModel {
             self.reminders = reminders
         case let .suggestions(suggestions):
             roomSuggestions = suggestions
-        case let .meta(title):
+        case let .meta(title, archived):
             if let title, !title.isEmpty { self.title = title }
+            if let archived { self.archived = archived }
         case let .accessLost(removed):
             lost = removed
             loaded = true
@@ -1152,6 +1164,18 @@ final class RoomModel {
             return
         }
         await command("task.add", ["epic": epic, "title": title])
+    }
+
+    /// web RoomScene `restoreRoom`: Restaurar, for everyone (scope "room"); the room's `meta` event brings it back.
+    func restoreArchived(api: ChatAPI) async {
+        guard !restoring else { return }
+        restoring = true
+        restoreIssue = nil
+        defer { restoring = false }
+        do {
+            if !HomeModel.usesSampleData { try await api.setArchived(book.id, false, scope: .room) }
+            archived = nil
+        } catch { restoreIssue = error.localizedDescription }
     }
 
     func updateTask(_ task: Epic.Task, in epic: String, title: String, owner: String?, due: String?) async {

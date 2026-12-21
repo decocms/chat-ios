@@ -15,3 +15,10 @@ extension Book {
     /// web shared/roomArchive.ts `archiveScopeOf(room)`.
     var archiveScope: ArchiveScope { .of(id: id, dm: isDM, group: isGroup) }
 }
+
+/// Who archived the room for everyone, and when (web shared/roomArchive.ts `RoomArchived`): the room's meta
+/// (`book.archived` in the state, and the `meta` event). An archived room is read-only until a member restores it.
+struct RoomArchived: Codable, Equatable {
+    let at: Double
+    let by: String
+}
