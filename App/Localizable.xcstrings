@@ -9416,6 +9416,66 @@
           }
         }
       }
+    },
+    "Apagar lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete reminder"
+          }
+        }
+      }
+    },
+    "Apagar este lembrete?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this reminder?"
+          }
+        }
+      }
+    },
+    "Editar lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit reminder"
+          }
+        }
+      }
+    },
+    "Texto do lembrete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder text"
+          }
+        }
+      }
+    },
+    "nome, ex.: relatorio-diario": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name, e.g. daily-report"
+          }
+        }
+      }
+    },
+    "Diga quando e o quê. Ex.: Todo dia às 8h: puxe os números de ontem e poste aqui o que mudou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say when and what. E.g.: Every day at 8am: pull yesterday’s numbers and post here what changed."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
