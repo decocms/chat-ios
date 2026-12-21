@@ -44,7 +44,7 @@ enum Outbox {
 
     /// The room is live again (the app reopened, the socket reconnected): what was sending, or failed on the
     /// connection, goes once more by itself, once (web drafts.ts `observeRoom`: `!retried`, not in flight, `sending`
-    /// or a retryable failure). Every failed row here is a retryable one: a refusal goes back to the composer.
+    /// or a retryable failure). A refused send stays as "Não enviada" too, marked `retried`: only the person sends it again.
     static func resendable(_ outbox: [Item], inFlight: Set<String>) -> [Item] {
         outbox.filter { $0.retried != true && !inFlight.contains($0.clientID) }
     }

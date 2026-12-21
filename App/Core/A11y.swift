@@ -537,6 +537,10 @@ enum A11y {
         static let lost = "room.lost"
         static let start = "room.start"
         static let notice = "room.notice"
+        /// The warnings standard's snackbar (Snack.swift) over the conversation, above the composer, and its
+        /// "Tentar de novo".
+        static let snack = "room.snack"
+        static let snackRetry = "room.snackRetry"
         /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
         static let noticeUndo = "room.noticeUndo"
         static let threadsNotice = "room.threadsNotice"

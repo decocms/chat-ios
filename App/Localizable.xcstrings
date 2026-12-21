@@ -3947,16 +3947,6 @@
         }
       }
     },
-    "Não consegui ler %@: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't read %1$@: %2$@"
-          }
-        }
-      }
-    },
     "Não enviada": {
       "localizations": {
         "en": {
@@ -5146,16 +5136,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No access to this room…"
-          }
-        }
-      }
-    },
-    "Sem conexão com a sala.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No connection to the room."
           }
         }
       }
@@ -7687,16 +7667,6 @@
         }
       }
     },
-    "Sem conexão. Seu rascunho foi mantido.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No connection. Your draft was kept."
-          }
-        }
-      }
-    },
     "Anexe no máximo 10 arquivos por mensagem.": {
       "localizations": {
         "en": {
@@ -8483,6 +8453,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapse message"
+          }
+        }
+      }
+    },
+    "Sem conexão. Reconectando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection. Reconnecting…"
+          }
+        }
+      }
+    },
+    "Conectado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected."
+          }
+        }
+      }
+    },
+    "Resposta não enviada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer not sent."
+          }
+        }
+      }
+    },
+    "Muitas tentativas. Aguarde um pouco.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many tries. Wait a moment."
+          }
+        }
+      }
+    },
+    "Não deu certo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work."
           }
         }
       }

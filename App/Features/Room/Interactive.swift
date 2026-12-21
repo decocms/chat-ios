@@ -277,7 +277,10 @@ struct CardView: View {
             let ago = Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named))
             fileLine = String(localized: "Atualizado \(ago) · \(name)")
         } catch {
-            fileLine = String(localized: "Não consegui ler \(name): \(error.localizedDescription)")
+            // The warnings standard: the room's snackbar ("Muitas tentativas", or "Não deu certo." with Tentar de
+            // novo), never the error's raw text; it goes to the log.
+            fileLine = nil
+            model.warn(Snack.actionKind(for: error, context: "card file")) { Task { await loadFile(spec) } }
         }
     }
 

@@ -127,6 +127,13 @@ final class RoomModel {
     private(set) var noticeOfKill = false
     private(set) var loaded = false
     private(set) var connected = true
+    /// The room's snackbar (Snack.swift, the warnings standard): one at a time, the newest replaces the one on screen.
+    private(set) var snack: Snack?
+    @ObservationIgnored private var snackTimer: Task<Void, Never>?
+    @ObservationIgnored private var offlineTimer: Task<Void, Never>?
+    /// "Sem conexão. Reconectando…" was said for this drop: it comes back after a shorter snackbar, and the return
+    /// says "Conectado.".
+    @ObservationIgnored private var saidOffline = false
     /// The thread on screen: "main" or an epic id.
     private(set) var thread = RoomModel.main
     private(set) var loadingOlder = false
@@ -373,6 +380,7 @@ final class RoomModel {
         socket.onConnected = { [weak self] up in
             guard let self else { return }
             let reconnected = up && (!connected || reopening)
+            if up != connected { connectionChanged(up) }
             connected = up
             if up { reopening = false }
             // After a reconnect the server opens on main again: tell it where we are.
@@ -419,6 +427,10 @@ final class RoomModel {
     }
 
     func stop() {
+        offlineTimer?.cancel()
+        snackTimer?.cancel()
+        snack = nil
+        saidOffline = false
         hiddenBeat?.cancel()
         hiddenBeat = nil
         endGrace()
@@ -959,8 +971,8 @@ final class RoomModel {
     /// How long a confirmed send waits for its `msg` echo before its row goes anyway (chat-android CONFIRMED_GRACE_MS).
     static let confirmedGrace: TimeInterval = 5
 
-    /// Sends an outbox item. Confirmed: the room's copy replaces it. No answer, a dropped socket or offline: "Não
-    /// enviada". Refused: the text goes back to the composer with the reason (web outbox.ts `retryable`).
+    /// Sends an outbox item. Confirmed: the room's copy replaces it. Not confirmed (no answer, a dropped socket,
+    /// offline) or refused: "Não enviada" on its row, with Tentar de novo and Apagar (the warnings standard).
     private func deliver(_ item: Outbox.Item) async {
         delivering.insert(item.clientID)
         defer { delivering.remove(item.clientID) }
@@ -979,21 +991,16 @@ final class RoomModel {
         } catch {
             sendingAt[item.thread] = before
             guard outbox.contains(where: { $0.clientID == item.clientID }) else { return }
-            if Outbox.retryable(error) {
-                var failed = item
-                failed.failed = true
-                outbox = Outbox.replace(outbox, failed)
-            } else {
-                drop(item.clientID)
-                if (drafts[item.thread] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    drafts[item.thread] = item.text
-                }
-                if case let SocketError.refused(reason, code) = error {
-                    sendError = MessageRefusal.text("msg", code: code, reason: reason) ?? reason
-                } else {
-                    sendError = error.localizedDescription
-                }
+            // The warnings standard: every send error stays on its row, "Não enviada · Tentar de novo · Apagar";
+            // nothing red under the composer, and the room's reason goes to the log. A refusal is not resent by
+            // itself (`retried`); too many calls also says so in the snackbar.
+            var failed = item
+            failed.failed = true
+            if !Outbox.retryable(error) {
+                failed.retried = true
+                if Snack.kind(for: error, fallback: .failed, context: "msg") == .rateLimited { warn(.rateLimited) }
             }
+            outbox = Outbox.replace(outbox, failed)
         }
     }
 
@@ -1020,10 +1027,60 @@ final class RoomModel {
             guard let socket else { throw SocketError.offline }
             try await socket.send(method, params)
             notice = nil
-        } catch let SocketError.refused(reason, code) {
-            notice = MessageRefusal.text(method, code: code, reason: reason) ?? reason
+        } catch let SocketError.refused(reason, code) where MessageRefusal.text(method, code: code, reason: reason) != nil {
+            notice = MessageRefusal.text(method, code: code, reason: reason)
         } catch {
-            notice = error.localizedDescription
+            // The warnings standard: the snackbar's words, the raw reason to the log; the same command again on retry.
+            warn(Snack.kind(for: error, fallback: .failed, context: method)) { [weak self] in
+                Task { await self?.command(method, params) }
+            }
+        }
+    }
+
+    // MARK: Snackbar (Snack.swift)
+
+    /// Shows a snackbar, replacing the one on screen. `retry`: "Tentar de novo", where the kind carries it.
+    /// "Sem conexão" from an action while the socket is up is that action's own failure ("Não deu certo.").
+    func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
+        guard kind == .connection else { return show(Snack(kind, retry: retry)) }
+        guard !connected else { return show(Snack(.failed, retry: retry)) }
+        saidOffline = true
+        show(connectionSnack())
+    }
+
+    private func show(_ new: Snack) {
+        snackTimer?.cancel()
+        snack = new
+        guard let life = Snack.life(new.kind) else { return }
+        let id = new.id
+        snackTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(life * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.snack?.id == id else { return }
+            // Still down: the connection's line comes back in its place.
+            if self.saidOffline, !self.connected { self.show(self.connectionSnack()) } else { self.snack = nil }
+        }
+    }
+
+    /// "Tentar de novo" reconnects now instead of after the socket's backoff.
+    private func connectionSnack() -> Snack {
+        Snack(.connection) { [weak self] in self?.socket?.retryNow() }
+    }
+
+    /// The room's socket went down or came back: down for `Snack.connectionDelay` says "Sem conexão. Reconectando…"
+    /// until it is back, then "Conectado." for 2 s.
+    private func connectionChanged(_ up: Bool) {
+        offlineTimer?.cancel()
+        if up {
+            guard saidOffline else { return }
+            saidOffline = false
+            if snack == nil || snack?.kind == .connection { show(Snack(.connected)) }
+            return
+        }
+        offlineTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Snack.connectionDelay * 1_000_000_000))
+            guard !Task.isCancelled, let self, !self.connected else { return }
+            self.saidOffline = true
+            self.show(self.connectionSnack())
         }
     }
 
@@ -1145,7 +1202,7 @@ final class RoomModel {
             let result = try await api.uploadReminder(book.id, name: file, text: text)
             return result
         } catch {
-            return error.localizedDescription
+            return Snack.line(for: error, context: "reminder")
         }
     }
 
@@ -1798,17 +1855,13 @@ final class RoomModel {
                 : try await api.upload(book.id, data: data, name: name, type: type)
             attachments.append(file)
             sendError = nil
-        } catch let error as URLError where Self.isOffline(error) {
-            // web drafts.ts: an upload with no connection is "offline"; what was typed stays in the composer.
-            sendError = ComposerError.text("offline")
         } catch {
-            notice = error.localizedDescription
+            // The warnings standard: an upload that did not go (offline too) is a background action, in the snackbar;
+            // what was typed stays in the composer and "Tentar de novo" uploads the file again.
+            warn(Snack.actionKind(for: error, context: "upload")) { [weak self] in
+                Task { await self?.attach(data: data, name: name, type: type, api: api) }
+            }
         }
-    }
-
-    private static func isOffline(_ error: URLError) -> Bool {
-        [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cannotConnectToHost, .cannotFindHost]
-            .contains(error.code)
     }
 
     func detach(_ file: Attachment) { attachments.removeAll { $0.id == file.id } }
@@ -1862,8 +1915,20 @@ final class RoomModel {
                                text: text, replyTo: message.id)
             return
         }
-        await command("msg", ["thread": message.thread, "text": text, "files": [String](), "reply_to": message.id,
-                              "client_id": UUID().uuidString])
+        await sendAnswer(["thread": message.thread, "text": text, "files": [String](), "reply_to": message.id,
+                          "client_id": UUID().uuidString])
+    }
+
+    /// A card or permission answer that did not go: "Resposta não enviada." for 8 s, and "Tentar de novo" sends it
+    /// again with the same client id (the room keeps one if the first landed). Too many calls: "Muitas tentativas".
+    private func sendAnswer(_ params: [String: Any]) async {
+        do {
+            try await request("msg", params)
+        } catch {
+            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
+                Task { await self?.sendAnswer(params) }
+            }
+        }
     }
 
     func vote(_ poll: Poll, option: Int) async {

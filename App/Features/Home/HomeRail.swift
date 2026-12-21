@@ -269,18 +269,10 @@ struct FolderDeletedToast: View {
     let model: HomeModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "folder").foregroundStyle(Theme.background.opacity(0.8))
-            Text("\(MoveToFolderSheet.label(deleted.folder)) excluída").lineLimit(1)
-                .foregroundStyle(Theme.background)
-            Spacer(minLength: 8)
-            Button("Desfazer") { withAnimation(.snappy) { model.undoDeleteFolder(deleted) } }
-                .font(.body.weight(.semibold)).foregroundStyle(Theme.background)
-                .accessibilityIdentifier(A11y.Home.folderUndo)
+        DarkToast(icon: "folder", label: Text("\(MoveToFolderSheet.label(deleted.folder)) excluída"),
+                  button: Text("Desfazer"), buttonID: A11y.Home.folderUndo) {
+            withAnimation(.snappy) { model.undoDeleteFolder(deleted) }
         }
-        .font(.subheadline)
-        .padding(.horizontal, 16).frame(height: 48)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.foreground))
         .padding(.horizontal, 12).padding(.bottom, 10)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Home.folderDeleted)
