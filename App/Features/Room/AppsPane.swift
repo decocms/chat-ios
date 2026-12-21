@@ -1,5 +1,5 @@
-import AuthenticationServices
 import SwiftUI
+import WebKit
 
 /// Apps (apps.*): "Esta sala" (room apps, `apps/<name>.html`) and the room's
 /// MCP connections with their apps and tools. Conectar app, Entrar, Remover.
@@ -14,7 +14,8 @@ struct AppsPane: View {
     @State private var connecting = false
     @State private var removing: Connection?
     @State private var error: String?
-    @State private var signin = SigninSession()
+    /// apps.signin: the connection's sign-in page, open in the app's own web view.
+    @State private var signingIn: SigninPage?
 
     /// Newest file per app name (web apps/model.ts roomApps).
     private var roomApps: [(name: String, file: Attachment)] {
@@ -97,6 +98,17 @@ struct AppsPane: View {
                     .accessibilityLabel("Conectar app").accessibilityIdentifier(A11y.Apps.connect)
             }
         }
+        .sheet(item: $signingIn) { page in
+            SigninWeb(page: page, api: api) { callback in
+                signingIn = nil
+                Task {
+                    if let callback, !(await api.finishConnectionSignin(callback)) {
+                        error = String(localized: "Não deu pra entrar nessa conexão.")
+                    }
+                    await load()
+                }
+            }
+        }
         .sheet(isPresented: $connecting) {
             ConnectSheet(model: model, api: api) { connection, needsSignIn in
                 connecting = false
@@ -150,9 +162,9 @@ struct AppsPane: View {
         do { connections = try await api.connections(model.book.id); error = nil } catch { self.error = error.localizedDescription }
     }
 
-    /// apps.signin: the connection's own login, in the sign-in sheet. The
-    /// callback needs your deco.chat session in Safari; when the sheet closes
-    /// the list is read again to see whether it took.
+    /// apps.signin (Android AppsPaneModel.signIn): the server's sign-in redirect, read as you, opens in the app's web
+    /// view; its callback is finished with your Bearer (so it needs no deco.chat session in Safari), then the list is
+    /// read again.
     private func signIn(_ connection: Connection) async {
         guard !HomeModel.usesSampleData else {
             connections = connections.map { c in
@@ -161,32 +173,77 @@ struct AppsPane: View {
             }
             return
         }
-        let url = api.signinBase.appending(path: "/api/books/\(model.book.id)/connections/\(connection.id)/signin")
-        let token = try? await auth.accessToken()
-        await signin.run(url: url, bearer: token)
-        await load()
+        do {
+            signingIn = SigninPage(connection: connection, url: try await api.connectionSignin(model.book.id, id: connection.id))
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 
-/// Holds the web sign-in sheet for a connection.
-@MainActor
-final class SigninSession: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
+struct SigninPage: Identifiable {
+    let connection: Connection
+    let url: URL
+    var id: String { connection.id }
+}
 
-    func run(url: URL, bearer: String?) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "cx.deco.ios") { _, _ in continuation.resume() }
-            if #available(iOS 17.4, *), let bearer { session.additionalHeaderFields = ["Authorization": "Bearer \(bearer)"] }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
-            self.session = session
-            session.start()
+/// apps.signin (Android AppsPane.kt SigninWeb): the connection's own login in a web view, full screen, "Entrar em
+/// <host>" with ✕. When the server's OAuth comes back to /api/mcp-oauth/callback on our origin, the page doesn't load
+/// it: `done` gets the URL, and the app finishes it with your Bearer. ✕ is `done(nil)`.
+struct SigninWeb: View {
+    let page: SigninPage
+    let api: ChatAPI
+    let done: (URL?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            SigninWebView(url: page.url, isCallback: api.isSigninCallback, done: done)
+                .ignoresSafeArea(edges: .bottom)
+                .accessibilityIdentifier(A11y.Apps.signinWeb)
+                .navigationTitle(Text("Entrar em \(page.connection.host)"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { done(nil) } label: { Image(systemName: "xmark") }.accessibilityLabel("Fechar")
+                    }
+                }
         }
     }
+}
 
-    nonisolated func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated {
-            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+private struct SigninWebView: UIViewRepresentable {
+    let url: URL
+    let isCallback: (URL) -> Bool
+    let done: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(isCallback: isCallback, done: done) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        view.navigationDelegate = context.coordinator
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateUIView(_: WKWebView, context _: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let isCallback: (URL) -> Bool
+        let done: (URL?) -> Void
+        private var finished = false
+
+        init(isCallback: @escaping (URL) -> Bool, done: @escaping (URL?) -> Void) {
+            self.isCallback = isCallback
+            self.done = done
+        }
+
+        func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url, isCallback(url) else { return decisionHandler(.allow) }
+            decisionHandler(.cancel)
+            guard !finished else { return }
+            finished = true
+            done(url)
         }
     }
 }

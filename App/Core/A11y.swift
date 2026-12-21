@@ -353,6 +353,7 @@ enum A11y {
         static func room(_ name: String) -> String { "apps.room.\(name)" }
         static func app(_ cid: String, _ tool: String) -> String { "apps.app.\(cid).\(tool)" }
         static func signin(_ cid: String) -> String { "apps.signin.\(cid)" }
+        static let signinWeb = "apps.signinWeb"
         static func remove(_ cid: String) -> String { "apps.remove.\(cid)" }
 
         static let shareClose = "apps.share.close"

@@ -9716,6 +9716,16 @@
           }
         }
       }
+    },
+    "Não deu pra entrar nessa conexão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not sign in to this connection."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
