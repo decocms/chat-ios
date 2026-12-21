@@ -23,8 +23,10 @@ struct Me: Decodable, Equatable {
     var people: [Person]? = nil
     /// Your rail's folders (navigation.folders).
     var folders: [Folder]? = nil
-    /// Your notification level: "mentions" (Só menções), "activity" or "detailed" (decocms/chat#1389).
+    /// Your notification level: "mentions" (Só menções), "activity" or "verbose" (Detalhado) (decocms/chat#1389).
     var notification_level: String? = nil
+    /// The old "avisos de threads paradas" switch, on: kept until you pick a level (no notification_level yet).
+    var vibe_stale_alerts: Bool? = nil
     /// Absent = "mentions", as on the web and in Settings.
     var notificationLevel: String { notification_level ?? "mentions" }
     /// "Aprovar tudo" (Settings → Conta): false only when you turned it off (users.auto_approve = 0); absent = on.

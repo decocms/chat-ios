@@ -46,6 +46,13 @@ struct ChatAPI {
         return try await (send("POST", "/api/me/auto-approve", json: ["on": on]) as Result).on
     }
 
+    /// "Nível de notificações" (POST /api/me/notification-level, web account/NotificationLevelSetting.svelte): the
+    /// saved level.
+    func setNotificationLevel(_ level: String) async throws -> String {
+        struct Result: Decodable { let level: String }
+        return try await (send("POST", "/api/me/notification-level", json: ["level": level]) as Result).level
+    }
+
     func setProfilePublic(_ on: Bool) async throws -> ProfileSettings {
         try await send("POST", "/api/me/profile", json: ["public": on])
     }

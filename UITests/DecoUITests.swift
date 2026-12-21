@@ -771,6 +771,10 @@ final class DecoUITests: XCTestCase {
         app.scrollTo(autoApprove)
         XCTAssertTrue(autoApprove.waitForExistence(timeout: 3), "no Aprovar tudo switch")
         XCTAssertEqual(autoApprove.value as? String, "1", "Aprovar tudo is not on by default")
+        // account.settings: Nível de notificações in Conta (web NotificationLevelSetting).
+        let level = app.descendants(matching: .any).matching(identifier: "account.notificationLevel").firstMatch
+        app.scrollTo(level)
+        XCTAssertTrue(level.exists, "no Nível de notificações")
         let email = app.descendants(matching: .any).matching(identifier: "account.email").firstMatch
         app.scrollTo(email)
         XCTAssertTrue(email.exists, "no account email")
