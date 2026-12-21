@@ -321,6 +321,15 @@ enum A11y {
         static let input = "sandboxes.input"
         static let key = "sandboxes.key"
         static let saveKey = "sandboxes.saveKey"
+        static let token = "sandboxes.token"
+        static let saveToken = "sandboxes.saveToken"
+        static let notice = "sandboxes.notice"
+        static let confirmRemove = "sandboxes.confirmRemove"
+        static let cloud = "sandboxes.cloud"
+        static let room = "sandboxes.room"
+        static func credential(_ kind: String) -> String { "sandboxes.credential.\(kind)" }
+        static func removeCredential(_ kind: String) -> String { "sandboxes.removeCredential.\(kind)" }
+        static func setup(_ id: String) -> String { "sandboxes.setup.\(id)" }
         static func state(_ id: String) -> String { "sandboxes.state.\(id)" }
         static func cost(_ id: String) -> String { "sandboxes.cost.\(id)" }
         static func power(_ id: String) -> String { "sandboxes.power.\(id)" }

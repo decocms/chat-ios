@@ -9196,6 +9196,166 @@
           }
         }
       }
+    },
+    "Seu Claude rodando na nuvem, com uma máquina por sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Claude running in the cloud, with one machine per room."
+          }
+        }
+      }
+    },
+    "Crie uma sala primeiro: cada sandbox ouve uma sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a room first: each sandbox listens to one room."
+          }
+        }
+      }
+    },
+    "Chave do Freestyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freestyle key"
+          }
+        }
+      }
+    },
+    "Token do Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude token"
+          }
+        }
+      }
+    },
+    "não configurado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not set"
+          }
+        }
+      }
+    },
+    "Crie sua chave na API do Freestyle.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create your key in the Freestyle API."
+          }
+        }
+      }
+    },
+    "Gere um token com claude setup-token e cole aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate a token with claude setup-token and paste it here."
+          }
+        }
+      }
+    },
+    "Credencial removida.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential removed."
+          }
+        }
+      }
+    },
+    "Credencial salva.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credential saved."
+          }
+        }
+      }
+    },
+    "Não foi possível concluir. Confira os dados e tente novamente.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not finish. Check the details and try again."
+          }
+        }
+      }
+    },
+    "Remover credencial?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove credential?"
+          }
+        }
+      }
+    },
+    "Os sandboxes continuam no Freestyle, mas o deco.chat não poderá ligar, pausar ou abrir o terminal sem a chave.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sandboxes stay on Freestyle, but deco.chat can’t start, pause or open the terminal without the key."
+          }
+        }
+      }
+    },
+    "Sandboxes que já têm o token continuam logados até você apagá-los.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxes that already have the token stay signed in until you delete them."
+          }
+        }
+      }
+    },
+    "Remover sandbox?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove sandbox?"
+          }
+        }
+      }
+    },
+    "A máquina e seus arquivos serão apagados. Esta ação não pode ser desfeita.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The machine and its files will be deleted. This can’t be undone."
+          }
+        }
+      }
+    },
+    "Rodar setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run setup"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

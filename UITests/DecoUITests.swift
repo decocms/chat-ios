@@ -2618,6 +2618,26 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["pausado"].waitForExistence(timeout: 3), "pause didn't change the state")
     }
 
+    /// sandboxes.credentials (web CloudSettings): Configurações › Agents na nuvem has the room picker and that room's
+    /// panel: the key "conectado" with Remover (a confirm), then "não configurado" with its field; the room's sandboxes.
+    func testCloudSettingsRoomAndCredentials() {
+        let app = launch(accessToken: "test-token")
+        app.openYou()
+        let cloud = app.buttons["sandboxes.cloud"]
+        app.scrollTo(cloud)
+        cloud.tap()
+        XCTAssertTrue(app.buttons["sandboxes.room"].waitForExistence(timeout: 5), "no Sala picker")
+        let key = app.staticTexts["sandboxes.credential.key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertEqual(key.label, "conectado")
+        app.buttons["sandboxes.removeCredential.key"].tap()
+        app.buttons["sandboxes.confirmRemove"].tap()
+        XCTAssertTrue(app.secureTextFields["sandboxes.key"].waitForExistence(timeout: 3), "no key field after Remover")
+        XCTAssertEqual(key.label, "não configurado")
+        XCTAssertTrue(app.staticTexts["sandboxes.state.s1"].exists, "no sandboxes of the room")
+        captureScreen("cloud-settings")
+    }
+
     /// agents.connections in Configurações.
     func testConnectedAgentsInSettings() {
         let app = launch(accessToken: "test-token")
