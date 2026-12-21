@@ -59,6 +59,8 @@ struct RoomView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var viewing: URL?
     @State private var channelDocument: AppSource?
+    /// files.side-panel: an HTML, Markdown or text file of a message, read over the chat (web SideFilePanel on a phone).
+    @State private var textFile: FileTextView.Opened?
     @State private var forwarding: [Message]?
     @State private var dictation = Dictation()
     @State private var showPoll = false
@@ -315,6 +317,16 @@ struct RoomView: View {
             }
             .sheet(item: Binding(get: { viewing.map(ViewedFile.init) }, set: { viewing = $0?.url })) { file in
                 FileViewer(url: file.url).ignoresSafeArea()
+            }
+            .sheet(item: $textFile) { file in
+                NavigationStack {
+                    FileTextView(file: file, room: model.book.id, api: api)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Fechar") { textFile = nil }.accessibilityIdentifier(A11y.Files.close)
+                            }
+                        }
+                }
             }
             .sheet(item: $channelDocument) { source in
                 NavigationStack {
@@ -1385,6 +1397,8 @@ struct RoomView: View {
     private func openFile(_ file: Message.File) async {
         if model.book.isChatChannel, file.isHTML {
             channelDocument = .room(name: file.name, fileID: file.id)
+        } else if let text = await FileTextView.load(file, room: model.book.id, api: api) {
+            textFile = text
         } else {
             do { viewing = try await FileDownload.local(file, room: model.book.id, api: api) }
             catch { model.notice = String(localized: "Não deu pra abrir o arquivo") }

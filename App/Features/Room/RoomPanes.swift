@@ -619,7 +619,7 @@ struct FilesPane: View {
     @State private var folder: String?
     @State private var viewing: [URL] = []
     @State private var viewIndex = 0
-    @State private var text: (name: String, body: String, type: String)?
+    @State private var text: FileTextView.Opened?
     @State private var uploading = false
     @State private var versionsOf: String?
 
@@ -748,22 +748,7 @@ struct FilesPane: View {
             FileViewer(urls: viewing, index: viewIndex).ignoresSafeArea()
         }
         .navigationDestination(isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } })) {
-            if let text {
-                ScrollView {
-                    Group {
-                        if text.type == "text/html" {
-                            WebHTML(html: text.body).frame(height: 600)
-                        } else if text.name.lowercased().hasSuffix(".md") || text.type == "text/markdown" {
-                            MarkdownText(text: text.body)
-                        } else {
-                            Text(text.body).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                        }
-                    }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .navigationTitle((text.name as NSString).lastPathComponent).navigationBarTitleDisplayMode(.inline)
-                .accessibilityIdentifier(A11y.Files.text)
-            }
+            if let text { FileTextView(file: text, room: model.book.id, api: api) }
         }
         .task { await model.fetchFiles() }
     }
@@ -774,8 +759,7 @@ struct FilesPane: View {
         Task {
             let message = Message.File(id: file.id, name: (file.name as NSString).lastPathComponent, type: file.type)
             if ["md", "txt", "html"].contains(Self.kind(file)) {
-                let data = HomeModel.usesSampleData ? Data("# \(file.name)\n\nconteúdo".utf8) : ((try? await api.file(model.book.id, file.id)) ?? Data())
-                text = (file.name, String(decoding: data, as: UTF8.self), file.type)
+                text = await FileTextView.load(message, room: model.book.id, api: api)
                 return
             }
             if Self.kind(file) == "img" {
