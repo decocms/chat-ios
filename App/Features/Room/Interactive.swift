@@ -555,9 +555,18 @@ struct MentionSuggestions: View {
                     .compactMap { i, bot in MentionRank.rank(String(q), handle: bot.handle, names: [bot.name], email: bot.email).map { ($0, i, bot) } }
                     .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
                 : []
+            // Every agent by its full form, yours first; found by the person's handle and name and by the agent's name.
+            let agents = token.hasPrefix("@")
+                ? (model.mentionRoster?.agents(me: model.me, handles: model.handles) ?? []).enumerated()
+                    .compactMap { i, agent in
+                        MentionRank.rank(String(q), handle: agent.handle, names: [model.displayName(agent.email), agent.name],
+                                         email: agent.email).map { ($0, i, agent) }
+                    }
+                    .sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+                : []
             let threads = token.hasPrefix("#") ? model.epics.filter { q.isEmpty || $0.title.lowercased().contains(q) } : []
             let suggestsChat = token.hasPrefix("@") && !q.isEmpty && OfficialChat.name.hasPrefix(String(q))
-            if suggestsChat || !people.isEmpty || !bots.isEmpty || !threads.isEmpty {
+            if suggestsChat || !people.isEmpty || !agents.isEmpty || !bots.isEmpty || !threads.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if suggestsChat {
@@ -584,9 +593,26 @@ struct MentionSuggestions: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Interactive.mention(email))
                         }
+                        ForEach(agents.prefix(8), id: \.handle) { agent in
+                            Button { insert("@\(agent.handle) ") } label: {
+                                HStack(spacing: 6) {
+                                    Text("✻").foregroundStyle(Theme.agentName(nil))
+                                    Text("@\(agent.handle)").font(.caption.weight(.medium))
+                                    Text(agent.mine
+                                         ? (agent.sandbox ? String(localized: "seu agent no sandbox") : String(localized: "seu agent nesta sala"))
+                                         : "\(model.displayName(agent.email)) · \(agent.name)")
+                                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Capsule().fill(Theme.muted))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(A11y.Interactive.mention("agent:\(agent.handle)"))
+                        }
                         ForEach(bots.prefix(8), id: \.handle) { bot in
                             Button { insert("@\(bot.handle) ") } label: {
                                 HStack(spacing: 6) {
+                                    HookFace(path: Self.botPicture(bot.email, room: model.book.id), size: 22)
                                     Text(bot.name).font(.caption.weight(.medium))
                                     Text("@\(bot.handle)").font(.caption).foregroundStyle(Theme.mutedForeground)
                                 }
@@ -609,6 +635,12 @@ struct MentionSuggestions: View {
                 }
             }
         }
+    }
+
+    /// A channel bot's picture (web shared/avatar.ts botAvatarUrl), from its `bot-<id>@channel.invalid`.
+    static func botPicture(_ email: String, room: String) -> String? {
+        guard let match = email.wholeMatch(of: /bot-([0-9a-f]{16})@channel\.invalid/) else { return nil }
+        return "/api/books/\(room)/bot-avatar/\(match.1)"
     }
 
     /// The word being typed, when it starts with @ or #.

@@ -1035,8 +1035,37 @@ struct AgentRoster: Decodable {
         let handle: String
     }
 
+    /// An agent of the @ list (web composer/model.ts mentionPicks): its full form `@<handle>-<agent>`, and the line
+    /// under it ("seu agent nesta sala", or "Ana · claude").
+    struct Agent: Equatable {
+        let email: String
+        let name: String
+        let handle: String
+        let mine: Bool
+        let sandbox: Bool
+    }
+
     let roster: [Seat]?
     let roster_removed: [Seat]?
+
+    /// chat.channel-bots + composer.mentions: every agent of the room by its full form, yours first (web mentionPicks:
+    /// no short aliases). Another person's needs its id; the server's tag wins, else `<owner handle>-<name>` (web
+    /// agentTagOf). Channel bots are `bots`. One row per tag.
+    func agents(me: String?, handles: [String: String]) -> [Agent] {
+        let seats = (roster ?? []).filter { $0.kind != "channel" }
+        var out: [Agent] = []
+        for seat in seats.filter({ $0.email == me }) + seats.filter({ $0.email != me }) {
+            guard let email = seat.email, let name = seat.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty
+            else { continue }
+            let mine = email == me
+            if !mine, seat.agent_id == nil { continue }
+            let owner = MentionRank.fold(handles[email] ?? String(email.split(separator: "@").first ?? ""))
+            let handle = seat.handle ?? MentionRank.fold("\(owner)-\(name)")
+            if handle.isEmpty || out.contains(where: { $0.handle == handle }) { continue }
+            out.append(Agent(email: email, name: name, handle: handle, mine: mine, sandbox: seat.agent_id == nil))
+        }
+        return out
+    }
 
     var avatars: [String: Double] {
         var out: [String: Double] = [:]

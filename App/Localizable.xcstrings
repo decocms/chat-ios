@@ -8576,6 +8576,26 @@
           }
         }
       }
+    },
+    "seu agent nesta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your agent in this room"
+          }
+        }
+      }
+    },
+    "seu agent no sandbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your agent in the sandbox"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

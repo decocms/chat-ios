@@ -17,6 +17,8 @@ final class RoomModel {
     var agentAvatars: [String: Double] = [:]
     /// chat.channel-bots: the room's channel bots the @ list offers, by the roster's tag.
     var mentionBots: [AgentRoster.Bot] = []
+    /// The roster's agents for the @ list (AgentRoster.agents), with the room's handles applied as it draws.
+    var mentionRoster: AgentRoster?
     /// GET /api/books/:id/agents, once per open and shared (RoomAgentsReads): the pictures above, the "N agentes" below
     /// and the Inbox composer's agents are all read from it.
     @ObservationIgnored private(set) lazy var agentsReads: RoomAgentsReads = {
@@ -337,9 +339,14 @@ final class RoomModel {
             }
             // chat.channel-bots: a channel bot in the roster, whose server tag differs from its name (the UI test).
             if !book.isGroup, !book.isChatChannel {
-                mentionBots = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
-                                                          name: "Deploy", kind: "channel", handle: "deploy-bot")],
-                                          roster_removed: nil).bots
+                // And Rafael's agent, which the @ list names by its full form (rafael-claude).
+                let roster = AgentRoster(roster: [.init(agent_id: nil, avatar: nil, email: "bot-0123456789abcdef@channel.invalid",
+                                                        name: "Deploy", kind: "channel", handle: "deploy-bot"),
+                                                  .init(agent_id: "a_rafael1", avatar: nil, email: "rafael@deco.cx", name: "claude",
+                                                        kind: "claude")],
+                                         roster_removed: nil)
+                mentionBots = roster.bots
+                mentionRoster = roster
             }
             // A sample group conversation: its own people, nobody else online.
             if book.isGroup, let people = book.members {
@@ -392,6 +399,7 @@ final class RoomModel {
         if let roster = try? decoder.decode(AgentRoster.self, from: data) {
             agentAvatars = roster.avatars
             mentionBots = roster.bots
+            mentionRoster = roster
         }
         if let room = try? decoder.decode(AgentsRoom.self, from: data) { agentsRoom = room }
         if SmartInbox.isID(book.id), let mine = try? decoder.decode(InboxAgents.self, from: data) { inboxAgents = mine }

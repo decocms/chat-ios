@@ -2296,6 +2296,18 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "oi @deploy-bot ")
     }
 
+    /// chat.channel-bots + composer.mentions: @ lists another person's agent by its full form, @<handle>-<agent>.
+    func testMentionAgentFullForm() {
+        let app = openSampleRoom()
+        let composer = app.textFields["room.composer"]
+        composer.tap()
+        composer.typeText("oi @rafael-cl")
+        let pick = app.buttons["interactive.mention.agent:rafael-claude"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 3), "no agent suggestion")
+        pick.tap()
+        XCTAssertEqual(composer.value as? String, "oi @rafael-claude ")
+    }
+
     // MARK: Epic 5 — doc, tasks, decisions, reminders
 
     /// documents.view + mermaid + cards + embedded-apps + edit + versions + fullscreen.
