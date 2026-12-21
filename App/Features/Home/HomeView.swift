@@ -488,7 +488,7 @@ struct HomeView: View {
                 // WhatsApp's "Arquivadas" over the list (not while you drag rooms around).
                 NavigationLink(value: HomeScreen.archived) {
                     HStack(spacing: 12) {
-                        Image(systemName: "archivebox").font(.inter(size: 19)).foregroundStyle(Theme.mutedForeground)
+                        DecoIcon("archive", size: IconSize.md).foregroundStyle(Theme.mutedForeground)
                             .frame(width: 56)
                         Text("Arquivadas").font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.foreground)
                     }

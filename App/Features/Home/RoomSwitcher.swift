@@ -27,7 +27,7 @@ struct RoomSwitcherSheet: View {
             List {
                 Button { go(switching.home) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "house").font(.inter(.title3))
+                        DecoIcon("home-02", size: IconSize.md)
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(Theme.muted))
                         Text("Início").font(.inter(.body))

@@ -425,7 +425,7 @@ struct RoomView: View {
             : !inThread ? String(localized: "Suas salas")
             : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
-            Image(systemName: "arrow.left").font(.inter(size: 20))
+            DecoIcon("arrow-left", size: IconSize.md)
                 .frame(width: 40, height: 40)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
@@ -724,7 +724,7 @@ struct RoomView: View {
                             .accessibilityIdentifier(A11y.Room.offline)
                     } else if !subtitle.isEmpty {
                         HStack(spacing: 4) {
-                            if soloMain { Image(systemName: "lock").font(.inter(size: 10, weight: .medium)) }
+                            if soloMain { DecoIcon("lock-01", size: 10) }
                             Text(subtitle).lineLimit(1)
                         }
                         .font(.inter(size: 12)).frame(minHeight: 16)
@@ -2168,7 +2168,7 @@ private struct UnsentBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.destructive)
+            DecoIcon("alert-circle", size: 14).foregroundStyle(Theme.destructive)
             Text("Não enviada").font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.destructive)
             Button("Tentar de novo") { Task { await model.retry(clientID) } }
                 .font(.inter(.caption).weight(.semibold))

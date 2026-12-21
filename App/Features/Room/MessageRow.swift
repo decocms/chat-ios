@@ -389,7 +389,7 @@ struct MessageRow: View {
                         Text(threadLine(epic)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.right").font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+                    DecoIcon("arrow-right", size: 14).foregroundStyle(Theme.mutedForeground)
                 }
                 .padding(12)
                 .contentShape(Rectangle())

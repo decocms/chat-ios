@@ -70,7 +70,7 @@ struct FolderTile: View {
     var body: some View {
         let color = Tint.color(tint) ?? Theme.mutedForeground
         RoundedRectangle(cornerRadius: size / 4).fill(color.opacity(0.18))
-            .overlay { Image(systemName: "folder").font(.inter(size: size * 0.42)).foregroundStyle(color) }
+            .overlay { DecoIcon("folder", size: size * 0.42).foregroundStyle(color) }
             .frame(width: size, height: size)
     }
 
@@ -125,7 +125,7 @@ struct FolderNameRow: View {
                 .accessibilityLabel("Cancelar")
                 .accessibilityIdentifier(A11y.Home.folderNameCancel)
                 Button { done(name) } label: {
-                    Image(systemName: "checkmark").font(.inter(.callout).weight(.bold)).foregroundStyle(Theme.background)
+                    DecoIcon("check", size: IconSize.sm).foregroundStyle(Theme.background)
                         .frame(width: 38, height: 38).background(Circle().fill(Theme.foreground))
                 }
                 .buttonStyle(.borderless)
@@ -189,7 +189,7 @@ struct MoveToFolderSheet: View {
                     VStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 12).fill(Theme.muted)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
-                            .overlay { Image(systemName: "folder").font(.inter(.title3)).foregroundStyle(Theme.mutedForeground) }
+                            .overlay { DecoIcon("folder", size: IconSize.md).foregroundStyle(Theme.mutedForeground) }
                             .frame(width: 48, height: 48)
                         Text("Você ainda não tem pastas").font(.inter(.headline))
                         Text("Pastas agrupam salas na lista. \(book.title) entra na primeira.")
@@ -255,7 +255,7 @@ struct MoveToFolderSheet: View {
                     if let sub { Text(verbatim: sub).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground) }
                 }
                 Spacer(minLength: 8)
-                if checked { Image(systemName: "checkmark").font(.inter(.body).weight(.semibold)).foregroundStyle(Theme.foreground) }
+                if checked { DecoIcon("check", size: IconSize.sm).foregroundStyle(Theme.foreground) }
             }
             .padding(.horizontal, 20).frame(minHeight: 52)
             .contentShape(Rectangle())
