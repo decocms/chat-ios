@@ -22,14 +22,15 @@ struct CountBadge: View {
     }
 }
 
-/// An agent without a picture of its own: ✻ on its model's colour (web AgentMark.svelte).
+/// An agent without a picture of its own: its kind's glyph (✻ Claude, ◎ Codex, ✦ Gemini…) on its colour (web Avatar.svelte
+/// agent fallback, agent.ts AGENT_MARKS and AGENT_TILES).
 struct AgentTile: View {
     let via: String?
     let size: CGFloat
 
     var body: some View {
         RoundedRectangle(cornerRadius: size < 40 ? 10 : 14).fill(Theme.agentTile(via))
-            .overlay { Text("✻").font(.inter(size: size / 2, weight: .bold)).foregroundStyle(Theme.agentGlyph(via)) }
+            .overlay { Text(verbatim: Theme.agentMark(via)).font(.inter(size: size / 2, weight: .bold)).foregroundStyle(Theme.agentGlyph(via)) }
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

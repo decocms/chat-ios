@@ -270,6 +270,7 @@ enum A11y {
         static func option(_ id: Int, _ option: String) -> String { "interactive.option.\(id).\(option)" }
         static func other(_ id: Int) -> String { "interactive.other.\(id)" }
         static func vote(_ poll: String, _ i: Int) -> String { "interactive.vote.\(poll).\(i)" }
+        static func voters(_ poll: String, _ i: Int) -> String { "interactive.voters.\(poll).\(i)" }
         static func closePoll(_ poll: String) -> String { "interactive.closePoll.\(poll)" }
         static func card(_ id: Int) -> String { "interactive.card.\(id)" }
         static func chart(_ id: Int) -> String { "interactive.chart.\(id)" }
@@ -287,6 +288,7 @@ enum A11y {
     enum Forward {
         static let text = "forward.text"
         static let send = "forward.send"
+        static let search = "forward.search"
         static func room(_ id: String) -> String { "forward.room.\(id)" }
     }
 
