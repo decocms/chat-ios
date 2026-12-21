@@ -155,6 +155,9 @@ enum A11y {
     }
 
     enum Inbox {
+        /// The Threads tab's pills (decocms/chat#1564) and each pill.
+        static let pills = "inbox.pills"
+        static func pill(_ id: String) -> String { "inbox.pill.\(id)" }
         static let list = "inbox.list"
         static let empty = "inbox.empty"
         static let more = "inbox.more"
@@ -547,6 +550,12 @@ enum A11y {
 
     /// Inside one room.
     enum Room {
+        /// The threads panel's top bar (decocms/chat#1564): its search, its + (Nova thread) and the pills.
+        static let threadsSearch = "room.threadsSearch"
+        static let newThread = "room.newThread"
+        static let newThreadField = "room.newThreadField"
+        static let newThreadSend = "room.newThreadSend"
+        static func threadPill(_ id: String) -> String { "room.threadPill.\(id)" }
         /// chat.unread-divider: "N mensagens não lidas" over the first unread message (web UnreadDivider.svelte).
         static let unreadDivider = "room.unreadDivider"
         /// chat.new-messages-pill: ↓ to the newest message, and @ to your next unread mention (web JumpToLatest.svelte).

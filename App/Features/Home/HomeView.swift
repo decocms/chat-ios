@@ -17,6 +17,8 @@ struct HomeView: View {
     /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
     @State private var archiving: Book?
     @FocusState private var searching: Bool
+    /// The Threads tab's pill (web HomePanel `threadsPill`, not kept: it opens on Pra você).
+    @State private var threadsPill: InboxPill = .all
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
     @State private var recent: [RecentPlaces.Place] = []
@@ -305,7 +307,21 @@ struct HomeView: View {
                 .foregroundStyle(Theme.foreground)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
-            InboxList(model: model) { item in
+            // Version B's pills (web HomePanel `threadsPills`, decocms/chat#1564): Pra você and its filters, no DMs
+            // pill (the tab bar's DMs is that list).
+            let counts = model.forYouCounts
+            ListPillsRow(pills: ListPills.threadsTabPills.map { pill in
+                switch pill {
+                case .all, .dms: .init(id: pill, label: "Pra você", a11y: A11y.Inbox.pill(pill.rawValue))
+                case .unread: .init(id: pill, label: "Não lidas", count: counts.unread, a11y: A11y.Inbox.pill(pill.rawValue))
+                case .waiting: .init(id: pill, label: "Esperando você", count: counts.waiting, a11y: A11y.Inbox.pill(pill.rawValue))
+                case .open: .init(id: pill, label: "Abertas", a11y: A11y.Inbox.pill(pill.rawValue))
+                }
+            }, active: threadsPill) { threadsPill = $0 }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier(A11y.Inbox.pills)
+            InboxList(model: model, pill: threadsPill) { item in
                 open(RoomLink(roomID: item.book_id, thread: item.thread))
             } dismiss: { item, seen in
                 Task { await model.dismiss(item, seenID: seen, auth: auth) }
@@ -435,20 +451,9 @@ struct HomeView: View {
         .padding(.bottom, 8)
     }
 
-    /// A filter chip: on, the accent's tint behind the accent; off, muted.
+    /// A filter chip (FilterChip, the DS's; the same pill as a list's pills).
     private func chip(_ label: Text, count: Int?, on: Bool, select: @escaping () -> Void) -> some View {
-        Button(action: select) {
-            HStack(spacing: 5) {
-                label
-                if let count { Text("\(count)").monospacedDigit() }
-            }
-            .font(.inter(size: 15, weight: on ? .semibold : .medium))
-            .padding(.horizontal, 14).frame(height: 32)
-            .background(Capsule().fill(on ? Theme.unread.opacity(0.16) : Theme.muted))
-            .foregroundStyle(on ? Theme.unread : Theme.mutedForeground)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        FilterChip(label: label, count: count, on: on, select: select)
     }
 
     @ViewBuilder private var content: some View {

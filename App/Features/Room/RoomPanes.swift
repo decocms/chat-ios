@@ -1153,6 +1153,9 @@ struct RoomSearchPane: View {
     let model: RoomModel
     let api: ChatAPI
     let openThread: (String, Int?) -> Void
+    /// The words of a field outside the pane (the threads panel's top bar, decocms/chat#1564): no field of its own, and
+    /// it searches as they change. Nil: the pane's own field.
+    var words: String? = nil
     @State private var query = ""
     @State private var from: String?
     @State private var hits: [RoomSearchResult.Hit] = []
@@ -1179,10 +1182,12 @@ struct RoomSearchPane: View {
 
     var body: some View {
         List {
-            TextField("Palavras", text: $query)
-                .onSubmit { Task { await search(reset: true) } }
-                .submitLabel(.search)
-                .accessibilityIdentifier(A11y.Pane.searchField)
+            if words == nil {
+                TextField("Palavras", text: $query)
+                    .onSubmit { Task { await search(reset: true) } }
+                    .submitLabel(.search)
+                    .accessibilityIdentifier(A11y.Pane.searchField)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(model.members, id: \.self) { email in
@@ -1217,6 +1222,14 @@ struct RoomSearchPane: View {
                 Button("Mostrar mais") { Task { await search(reset: false) } }
                     .accessibilityIdentifier(A11y.Pane.searchMore)
             }
+        }
+        .task(id: words) {
+            guard let words else { return }
+            // As the words change, after a short pause (one search per pause, not per letter).
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            query = words
+            await search(reset: true)
         }
     }
 

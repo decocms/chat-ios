@@ -1446,6 +1446,14 @@ final class RoomModel {
         return last
     }
 
+    /// A thread's facts for the panel's pills (web InboxList `facts`, list-pills/model.ts): unread when bold or with a
+    /// red number, waiting on you when it asks you (`need`, not done, not dismissed), open when not done.
+    func pillFacts(_ epic: Epic) -> ListRowFacts {
+        ListRowFacts(at: epic.last ?? epic.created, unread: isBold(epic.id) || unreadForYou(in: epic.id) > 0,
+                     waitsOnYou: waitingForYou.contains(epic.id) && !epic.isDone && !dismissedThreads.contains(epic.id),
+                     open: !epic.isDone)
+    }
+
     func threadsByLatestActivity(_ threads: [Epic]) -> [Epic] {
         var latestMessage: [String: Double] = [:]
         for message in byID.values {
@@ -1535,6 +1543,37 @@ final class RoomModel {
             if madeThread == id { madeThread = nil }
         }
     }
+
+    /// The threads panel's + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova thread in this
+    /// room from its first message. It sends the room's own commands, as "Criar thread" does: `epic` (its title is the
+    /// start of the text), then `msg` in that thread. The new thread's id, or nil when the room refused (the caller
+    /// says "Não deu pra criar a thread.").
+    func newThread(_ text: String) async -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        // One id per try: a retry of a lost answer does not make a second thread.
+        let id = String(format: "%08x", UInt32.random(in: 0 ... UInt32.max))
+        let title = String(String.strippingMarkdownForPreview(text).prefix(60))
+        let name = title.isEmpty ? String(localized: "Nova thread") : title
+        if HomeModel.usesSampleData {
+            roomEpics.append(Epic(id: id, title: name, owner: me, created: Date().timeIntervalSince1970 * 1000))
+            let message = (byID.keys.max() ?? 0) + 1
+            byID[message] = Message(id: message, thread: id, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000, text: text)
+            return id
+        }
+        guard let socket else { return nil }
+        do {
+            try await socket.send("epic", ["title": name, "id": id])
+            try await socket.send("msg", ["thread": id, "text": text, "client_id": UUID().uuidString])
+        } catch {
+            return nil
+        }
+        SentActivity.shared.sent(room: book.id, thread: id)
+        return id
+    }
+
+    /// Only a member makes a thread here (web Sidebar `room.members.includes(room.me)`).
+    var canMakeThread: Bool { me.map(members.contains) ?? false }
 
     func undoThread() async {
         guard let id = madeThread else { return }

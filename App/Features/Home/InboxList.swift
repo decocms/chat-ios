@@ -128,15 +128,18 @@ struct InboxRequest {
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
+    /// The Threads tab's pill (web HomePanel `threadsPill`, decocms/chat#1564): Pra você, or one of its filters.
+    var pill: InboxPill = .all
     /// The thread to open (at its last read point).
     let open: (InboxThread) -> Void
     let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
     var body: some View {
+        let rows = model.forYouRows(pill)
         List {
             header
-            ForEach(model.forYouRows) { item in
+            ForEach(rows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
                 Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
                     // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
@@ -182,7 +185,7 @@ struct InboxList<Header: View>: View {
         }
         .listStyle(.plain)
         // inbox.send-to-top: a thread with a new message slides to its place (web InboxList.svelte, flipList.ts).
-        .rowSlide(model.forYouRows.map(\.id))
+        .rowSlide(rows.map(\.id), scope: pill.rawValue)
         .scrollContentBackground(.hidden)
         .overlay {
             if model.threads.isEmpty && model.inboxNext == nil {
@@ -190,8 +193,7 @@ struct InboxList<Header: View>: View {
                 case .loading:
                     ListSkeleton(face: 36)
                 case .ready:
-                    Text("Nada pra você agora.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
-                        .accessibilityIdentifier(A11y.Inbox.empty)
+                    empty
                 case let .failed(message):
                     EmptyState(title: Text("Não deu pra carregar a caixa de entrada"), description: Text(message),
                                icon: "wifi.exclamationmark", tone: .error) {
@@ -200,11 +202,31 @@ struct InboxList<Header: View>: View {
                 }
             }
         }
+        .overlay {
+            // A pill with nothing to list (web HomePanel `empty`), while Pra você has rows.
+            if pill != .all, rows.isEmpty, !model.threads.isEmpty, model.inboxNext == nil { empty }
+        }
         .refreshable { await model.loadInbox() }
         .alert(model.dismissNotice ?? "", isPresented: Binding(
             get: { model.dismissNotice != nil }, set: { if !$0 { model.dismissNotice = nil } }
         )) {}
         .accessibilityIdentifier(A11y.Inbox.list)
+    }
+}
+
+extension InboxList {
+    /// The empty list under each pill (web HomePanel / InboxNav `empty`).
+    fileprivate var empty: some View {
+        Group {
+            switch pill {
+            case .unread: Text("Nada novo agora.")
+            case .waiting: Text("Nada esperando você agora.")
+            case .open: Text("Nenhuma thread aberta.")
+            case .all, .dms: Text("Nada pra você agora.")
+            }
+        }
+        .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
+        .accessibilityIdentifier(A11y.Inbox.empty)
     }
 }
 
