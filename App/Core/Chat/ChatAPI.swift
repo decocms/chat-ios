@@ -496,6 +496,12 @@ struct ChatAPI {
                                         json: ["machine": machine, "kind": kind, "name": name])
     }
 
+    /// One of your computers' agents joins this room (web agents/api.ts addAgent, POST room-agents): the name it got.
+    func addAgent(_ bookID: String, machine: String, kind: String) async throws -> String? {
+        struct Result: Decodable { let name: String? }
+        return try await (send("POST", "/api/books/\(bookID)/room-agents", json: ["machine": machine, "kind": kind]) as Result).name
+    }
+
     func setClaude(_ bookID: String, on: Bool) async throws -> Bool {
         struct Result: Decodable { let claude_on: Bool }
         return try await (send("POST", "/api/books/\(bookID)/claude", json: ["on": on]) as Result).claude_on

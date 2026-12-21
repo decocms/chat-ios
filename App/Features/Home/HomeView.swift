@@ -247,8 +247,11 @@ struct HomeView: View {
     /// Conversas: the list under its header.
     private var chats: some View {
         Group {
-            if model.state == .ready, model.me?.books.isEmpty == true, !Onboarding.done {
-                OnboardingView(model: model) { id in open(RoomLink(roomID: id, thread: RoomModel.main)) }
+            // onboarding.welcome-chat: a new person (no room yet, the first run not done) gets the welcome
+            // conversation; once it opened it stays until it lands in a room (WelcomeSession.inProgress).
+            if model.state == .ready, !Onboarding.done, let email = model.me?.email,
+               model.me?.books.isEmpty == true || WelcomeSession.inProgress(email) {
+                WelcomeChatView(model: model, session: WelcomeSession.of(email, api: model.api)) { id in open(RoomLink(roomID: id, thread: RoomModel.main)) }
             } else {
                 VStack(spacing: 0) {
                     header

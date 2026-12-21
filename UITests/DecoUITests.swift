@@ -1678,7 +1678,8 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["room.message.5"].waitForExistence(timeout: 10))
     }
 
-    /// onboarding.steps + agent-wait: Passo n de 3 to the first room.
+    /// onboarding.welcome-chat: @chat asks which AI you use; picked, the prompt to copy and the wait until your agent is
+    /// online; then the company's rooms, how it works and the first room, which opens with the landing card.
     func testOnboarding() {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "NO"]
@@ -1686,24 +1687,24 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
         app.launch()
-        let step = app.staticTexts["onboarding.step"]
-        XCTAssertTrue(step.waitForExistence(timeout: 10))
-        XCTAssertEqual(step.label, "Passo 1 de 3")
-        app.buttons["onboarding.next"].tap()
-        XCTAssertEqual(step.label, "Passo 2 de 3")
-        let connected = app.descendants(matching: .any)["onboarding.agentConnected"]
-        XCTAssertTrue(connected.waitForExistence(timeout: 5), "no Seu agent conectou.")
-        captureScreen("onboarding-agent-connected")
-        app.buttons["onboarding.back"].tap()
-        XCTAssertEqual(step.label, "Passo 1 de 3")
-        app.buttons["onboarding.skip"].tap()
-        app.buttons["onboarding.next"].tap()
-        XCTAssertEqual(step.label, "Passo 3 de 3")
-        let room = app.textFields["onboarding.room"]
-        room.tap()
-        room.typeText("meu time")
-        app.buttons["onboarding.next"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 10), "first room didn't open")
+        let claude = app.buttons["onboarding.agent.claude"]
+        XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
+        XCTAssertTrue(app.buttons["onboarding.skip"].exists, "no Pular")
+        claude.tap()
+        XCTAssertTrue(app.buttons["onboarding.copyPrompt"].waitForExistence(timeout: 10), "no Copiar prompt")
+        app.buttons["onboarding.copyPrompt"].tap()
+        XCTAssertTrue(app.staticTexts["Online"].waitForExistence(timeout: 15), "agent never online")
+        captureScreen("welcome-online")
+        let join = app.buttons["onboarding.org.org0000001"]
+        XCTAssertTrue(join.waitForExistence(timeout: 20), "no company rooms")
+        let idea = app.textFields["onboarding.idea"]
+        XCTAssertTrue(idea.waitForExistence(timeout: 20), "no first room")
+        idea.tap()
+        idea.typeText("Lançamento do Q1, com a bia")
+        XCTAssertTrue(app.staticTexts["Nome: Lançamento do Q1"].exists, "no suggested name")
+        app.buttons["onboarding.create"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 15), "first room didn't open")
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding.landing"].waitForExistence(timeout: 5), "no landing card")
     }
 
     // MARK: Epic 3 — room shell, threads, people
