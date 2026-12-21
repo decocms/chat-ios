@@ -2550,6 +2550,23 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(revoke.waitForExistence(timeout: 2), "grant not removed")
     }
 
+    /// composer.wait-done: the thread's wait on you is a pill over the composer; opened, ✓ Feito takes it away with
+    /// Desfazer for 5 s, and Desfazer brings it back.
+    func testWaitBarDoneWithUndo() {
+        let app = openSampleRoom()
+        let pill = app.buttons["room.waitPill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), "no wait pill over the composer")
+        pill.tap()
+        let card = app.descendants(matching: .any)["room.waitCard.b95"]
+        XCTAssertTrue(card.waitForExistence(timeout: 3), "the wait didn't open")
+        app.buttons["room.waitAction.1"].tap()
+        XCTAssertFalse(card.waitForExistence(timeout: 1), "the wait stayed after Feito")
+        let undo = app.buttons["room.waitUndo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 2), "no Desfazer")
+        undo.tap()
+        XCTAssertTrue(pill.waitForExistence(timeout: 3), "Desfazer didn't bring the wait back")
+    }
+
     private func openSampleRoom() -> XCUIApplication {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
