@@ -65,7 +65,7 @@ In this repo:
   make test` on the pinned simulator; `gh ci-ok --quick` is `make build` only, what the PR's `build` job runs). It
   refuses a dirty tree or an unpushed HEAD, cancels the Actions runs for the commit at start, and posts `ci-ok` =
   success or failure at the end (`gh ci-ok rerun` hands a failed commit back to Actions). In `ci.yml`, the `gate` job
-  skips `build` when `ci-ok` is already success or a local run is alive, and the `ci-ok` job posts success when the
+  skips `build` when `ci-ok` is already success or a local run is alive, and the `ci-ok-post` job posts success when the
   jobs passed. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
   status; the description says who signed off.
 - Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic;
