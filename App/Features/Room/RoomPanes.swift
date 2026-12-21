@@ -82,10 +82,35 @@ struct DocPane: View {
     @State private var text = ""
     @State private var full = false
     @State private var showVersions = false
+    /// documents.edit, live (chat-android DocsModel): the shared editor until the room refuses it.
+    @State private var live = true
+    @State private var liveStatus = LiveDocStatus.connecting
+    @State private var synced = false
+    /// Typed here since the editor opened: an edit the room may not have confirmed.
+    @State private var typed = false
+    /// An edit the room did not confirm when "Pronto" was hit, kept to review: Usar, Copiar or Descartar.
+    @State private var unsaved: String?
 
     var body: some View {
         Group {
-            if editing {
+            if editing, live, !HomeModel.usesSampleData {
+                // The web's shared editor: others editing now show with their cursors and names.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(liveStatus == .connected && synced ? "Ao vivo: quem editar agora aparece com o cursor."
+                         : liveStatus == .disconnected ? "Sem conexão: o que você escrever fica guardado."
+                         : "Conectando ao editor compartilhado…")
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                        .padding(.horizontal, Spacing.screen).padding(.vertical, Spacing.xs)
+                        .accessibilityIdentifier(A11y.Doc.liveStatus)
+                    LiveDocEditor(api: api, roomID: model.book.id, key: model.docKey, me: model.me ?? "",
+                                  name: model.displayName(model.me ?? ""),
+                                  onText: { value, local in text = value; typed = typed || local },
+                                  onStatus: { status in liveStatus = status; if status != .connected { synced = false } },
+                                  onSynced: { synced = $0 },
+                                  onDenied: { live = false })
+                        .padding(.horizontal, Spacing.lg)
+                }
+            } else if editing {
                 TextEditor(text: $text)
                     .font(.inter(.body, design: .monospaced))
                     .scrollContentBackground(.hidden)
@@ -94,6 +119,7 @@ struct DocPane: View {
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
                 ScrollView {
+                    if let kept = unsaved { unsavedBox(kept).padding(16) }
                     if let doc = model.docs[model.docKey] {
                         if doc.isEmpty {
                             Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
@@ -114,12 +140,27 @@ struct DocPane: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if editing {
                     Button("Pronto") {
-                        Task { await model.saveDoc(text); editing = false }
+                        Task {
+                            // Live and in sync, the room already has it: Pronto only leaves. Typed while not in sync, or
+                            // in the plain editor: it is saved as the doc.
+                            if !live || HomeModel.usesSampleData {
+                                await model.saveDoc(text)
+                            } else if typed && !(liveStatus == .connected && synced) {
+                                unsaved = text
+                            } else {
+                                await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
+                            }
+                            editing = false
+                        }
                     }
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
                     Menu {
-                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", image: "Icon-pencil-01") }
+                        Button {
+                            text = model.docs[model.docKey] ?? ""
+                            live = true; liveStatus = .connecting; synced = false; typed = false
+                            editing = true
+                        } label: { Label("Editar", image: "Icon-pencil-01") }
                             .accessibilityIdentifier(A11y.Doc.edit)
                         Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
                             .accessibilityIdentifier(A11y.Doc.versions)
@@ -144,6 +185,31 @@ struct DocPane: View {
             await model.fetchDoc(epic: model.docKey.isEmpty ? nil : model.docKey)
             await model.fetchFiles()
         }
+    }
+}
+
+extension DocPane {
+    /// documents.edit: an edit the room did not confirm, kept to review (chat-android DocPane `Unsaved`): Usar (save
+    /// it as the doc), Copiar, Descartar.
+    func unsavedBox(_ kept: String) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text("Uma edição não foi confirmada").font(.inter(size: 14, weight: .semibold))
+            Text(verbatim: kept).font(.inter(.footnote)).lineLimit(6)
+            HStack(spacing: Spacing.xs) {
+                Button("Usar") { Task { await model.saveDoc(kept); unsaved = nil } }
+                    .accessibilityIdentifier(A11y.Doc.unsavedUse)
+                Button("Copiar") { UIPasteboard.general.string = kept }
+                    .accessibilityIdentifier(A11y.Doc.unsavedCopy)
+                Button("Descartar", role: .destructive) { unsaved = nil }
+                    .accessibilityIdentifier(A11y.Doc.unsavedDiscard)
+            }
+            .buttonStyle(.deco(.ghost)).controlSize(.small)
+        }
+        .padding(Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.destructive, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Doc.unsaved)
     }
 }
 

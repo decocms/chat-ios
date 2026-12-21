@@ -10346,6 +10346,66 @@
           }
         }
       }
+    },
+    "Ao vivo: quem editar agora aparece com o cursor.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live: whoever edits now shows with their cursor."
+          }
+        }
+      }
+    },
+    "Sem conexão: o que você escrever fica guardado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline: what you write is kept."
+          }
+        }
+      }
+    },
+    "Conectando ao editor compartilhado…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the shared editor…"
+          }
+        }
+      }
+    },
+    "Editor do documento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document editor"
+          }
+        }
+      }
+    },
+    "Uma edição não foi confirmada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An edit was not confirmed"
+          }
+        }
+      }
+    },
+    "Usar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
