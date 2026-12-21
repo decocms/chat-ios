@@ -412,6 +412,16 @@ final class HomeModel {
     /// The threads read here ("room/thread" → the last id read), over the page's `read_id` until it catches up.
     private var readUpTo: [String: Int] = [:]
 
+    /// The rooms read here, over /api/me's `read_id` until it catches up (ReadPoints, decocms/chat#1537).
+    @ObservationIgnored private var roomReads = ReadPoints()
+
+    /// Your read point in a room (ReadPoints): where its unread line goes when it opens. `server`: its row's
+    /// `read_id` from /api/me (nil: the account does not know the room yet).
+    func readPoint(room: String, server: Int?) -> Int? { roomReads.point(room: room, server: server) }
+
+    /// You read the room here up to `id` (the room's view as it closes).
+    func read(room: String, upTo id: Int) { roomReads.read(room: room, upTo: id) }
+
     /// A Pra você row's bold (ThreadBold, the one rule of every list of threads, decocms/chat#1535).
     func isBold(_ item: InboxThread, red: Int) -> Bool {
         ThreadBold.bold(red: red, lastID: item.last?.id ?? 0,
