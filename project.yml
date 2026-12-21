@@ -96,6 +96,8 @@ targets:
       - path: App/Core/LocalCache.swift
       # The /api/me read timing's unit test (UITests/MeReadsTests.swift) calls it directly.
       - path: App/Core/MeReads.swift
+      # Decisões' day groups and line, and the empty panes' ask (UITests/DecisionDaysTests.swift) call it directly.
+      - path: App/Core/DecisionDays.swift
     dependencies:
       - target: Deco
 

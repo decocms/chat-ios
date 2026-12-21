@@ -701,7 +701,7 @@ struct Pin: Codable, Equatable, Identifiable {
     let title: String?
 }
 
-struct Decision: Codable, Equatable, Identifiable {
+struct Decision: Codable, Equatable, Identifiable, DecisionRow {
     let id: Int
     let text: String
     let who: String
