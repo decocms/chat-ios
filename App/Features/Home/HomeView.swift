@@ -95,7 +95,8 @@ struct HomeView: View {
                     : model.me?.books.first(where: { $0.id == link.roomID })
                 RoomGate(link: link, api: model.api, auth: auth, known: known,
                          // decocms/chat#1537: the unread line from the one read point (ReadPoints), as the room opens.
-                         readFrom: model.readPoint(room: link.roomID, server: known?.readID),
+                         // A saved /api/me (decocms/chat#1538) gives none: its read point is older than the room's.
+                         readFrom: model.readPoint(room: link.roomID, server: model.meFromCopy ? nil : known?.readID),
                          waits: model.me?.waits ?? [],
                          unreadCounts: model.me?.unreadCounts(in: link.roomID) ?? [:],
                          notificationLevel: model.me?.notificationLevel ?? "mentions") { await model.load() }

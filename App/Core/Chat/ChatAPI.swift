@@ -686,11 +686,11 @@ struct InboxPage: Decodable, Equatable {
 }
 
 /// A thread that is for you (shared/schemas.ts InboxThread).
-struct InboxThread: Decodable, Equatable, Identifiable {
-    struct Agent: Decodable, Equatable { let via: String? }
+struct InboxThread: Codable, Equatable, Identifiable {
+    struct Agent: Codable, Equatable { let via: String? }
 
     /// The newest line: who and what. `kind` "agent" = an agent wrote it.
-    struct Last: Decodable, Equatable {
+    struct Last: Codable, Equatable {
         let id: Int
         let author: String
         var author_name: String? = nil
