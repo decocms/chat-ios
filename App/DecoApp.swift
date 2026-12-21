@@ -8,6 +8,11 @@ struct DecoApp: App {
     @AppStorage(Prefs.theme) private var theme = Prefs.Theme.auto.rawValue
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // ds.fonts: Inter and CommitMono, the web's files.
+        DecoFonts.register()
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -18,6 +23,8 @@ struct DecoApp: App {
                     LoginView(auth: auth)
                 }
             }
+            // ds.typography: text with no font of its own is the web's body (Inter).
+            .font(.inter(.body))
             // call.persist / call.ring: the call lives above every screen.
             .overlay(alignment: .bottom) {
                 if let call = calls.call, calls.inCall, !calls.showStage, calls.ring == nil {

@@ -389,7 +389,7 @@ struct SystemLineRow: View {
                     .onChange(of: open) { _, isOpen in if !isOpen { pinned = false } }
             }
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.vertical, 4)
         .accessibilityElement(children: .contain)
@@ -456,7 +456,7 @@ struct SystemLineRow: View {
                 ForEach(lines) { line in event(line) }
                 let readers = faces.filter { $0.read == true }
                 if !readers.isEmpty {
-                    Divider().padding(.vertical, 4)
+                    Separator().padding(.vertical, 4)
                     let names = ListFormatter.localizedString(byJoining: readers.map { face in
                         face.agent.map { model.agentLabel($0, of: face.email) } ?? model.displayName(face.email)
                     })
@@ -465,7 +465,7 @@ struct SystemLineRow: View {
             }
             .padding(8)
         }
-        .font(.caption).foregroundStyle(Theme.mutedForeground)
+        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
         .frame(width: 340).frame(maxHeight: 320)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier(A11y.Room.systemPopover)

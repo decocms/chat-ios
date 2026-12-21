@@ -87,7 +87,9 @@ struct DocPane: View {
         Group {
             if editing {
                 TextEditor(text: $text)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.inter(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .decoInput(multiline: true)
                     .padding(8)
                     .accessibilityIdentifier(A11y.Doc.editor)
             } else {
@@ -103,7 +105,7 @@ struct DocPane: View {
                                 .accessibilityIdentifier(A11y.Pane.docText)
                         }
                     } else {
-                        ProgressView().padding(.top, 40)
+                        Spinner().padding(.top, 40)
                     }
                 }
             }
@@ -260,7 +262,7 @@ struct DocApp: View {
             if let host {
                 AppFrame(host: host).id(size)
             } else {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(ProgressView())
+                RoundedRectangle(cornerRadius: 10).fill(Theme.muted).frame(height: Self.height(size)).overlay(Spinner())
             }
         }
         .accessibilityElement(children: .contain)
@@ -310,7 +312,7 @@ struct DocVersionsSheet: View {
                         Button { Task { await model.openDocVersion(version) } } label: {
                             VStack(alignment: .leading) {
                                 Text(Date(timeIntervalSince1970: version.ts / 1000), format: .dateTime.day().month().hour().minute())
-                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.caption)
+                                Text(version.by.map(model.displayName).joined(separator: ", ")).font(.inter(.caption))
                                     .foregroundStyle(Theme.mutedForeground)
                             }
                         }
@@ -339,8 +341,7 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                Image(systemName: task.done ? "checkmark.square.fill" : "square").font(.title3)
-                                    .foregroundStyle(task.done ? Theme.success : Theme.mutedForeground)
+                                CheckboxMark(checked: task.done, size: 20)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -352,7 +353,7 @@ struct TasksPane: View {
                                         if let owner = task.owner { Label(model.displayName(owner), systemImage: "person") }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
-                                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -462,8 +463,8 @@ struct PeoplePane: View {
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
-                if let status { Text(status).font(.footnote).foregroundStyle(Theme.success) }
-                if let error { Text(error).font(.footnote).foregroundStyle(Theme.destructive) }
+                if let status { Text(status).font(.inter(.footnote)).foregroundStyle(Theme.success) }
+                if let error { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
             }
             if !model.requests.isEmpty {
                 Section("Pedindo pra entrar — \(model.requests.count)") {
@@ -472,10 +473,10 @@ struct PeoplePane: View {
                             Text(request.name ?? request.email)
                             Spacer()
                             Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
-                                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                                .buttonStyle(.deco).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
                             Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
-                                .buttonStyle(.bordered).controlSize(.small)
+                                .buttonStyle(.deco(.outline)).controlSize(.small)
                         }
                     }
                 }
@@ -505,6 +506,8 @@ struct PeoplePane: View {
                     }
                 }
             }
+            // web PeoplePanel.svelte: the room's channel bots (not in a DM).
+            if !model.book.isDM { BotsSection(model: model, api: api) }
         }
         .confirmationDialog("Remover da sala?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { email in
@@ -612,12 +615,12 @@ struct AgentLine: View {
         HStack(spacing: 8) {
             Text("✻").foregroundStyle(Theme.brandGreenText)
             VStack(alignment: .leading, spacing: 2) {
-                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.caption.weight(.medium))
+                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.caption).weight(.medium))
                 if agent.listening {
-                    Text("ouvindo").font(.caption2).foregroundStyle(Theme.success)
+                    Text("ouvindo").font(.inter(.caption2)).foregroundStyle(Theme.success)
                 } else if let seen = agent.seen_at {
                     Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             Spacer()
@@ -625,7 +628,7 @@ struct AgentLine: View {
                 ProgressView(value: Double(percent), total: 100)
                     .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
                     .frame(width: 50)
-                Text("\(percent)%").font(.caption2).monospacedDigit().foregroundStyle(Theme.mutedForeground)
+                Text("\(percent)%").font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
             }
         }
         .accessibilityElement(children: .combine)
@@ -694,7 +697,7 @@ struct FilesPane: View {
                 HStack {
                     ForEach(Self.tabs, id: \.id) { item in
                         Button { tab = item.id } label: {
-                            Text(item.label).font(.caption.weight(.medium)).padding(.horizontal, 10).frame(height: 28)
+                            Text(item.label).font(.inter(.caption).weight(.medium)).padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(tab == item.id ? Theme.primary : Theme.muted))
                                 .foregroundStyle(tab == item.id ? Theme.primaryForeground : Theme.foreground)
                         }
@@ -715,7 +718,7 @@ struct FilesPane: View {
             if let folder {
                 Button { self.folder = nil } label: { Label("Todas as pastas", systemImage: "chevron.left") }
                     .accessibilityIdentifier(A11y.Files.up)
-                Text(folder).font(.headline)
+                Text(folder).font(.inter(.headline))
             }
             ForEach(folders, id: \.self) { name in
                 Button { folder = name } label: { Label(name, systemImage: "folder") }
@@ -731,7 +734,7 @@ struct FilesPane: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text((file.name as NSString).lastPathComponent).lineLimit(1).foregroundStyle(Theme.foreground)
                             Text("\(model.displayName(file.author)) · \(Int64(file.size), format: .byteCount(style: .file))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
                         Spacer()
                         if item.versions.count > 1 {
@@ -742,7 +745,7 @@ struct FilesPane: View {
                                     }
                                 }
                             }
-                            .font(.caption)
+                            .font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Files.versions(file.name))
                         }
                     }
@@ -818,9 +821,9 @@ struct PinsPane: View {
             if model.pins.isEmpty { Text("Nada fixado.").foregroundStyle(Theme.mutedForeground) }
             // web PinnedItems.svelte: the change in flight, then what one that did not go says.
             if model.pinsPending {
-                Text("Aguardando confirmação…").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Aguardando confirmação…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if let issue = model.pinIssue {
-                Text(issue).font(.caption).foregroundStyle(Theme.destructive)
+                Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id)
@@ -831,12 +834,39 @@ struct PinsPane: View {
             Button { adding = true } label: { Image(systemName: "pin") }
                 .accessibilityLabel("Fixar um link").accessibilityIdentifier(A11y.Files.pinLink)
         }
-        .alert("Fixar um link", isPresented: $adding) {
-            TextField("https://…", text: $url).accessibilityIdentifier(A11y.Files.pinURL)
-            TextField("Nome (opcional)", text: $title)
-            Button("Fixar") { Task { await model.pin(url: url, title: title); url = ""; title = "" } }
-                .accessibilityIdentifier(A11y.Files.pinSave)
-            Button("Cancelar", role: .cancel) {}
+        // web PinnedItems.svelte data-pin-form: "Link pra fixar" and "Nome (opcional)", each its label above the field.
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: Spacing.xl) {
+                    LabeledField("Link pra fixar") {
+                        TextField("Cole um link (site, repo, painel…)", text: $url)
+                            .keyboardType(.URL).textContentType(.URL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinURL)
+                    }
+                    LabeledField("Nome (opcional)") {
+                        TextField("", text: Binding(get: { title }, set: { title = String($0.prefix(80)) }))
+                            .decoInput()
+                            .accessibilityIdentifier(A11y.Files.pinTitle)
+                    }
+                    Spacer()
+                }
+                .padding(Spacing.xl)
+                .navigationTitle("Fixar um link").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { adding = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fixar") {
+                            adding = false
+                            Task { await model.pin(url: url, title: title); url = ""; title = "" }
+                        }
+                        .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier(A11y.Files.pinSave)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }
@@ -905,7 +935,7 @@ struct DecisionsPane: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(decision.text)
                     Text("\(decision.who) · \(Date(timeIntervalSince1970: decision.ts / 1000), format: .dateTime.day().month().year())\(decision.via.map { " · via \($0)" } ?? "")")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
                 .swipeActions { Button("Apagar registro", role: .destructive) { deleting = decision } }
                 .contextMenu { Button("Apagar registro", role: .destructive) { deleting = decision }
@@ -921,15 +951,21 @@ struct DecisionsPane: View {
     }
 }
 
-/// Lembretes (reminders.*): name, whose, next run and errors; on/off, delete,
-/// and Novo lembrete (a `reminders/<name>.md` file).
+/// Lembretes (reminders.*): name, whose, next run and errors; on/off, Editar, Apagar lembrete (confirmed), and Novo
+/// lembrete (a `reminders/<name>.md` file). The form is web RemindersPanel.svelte's: "Nome" and "Texto do lembrete"
+/// labelled above their fields; Editar opens it with the name fixed (web `open({ fixed: true })`), and saving writes
+/// the same file again.
 struct RemindersPane: View {
     let model: RoomModel
     let api: ChatAPI
     @State private var creating = false
+    /// Editing a reminder: its name is fixed (web ReminderDraft.fixed).
+    @State private var fixed = false
     @State private var name = ""
     @State private var text = ""
     @State private var error: String?
+    @State private var saving = false
+    @State private var deleting: Reminder?
 
     var body: some View {
         List {
@@ -939,48 +975,90 @@ struct RemindersPane: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reminder.name ?? reminder.text).lineLimit(2)
                         Text("de \(model.displayName(reminder.owner))\(reminder.every.map { " · \($0)" } ?? "")")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         if let next = reminder.next_at {
                             Text("próximo \(Date(timeIntervalSince1970: next / 1000), format: .relative(presentation: .named))")
-                                .font(.caption).foregroundStyle(Theme.mutedForeground)
+                                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                         }
-                        if let error = reminder.error { Text(error).font(.caption).foregroundStyle(Theme.destructive) }
+                        if let error = reminder.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
                     }
                 }
-                .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteReminder(reminder) } } }
+                .swipeActions {
+                    Button("Apagar lembrete", role: .destructive) { deleting = reminder }
+                    if reminder.name != nil { Button("Editar") { edit(reminder) } }
+                }
+                .contextMenu {
+                    if reminder.name != nil {
+                        Button { edit(reminder) } label: { Label("Editar", systemImage: "pencil") }
+                            .accessibilityIdentifier(A11y.Pane.editReminder)
+                    }
+                    Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", systemImage: "trash") }
+                }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
             }
         }
         .toolbar {
-            Button { creating = true } label: { Image(systemName: "plus") }
+            Button { fixed = false; name = ""; text = ""; error = nil; creating = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("Novo lembrete")
                 .accessibilityIdentifier(A11y.Pane.newReminder)
         }
+        .confirmationDialog("Apagar este lembrete?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { reminder in
+            Button("Apagar lembrete", role: .destructive) { Task { await model.deleteReminder(reminder) } }
+                .accessibilityIdentifier(A11y.Pane.confirmDeleteReminder)
+        } message: { reminder in
+            Text(verbatim: reminder.name.map { "\($0).md" } ?? reminder.text)
+        }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                Form {
-                    TextField("Nome", text: $name).accessibilityIdentifier(A11y.Pane.reminderName)
-                    Section {
-                        TextField("Ex.: todo dia útil às 9h, pergunte o status do app", text: $text, axis: .vertical)
-                            .lineLimit(3 ... 8).accessibilityIdentifier(A11y.Pane.reminderText)
-                    } footer: { Text("Diga quando e o quê; o deco.chat entende o horário.") }
-                    if let error { Text(error).foregroundStyle(Theme.destructive) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
+                        LabeledField("Nome") {
+                            TextField("nome, ex.: relatorio-diario", text: Binding(get: { name }, set: { name = String($0.prefix(60)) }))
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .disabled(fixed)
+                                .decoInput()
+                                .accessibilityIdentifier(A11y.Pane.reminderName)
+                        }
+                        LabeledField("Texto do lembrete") {
+                            TextField("Diga quando e o quê. Ex.: Todo dia às 8h: puxe os números de ontem e poste aqui o que mudou.",
+                                      text: $text, axis: .vertical)
+                                .lineLimit(3 ... 10)
+                                .decoInput(multiline: true)
+                                .accessibilityIdentifier(A11y.Pane.reminderText)
+                        }
+                        if let error { Text(error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
+                    }
+                    .padding(Spacing.xl)
                 }
-                .navigationTitle("Novo lembrete").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(fixed ? "Editar lembrete" : "Novo lembrete").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { creating = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Salvar") {
+                            saving = true
                             Task {
                                 error = await model.saveReminder(name: name, text: text, api: api)
+                                saving = false
                                 if error == nil { creating = false; name = ""; text = "" }
                             }
                         }
+                        .disabled(saving)
                         .accessibilityIdentifier(A11y.Pane.saveReminder)
                     }
                 }
             }
         }
+    }
+
+    /// web RemindersPanel `Editar`: the form with this reminder's name (fixed) and text.
+    private func edit(_ reminder: Reminder) {
+        guard let reminderName = reminder.name else { return }
+        fixed = true
+        name = reminderName
+        text = reminder.text
+        error = nil
+        creating = true
     }
 }
 
@@ -1023,7 +1101,7 @@ struct RoomSearchPane: View {
                 HStack {
                     ForEach(model.members, id: \.self) { email in
                         Button { from = from == email ? nil : email; Task { await search(reset: true) } } label: {
-                            Text(model.displayName(email)).font(.caption.weight(.medium))
+                            Text(model.displayName(email)).font(.inter(.caption).weight(.medium))
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(from == email ? Theme.primary : Theme.muted))
                                 .foregroundStyle(from == email ? Theme.primaryForeground : Theme.foreground)
@@ -1044,7 +1122,7 @@ struct RoomSearchPane: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(hit.snippet).foregroundStyle(Theme.foreground).lineLimit(3)
                         Text("\(model.displayName(hit.author)) · \(hit.topic ?? String(localized: "principal"))")
-                            .font(.caption).foregroundStyle(Theme.mutedForeground)
+                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                 }
                 .accessibilityIdentifier(A11y.Pane.searchHit(hit.id))

@@ -128,9 +128,9 @@ struct ListSortSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(label).foregroundStyle(Theme.foreground)
-                        if isDefault { Text("padrão").font(.caption).foregroundStyle(Theme.subtleForeground) }
+                        if isDefault { Text("padrão").font(.inter(.caption)).foregroundStyle(Theme.subtleForeground) }
                     }
-                    Text(hint).font(.footnote).foregroundStyle(Theme.mutedForeground)
+                    Text(hint).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
                 Spacer(minLength: 0)
                 // The ✓ in the foreground colour, never the accent.
@@ -170,7 +170,7 @@ struct ListSortActiveLine: View {
     private func chip(_ label: LocalizedStringKey, clear: LocalizedStringKey, id: String,
                       reset: @escaping () -> Void) -> some View {
         HStack(spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Theme.mutedForeground)
+            Text(label).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             Button(action: reset) {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.mutedForeground)
@@ -195,10 +195,10 @@ struct ListSortEmpty: View {
     var body: some View {
         VStack(spacing: 8) {
             (show == .them ? Text("Nada esperando resposta agora.") : Text("Nada esperando você agora."))
-                .font(.subheadline).foregroundStyle(Theme.mutedForeground)
+                .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 .accessibilityIdentifier(A11y.ListSort.empty)
             Button("Mostrar todas", action: showAll)
-                .font(.subheadline.weight(.medium))
+                .font(.inter(.subheadline).weight(.medium))
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier(A11y.ListSort.showAll)
         }

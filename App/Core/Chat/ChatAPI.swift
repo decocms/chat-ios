@@ -264,6 +264,28 @@ struct ChatAPI {
     /// The room's channel bots (GET /api/books/:id/bots): a bot's card reads who made it and when.
     func bots(_ bookID: String) async throws -> RoomBots { try await get("/api/books/\(bookID)/bots") }
 
+    /// What installing a bot answers (shared/schemas.ts InstalledBot): the bot, its token and signing secret once, and
+    /// the @handle asked for when a person has it.
+    struct InstalledBot: Decodable, Equatable {
+        let id: String
+        var name: String? = nil
+        let created_at: Double
+        var avatar_url: String? = nil
+        var token: String? = nil
+        var signing_secret: String? = nil
+        var asked: String? = nil
+    }
+
+    /// A new channel bot in this room (web hooks/botsApi.ts `install`: POST /api/books/:id/bots {name, url}).
+    func installBot(_ bookID: String, name: String, url: String) async throws -> InstalledBot {
+        try await send("POST", "/api/books/\(bookID)/bots", json: ["name": name, "url": url])
+    }
+
+    /// Takes a bot out of this room (web botsApi.ts `remove`: DELETE /api/books/:id/bots/:botId).
+    func removeBot(_ bookID: String, bot: String) async throws {
+        let _: Ignored = try await send("DELETE", "/api/books/\(bookID)/bots/\(bot.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? bot)", json: [:])
+    }
+
     /// The star on a room (navigation.favorites): in or out of your Favoritos. Web home/api.ts `favorite`.
     func setFavorite(_ bookID: String, _ favorite: Bool) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/favorite", json: ["favorite": favorite])
@@ -995,6 +1017,23 @@ struct AgentsRoom: Decodable, Equatable {
         var on: Bool? = nil
         var listening: Bool? = nil
         var working: Bool? = nil
+        /// Its machine's runner opens it (false: a session opened by hand).
+        var managed: Bool? = nil
+        /// Why the server turned its switch off (shared/agentStage.ts AgentStageReason), and what its terminal showed.
+        var off_reason: String? = nil
+        var off_detail: String? = nil
+
+        /// agents.off-reason (web AgentRows.svelte agentStatus): "desligou: <why>" and the fix, when the server
+        /// turned it off with a reason.
+        var offReason: (label: String, fix: String, offline: Bool)? {
+            guard on != true, let reason = off_reason else { return nil }
+            let lang = AgentStageText.lang
+            let machine = machine_name ?? (lang == .pt ? "computador" : "computer")
+            guard let why = AgentStageText.of(lang, reason: reason,
+                                              vars: .init(machine: machine, kind: kind ?? "claude", managed: managed ?? true,
+                                                          detail: off_detail)) else { return nil }
+            return (AgentStageText.rowLabel(lang, why.message), why.fix, reason == "offline")
+        }
     }
     var mine: [Reading]? = nil
 }

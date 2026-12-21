@@ -297,7 +297,7 @@ struct MarkdownText: View {
 
     var body: some View {
         if MarkdownBlock.isJumbo(text) {
-            Text(text).font(.system(size: 44)).accessibilityIdentifier("jumbo")
+            Text(text).font(.inter(size: 44)).accessibilityIdentifier("jumbo")
         } else {
             blocks
                 // rich-text.app-links: ask once for each link the room's state can't name (web linkResolver.ts).
@@ -318,7 +318,7 @@ struct MarkdownText: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(marker).foregroundStyle(Theme.mutedForeground)
                         if let task {
-                            Image(systemName: task ? "checkmark.square.fill" : "square").foregroundStyle(task ? Theme.foreground : Theme.mutedForeground)
+                            CheckboxMark(checked: task)
                         }
                         MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
                             .strikethrough(task == true, color: Theme.mutedForeground)
@@ -328,7 +328,7 @@ struct MarkdownText: View {
                 case let .heading(text, level):
                     // Web: h1 20/28, h2 17/24, h3 15/24, weight 500, 12 above and below.
                     MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
-                        .font(.system(size: doc ? [20, 17, 15][level - 1] : 17, weight: .semibold))
+                        .font(.inter(size: doc ? [20, 17, 15][level - 1] : 17, weight: .semibold))
                         .padding(.top, doc ? 6 : 0)
                 case let .quote(text):
                     MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
@@ -344,7 +344,7 @@ struct MarkdownText: View {
                 }
             }
         }
-        .font(doc ? .system(size: 15) : .body)
+        .font(doc ? .inter(size: 15) : .body)
         .lineSpacing(doc ? 6 : 3)  // web: chat 17/24; doc 15 on 24
         .foregroundStyle(Theme.foreground)
         .tint(Theme.link)
@@ -433,7 +433,7 @@ private struct CodeBlock: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(text).font(.system(size: 12, design: .monospaced)).lineSpacing(8)
+            Text(text).font(.inter(size: 12, design: .monospaced)).lineSpacing(8)
                 .padding(12).padding(.trailing, 32)
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
@@ -442,7 +442,7 @@ private struct CodeBlock: View {
                 UIPasteboard.general.string = text
                 copied = true
                 Task { try? await Task.sleep(nanoseconds: 2_000_000_000); copied = false }
-            } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 13)) }
+            } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.inter(size: 13)) }
                 .foregroundStyle(Theme.mutedForeground).padding(8)
                 .accessibilityLabel("Copiar código")
         }
@@ -466,7 +466,7 @@ private struct TableBlock: View {
             }
             .overlay(Rectangle().stroke(Theme.border, lineWidth: 1))
         }
-        .font(.system(size: 14))
+        .font(.inter(size: 14))
         .lineSpacing(2)
     }
 

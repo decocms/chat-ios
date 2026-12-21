@@ -1148,6 +1148,12 @@ final class RoomModel {
             return String(localized: "Dê um nome e um texto ao lembrete.")
         }
         if HomeModel.usesSampleData {
+            if let i = reminders.firstIndex(where: { $0.name == file }) {
+                let r = reminders[i]
+                reminders[i] = Reminder(id: r.id, name: file, text: text, owner: r.owner, enabled: r.enabled, every: r.every,
+                                        cron: r.cron, next_at: r.next_at)
+                return nil
+            }
             reminders.append(Reminder(id: UUID().uuidString, name: file, text: text, owner: me ?? "", enabled: true,
                                       every: nil, cron: nil, next_at: Date().timeIntervalSince1970 * 1000 + 86_400_000))
             return nil

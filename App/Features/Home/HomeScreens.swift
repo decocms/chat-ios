@@ -30,7 +30,7 @@ struct ArchivedView: View {
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if rooms == nil, error == nil { ProgressView() } }
+        .overlay { if rooms == nil, error == nil { Spinner() } }
         .navigationTitle("Salas arquivadas")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -41,16 +41,16 @@ struct ArchivedView: View {
     private func row(_ room: ArchivedRoom) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(room.title).font(.body)
+                Text(room.title).font(.inter(.body))
                 if let at = room.archived_at {
                     Text("Arquivada \(Date(timeIntervalSince1970: at / 1000), format: .relative(presentation: .named))")
-                        .font(.caption).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
             Spacer()
-            Button("Abrir") { open(room.id) }.buttonStyle(.bordered).controlSize(.small)
+            Button("Abrir") { open(room.id) }.buttonStyle(.deco(.outline)).controlSize(.small)
             Button("Restaurar") { Task { await restore(room) } }
-                .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                .buttonStyle(.deco).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.restore(room.id))
         }
         .accessibilityElement(children: .contain)
@@ -99,17 +99,17 @@ struct CompanyRoomsView: View {
                     RoomIcon(book: Book(id: room.id, title: room.title, updatedAt: 0, icon: room.icon), size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.title)
-                        Text("\(room.people) pessoas").font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text("\(room.people) pessoas").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer()
                     Button("Entrar") { Task { await join(room) } }
-                        .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground).controlSize(.small)
+                        .buttonStyle(.deco).controlSize(.small)
                         .accessibilityIdentifier(A11y.Home.join(room.id))
                 }
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if result == nil, error == nil { ProgressView() } }
+        .overlay { if result == nil, error == nil { Spinner() } }
         .navigationTitle(result?.domain.map { "@\($0)" } ?? String(localized: "Salas da empresa"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

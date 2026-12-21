@@ -119,7 +119,7 @@ struct NewMessageSheet: View {
                     Avatar(email: person.email, name: person.name ?? person.email, photoVersion: person.avatar, size: 34)
                     VStack(alignment: .leading) {
                         Text(person.name ?? person.email).foregroundStyle(Theme.foreground)
-                        Text(person.email).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        Text(person.email).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     }
                     Spacer(minLength: 0)
                 }
@@ -129,7 +129,7 @@ struct NewMessageSheet: View {
             .accessibilityIdentifier(A11y.Home.person(person.email))
             Button { toggle(person) } label: {
                 Image(systemName: isPicked ? "checkmark.circle.fill" : "plus.circle")
-                    .font(.system(size: 22))
+                    .font(.inter(size: 22))
                     .foregroundStyle(isPicked ? Theme.primary : Theme.mutedForeground)
                     .frame(width: 44, height: 44)
             }
@@ -149,9 +149,9 @@ struct NewMessageSheet: View {
                         Button { toggle(person) } label: {
                             HStack(spacing: 4) {
                                 Text(person.name ?? person.email).lineLimit(1)
-                                Image(systemName: "xmark").font(.caption2.weight(.bold))
+                                Image(systemName: "xmark").font(.inter(.caption2).weight(.bold))
                             }
-                            .font(.subheadline.weight(.medium))
+                            .font(.inter(.subheadline).weight(.medium))
                             .padding(.horizontal, 10).frame(height: 30)
                             .background(Capsule().fill(Theme.muted))
                             .foregroundStyle(Theme.foreground)
@@ -166,9 +166,9 @@ struct NewMessageSheet: View {
                 HStack {
                     Label(picked.count < Self.groupMin ? String(localized: "Criar grupo")
                           : String(localized: "Criar grupo com \(picked.count) pessoas"), systemImage: "person.3")
-                        .font(.body.weight(.semibold))
+                        .font(.inter(.body).weight(.semibold))
                     Spacer()
-                    if creating { ProgressView() }
+                    if creating { Spinner() }
                 }
             }
             .disabled(picked.count < Self.groupMin || creating)

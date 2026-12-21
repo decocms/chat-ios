@@ -2456,6 +2456,45 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 3), "new reminder missing")
     }
 
+    /// profile.bot-card: Pessoas lists the room's bots (where a bot card's Gerenciar leads); Adicionar bot shows the
+    /// token once.
+    func testBotsInPeople() {
+        let app = openSampleRoom()
+        openPane(app, "people")
+        let bot = app.descendants(matching: .any)["pane.bot.b1"]
+        app.scrollTo(bot)
+        XCTAssertTrue(bot.waitForExistence(timeout: 5), "no Bots section in Pessoas")
+        app.buttons["pane.addBot"].tap()
+        let name = app.textFields["pane.botName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText("ci")
+        let url = app.textFields["pane.botURL"]
+        url.tap(); url.typeText("https://example.com/deco")
+        app.buttons["pane.botSave"].tap()
+        XCTAssertTrue(app.staticTexts["dct_sample"].waitForExistence(timeout: 3), "the token is not shown")
+        app.buttons["pane.botDone"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.bot.b2"].waitForExistence(timeout: 3), "the new bot is not listed")
+    }
+
+    /// reminders.edit: Editar opens the form with the name fixed and the text; Salvar writes it again.
+    func testEditAReminder() {
+        let app = openSampleRoom()
+        openPane(app, "reminders")
+        let row = app.descendants(matching: .any)["pane.reminder.r1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.press(forDuration: 1)
+        app.buttons["pane.editReminder"].tap()
+        let name = app.textFields["pane.reminderName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        XCTAssertEqual(name.value as? String, "daily")
+        XCTAssertFalse(name.isEnabled, "an edited reminder's name is not fixed")
+        let text = app.textViews["pane.reminderText"].exists ? app.textViews["pane.reminderText"] : app.textFields["pane.reminderText"]
+        text.tap(); text.typeText(" e o build")
+        app.buttons["pane.saveReminder"].tap()
+        XCTAssertTrue(app.staticTexts["daily"].waitForExistence(timeout: 3))
+        XCTAssertFalse(name.exists, "the form did not close")
+    }
+
     // MARK: Epic 6 — files, pins, apps
 
     private func openPane(_ app: XCUIApplication, _ pane: String) {
@@ -2491,10 +2530,11 @@ final class DecoUITests: XCTestCase {
         let app = openSampleRoom()
         openPane(app, "pins")
         app.buttons["files.pinLink"].tap()
-        let url = app.alerts.textFields.firstMatch
+        let url = app.textFields["files.pinURL"]
         XCTAssertTrue(url.waitForExistence(timeout: 3))
+        url.tap()
         url.typeText("https://decocms.com")
-        app.alerts.buttons["Fixar"].firstMatch.tap()
+        app.buttons["files.pinSave"].tap()
         XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'decocms.com'")).firstMatch.waitForExistence(timeout: 3),
                       "pinned link missing")
     }

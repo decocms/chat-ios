@@ -18,7 +18,7 @@ struct ProfileView: View {
             VStack(spacing: 16) {
                 card
                 if let error {
-                    Text(error).font(.footnote).foregroundStyle(Theme.mutedForeground)
+                    Text(error).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                 }
                 if let days = profile?.days, !days.isEmpty { usage(days) }
                 if let profile, profile.`self` || profile.limits != nil { limits(profile) }
@@ -37,8 +37,8 @@ struct ProfileView: View {
                 HStack(spacing: 12) {
                     OfficialChatFace(size: 52)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(OfficialChat.name).font(.title3.weight(.bold))
-                        Text("Perfil oficial do deco.chat").font(.subheadline).opacity(0.7)
+                        Text(OfficialChat.name).font(.inter(.title3).weight(.bold))
+                        Text("Perfil oficial do deco.chat").font(.inter(.subheadline)).opacity(0.7)
                     }
                     Spacer()
                 }
@@ -46,11 +46,11 @@ struct ProfileView: View {
                 HStack(spacing: 12) {
                     Avatar(email: who, name: profile?.name ?? name ?? who, photoVersion: photoVersion, size: 52)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(profile?.name ?? name ?? who).font(.title3.weight(.bold))
-                        if let handle = profile?.handle { Text("@\(handle)").font(.subheadline).opacity(0.7) }
+                        Text(profile?.name ?? name ?? who).font(.inter(.title3).weight(.bold))
+                        if let handle = profile?.handle { Text("@\(handle)").font(.inter(.subheadline)).opacity(0.7) }
                     }
                     Spacer()
-                    Text("✻").font(.title).foregroundStyle(Theme.brandLime)
+                    Text("✻").font(.inter(.title)).foregroundStyle(Theme.brandLime)
                 }
             }
             if let profile {
@@ -61,9 +61,9 @@ struct ProfileView: View {
                     stat("\(profile.totals.limits)", "limites")
                 }
                 Text("No deco.chat desde \(Date(timeIntervalSince1970: profile.since / 1000), format: .dateTime.month(.wide).year())")
-                    .font(.caption).opacity(0.7)
+                    .font(.inter(.caption)).opacity(0.7)
             } else if error == nil, who != OfficialChat.author {
-                ProgressView().tint(.white).frame(maxWidth: .infinity)
+                Spinner().foregroundStyle(.white).frame(maxWidth: .infinity)
             }
         }
         .foregroundStyle(.white)
@@ -83,9 +83,9 @@ struct ProfileView: View {
     private func usage(_ days: [Profile.Day]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Últimos 30 dias").font(.subheadline.weight(.semibold))
+                Text("Últimos 30 dias").font(.inter(.subheadline).weight(.semibold))
                 Spacer()
-                Text("\(Self.compact(days.reduce(0) { $0 + $1.tokens })) tokens").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("\(Self.compact(days.reduce(0) { $0 + $1.tokens })) tokens").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             Chart(days, id: \.day) { day in
                 BarMark(x: .value("Dia", day.day), y: .value("Tokens", day.tokens))
@@ -98,11 +98,9 @@ struct ProfileView: View {
             HStack {
                 Text(String(days.first?.day.dropFirst(5) ?? "")); Spacer(); Text(String(days.last?.day.dropFirst(5) ?? ""))
             }
-            .font(.caption2).foregroundStyle(Theme.mutedForeground)
+            .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .decoCard(.tile)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Account.usage)
     }
@@ -110,37 +108,35 @@ struct ProfileView: View {
     /// The plan's limits now and the latest times they hit 100%.
     private func limits(_ profile: Profile) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Limites agora").font(.subheadline.weight(.semibold))
+            Text("Limites agora").font(.inter(.subheadline).weight(.semibold))
             let rows = ["five_hour", "seven_day"].compactMap { kind in profile.limits?[kind].map { (kind, $0) } }
             if rows.isEmpty {
-                Text("Nenhum Claude informou limites ainda.").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Nenhum Claude informou limites ainda.").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             ForEach(rows, id: \.0) { kind, limit in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(Self.limitName(kind)).font(.caption)
+                        Text(Self.limitName(kind)).font(.inter(.caption))
                         Spacer()
-                        Text(verbatim: "\(Int(limit.p))%").font(.caption.weight(.medium)).monospacedDigit()
+                        Text(verbatim: "\(Int(limit.p))%").font(.inter(.caption).weight(.medium)).monospacedDigit()
                     }
                     ProgressView(value: min(max(limit.p / 100, 0), 1))
                         .tint(limit.p >= 80 ? Theme.warning : Theme.foreground)
                     Text("Renova \(Date(timeIntervalSince1970: limit.r), format: .dateTime.weekday().hour().minute())")
-                        .font(.caption2).foregroundStyle(Theme.mutedForeground)
+                        .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
                 }
             }
-            Text("Quando bateram 100%").font(.caption.weight(.semibold)).padding(.top, 4)
+            Text("Quando bateram 100%").font(.inter(.caption).weight(.semibold)).padding(.top, 4)
             if (profile.hits ?? []).isEmpty {
-                Text("Nunca.").font(.caption).foregroundStyle(Theme.mutedForeground)
+                Text("Nunca.").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
             ForEach(Array((profile.hits ?? []).prefix(5).enumerated()), id: \.offset) { _, hit in
                 Text("⚡ \(Self.limitName(hit.kind)) · \(Date(timeIntervalSince1970: hit.at / 1000), format: .dateTime.day().month().hour().minute())")
-                    .font(.caption).foregroundStyle(Theme.mutedForeground)
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+        .decoCard(.tile)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Account.limits)
     }
@@ -151,8 +147,8 @@ struct ProfileView: View {
 
     private func stat(_ value: String, _ label: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.headline).monospacedDigit()
-            Text(label).font(.caption2).opacity(0.7)
+            Text(value).font(.inter(.headline)).monospacedDigit()
+            Text(label).font(.inter(.caption2)).opacity(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -196,9 +192,9 @@ struct MentionProfile: View {
                 AgentCard(api: api, target: AgentCardTarget(owner: agent.owner, name: agent.name, kind: agent.kind, full: agent.full),
                           large: true, onOwner: { owner = $0 })
             } else if failed {
-                ContentUnavailableView("Perfil indisponível", systemImage: "person.crop.circle.badge.questionmark")
+                EmptyState(title: Text("Perfil indisponível"), icon: "person.crop.circle.badge.questionmark")
             } else {
-                ProgressView().task {
+                Spinner().task {
                     if HomeModel.usesSampleData { agent = AgentInfo(id: id, name: "claude", owner: "gui", full: "gui-claude"); return }
                     do { agent = try await api.agent(id) } catch { failed = true }
                 }

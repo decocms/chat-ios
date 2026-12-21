@@ -25,10 +25,33 @@ enum Theme {
     /// Your own name in a message, a poll's bars.
     static let special = dynamic(0x6F5FE0, 0x816BD8)
     static let brandLime = Color(hex: 0xD0EC1A)
+    /// Web --vb-brand-soft (light) / --vb-brand (dark): the lime badge's dot.
+    static let brandSoft = dynamic(0x8CAA25, 0xD0EC1A)
     static let brandGreen = Color(hex: 0x07401A)
     /// The brand green as text: dark on light, lime on dark.
     static let brandGreenText = dynamic(0x07401A, 0xD0EC1A)
     static let highlight = dynamic(0xE6EDFC, 0x263866)
+    /// Web --vb-popover: menus, popovers.
+    static let popover = dynamic(0xFFFFFD, 0x1B1B1B)
+    /// Web --vb-accent (= --vb-secondary): a chosen segment, a pressed row, a chosen chip.
+    static let accent = dynamic(0xF5F4F2, 0x242424)
+    static let secondary = accent
+    /// Web --vb-sidebar: the rail and the threads sidebar.
+    static let sidebar = dynamic(0xFAF9F7, 0x0C0C0C)
+    /// Web --vb-ring: the focus ring.
+    static let ring = dynamic(0x0A0A09, 0xC4C4C4)
+    /// Web --vb-primary-hover: a pressed primary button.
+    static let primaryHover = dynamic(0x2A2A28, 0xABABAB)
+    /// Web --vb-hairline: a 1 px line over any surface.
+    static let hairline = dynamicAlpha(0x000000, 0.06, 0xFFFFFF, 0.10)
+    /// Web --vb-scrim: under a sheet or a dialog.
+    static let scrim = dynamicAlpha(0x000000, 0.18, 0x000000, 0.40)
+    /// Web --vb-glass / --vb-glass-raised / --vb-glass-rim: a floating bar over content.
+    static let glass = dynamicAlpha(0xFFFFFF, 0.86, 0x1C1C1C, 0.72)
+    static let glassRaised = dynamicAlpha(0xFFFFFF, 0.70, 0x2A2A2A, 0.60)
+    static let glassRim = dynamicAlpha(0xFFFFFF, 0.90, 0xFFFFFF, 0.08)
+    /// Web --vb-success as a fill (a dot, a badge's tone): the dark theme's own green.
+    static let successFill = dynamic(0x009A41, 0x006A1E)
     /// An agent's tile and name colours by its model (web --vb-agent-*).
     static func agentTile(_ via: String?) -> Color {
         switch AgentKind(via) {
@@ -86,6 +109,11 @@ enum Theme {
 
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)
+
+    private static func dynamicAlpha(_ light: UInt32, _ lightAlpha: CGFloat, _ dark: UInt32, _ darkAlpha: CGFloat) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark).withAlphaComponent(darkAlpha)
+            : UIColor(hex: light).withAlphaComponent(lightAlpha) })
+    }
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })

@@ -32,7 +32,7 @@ struct AppsPane: View {
             if let open {
                 Section {
                     AppFrame(host: AppHost(source: open, model: model, api: api), allowsSharing: true).id(open.id)
-                    Button("Fechar app") { self.open = nil }.font(.caption)
+                    Button("Fechar app") { self.open = nil }.font(.inter(.caption))
                 }
             }
             Section("Esta sala") {
@@ -58,7 +58,7 @@ struct AppsPane: View {
                         Button("Entrar em \(connection.host)") { Task { await signIn(connection) } }
                             .accessibilityIdentifier(A11y.Apps.signin(connection.id))
                     } else {
-                        Text("Você entrou em \(connection.host) com a sua conta.").font(.caption)
+                        Text("Você entrou em \(connection.host) com a sua conta.").font(.inter(.caption))
                             .foregroundStyle(Theme.mutedForeground)
                     }
                     ForEach(connection.apps) { app in
@@ -66,7 +66,7 @@ struct AppsPane: View {
                             VStack(alignment: .leading) {
                                 Label(app.title ?? app.tool, systemImage: "app.connected.to.app.below.fill")
                                 if let description = app.description {
-                                    Text(description).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                                    Text(description).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
                                 }
                             }
                         }
@@ -75,11 +75,12 @@ struct AppsPane: View {
                     DisclosureGroup("\(connection.tools.count) tools") {
                         ForEach(connection.tools) { tool in
                             VStack(alignment: .leading) {
-                                Text(tool.name).font(.caption.monospaced())
-                                if let d = tool.description { Text(d).font(.caption2).foregroundStyle(Theme.mutedForeground) }
+                                Text(tool.name).font(.inter(.caption, design: .monospaced))
+                                if let d = tool.description { Text(d).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
                             }
                         }
                     }
+                    .disclosureGroupStyle(.deco)
                     if connection.mine {
                         Button("Remover conexão", role: .destructive) { removing = connection }
                             .accessibilityIdentifier(A11y.Apps.remove(connection.id))
@@ -208,11 +209,13 @@ struct ConnectSheet: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .accessibilityIdentifier(A11y.Apps.url)
                 TextField("Nome (opcional)", text: $title)
-                Picker("Quem pode usar", selection: $scope) {
-                    Text("Só minha: só eu e meus agents").tag("me")
-                    Text("Da sala: todo mundo vê; cada um entra com a própria conta").tag("room")
+                Section("Quem pode usar") {
+                    RadioGroup(selection: $scope, options: [
+                        ("me", Text("Só minha: só eu e meus agents")),
+                        ("room", Text("Da sala: todo mundo vê; cada um entra com a própria conta")),
+                    ])
+                    .padding(.vertical, Spacing.xs)
                 }
-                .pickerStyle(.inline)
                 if let error { Text(error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Conectar app").navigationBarTitleDisplayMode(.inline)

@@ -20,3 +20,28 @@ struct Skeleton: View {
             }
     }
 }
+
+/// ds.skeleton for a list loading (web SidebarMenuSkeleton / EntityGridSkeleton): rows in a row's shape, a face and
+/// two lines of varied widths, instead of a spinner.
+struct ListSkeleton: View {
+    var rows = 8
+    var face: CGFloat = 44
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(0..<rows, id: \.self) { i in
+                HStack(spacing: Spacing.lg) {
+                    Skeleton(width: face, height: face)
+                    VStack(alignment: .leading, spacing: Spacing.md) {
+                        Skeleton(width: CGFloat([120, 160, 96, 140][i % 4]), height: 12)
+                        Skeleton(width: CGFloat([220, 180, 240, 200][i % 4]), height: 10)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.xl).padding(.top, Spacing.lg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Carregando…"))
+    }
+}

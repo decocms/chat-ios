@@ -27,14 +27,13 @@ struct EmojiPicker: View {
         NavigationStack {
             TextField("Buscar emoji…", text: $query)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .padding(.horizontal, 14).frame(height: 40)
-                .background(Capsule().fill(Theme.muted))
+                .decoInput()
                 .padding(.horizontal, 12)
                 .accessibilityIdentifier("emoji.search")
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
                     ForEach(shown, id: \.self) { emoji in
-                        Button(emoji) { pick(emoji); dismiss() }.font(.system(size: 30))
+                        Button(emoji) { pick(emoji); dismiss() }.font(.inter(size: 30))
                             .accessibilityIdentifier("emoji.\(emoji)")
                     }
                 }

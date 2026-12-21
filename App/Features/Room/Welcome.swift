@@ -29,14 +29,14 @@ struct WelcomeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Image(systemName: ["hand.wave", "person.crop.circle.badge.plus", "square.stack.3d.up", "terminal"][step])
-                .font(.system(size: 34, weight: .medium))
+                .font(.inter(size: 34, weight: .medium))
                 .foregroundStyle(Theme.brandGreenText)
                 .frame(height: 44)
-            Text(title).font(.title2.weight(.bold))
-            Text(text).font(.body).foregroundStyle(Theme.mutedForeground)
+            Text(title).font(.inter(.title2).weight(.bold))
+            Text(text).font(.inter(.body)).foregroundStyle(Theme.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)
             if step == 3 {
-                Text(prompt).font(.footnote.monospaced())
+                Text(prompt).font(.inter(.footnote, design: .monospaced))
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
                     .textSelection(.enabled)
@@ -58,7 +58,7 @@ struct WelcomeSheet: View {
                 .accessibilityLabel("\(step + 1) de 4")
                 Spacer()
                 Button(step == 3 ? "Entrar na sala" : "Próximo") { if step == 3 { close() } else { withAnimation { step += 1 } } }
-                    .buttonStyle(.borderedProminent).tint(Theme.primary).foregroundStyle(Theme.primaryForeground)
+                    .buttonStyle(.deco)
                     .accessibilityIdentifier(A11y.Room.welcomeNext)
             }
         }

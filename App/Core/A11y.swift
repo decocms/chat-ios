@@ -310,6 +310,7 @@ enum A11y {
         static func pick(_ machine: String, _ kind: String) -> String { "agents.pick.\(machine).\(kind)" }
         static func rename(_ key: String) -> String { "agents.rename.\(key)" }
         static func remove(_ key: String) -> String { "agents.remove.\(key)" }
+        static func offReason(_ key: String) -> String { "agents.offReason.\(key)" }
         static let renameField = "agents.renameField"
         static let renameSave = "agents.renameSave"
         static let removeConfirm = "agents.removeConfirm"
@@ -382,6 +383,7 @@ enum A11y {
         static let pinLink = "files.pinLink"
         static let pinURL = "files.pinURL"
         static let pinSave = "files.pinSave"
+        static let pinTitle = "files.pinTitle"
         static let text = "files.text"
         static let sourceToggle = "files.sourceToggle"
         static let close = "files.close"
@@ -446,9 +448,19 @@ enum A11y {
         static let deleteDecision = "pane.deleteDecision"
         static let confirmDeleteDecision = "pane.confirmDeleteDecision"
         static let newReminder = "pane.newReminder"
+        static let addBot = "pane.addBot"
+        static let confirmRemoveBot = "pane.confirmRemoveBot"
+        static let botName = "pane.botName"
+        static let botURL = "pane.botURL"
+        static let botSave = "pane.botSave"
+        static let botDone = "pane.botDone"
+        static func bot(_ id: String) -> String { "pane.bot.\(id)" }
+        static func removeBot(_ id: String) -> String { "pane.removeBot.\(id)" }
         static let reminderName = "pane.reminderName"
         static let reminderText = "pane.reminderText"
         static let saveReminder = "pane.saveReminder"
+        static let editReminder = "pane.editReminder"
+        static let confirmDeleteReminder = "pane.confirmDeleteReminder"
         static func open(_ pane: String) -> String { "pane.open.\(pane)" }
         static func view(_ pane: String) -> String { "pane.view.\(pane)" }
         static func person(_ email: String) -> String { "pane.person.\(email)" }

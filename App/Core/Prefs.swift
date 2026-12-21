@@ -83,12 +83,12 @@ struct LockView: View {
         VStack(spacing: 18) {
             Image("Mark").resizable().scaledToFit().frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
-            Text("deco.chat está travado").font(.headline)
+            Text("deco.chat está travado").font(.inter(.headline))
             Button {
                 Task { await lock.unlock() }
             } label: {
                 Label("Desbloquear", systemImage: "faceid")
-                    .font(.body.weight(.semibold))
+                    .font(.inter(.body).weight(.semibold))
                     .padding(.horizontal, 24).frame(height: 48)
                     .background(Capsule().fill(Theme.primary))
                     .foregroundStyle(Theme.primaryForeground)

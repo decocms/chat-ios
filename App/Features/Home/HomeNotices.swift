@@ -96,13 +96,13 @@ struct HomeNotices: View {
         HStack(spacing: 10) {
             face()
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(verbatim: line).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                Text(verbatim: title).font(.inter(.subheadline).weight(.semibold)).lineLimit(1)
+                Text(verbatim: line).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
             Spacer(minLength: 4)
             if let decline {
                 Button(action: decline) {
-                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "xmark").font(.inter(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.mutedForeground)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -111,7 +111,7 @@ struct HomeNotices: View {
                 .accessibilityIdentifier(declineID)
             }
             Button(action: act) {
-                Text(action).font(.subheadline.weight(.semibold))
+                Text(action).font(.inter(.subheadline).weight(.semibold))
                     .padding(.horizontal, 14).frame(height: 32)
                     .background(Capsule().fill(Theme.primary)).foregroundStyle(Theme.primaryForeground)
                     .padding(.vertical, 6).contentShape(Rectangle())
@@ -128,9 +128,9 @@ struct HomeNotices: View {
     private func more(_ label: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                label.font(.subheadline.weight(.medium))
+                label.font(.inter(.subheadline).weight(.medium))
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                Image(systemName: "chevron.right").font(.inter(.caption).weight(.semibold))
             }
             .foregroundStyle(Theme.mutedForeground)
             .padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
