@@ -22,6 +22,7 @@ struct HomeView: View {
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
     @State private var recent: [RecentPlaces.Place] = []
+    @State private var deleting: Book?
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -163,6 +164,20 @@ struct HomeView: View {
                 .accessibilityIdentifier(A11y.Home.confirmLeave)
         } message: { book in
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
+        }
+        // "Apagar sala" (web AppNavigationDialogs, home/copy.ts deleteTitle / deleteHelp / deleteAction).
+        .confirmationDialog(Text("Apagar “\(deleting?.title ?? "")” pra todos?"),
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { book in
+            Button("Apagar sala", role: .destructive) { Task { await model.delete(book) } }
+                .accessibilityIdentifier(A11y.Home.confirmDelete)
+        } message: { _ in
+            Text("Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.")
+        }
+        .alert("Não deu pra apagar a sala", isPresented: Binding(get: { model.deleteError != nil }, set: { if !$0 { model.deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.deleteError ?? "").accessibilityIdentifier(A11y.Home.deleteError)
         }
         .task {
             // A device that left the app on Pra você comes back to it, with its list.
@@ -797,6 +812,10 @@ struct HomeView: View {
         if !book.isDM, !book.isChatChannel {
             Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", image: "Icon-log-out-01") }
                 .accessibilityIdentifier(A11y.Home.leave)
+        }
+        if book.deletable(by: model.me?.email) {
+            Button(role: .destructive) { deleting = book } label: { Label("Apagar sala", image: "Icon-trash-01") }
+                .accessibilityIdentifier(A11y.Home.delete)
         }
     }
 }
