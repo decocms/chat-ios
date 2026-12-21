@@ -583,7 +583,13 @@ enum A11y {
         /// dms.group: the group's faces in the bar.
         static let groupFace = "room.groupFace"
         static func quote(_ label: String) -> String { "room.quote.chip.\(label)" }
+        /// composer.drafts (web OrphanDrafts.svelte): the strip of drafts whose thread is gone, a draft's review and
+        /// its buttons.
+        static let orphans = "room.orphans"
         static func orphan(_ thread: String) -> String { "room.orphan.\(thread)" }
+        static let orphanText = "room.orphanText"
+        static let orphanCopy = "room.orphanCopy"
+        static let orphanDiscard = "room.orphanDiscard"
         static func audioPlay(_ id: String) -> String { "room.audio.\(id)" }
         static func videoPlay(_ id: String) -> String { "room.video.\(id)" }
         static let artifactOpen = "room.artifact.open"

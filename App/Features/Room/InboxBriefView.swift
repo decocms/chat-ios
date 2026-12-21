@@ -513,7 +513,7 @@ private struct FlowButtons<Content: View>: View {
 }
 
 /// Lays its children out left to right, wrapping to a new line when the width runs out.
-private struct WrapLayout: Layout {
+struct WrapLayout: Layout {
     var spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

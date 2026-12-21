@@ -97,31 +97,6 @@ struct ThreadsPanel: View {
                             }
                         }
                     }
-
-                    // composer.drafts: what you wrote in threads that are gone.
-                    if !model.orphanDrafts.isEmpty {
-                        Section("Rascunhos de conversas removidas") {
-                            ForEach(model.orphanDrafts, id: \.thread) { orphan in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(orphan.text).font(.inter(.subheadline)).lineLimit(3)
-                                    HStack(spacing: 16) {
-                                        Button("Revisar rascunho") {
-                                            let current = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                                            model.draft = current.isEmpty ? orphan.text : current + "\n\n" + orphan.text
-                                            model.discardDraft(orphan.thread)
-                                            open(model.thread, nil)
-                                        }
-                                        Button("Copiar") { UIPasteboard.general.string = orphan.text }
-                                        Button("Descartar", role: .destructive) { model.discardDraft(orphan.thread) }
-                                    }
-                                    .font(.inter(.caption).weight(.semibold)).buttonStyle(.borderless)
-                                }
-                                .listRowBackground(Theme.background)
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier(A11y.Room.orphan(orphan.thread))
-                            }
-                        }
-                    }
                 }
                 .listStyle(.plain)
                 // inbox.send-to-top: a thread with a new message slides to its place (web room-sidebar/InboxList.svelte,
