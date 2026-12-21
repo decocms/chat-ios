@@ -113,6 +113,27 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(epic)/done", json: [:])
     }
 
+    /// Several waits at once (POST /api/waits/resolve-many), as the summary's "Concluir" clears a row's waits.
+    func resolveWaits(_ items: [(book: String, ref: String, thread: String?)]) async throws {
+        let list: [[String: Any]] = items.map { item in
+            var o: [String: Any] = ["book_id": item.book, "ref": item.ref]
+            if let thread = item.thread { o["thread"] = thread }
+            return o
+        }
+        let _: Ignored = try await send("POST", "/api/waits/resolve-many", json: ["items": list])
+    }
+
+    /// "Adiar" in chat's summary of the smart Inbox: the row is hidden until `until` (ms) (POST /api/smart-inbox/snooze).
+    func snoozeBrief(_ bookID: String, thread: String, until: Double) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: ["book_id": bookID, "thread": thread, "until": Int64(until)])
+    }
+
+    /// "Não fechar" on a "parece concluída" row of the summary (decocms/chat#1379): the thread is not offered as done
+    /// again until it has a newer line (POST /api/smart-inbox/keep).
+    func keepBrief(_ bookID: String, thread: String) async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
+    }
+
     /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
     /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
     /// 75 s, but the room reads nothing for you.

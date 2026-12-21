@@ -494,6 +494,40 @@ enum A11y {
         static func lineAnswer(_ id: Int) -> String { "call.line.answer.\(id)" }
     }
 
+    /// chat's summary of the day in the smart Inbox (InboxBriefView; web SmartBrief `data-brief-*`).
+    enum Brief {
+        static func root(_ id: Int) -> String { "brief.\(id)" }
+        static let headline = "brief.headline"
+        static func need(_ key: String) -> String { "brief.need.\(key)" }
+        static let needsMore = "brief.needs.more"
+        static let doneList = "brief.done.list"
+        static let conclude = "brief.conclude"
+        static func done(_ key: String) -> String { "brief.done.\(key)" }
+        static func doneConclude(_ key: String) -> String { "brief.done.conclude.\(key)" }
+        static func doneKeep(_ key: String) -> String { "brief.done.keep.\(key)" }
+        static func doneReceipt(_ key: String) -> String { "brief.done.receipt.\(key)" }
+        static func stuck(_ key: String) -> String { "brief.stuck.\(key)" }
+        static func remind(_ key: String) -> String { "brief.remind.\(key)" }
+        static let remindCancel = "brief.remind.cancel"
+        static let remindSend = "brief.remind.send"
+        static let triage = "brief.triage"
+        static func card(_ key: String) -> String { "brief.card.\(key)" }
+        static let progress = "brief.progress"
+        static let receipts = "brief.receipts"
+        static let actConclude = "brief.act.conclude"
+        static let actSnooze = "brief.act.snooze"
+        static let actReply = "brief.act.reply"
+        static let actKeep = "brief.act.keep"
+        static let actOpen = "brief.act.open"
+        static let actNext = "brief.act.next"
+        static let actStop = "brief.act.stop"
+        static let end = "brief.end"
+        static let back = "brief.back"
+        static let undo = "brief.undo"
+        static let undoButton = "brief.undo.button"
+        static let error = "brief.error"
+    }
+
     /// Inside one room.
     enum Room {
         /// chat.unread-divider: "N mensagens não lidas" over the first unread message (web UnreadDivider.svelte).
