@@ -381,6 +381,12 @@ enum A11y {
 
     enum Doc {
         static let editor = "doc.editor"
+        static let liveEditor = "doc.liveEditor"
+        static let liveStatus = "doc.liveStatus"
+        static let unsaved = "doc.unsaved"
+        static let unsavedUse = "doc.unsaved.use"
+        static let unsavedCopy = "doc.unsaved.copy"
+        static let unsavedDiscard = "doc.unsaved.discard"
         static let done = "doc.done"
         static let edit = "doc.edit"
         static let versions = "doc.versions"
