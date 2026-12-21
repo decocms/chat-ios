@@ -5,14 +5,39 @@ import SwiftUI
 /// everyone's, and the line that connects your agent. Once per account on this
 /// device (web `vb.welcomed.<account>`; Android RoomStart.kt).
 enum Welcome {
-    static func shows(book: Book, me: String?) -> Bool {
-        guard let me, let owner = book.owner, !owner.isEmpty, !book.isConversation,
+    /// `beenHere`: you already wrote in this room, so it is not your first (no tour over a room you know;
+    /// decocms/chat-desktop#376 `been_here`).
+    static func shows(book: Book, me: String?, beenHere: Bool = false) -> Bool {
+        guard let me, let owner = book.owner, !owner.isEmpty, !book.isConversation, !beenHere,
               owner.caseInsensitiveCompare(me) != .orderedSame else { return false }
-        return !UserDefaults.standard.bool(forKey: "welcomed.\(me)")
+        return !welcomed(me)
     }
 
     static func done(_ me: String?) {
         if let me { UserDefaults.standard.set(true, forKey: "welcomed.\(me)") }
+    }
+
+    private static func welcomed(_ me: String) -> Bool {
+        UserDefaults.standard.bool(forKey: "welcomed.\(me)") || UserDefaults.standard.bool(forKey: "welcomed.\(me.lowercased())")
+    }
+
+    static let carriedKey = "welcomed.carried"
+
+    /// At launch, once (decocms/chat-desktop#376 `seen_on_start`): an account this app knew before this check existed
+    /// (the account's copy on the device, AccountCopy, or the copy before it, me.json) has seen rooms already and counts
+    /// as welcomed, as on the web, where the mark was set on the first room you ever opened. Without it, everyone who
+    /// updated would get the welcome in rooms they have been in for months. A fresh install still gets it in the first
+    /// room of someone else's. Runs before the home writes a copy of its own.
+    static func carryOnStart(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: carriedKey) else { return }
+        defaults.set(true, forKey: carriedKey)
+        struct Saved: Decodable { var account: String?; var email: String? }
+        for file in ["account.json", "me.json"] {
+            guard let data = LocalCache.read(file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
+                  let account = (saved.account ?? saved.email)?.lowercased(), !account.isEmpty else { continue }
+            defaults.set(true, forKey: "welcomed.\(account)")
+            return
+        }
     }
 }
 

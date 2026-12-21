@@ -1477,6 +1477,9 @@ final class RoomModel {
 
     func isMine(_ message: Message) -> Bool { message.author == me && !message.isAgent }
 
+    /// You wrote in this room (a line of yours, not your agent's, among the ones loaded).
+    var wroteHere: Bool { byID.values.contains { isMine($0) } }
+
     /// Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
     /// or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
     func canDelete(_ message: Message) -> Bool {
