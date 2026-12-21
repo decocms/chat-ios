@@ -476,6 +476,7 @@ enum A11y {
         static let receiveOnly = "room.receiveOnly"
         static let waitPill = "room.waitPill"
         static let messageFold = "room.messageFold"
+        static func tweet(_ id: String) -> String { "room.tweet.\(id)" }
         static let waitClose = "room.waitClose"
         static let waitUndo = "room.waitUndo"
         static func waitCard(_ ref: String) -> String { "room.waitCard.\(ref)" }

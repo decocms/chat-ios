@@ -8566,6 +8566,16 @@
           }
         }
       }
+    },
+    "Abrir no X": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on X"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

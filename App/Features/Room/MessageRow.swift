@@ -341,6 +341,10 @@ struct MessageRow: View {
                         FileChip(file: file, room: model.book.id) { onFile(file) }
                     }
                 }
+                // rich-text.tweet-cards: a card for each post on X the text links to (at most 2), not while editing.
+                if !message.text.isEmpty, model.editing?.id != message.id {
+                    ForEach(Tweets.ids(message.text), id: \.self) { TweetCard(id: $0, api: api) }
+                }
                 if message.edited {
                     Text("(editada)").font(.caption2).foregroundStyle(Theme.mutedForeground)
                 }
