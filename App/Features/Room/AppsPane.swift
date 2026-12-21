@@ -41,7 +41,7 @@ struct AppsPane: View {
                 ForEach(roomApps, id: \.file.id) { app in
                     HStack {
                         Button { open = .room(name: app.name, fileID: app.file.id) } label: {
-                            Label(app.name, systemImage: "square.grid.2x2")
+                            Label(app.name, image: "Icon-grid-01")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                         }

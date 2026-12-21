@@ -391,7 +391,7 @@ struct MessageRow: View {
                 Button {
                     Task { await model.markBroadcastDone(epic.id) }
                 } label: {
-                    Label(Broadcast.doneLabel(broadcast.mode), systemImage: "checkmark").font(.inter(.subheadline).weight(.medium))
+                    Label(Broadcast.doneLabel(broadcast.mode), image: "Icon-check").font(.inter(.subheadline).weight(.medium))
                 }
                 .buttonStyle(.deco)
                 .controlSize(.small)
@@ -407,18 +407,18 @@ struct MessageRow: View {
         .contextMenu {
             Button {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
-            } label: { Label("Copiar link da thread", systemImage: "link") }
+            } label: { Label("Copiar link da thread", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.threadCardCopyLink(epic.id))
             if model.canDismiss(epic) {
                 Button { Task { await model.dismissThread(epic.id) } } label: {
-                    Label("Não tenho interesse", systemImage: "bell.slash")
+                    Label("Não tenho interesse", image: "Icon-bell-off-01")
                 }
                 .accessibilityIdentifier(A11y.Room.threadCardDismiss(epic.id))
             }
             if model.canKill(epic) {
                 Divider()
                 Button(role: .destructive) { Task { await model.killThread(epic.id, via: "card") } } label: {
-                    Label("Matar thread", systemImage: "trash")
+                    Label("Matar thread", image: "Icon-trash-01")
                 }
                 .accessibilityIdentifier(A11y.Room.threadCardKill(epic.id))
             }
@@ -578,7 +578,7 @@ private struct MessageMenu: View, Equatable {
             ForEach(MessageRow.quickReactions.prefix(3), id: \.self) { emoji in
                 Button(emoji) { act(.react(emoji)) }
             }
-            Button { act(.emoji) } label: { Label("Escolher emoji", systemImage: "face.smiling") }
+            Button { act(.emoji) } label: { Label("Escolher emoji", image: "Icon-face-smile") }
         }
         // Four in one row; the default style fits three and wraps. (iOS drops identifiers in here: tests go by label.)
         .controlGroupStyle(.compactMenu)
@@ -586,15 +586,15 @@ private struct MessageMenu: View, Equatable {
             Button { act(.reply) } label: { Label("Responder", systemImage: "arrowshape.turn.up.left") }
                 .accessibilityIdentifier(A11y.Room.actionReply)
         }
-        Button { act(.copyText) } label: { Label("Copiar texto", systemImage: "doc.on.doc") }
+        Button { act(.copyText) } label: { Label("Copiar texto", image: "Icon-copy-01") }
             .accessibilityIdentifier(A11y.Room.actionCopyText)
-        Button { act(.copyLink) } label: { Label("Copiar link", systemImage: "link") }
+        Button { act(.copyLink) } label: { Label("Copiar link", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.actionCopyLink)
         if canThread {
             Button { act(.thread) } label: { Label("Criar thread", systemImage: "bubble.left.and.text.bubble.right") }
                 .accessibilityIdentifier(A11y.Room.actionThread)
         }
-        Button { act(.select) } label: { Label("Selecionar", systemImage: "checkmark.circle") }
+        Button { act(.select) } label: { Label("Selecionar", image: "Icon-check-circle") }
             .accessibilityIdentifier(A11y.Room.actionSelect)
         Button { act(.forward) } label: { Label("Encaminhar", systemImage: "arrowshape.turn.up.right") }
             .accessibilityIdentifier(A11y.Room.actionForward)
@@ -603,11 +603,11 @@ private struct MessageMenu: View, Equatable {
                 .accessibilityIdentifier(A11y.Interactive.actionHistory)
         }
         if canEdit {
-            Button { act(.edit) } label: { Label("Editar", systemImage: "pencil") }
+            Button { act(.edit) } label: { Label("Editar", image: "Icon-pencil-01") }
                 .accessibilityIdentifier(A11y.Room.actionEdit)
         }
         if canDelete {
-            Button(role: .destructive) { act(.delete) } label: { Label("Apagar", systemImage: "trash") }
+            Button(role: .destructive) { act(.delete) } label: { Label("Apagar", image: "Icon-trash-01") }
                 .accessibilityIdentifier(A11y.Room.actionDelete)
         }
     }

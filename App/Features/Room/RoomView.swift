@@ -481,7 +481,7 @@ struct RoomView: View {
             if plain { callPlainItem }
         } else {
             if let epic {
-                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", systemImage: "link") }
+                Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
                 if renamable { renameAndKill(epic.id, killable: killable) }
                 Divider()
@@ -504,8 +504,8 @@ struct RoomView: View {
         Divider()
         if let epic {
             Button { Task { await model.setStatus(epic.id, epic.isDone ? "todo" : "done") } } label: {
-                epic.isDone ? Label("Reabrir", systemImage: "arrow.uturn.backward")
-                    : Label("Marcar como feita", systemImage: "checkmark.circle")
+                epic.isDone ? Label("Reabrir", image: "Icon-reverse-left")
+                    : Label("Marcar como feita", image: "Icon-check-circle")
             }
             .accessibilityIdentifier(A11y.Room.threadDoneMenu)
         }
@@ -1173,7 +1173,7 @@ struct RoomView: View {
             }
             if let epic = model.epic, epic.isDone {
                 // chat.thread-end: writing here reopens it.
-                Label("Thread feita. Escreva aqui pra continuar.", systemImage: "checkmark.circle")
+                Label("Thread feita. Escreva aqui pra continuar.", image: "Icon-check-circle")
                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                     .accessibilityIdentifier(A11y.Room.threadEnd)
             }
@@ -1241,9 +1241,9 @@ struct RoomView: View {
             // send takes the mic's place once there's something to send.
             HStack(alignment: .bottom, spacing: 6) {
                 StillMenu(key: []) {
-                    Button { showPhotos = true } label: { Label("Fotos", systemImage: "photo.on.rectangle") }
-                    Button { showFiles = true } label: { Label("Arquivos", systemImage: "folder") }
-                    Button { showPoll = true } label: { Label("Nova votação", systemImage: "chart.bar.xaxis") }
+                    Button { showPhotos = true } label: { Label("Fotos", image: "Icon-image-01") }
+                    Button { showFiles = true } label: { Label("Arquivos", image: "Icon-folder") }
+                    Button { showPoll = true } label: { Label("Nova votação", image: "Icon-bar-chart-square-02") }
                         .accessibilityIdentifier(A11y.Interactive.pollCreate)
                 } label: {
                     DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .regular))
@@ -1674,11 +1674,11 @@ extension RoomView {
     /// room-shell.rename-thread, room-sidebar.kill-thread: in the open thread's ⋮ after "Copiar link da thread", as the
     /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename.
     @ViewBuilder private func renameAndKill(_ id: String, killable: Bool) -> some View {
-        Button { startRenaming(id) } label: { Label("Renomear thread", systemImage: "pencil") }
+        Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
             .accessibilityIdentifier(A11y.Room.renameThread)
         if killable {
             Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
-                Label("Matar thread", systemImage: "trash")
+                Label("Matar thread", image: "Icon-trash-01")
             }
             .accessibilityIdentifier(A11y.Room.killThreadMenu)
         }
@@ -1914,14 +1914,14 @@ struct BroadcastCardView: View {
                 }
                 Spacer(minLength: 0)
                 if card.done {
-                    Label(card.mode == .ack ? String(localized: "Ciente") : String(localized: "Feito"), systemImage: "checkmark.circle")
+                    Label(card.mode == .ack ? String(localized: "Ciente") : String(localized: "Feito"), image: "Icon-check-circle")
                         .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 } else if card.mine {
                     Button {
                         busy = true
                         Task { await model.markBroadcastDone(epic.id); busy = false }
                     } label: {
-                        Label(Broadcast.doneLabel(card.mode), systemImage: "checkmark").font(.inter(.subheadline).weight(.medium))
+                        Label(Broadcast.doneLabel(card.mode), image: "Icon-check").font(.inter(.subheadline).weight(.medium))
                     }
                     .buttonStyle(.deco)
                     .disabled(busy)

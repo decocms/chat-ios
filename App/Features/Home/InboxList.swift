@@ -144,14 +144,14 @@ struct InboxList<Header: View>: View {
                     .contextMenu {
                         Button {
                             UIPasteboard.general.string = "https://chat.decocms.com/b/\(item.book_id)?t=\(item.thread)"
-                        } label: { Label("Copiar link da thread", systemImage: "link") }
+                        } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                         .accessibilityIdentifier(A11y.Inbox.copyLink)
                         Button { dismiss(item, InboxRequest.seenID(item, request, waits: model.me?.waits ?? [])) } label: {
-                            Label("Não tenho interesse", systemImage: "bell.slash")
+                            Label("Não tenho interesse", image: "Icon-bell-off-01")
                         }
                         .accessibilityIdentifier(A11y.Inbox.dismiss)
                         Button { Task { await model.markDone(item) } } label: {
-                            Label("Marcar como feita", systemImage: "checkmark.circle")
+                            Label("Marcar como feita", image: "Icon-check-circle")
                         }
                         .accessibilityIdentifier(A11y.Inbox.markDone)
                     } preview: {

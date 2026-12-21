@@ -310,7 +310,7 @@ struct CloudSettings: View {
             NavigationLink {
                 CloudSettingsPage(api: api, rooms: rooms)
             } label: {
-                Label("Agents na nuvem", systemImage: "cloud")
+                Label("Agents na nuvem", image: "Icon-cloud-01")
             }
             .accessibilityIdentifier(A11y.Sandboxes.cloud)
         }

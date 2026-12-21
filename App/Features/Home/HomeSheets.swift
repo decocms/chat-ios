@@ -165,7 +165,7 @@ struct NewMessageSheet: View {
             Button { Task { await createGroup() } } label: {
                 HStack {
                     Label(picked.count < Self.groupMin ? String(localized: "Criar grupo")
-                          : String(localized: "Criar grupo com \(picked.count) pessoas"), systemImage: "person.3")
+                          : String(localized: "Criar grupo com \(picked.count) pessoas"), image: "Icon-users-01")
                         .font(.inter(.body).weight(.semibold))
                     Spacer()
                     if creating { Spinner() }

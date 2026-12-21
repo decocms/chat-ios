@@ -85,7 +85,7 @@ struct ThreadsPanel: View {
                     Section("Sugestões do chat") {
                         ForEach(Array(model.suggestions.enumerated()), id: \.offset) { i, suggestion in
                             Button { preview = i } label: {
-                                Label(suggestion.title, systemImage: "sparkles").foregroundStyle(Theme.foreground)
+                                Label(suggestion.title, image: "Icon-stars-01").foregroundStyle(Theme.foreground)
                             }
                             .listRowBackground(Theme.background)
                             .accessibilityIdentifier(A11y.Room.suggestion(i))
@@ -160,26 +160,26 @@ struct ThreadsPanel: View {
         // (room-sidebar.kill-thread), last, after a divider, as on the web.
         .contextMenu {
             if epic.isDone {
-                Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", systemImage: "arrow.uturn.backward") }
+                Button { Task { await model.setStatus(epic.id, "todo") } } label: { Label("Reabrir", image: "Icon-reverse-left") }
             } else {
-                Button { Task { await model.setStatus(epic.id, "done") } } label: { Label("Marcar como feita", systemImage: "checkmark.circle") }
+                Button { Task { await model.setStatus(epic.id, "done") } } label: { Label("Marcar como feita", image: "Icon-check-circle") }
                     .accessibilityIdentifier(A11y.Room.threadDone(epic.id))
             }
             Button {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
-            } label: { Label("Copiar link da thread", systemImage: "link") }
+            } label: { Label("Copiar link da thread", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
             // web ThreadMenu `ondismiss`: after the link, before the kill.
             if model.canDismiss(epic) {
                 Button { Task { await model.dismissThread(epic.id) } } label: {
-                    Label("Não tenho interesse", systemImage: "bell.slash")
+                    Label("Não tenho interesse", image: "Icon-bell-off-01")
                 }
                 .accessibilityIdentifier(A11y.Room.threadDismiss(epic.id))
             }
             if model.canKill(epic) {
                 Divider()
                 Button(role: .destructive) { Task { await model.killThread(epic.id, via: "menu") } } label: {
-                    Label("Deletar thread", systemImage: "trash")
+                    Label("Deletar thread", image: "Icon-trash-01")
                 }
                 .accessibilityIdentifier(A11y.Room.killThread(epic.id))
             }
@@ -330,7 +330,7 @@ struct SuggestionPreview: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(suggestion.title).font(.inter(.title3).weight(.bold))
             if let why = suggestion.why { Text(why).foregroundStyle(Theme.mutedForeground) }
-            ForEach(suggestion.tasks, id: \.self) { Label($0, systemImage: "circle") }
+            ForEach(suggestion.tasks, id: \.self) { Label($0, image: "Icon-circle") }
             MutationStatus(model: model)
             Spacer()
             HStack {

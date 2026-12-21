@@ -91,7 +91,7 @@ struct SandboxesPane: View {
             }
             Section {
                 Button { Task { await run { try await api.createSandbox(bookID, name: nil) } } } label: {
-                    Label("Criar sandbox", systemImage: "plus")
+                    Label("Criar sandbox", image: "Icon-plus")
                 }
                 .disabled(mine.count >= 3 || list?.connected == false)
                 .accessibilityIdentifier(A11y.Sandboxes.create)
