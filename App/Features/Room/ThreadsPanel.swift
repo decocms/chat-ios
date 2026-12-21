@@ -5,8 +5,9 @@ import SwiftUI
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
 /// number), under a full-width "Pra você | Todas" (44pt; no "Não lidas"). A done thread stays in Todas, muted. No
 /// Fixados on a phone (msg 3381). No manual order (web chat#961, #1090: room-sidebar.reorder is gone): the rows follow
-/// web conversationOrder, the newest first, with the threads that have a red number on top (notifiedFirst,
-/// decocms/chat#1545); the open thread keeps its place (HeldRow). Pra você is the server's list
+/// web conversationOrder, the newest first (decocms/chat#1523), or as ⇅ "Ordenar e mostrar" says (ListPrefs, kept per
+/// room and per person; "Notificações primeiro" is decocms/chat#1545's red-first order); the open thread keeps its
+/// place (HeldRow) and no filter hides it. The room's main stays on top, outside the order and the filter. Pra você is the server's list
 /// for this room (RoomModel `threadsForYou`, web RoomScene's room inbox). The list loads as it scrolls: the foot grows
 /// it by a page from the room's local copy, then Pra você's next server page; with nothing left the foot is gone. A long press marks a thread done or reopens it, copies its
 /// link and, for who may, deletes it. Then @vibe's suggestions and the drafts of removed threads.
@@ -17,6 +18,14 @@ struct ThreadsPanel: View {
     @State private var tab: Tab = .all
     @State private var preview: Int?
     @State private var limit = ThreadsPanel.page
+    /// ⇅ "Ordenar e mostrar" of this room's list.
+    @State private var prefs: ListPrefs
+
+    init(model: RoomModel, open: @escaping (String, Int?) -> Void) {
+        self.model = model
+        self.open = open
+        _prefs = State(initialValue: ListPrefs.load(user: model.me, list: .room(model.book.id)))
+    }
 
     /// A page of rows (the web's INBOX_PAGE grows by a page; a phone's screen holds about ten of these).
     static let page = 20
@@ -35,15 +44,28 @@ struct ThreadsPanel: View {
 
     private func unread(_ thread: String) -> Bool { model.isBold(thread) }
 
-    /// web InboxList: the threads with a red number first, then the rest, each part newest first (notifiedFirst,
-    /// decocms/chat#1545; bold moves nothing); the open thread at the place it had when it opened, also when Pra você
-    /// would leave it out now (web InboxList `heldRow`).
+    /// web InboxList: newest first (bold moves nothing), then ⇅'s filter and order (ListArrange); the open thread at
+    /// the place it had when it opened, also when Pra você or the filter would leave it out now (web InboxList
+    /// `heldRow`).
     private func rows(_ tab: Tab) -> [Epic] {
-        let list = notifiedFirst(model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)) {
-            $0.isDone ? 0 : model.unreadForYou(in: $0.id)
-        }
+        let recent = model.threadsByLatestActivity(tab == .mine ? model.threadsForYou : model.epics)
+        // Who wrote last matters only to "Esperando resposta"; the rest skips the walk over the messages.
+        let last = prefs.show == .them ? model.lastByThread() : [:]
+        let open = model.thread == RoomModel.main ? nil : model.thread
+        let list = ListArrange.apply(recent, prefs: prefs, list: listKey, id: \.id, keep: open) { facts($0, last: last[$0.id]) }
         let held = model.heldRow?.id == model.thread ? model.heldRow : nil
         return HeldRow.apply(list, all: model.epics, held: held)
+    }
+
+    private var listKey: ListPrefs.List { .room(model.book.id) }
+
+    /// What ⇅ reads of a thread: its red number or @ (none once done), whether it waits on you (that, or an ask of you
+    /// in it), whether you wrote its last line, and done.
+    private func facts(_ epic: Epic, last: Message?) -> RowFacts {
+        let badge = !epic.isDone && (model.unreadForYou(in: epic.id) > 0 || model.mentioned(in: epic.id))
+        let asks = model.waits.contains { ($0.thread ?? RoomModel.main) == epic.id && InboxRequest($0) != nil }
+        let mine = last.map { $0.author == model.me && !$0.isAgent } ?? false
+        return RowFacts(badge: badge, waitsOnYou: badge || (!epic.isDone && asks), youWroteLast: mine, done: epic.isDone)
     }
 
     var body: some View {
@@ -51,8 +73,14 @@ struct ThreadsPanel: View {
         let shown = all.prefix(limit)
         let last = model.lastByThread()
         VStack(spacing: 0) {
-            Segmented(tab: $tab, count: { rows($0).count })
-                .padding(.horizontal, 16).padding(.vertical, 8)
+            // "Pra você | Todas", then the list's icons: ⇅ (no Não lidas, Fixados or search on a phone's panel).
+            HStack(spacing: 6) {
+                Segmented(tab: $tab, count: { rows($0).count })
+                ListSortButton(prefs: $prefs, list: listKey)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            ListSortActiveLine(prefs: $prefs, list: listKey)
+                .padding(.horizontal, 16).padding(.bottom, 6)
             List {
                 if model.mutationError != nil {
                     MutationStatus(model: model).listRowBackground(Theme.background).listRowSeparator(.hidden)
@@ -66,7 +94,11 @@ struct ThreadsPanel: View {
                 .modifier(PanelRow(selected: model.thread == RoomModel.main))
                 .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
-                if all.isEmpty {
+                if all.isEmpty, prefs.show != .all {
+                    // ⇅'s filter left nothing: say so, with the way back.
+                    ListSortEmpty(show: prefs.show) { prefs.show = .all }
+                        .listRowBackground(Theme.background).listRowSeparator(.hidden)
+                } else if all.isEmpty {
                     Text("Nenhuma thread aqui.").font(.subheadline).foregroundStyle(Theme.mutedForeground)
                         .listRowBackground(Theme.background).listRowSeparator(.hidden)
                 }
@@ -128,9 +160,17 @@ struct ThreadsPanel: View {
         }
         .background(Theme.background)
         .onChange(of: tab) { _, _ in limit = Self.page }
+        .onChange(of: prefs) { _, now in
+            ListPrefs.save(now, user: model.me, list: listKey)
+            limit = Self.page
+        }
         // Pra você shown: read the server's list again (web application/inbox.ts `refresh`).
         .task(id: tab) { if tab == .mine { await model.readForYou() } }
-        .onChange(of: model.book.id) { _, _ in limit = Self.page }
+        .onChange(of: model.book.id) { _, _ in
+            limit = Self.page
+            prefs = ListPrefs.load(user: model.me, list: listKey)
+        }
+        .onChange(of: model.me) { _, _ in prefs = ListPrefs.load(user: model.me, list: listKey) }
         // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list.
         .overlay(alignment: .bottom) {
             if model.noticeOfKill, let notice = model.notice {

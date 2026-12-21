@@ -29,7 +29,26 @@ final class HomeModel {
             CallHub.shared.me = me?.email
             if let me { AppBadge.set(me.unreadForYou) }
             newestDrawn()
+            loadListPrefs()
         }
+    }
+    /// ⇅ "Ordenar e mostrar" of Pra você and of the DMs (ListPrefs): kept per person on this device.
+    var inboxPrefs = ListPrefs.standard {
+        didSet { if inboxPrefs != oldValue { ListPrefs.save(inboxPrefs, user: prefsAccount, list: .inbox) } }
+    }
+    var dmsPrefs = ListPrefs.standard {
+        didSet { if dmsPrefs != oldValue { ListPrefs.save(dmsPrefs, user: prefsAccount, list: .dms) } }
+    }
+    /// Whose choices `inboxPrefs` and `dmsPrefs` are.
+    private var prefsAccount: String?
+
+    /// Another person's choices once another account signs in.
+    private func loadListPrefs() {
+        guard let email = me?.email.lowercased(), email != prefsAccount else { return }
+        prefsAccount = nil
+        inboxPrefs = ListPrefs.load(user: email, list: .inbox)
+        dmsPrefs = ListPrefs.load(user: email, list: .dms)
+        prefsAccount = email
     }
     /// The threads that are for you (inbox.threads), the pages read so far.
     private(set) var threads: [InboxThread] = [] { didSet { newestDrawn() } }
@@ -105,13 +124,45 @@ final class HomeModel {
     /// plays no part in the order, only in the bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp").
     var conversations: [Book] { rooms.filter { $0.isConversation && !SmartInbox.isID($0.id) } }
 
-    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, those with a red number first, then
-    /// the rest, each part newest first (web `notifiedFirst` over `conversationOrder`, decocms/chat#1545; bold moves
-    /// nothing). A thread you just sent in is the newest at once (SentActivity, web threadInbox.ts `activity`).
+    /// The DMs as ⇅ shows them (`dmsPrefs`).
+    var arrangedConversations: [Book] {
+        ListArrange.apply(conversations, prefs: dmsPrefs, list: .dms, id: \.id) { conversationFacts($0) }
+    }
+
+    /// Pra você's rows (web followedThreadRows + ThreadInbox): the threads for you, newest first (web
+    /// `conversationOrder`, decocms/chat#1523; bold moves nothing), or as ⇅ says (`inboxPrefs`: "Notificações primeiro"
+    /// is the red-first order of decocms/chat#1545). A thread you just sent in is the newest at once (SentActivity, web
+    /// threadInbox.ts `activity`).
     var forYouRows: [InboxThread] {
         let rows = SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }
-        let sorted = notifiedFirst(rows) { me?.unreadCounts(in: $0.book_id)[$0.thread] ?? 0 }
+        let sorted = ListArrange.apply(rows, prefs: inboxPrefs, list: .inbox, id: \.id) { forYouFacts($0) }
         return heldOrder.map { Self.hold(sorted, $0) } ?? sorted
+    }
+
+    /// Pra você's rows before ⇅'s filter: the empty line says "Nada esperando você" only when the filter emptied it.
+    var forYouUnfiltered: Int {
+        SentActivity.shared.drawn(threads).filter { dismissals[$0.id] == nil && !markedDone.contains($0.id) }.count
+    }
+
+    /// What ⇅ reads of a Pra você row: its red number or @, whether it asks you something (InboxRequest), and whether
+    /// you wrote its last line. The list has only open threads.
+    private func forYouFacts(_ item: InboxThread) -> RowFacts {
+        let red = me?.unreadCounts(in: item.book_id)[item.thread] ?? 0
+        let badge = red > 0 || me?.mentioned(in: item.book_id, thread: item.thread) == true
+        let asks = InboxRequest.best(for: item, in: me?.waits ?? []) != nil
+        let mine = item.last.map { $0.author == me?.email && $0.kind != "agent" } ?? false
+        return RowFacts(badge: badge, waitsOnYou: badge || asks, youWroteLast: mine)
+    }
+
+    /// What ⇅ reads of a DM or group: its @ or unread number, a wait on you there, and whether you wrote last. DMs have
+    /// no "done".
+    private func conversationFacts(_ book: Book) -> RowFacts {
+        let mention = (me?.waits ?? []).contains { $0.book_id == book.id && $0.ref.hasPrefix("m") }
+        let red: Bool = if case .human = book.unread { true } else { false }
+        let badge = mention || red || (me?.unreadForYou(in: book.id) ?? 0) > 0
+        let asks = (me?.waits ?? []).contains { $0.book_id == book.id && InboxRequest($0) != nil }
+        return RowFacts(badge: badge, waitsOnYou: badge || asks,
+                        youWroteLast: book.lastBy == me?.email && !book.lastAgent && book.lastText?.isEmpty == false)
     }
 
     /// The order Pra você drew last, kept while its page is on its way (web ThreadInbox `holding`, decocms/chat#1516):
@@ -145,7 +196,7 @@ final class HomeModel {
         let q = query.trimmingCharacters(in: .whitespaces)
         // A pasted link is the search's one row (pastedLink): its text narrows nothing.
         if pastedLink != nil { return [] }
-        return (kind == .dms ? conversations : roomsOnly).filter { book in
+        return (kind == .dms ? arrangedConversations : roomsOnly).filter { book in
             (filter != .unread || book.unread != .none)
                 && (folder == nil || book.railFolder == folder)
                 && (q.isEmpty || title(book).range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil)

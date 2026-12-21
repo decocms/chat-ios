@@ -164,6 +164,22 @@ enum A11y {
         static func unread(_ id: String) -> String { "inbox.unread.\(id)" }
     }
 
+    /// ⇅ "Ordenar e mostrar" (ListSortMenu.swift): the button over a list, its sheet, the line of what changed, the
+    /// filtered list's empty line. `list` is ListPrefs.List.key ("inbox", "dms", "room:<id>").
+    enum ListSort {
+        static func button(_ list: String) -> String { "listSort.button.\(list)" }
+        static let sheet = "listSort.sheet"
+        static let reset = "listSort.reset"
+        static let done = "listSort.done"
+        static func show(_ value: String) -> String { "listSort.show.\(value)" }
+        static func sort(_ value: String) -> String { "listSort.sort.\(value)" }
+        static let active = "listSort.active"
+        static let clearShow = "listSort.clearShow"
+        static let clearSort = "listSort.clearSort"
+        static let empty = "listSort.empty"
+        static let showAll = "listSort.showAll"
+    }
+
     /// onboarding.welcome-chat (web welcome data-welcome-*).
     enum Onboarding {
         static let welcome = "onboarding.welcome"

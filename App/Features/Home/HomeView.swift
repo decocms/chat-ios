@@ -297,11 +297,18 @@ struct HomeView: View {
     /// Pra você (inbox.threads): the threads for you, under what waits on you outside a thread.
     private var forYou: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Pra você")
-                .font(.system(size: 34, weight: .bold)).tracking(-0.4)
-                .foregroundStyle(Theme.foreground)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            // The title, then its icons (⇅ "Ordenar e mostrar"; Pra você has no search of its own).
+            HStack(alignment: .center, spacing: 2) {
+                Text("Pra você")
+                    .font(.system(size: 34, weight: .bold)).tracking(-0.4)
+                    .foregroundStyle(Theme.foreground)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                ListSortButton(prefs: $model.inboxPrefs, list: .inbox)
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+            ListSortActiveLine(prefs: $model.inboxPrefs, list: .inbox)
+                .padding(.horizontal, 16).padding(.bottom, 6)
             InboxList(model: model) { item in
                 open(RoomLink(roomID: item.book_id, thread: item.thread))
             } dismiss: { item, seen in
@@ -382,7 +389,11 @@ struct HomeView: View {
             .background(alignment: .leading) {
                 Text(model.kind == .dms ? "DMs" : "Conversas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)
             }
+            // ⇅ "Ordenar e mostrar" of the DMs (no "Abertas primeiro": DMs are never done). The phone home has no title
+            // row: the search is a field, full width (#1484), so ⇅ is the one icon beside it.
+            .modifier(DMsSortButton(model: model))
 
+            if model.kind == .dms { ListSortActiveLine(prefs: $model.dmsPrefs, list: .dms) }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip(Text("Todas"), count: nil, on: model.filter == .all && model.folder == nil) { model.filter = .all; model.folder = nil }
@@ -523,7 +534,11 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
-            if model.shown.isEmpty, model.searchResult == nil, model.pastedLink == nil, model.me?.invites?.isEmpty ?? true {
+            if model.kind == .dms, model.shown.isEmpty, model.query.isEmpty, model.pastedLink == nil,
+               model.dmsPrefs.show != .all, !model.conversations.isEmpty {
+                // ⇅'s filter left nothing: say so, with the way back.
+                ListSortEmpty(show: model.dmsPrefs.show) { model.dmsPrefs.show = .all }
+            } else if model.shown.isEmpty, model.searchResult == nil, model.pastedLink == nil, model.me?.invites?.isEmpty ?? true {
                 Text(!model.query.isEmpty ? String(localized: "Nenhuma conversa com “\(model.query)”.")
                      : model.kind == .dms && model.conversations.isEmpty ? String(localized: "Nenhuma DM ainda.")
                      : String(localized: "Tudo lido."))
@@ -811,5 +826,21 @@ private struct AppLinks: ViewModifier {
             path.append(link)
             return .handled
         })
+    }
+}
+
+/// The DMs' ⇅ beside the search field; nothing in Conversas.
+private struct DMsSortButton: ViewModifier {
+    @Bindable var model: HomeModel
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if model.kind == .dms {
+            HStack(spacing: 4) {
+                content
+                ListSortButton(prefs: $model.dmsPrefs, list: .dms)
+            }
+        } else {
+            content
+        }
     }
 }

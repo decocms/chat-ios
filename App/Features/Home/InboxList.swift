@@ -120,8 +120,8 @@ struct InboxRequest {
     }
 }
 
-/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, those with a
-/// red number first, then the rest, each part newest first (`HomeModel.forYouRows`, decocms/chat#1545).
+/// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, newest first,
+/// or as ⇅ "Ordenar e mostrar" says (`HomeModel.forYouRows`, `inboxPrefs`).
 /// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
 /// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what
@@ -185,7 +185,10 @@ struct InboxList<Header: View>: View {
         .rowSlide(model.forYouRows.map(\.id))
         .scrollContentBackground(.hidden)
         .overlay {
-            if model.threads.isEmpty && model.inboxNext == nil {
+            if model.forYouRows.isEmpty, model.forYouUnfiltered > 0, model.inboxPrefs.show != .all, model.inboxNext == nil {
+                // ⇅'s filter left nothing: say so, with the way back.
+                ListSortEmpty(show: model.inboxPrefs.show) { model.inboxPrefs.show = .all }
+            } else if model.threads.isEmpty && model.inboxNext == nil {
                 switch model.inboxState {
                 case .loading:
                     ProgressView()
