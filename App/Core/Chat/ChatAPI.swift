@@ -995,6 +995,23 @@ struct AgentsRoom: Decodable, Equatable {
         var on: Bool? = nil
         var listening: Bool? = nil
         var working: Bool? = nil
+        /// Its machine's runner opens it (false: a session opened by hand).
+        var managed: Bool? = nil
+        /// Why the server turned its switch off (shared/agentStage.ts AgentStageReason), and what its terminal showed.
+        var off_reason: String? = nil
+        var off_detail: String? = nil
+
+        /// agents.off-reason (web AgentRows.svelte agentStatus): "desligou: <why>" and the fix, when the server
+        /// turned it off with a reason.
+        var offReason: (label: String, fix: String, offline: Bool)? {
+            guard on != true, let reason = off_reason else { return nil }
+            let lang = AgentStageText.lang
+            let machine = machine_name ?? (lang == .pt ? "computador" : "computer")
+            guard let why = AgentStageText.of(lang, reason: reason,
+                                              vars: .init(machine: machine, kind: kind ?? "claude", managed: managed ?? true,
+                                                          detail: off_detail)) else { return nil }
+            return (AgentStageText.rowLabel(lang, why.message), why.fix, reason == "offline")
+        }
     }
     var mine: [Reading]? = nil
 }

@@ -294,6 +294,7 @@ enum A11y {
         static func pick(_ machine: String, _ kind: String) -> String { "agents.pick.\(machine).\(kind)" }
         static func rename(_ key: String) -> String { "agents.rename.\(key)" }
         static func remove(_ key: String) -> String { "agents.remove.\(key)" }
+        static func offReason(_ key: String) -> String { "agents.offReason.\(key)" }
         static let renameField = "agents.renameField"
         static let renameSave = "agents.renameSave"
         static let removeConfirm = "agents.removeConfirm"

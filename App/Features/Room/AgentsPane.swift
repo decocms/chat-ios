@@ -62,13 +62,21 @@ struct AgentsPane: View {
     @State private var renamedLocally: [String: String] = [:]
     @State private var removedLocally: Set<String> = []
 
+    /// The room's live row of one of your agents (its usage, and why it went off).
+    private func reading(of agent: FullAgent) -> AgentsRoom.Reading? {
+        room?.mine?.first { reading in
+            if let id = agent.agent { return reading.id == id }
+            return agent.id != nil && reading.process == agent.id
+        }
+    }
+
     private var list: some View {
         List {
             Section {
                 Text(state).font(.inter(.subheadline).weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
                 if let room {
                     Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
-                        Task { await run { _ = try await api.setClaude(bookID, on: on) } }
+                        Task { await run { _ = try await api.setClaude(model.book.id, on: on) } }
                     }))
                     .accessibilityIdentifier(A11y.Agents.toggle)
                 }
@@ -78,21 +86,28 @@ struct AgentsPane: View {
                     ForEach(mine, id: \.key) { agent in
                         VStack(alignment: .leading, spacing: 6) {
                             Toggle(isOn: Binding(get: { agent.delivery ?? true }, set: { on in
-                                Task { await run { try await api.setDelivery(bookID, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
+                                Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.subheadline).weight(.medium))
-                                    Text(agent.listening ? String(localized: "ouvindo")
-                                         : agent.delivery == false ? String(localized: "entrega desligada")
-                                         : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
-                                        .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
+                                    if let off = reading(of: agent)?.offReason {
+                                        // agents.off-reason: why the server turned it off, and what to do, in full.
+                                        Text(verbatim: off.label)
+                                            .font(.inter(.caption)).foregroundStyle(off.offline ? Theme.mutedForeground : Theme.destructive)
+                                            .accessibilityIdentifier(A11y.Agents.offReason(agent.key))
+                                        Text(verbatim: off.fix).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .textSelection(.enabled)
+                                    } else {
+                                        Text(agent.listening ? String(localized: "ouvindo")
+                                             : agent.delivery == false ? String(localized: "entrega desligada")
+                                             : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
+                                            .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
+                                    }
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
-                            AgentLimits(context: agent.context, usage: room?.mine?.first { reading in
-                                if let id = agent.agent { return reading.id == id }
-                                return agent.id != nil && reading.process == agent.id
-                            }?.usage)
+                            AgentLimits(context: agent.context, usage: reading(of: agent)?.usage)
                         }
                         // agents.personas: an agent (persona) of yours can be renamed and removed.
                         .contextMenu {
@@ -153,9 +168,9 @@ struct AgentsPane: View {
             if mine.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: bookID)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
+                    Text(Self.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
                     Button(copied ? "Copiado" : "Copiar") {
-                        UIPasteboard.general.string = Self.prompt(room: bookID)
+                        UIPasteboard.general.string = Self.prompt(room: model.book.id)
                         copied = true
                     }
                     .accessibilityIdentifier(A11y.Agents.copySetup)
@@ -367,8 +382,8 @@ struct AddAgentSheet: View {
                     }
                 default:
                     Section {
-                        Text(AgentsPane.prompt(room: bookID)).font(.inter(.footnote, design: .monospaced))
-                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: bookID); done() }
+                        Text(AgentsPane.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced))
+                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
                     } footer: { Text("Cole num agent já aberto.") }
                 }
                 if let error { Text(error).foregroundStyle(Theme.destructive) }
@@ -392,9 +407,9 @@ struct AddAgentSheet: View {
         guard !HomeModel.usesSampleData else { return done() }
         do {
             if place == "computer", let picked {
-                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: bookID)
+                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: model.book.id)
             } else if place == "cloud" {
-                try await api.createSandbox(bookID, name: name)
+                try await api.createSandbox(model.book.id, name: name)
             }
             done()
         } catch { self.error = error.localizedDescription }
