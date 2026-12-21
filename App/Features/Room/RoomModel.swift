@@ -159,7 +159,7 @@ final class RoomModel {
     /// Kept on the device (OutboxStore, web localStorage): a restart brings them back, and what was sending goes
     /// once more by itself when the room is live (`resendOnce`).
     private(set) var outbox: [Outbox.Item] = [] {
-        didSet { if !HomeModel.usesSampleData, outbox != oldValue { OutboxStore.save(room: book.id, outbox) } }
+        didSet { if !HomeModel.usesSampleData, !isDetached, outbox != oldValue { OutboxStore.save(room: book.id, outbox) } }
     }
     /// When I last sent in each thread (ms), before the room echoes it (web room-sidebar/inbox.ts `sending`,
     /// composer/drafts.ts): the row goes to the top of the read ones at once. Dropped when the send fails.
@@ -168,7 +168,7 @@ final class RoomModel {
     /// kept on the device, so leaving the room or the app brings it back.
     private var drafts: [String: String] = [:] {
         // The UI tests start clean: samples keep drafts in memory only.
-        didSet { if !HomeModel.usesSampleData { Drafts.save(room: book.id, drafts) } }
+        didSet { if !HomeModel.usesSampleData, !isDetached { Drafts.save(room: book.id, drafts) } }
     }
     var draft: String {
         get { drafts[thread] ?? "" }
@@ -192,7 +192,7 @@ final class RoomModel {
     /// composer.drafts: drafts of threads that are gone, to review, copy or discard.
     var orphanDrafts: [(thread: String, text: String)] {
         guard loaded else { return [] }
-        let known = Set(epics.map(\.id)).union([RoomModel.main])
+        let known = Set(epics.map(\.id)).union([RoomModel.main, thread])
         return drafts.filter { !known.contains($0.key) && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { ($0.key, $0.value) }.sorted { $0.thread < $1.thread }
     }
@@ -887,7 +887,7 @@ final class RoomModel {
 
     /// Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
     /// thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
-    func send() async {
+    func send(waiting: Bool = false) async {
         guard !book.isChatChannel else { return }
         if editing != nil { return await saveEdit() }
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -928,8 +928,9 @@ final class RoomModel {
         replyingTo = nil
         attachments = []
         sendError = nil
-        // Not awaited: the composer is free for the next message while this one waits for the room.
-        Task { await deliver(item) }
+        // Not awaited: the composer is free for the next message while this one waits for the room. "Nova thread"
+        // waits, to say when the room refused it.
+        if waiting { await deliver(item) } else { Task { await deliver(item) } }
     }
 
     /// Empty the thread's draft unless the person already typed something new.
@@ -988,11 +989,12 @@ final class RoomModel {
         let before = sendingAt[item.thread]
         sendingAt[item.thread] = Date().timeIntervalSince1970 * 1000
         do {
-            guard let socket else { throw SocketError.offline }
             var params: [String: Any] = ["thread": item.thread, "text": item.text, "client_id": item.clientID]
             if let replyTo = item.replyTo { params["reply_to"] = replyTo }
             if !item.files.isEmpty { params["files"] = item.files.map(\.id) }
-            try await socket.send("msg", params)
+            try await run("msg", params)
+            // Over the content API no echo comes to this model: the room took it.
+            if isDetached { return drop(item.clientID) }
             if byID.values.contains(where: { $0.clientID == item.clientID }) { return drop(item.clientID) }
             try? await Task.sleep(nanoseconds: UInt64(Self.confirmedGrace * 1_000_000_000))
             drop(item.clientID)
@@ -1590,33 +1592,65 @@ final class RoomModel {
         }
     }
 
-    /// The threads panel's + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova thread in this
-    /// room from its first message. It sends the room's own commands, as "Criar thread" does: `epic` (its title is the
-    /// start of the text), then `msg` in that thread. The new thread's id, or nil when the room refused (the caller
-    /// says "Não deu pra criar a thread.").
-    func newThread(_ text: String) async -> String? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        // One id per try: a retry of a lost answer does not make a second thread.
-        let id = String(format: "%08x", UInt32.random(in: 0 ... UInt32.max))
-        let title = String(String.strippingMarkdownForPreview(text).prefix(60))
-        let name = title.isEmpty ? String(localized: "Nova thread") : title
+    // MARK: "Nova thread" (NewThreadLauncherSheet, decocms/chat#1572)
+
+    /// A model of a room that is not on screen, for "Nova thread"'s composer (web newThread.ts `overRpc`): no socket
+    /// (you are not in the room, nothing is read for you), its commands over the content API (`room.command`). What
+    /// the room's composer needs comes from the room's copy on the device and the list: the members and names for @,
+    /// the agents for @ (their roster), uploads over HTTP. Its draft is the launcher's (not kept in the room's drafts).
+    private(set) var isDetached = false
+    @ObservationIgnored private var detachedAPI: ChatAPI?
+
+    func detach(api: ChatAPI, me: String?) {
+        isDetached = true
+        detachedAPI = api
+        drafts = [:]
+        outbox = []
+        if !loaded, !HomeModel.usesSampleData, let data = LocalCache.read("room-\(book.id).json"),
+           let cached = try? JSONDecoder().decode(RoomSnapshot.self, from: data) {
+            apply(.state(cached))
+        }
+        if self.me == nil { self.me = me }
+        if members.isEmpty, let list = book.members {
+            members = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        agentsReads.fetch = { try await api.roomAgentsBody($0) }
+        Task { [agentsReads] in _ = try? await agentsReads.open() }
+    }
+
+    /// One room command: the socket where the room is open, else the content API (a detached model).
+    private func run(_ method: String, _ params: [String: Any]) async throws {
+        if let socket { return try await socket.send(method, params) }
+        guard let detachedAPI else { throw SocketError.offline }
+        try await detachedAPI.roomCommand(book.id, method, params)
+    }
+
+    /// "Nova thread" (web newThread.ts `startThread`): makes this model's thread (`thread`, a new id) with the start of
+    /// the draft as its title (`epic`; `via: "inbox"` from the Inbox, for the server's count), then sends the composer
+    /// as its first message (`msg`, with its files and @). Throws when the room refused either one; a refused `epic`
+    /// sends no `msg`.
+    func startThread(via: String?) async throws -> String {
+        let id = thread
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty || !attachments.isEmpty else { throw SocketError.refused("empty") }
+        let start = String(String.strippingMarkdownForPreview(typed).prefix(60))
+        let title = start.isEmpty ? (attachments.first?.name ?? String(localized: "Thread")) : start
         if HomeModel.usesSampleData {
-            roomEpics.append(Epic(id: id, title: name, owner: me, created: Date().timeIntervalSince1970 * 1000))
-            let message = (byID.keys.max() ?? 0) + 1
-            byID[message] = Message(id: message, thread: id, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000, text: text)
-            return id
+            roomEpics.append(Epic(id: id, title: title, owner: me, created: Date().timeIntervalSince1970 * 1000))
+        } else {
+            var params: [String: Any] = ["title": title, "id": id]
+            if let via { params["via"] = via }
+            try await run("epic", params)
         }
-        guard let socket else { return nil }
-        do {
-            try await socket.send("epic", ["title": name, "id": id])
-            try await socket.send("msg", ["thread": id, "text": text, "client_id": UUID().uuidString])
-        } catch {
-            return nil
-        }
-        SentActivity.shared.sent(room: book.id, thread: id)
+        sendError = nil
+        await send(waiting: true)
+        if let error = sendError { throw SocketError.refused(error) }
+        if outbox.contains(where: { $0.thread == id && $0.failed }) { throw SocketError.offline }
         return id
     }
+
+    /// A new thread's id (web chat/model.ts `newThreadId`).
+    static func newThreadID() -> String { String(format: "%08x", UInt32.random(in: 0 ... UInt32.max)) }
 
     /// Only a member makes a thread here (web Sidebar `room.members.includes(room.me)`).
     var canMakeThread: Bool { me.map(members.contains) ?? false }

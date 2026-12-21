@@ -10976,6 +10976,96 @@
           }
         }
       }
+    },
+    "Nova thread em": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New thread in"
+          }
+        }
+      }
+    },
+    "Trocar a sala da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the thread's room"
+          }
+        }
+      }
+    },
+    "Buscar sala…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search rooms…"
+          }
+        }
+      }
+    },
+    "Nenhuma sala com esse nome.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No room with that name."
+          }
+        }
+      }
+    },
+    "Outras salas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other rooms"
+          }
+        }
+      }
+    },
+    "atual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "current"
+          }
+        }
+      }
+    },
+    "Agora em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now in %@"
+          }
+        }
+      }
+    },
+    "Thread criada em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread created in %@"
+          }
+        }
+      }
+    },
+    "Thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

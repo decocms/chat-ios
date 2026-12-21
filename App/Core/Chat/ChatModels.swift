@@ -194,6 +194,9 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
     var favoriteAt: Double? = nil
     var isFavorite: Bool { (favoriteAt ?? 0) > 0 }
     var createdAt: Double = 0
+    /// When you last opened the room (`opened_at` in /api/me), nil for never: "Nova thread" starts on the room you
+    /// opened last (web newThread.ts `threadRooms`).
+    var openedAt: Double? = nil
     /// Who made the room.
     var owner: String? = nil
     /// Who's in the room's call right now (nil = no call): `in_call`, a JSON array of names.
@@ -201,7 +204,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, dm, group, icon, summary, members, tint, position
-        case railFolder = "rail_folder", favoriteAt = "favorite_at", createdAt = "created_at", owner, inCall = "in_call"
+        case railFolder = "rail_folder", favoriteAt = "favorite_at", createdAt = "created_at", openedAt = "opened_at", owner, inCall = "in_call"
         case lastBy = "last_by", lastByName = "last_by_name", lastText = "last_text", lastAgent = "last_agent"
         case peerName = "peer_name", peerAvatar = "peer_avatar"
         case updatedAt = "updated_at"
@@ -257,6 +260,7 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
         favoriteAt = (try? c.decodeIfPresent(Double.self, forKey: .favoriteAt)) ?? nil
         createdAt = ((try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? nil) ?? 0
         owner = (try? c.decodeIfPresent(String.self, forKey: .owner)) ?? nil
+        openedAt = (try? c.decodeIfPresent(Double.self, forKey: .openedAt)) ?? nil
         if let raw = (try? c.decodeIfPresent(String.self, forKey: .inCall)) ?? nil, let data = raw.data(using: .utf8) {
             inCall = try? JSONDecoder().decode([String].self, from: data)
         }

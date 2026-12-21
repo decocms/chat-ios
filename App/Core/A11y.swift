@@ -64,6 +64,7 @@ enum A11y {
         static let newRoomText = "home.newRoomText"
         static let newRoomCreate = "home.newRoomCreate"
         static let newMessage = "home.newMessage"
+        static let newThread = "home.newThread"
         /// "Novo comunicado" on the floating +, and its sheet (web broadcasts/BroadcastComposer).
         static let newBroadcast = "home.newBroadcast"
         /// "Comunicado para a sala" in a room's menu.
@@ -574,8 +575,15 @@ enum A11y {
         /// The threads panel's top bar (decocms/chat#1564): its search, its + (Nova thread) and the pills.
         static let threadsSearch = "room.threadsSearch"
         static let newThread = "room.newThread"
-        static let newThreadField = "room.newThreadField"
-        static let newThreadSend = "room.newThreadSend"
+        /// "Nova thread" (decocms/chat#1572 NewThreadLauncher): the sheet, its fixed room, the room picker and its
+        /// rows, and the toast after ⌘↩.
+        static let newThreadLauncher = "room.newThreadLauncher"
+        static let newThreadFixed = "room.newThreadFixed"
+        static let newThreadRoom = "room.newThreadRoom"
+        static func newThreadRoomOption(_ id: String) -> String { "room.newThreadRoom.\(id)" }
+        static let newThreadError = "room.newThreadError"
+        static let newThreadMade = "room.newThreadMade"
+        static let newThreadMadeOpen = "room.newThreadMadeOpen"
         static func threadPill(_ id: String) -> String { "room.threadPill.\(id)" }
         /// chat.unread-divider: "N mensagens não lidas" over the first unread message (web UnreadDivider.svelte).
         static let unreadDivider = "room.unreadDivider"

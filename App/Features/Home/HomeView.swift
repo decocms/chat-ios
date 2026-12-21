@@ -23,10 +23,12 @@ struct HomeView: View {
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
     @State private var recent: [RecentPlaces.Place] = []
     @State private var deleting: Book?
+    /// A thread made with ⌘↩ in Nova thread: the toast's Abrir.
+    @State private var madeThread: NewThreadLauncher.Made?
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
-        case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, edit(Book), move(Book), profile(ProfileLink)
+        case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, newThread, edit(Book), move(Book), profile(ProfileLink)
         case agents(String)
         var id: String {
             switch self {
@@ -34,6 +36,7 @@ struct HomeView: View {
             case .newRoom: "newRoom"
             case let .newBroadcast(room): "newBroadcast-\(room?.id ?? "")"
             case .newMessage: "newMessage"
+            case .newThread: "newThread"
             case let .edit(book): "edit-\(book.id)"
             case let .move(book): "move-\(book.id)"
             case let .profile(link): "profile-\(link)"
@@ -131,6 +134,15 @@ struct HomeView: View {
                 BroadcastComposerSheet(model: model, room: room) { link in self.sheet = nil; open(link) }
             case .newMessage:
                 NewMessageSheet(model: model) { id in self.sheet = nil; open(RoomLink(roomID: id)) }
+            case .newThread:
+                // "Nova thread" from the Inbox (web NewThreadLauncher, decocms/chat#1572): the room picker in its
+                // header; the room need not be open (the content API's `room.command`, web newThread.ts `overRpc`).
+                NewThreadLauncherSheet(target: .inbox, rooms: model.threadRooms,
+                                       books: Dictionary((model.me?.books ?? []).map { ($0.id, $0) }) { a, _ in a },
+                                       api: model.api, me: model.me?.email) { made, go in
+                    self.sheet = nil
+                    if go { open(RoomLink(roomID: made.room, thread: made.thread)) } else { madeThread = made }
+                }
             case let .edit(book):
                 EditRoomSheet(book: book, model: model, auth: auth)
             case let .move(book):
@@ -279,6 +291,14 @@ struct HomeView: View {
                     VStack(alignment: .trailing, spacing: 0) {
                         fab
                         if let gone = model.deletedFolder { FolderDeletedToast(deleted: gone, model: model) }
+                        // "Thread criada em X · Abrir" after ⌘↩ in Nova thread (web NewThreadLauncher `made`).
+                        if let made = madeThread {
+                            NewThreadMadeToast(made: made, open: {
+                                madeThread = nil
+                                open(RoomLink(roomID: made.room, thread: made.thread))
+                            }, close: { madeThread = nil })
+                            .frame(maxWidth: .infinity).padding(.bottom, 12)
+                        }
                     }
                 }
                 // onboarding.tour: over the home's own areas (Buscar, the rooms, the +); the rest are passed.
@@ -293,6 +313,9 @@ struct HomeView: View {
     /// the old header's +.
     private var fab: some View {
         StillMenu(key: []) {
+            // "Nova thread" first (web NewMessage `onthread`, decocms/chat#1572): a thread in a room you pick.
+            Button { sheet = .newThread } label: { Label("Nova thread", image: "Icon-layers-two-01") }
+                .accessibilityIdentifier(A11y.Home.newThread)
             Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                 .accessibilityIdentifier(A11y.Home.newRoom)
             // "Novo comunicado" (web NewMessage `data-new-broadcast`): one message to many, a thread each.

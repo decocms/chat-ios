@@ -144,6 +144,20 @@ struct ChatAPI {
         ])
     }
 
+    /// One room command over the content API (`room.command`, POST /api/rpc, decocms/chat shared/contentRpc.ts), so
+    /// the room need not be open: "Nova thread" from the Inbox (web newThread.ts `overRpc`). A refusal is the JSON-RPC
+    /// error, thrown with the room's reason.
+    func roomCommand(_ bookID: String, _ method: String, _ params: [String: Any]) async throws {
+        var command = RoomSocket.stamped(method, params)
+        command["t"] = method
+        struct Failure: Decodable { let message: String? }
+        struct Result: Decodable { let error: Failure? }
+        let result: Result = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.command", "params": ["room": bookID, "command": command],
+        ])
+        if let error = result.error { throw APIError(status: 400, message: error.message ?? "recusado") }
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
