@@ -456,10 +456,13 @@ struct ChatAPI {
     }
 
     /// An app's UI: its HTML and the tool it belongs to.
-    func appUI(_ bookID: String, connection: String, tool: String) async throws -> String {
-        struct Result: Decodable { let html: String }
+    /// The app's page and its tool's inputSchema (the answer's `tool`, web AppFrame appToolInfo), nil when not said.
+    func appUI(_ bookID: String, connection: String, tool: String) async throws -> (html: String, inputSchema: Any?) {
         let t = tool.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tool
-        return try await (get("/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)") as Result).html
+        let data = try await raw("GET", "/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)", body: nil, contentType: nil)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let html = object?["html"] as? String else { throw APIError(status: 500, message: String(localized: "App sem página")) }
+        return (html, (object?["tool"] as? [String: Any])?["inputSchema"])
     }
 
     /// A connection's tool; the answer is the MCP CallToolResult as JSON.
