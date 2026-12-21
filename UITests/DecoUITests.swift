@@ -1024,6 +1024,27 @@ final class DecoUITests: XCTestCase {
     }
 
     /// inbox.threads: Pra você lists the threads that are for you in every room, newest first, with no action on the
+    /// dms.broadcasts: the sender's tracking card in the Inbox (Feito, Pendentes, Leram, Responderam, Faltam) and its
+    /// "Ver todos" with one row per person, filters and Dispensar with Desfazer.
+    func testBroadcastTrackerInInbox() {
+        let app = launch(accessToken: "test-token")
+        let inbox = app.tabBars.firstMatch.buttons["Inbox"]
+        XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+        inbox.tap()
+        let card = app.descendants(matching: .any)["room.broadcast.track.bsample"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "no tracking card in the Inbox")
+        XCTAssertEqual(app.staticTexts["room.broadcast.track.counts"].label, "1 feito · 2 pendentes")
+        XCTAssertTrue(app.buttons["room.broadcast.track.nudge"].exists, "no Lembrar pendentes")
+        app.buttons["room.broadcast.track.all"].tap()
+        let rafael = app.buttons["room.broadcast.person.rafael@deco.cx"]
+        XCTAssertTrue(rafael.waitForExistence(timeout: 5), "Ver todos doesn't list the pending person")
+        app.buttons["room.broadcast.dismiss.rafael@deco.cx"].tap()
+        XCTAssertTrue(app.buttons["room.broadcast.dismiss.undo"].waitForExistence(timeout: 3), "no Desfazer after Dispensar")
+        app.buttons["room.broadcast.filter.done"].tap()
+        XCTAssertTrue(app.buttons["room.broadcast.person.ana@deco.cx"].waitForExistence(timeout: 3), "Feitos doesn't list Ana")
+        captureScreen("broadcast-tracker")
+    }
+
     /// row; the red number is the thread's, in /api/me's counts; a tap opens the thread and back returns to the list.
     func testInboxListsThreadsForYou() {
         for theme in ["dark", "light"] {

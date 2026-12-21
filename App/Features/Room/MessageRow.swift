@@ -85,6 +85,7 @@ struct MessageRow: View {
     @State private var ringNow = Date().timeIntervalSince1970 * 1000
     @State private var dragX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
 
@@ -320,7 +321,13 @@ struct MessageRow: View {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
                 }
-                if message.card != nil {
+                // A broadcast's tracking card in your Inbox (web InteractiveBody): BroadcastTrackCard; its card is for
+                // the other clients.
+                if message.author == OfficialChat.author, SmartInbox.isID(model.book.id), let track = BroadcastTrack.of(message.card) {
+                    BroadcastTrackCard(track: track, api: api) { book, thread in
+                        if let url = URL(string: "https://chat.decocms.com/b/\(book)?t=\(thread)") { openURL(url) }
+                    }
+                } else if message.card != nil {
                     CardView(message: message, model: model, api: api)
                 }
                 if !message.text.isEmpty {

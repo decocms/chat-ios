@@ -517,6 +517,19 @@ enum A11y {
         static let threadDoneMenu = "room.threadDoneMenu"
         /// A broadcast's thread (Broadcast.swift): its card at the top, its Feito/Ciente button and the done line.
         static let broadcastCard = "room.broadcast.card"
+        /// dms.broadcasts: the sender's tracking card in the Inbox and its "Ver todos" (web BroadcastTracker/Panel).
+        static func broadcastTrack(_ id: String) -> String { "room.broadcast.track.\(id)" }
+        static let broadcastTrackCounts = "room.broadcast.track.counts"
+        static let broadcastTrackAll = "room.broadcast.track.all"
+        static let broadcastTrackNudge = "room.broadcast.track.nudge"
+        static let broadcastTrackClose = "room.broadcast.track.close"
+        static let broadcastTrackClosed = "room.broadcast.track.closed"
+        static let broadcastPanel = "room.broadcast.panel"
+        static let broadcastEmpty = "room.broadcast.empty"
+        static let broadcastUndismissUndo = "room.broadcast.dismiss.undo"
+        static func broadcastFilter(_ f: String) -> String { "room.broadcast.filter.\(f)" }
+        static func broadcastPerson(_ email: String) -> String { "room.broadcast.person.\(email)" }
+        static func broadcastDismiss(_ email: String) -> String { "room.broadcast.dismiss.\(email)" }
         static let broadcastDone = "room.broadcast.done"
         /// "Marcar como feito" / "Ciente" on a broadcast's thread card in the DM (web data-thread-card-done).
         static func broadcastCardDone(_ id: String) -> String { "room.broadcast.card-done.\(id)" }
