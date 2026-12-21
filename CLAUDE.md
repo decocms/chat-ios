@@ -56,8 +56,8 @@ Across repos:
 In this repo:
 
 - Tier: surface. Merge your own PR when it is green.
-- Green: `CI` (`build`: `make build`) on the PR. The UI tests (`ui-tests`, `make uishots` on the iPhone Air
-  simulator) run on demand only (`gh workflow run ci.yml --ref <branch>`). Put `make loop`'s screenshot of a visible change in the PR.
+- Green: `make build` passes on your Mac (no GitHub Actions here: macOS runners spent the org's Actions budget). Run the UI
+  tests yourself with `make test` when a change touches a flow. Put `make loop`'s screenshot of a visible change in the PR.
 - Flags: none yet. `DECO_SAMPLE_DATA=1` is test data, not a flag. For a per-person flag, read the server's `flags` from
   `/api/me` (decocms/chat `src/flags.ts`; adding a flag there is a core change).
 - Gaps: a PR's green is only the build, and so is `main`'s; run the UI tests yourself (above, or `make test`). No cubic; the repo is
