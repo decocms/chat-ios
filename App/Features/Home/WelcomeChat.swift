@@ -480,7 +480,7 @@ struct WelcomeLandingCard: View {
                     Text(verbatim: say(landing.doc ? "landSkippedDoc" : "landSkipped", ["room": landing.title])).font(.inter(.subheadline))
                 }
                 .accessibilityIdentifier(A11y.Onboarding.landingSkipped)
-                Button(action: onconnect) { Label(say("landConnect"), systemImage: "plus") }
+                Button(action: onconnect) { Label(say("landConnect"), image: "Icon-plus") }
                     .buttonStyle(.deco(.outline)).controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -498,7 +498,7 @@ struct WelcomeLandingCard: View {
                         copied = true
                     } label: { Label(say(copied ? "inviteCopied" : "inviteCopy"), systemImage: copied ? "checkmark" : "link") }
                         .accessibilityIdentifier(A11y.Onboarding.inviteCopy)
-                    Button(action: oninvite) { Label(say("inviteEmail"), systemImage: "envelope") }
+                    Button(action: oninvite) { Label(say("inviteEmail"), image: "Icon-mail-01") }
                         .accessibilityIdentifier(A11y.Onboarding.inviteEmail)
                 }
                 .buttonStyle(.deco(.outline)).controlSize(.small)

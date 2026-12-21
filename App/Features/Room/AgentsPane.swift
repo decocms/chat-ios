@@ -113,11 +113,11 @@ struct AgentsPane: View {
                         .contextMenu {
                             if let persona = agent.persona {
                                 Button { renaming = (persona, agent.name ?? agent.who); newName = agent.name ?? agent.who } label: {
-                                    Label("Renomear", systemImage: "pencil")
+                                    Label("Renomear", image: "Icon-pencil-01")
                                 }
                                 .accessibilityIdentifier(A11y.Agents.rename(agent.key))
                                 Button(role: .destructive) { removing = (persona, agent.name ?? agent.who) } label: {
-                                    Label("Remover agent", systemImage: "trash")
+                                    Label("Remover agent", image: "Icon-trash-01")
                                 }
                                 .accessibilityIdentifier(A11y.Agents.remove(agent.key))
                             }
@@ -162,7 +162,7 @@ struct AgentsPane: View {
                 }
             }
             Section {
-                Button { adding = true } label: { Label("Adicionar agent", systemImage: "plus") }
+                Button { adding = true } label: { Label("Adicionar agent", image: "Icon-plus") }
                     .accessibilityIdentifier(A11y.Agents.add)
             }
             if mine.isEmpty {

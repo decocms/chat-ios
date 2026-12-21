@@ -83,7 +83,7 @@ struct HomeView: View {
                     .tag(HomeTab.forYou)
                     .badge(model.tabCounts.threads)
                 you
-                    .tabItem { Label("Você", systemImage: "person.crop.circle") }
+                    .tabItem { Label("Você", image: "Icon-user-01") }
                     .tag(HomeTab.you)
             }
             // The tab bar in the accent; what's inside keeps the app's tint.
@@ -277,7 +277,7 @@ struct HomeView: View {
             Button { sheet = .newRoom } label: { Label("Nova sala", systemImage: "plus.bubble") }
                 .accessibilityIdentifier(A11y.Home.newRoom)
             // "Novo comunicado" (web NewMessage `data-new-broadcast`): one message to many, a thread each.
-            Button { sheet = .newBroadcast(nil) } label: { Label("Novo comunicado", systemImage: "bell") }
+            Button { sheet = .newBroadcast(nil) } label: { Label("Novo comunicado", image: "Icon-bell-01") }
                 .accessibilityIdentifier(A11y.Home.newBroadcast)
             Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
                 .accessibilityIdentifier(A11y.Home.newMessage)
@@ -333,7 +333,7 @@ struct HomeView: View {
     /// What the old header's ⋯ and 📖 opened, now on the Você tab (web #1484 moved your account to the foot bar).
     @ViewBuilder private var places: some View {
         Section {
-            Button { openInbox(then: true) } label: { Label("Seus agents", systemImage: "sparkles") }
+            Button { openInbox(then: true) } label: { Label("Seus agents", image: "Icon-stars-01") }
                 .accessibilityIdentifier(A11y.Home.agents)
             // navigation.guide: the guide is a room of your own the server keeps up to date.
             Button {
@@ -343,7 +343,7 @@ struct HomeView: View {
                 }
             } label: { Label("Guia do deco.chat", systemImage: "book") }
                 .accessibilityIdentifier(A11y.Home.guide)
-            Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", systemImage: "archivebox") }
+            Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", image: "Icon-archive") }
                 .accessibilityIdentifier(A11y.Home.archived)
             Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }
                 .accessibilityIdentifier(A11y.Home.company)
@@ -598,7 +598,7 @@ struct HomeView: View {
         .listRowSeparatorTint(Theme.border)
         .swipeActions(edge: .leading) {
             if model.roomUnread(book) {
-                Button { Task { await model.markRead(book) } } label: { Label("Lida", systemImage: "checkmark") }
+                Button { Task { await model.markRead(book) } } label: { Label("Lida", image: "Icon-check") }
                     .tint(Color(hex: 0x216BF2))
             }
         }
@@ -694,7 +694,7 @@ struct HomeView: View {
     /// The folder's menu (⋮ or a long press; mock pastas-mobile 1): Renomear first, Cor, Marcar como lida, Reordenar
     /// and, apart and in red, Excluir pasta.
     @ViewBuilder private func folderMenu(_ folder: Me.Folder, _ rooms: [Book]) -> some View {
-        Button { model.finishNewFolder(""); renaming = folder.id } label: { Label("Renomear pasta", systemImage: "pencil") }
+        Button { model.finishNewFolder(""); renaming = folder.id } label: { Label("Renomear pasta", image: "Icon-pencil-01") }
             .accessibilityIdentifier(A11y.Home.folderRename)
         // "Cor da pasta ›" (web FolderMenu): no colour and the six, the current one checked; a tap applies it.
         Picker(selection: Binding(get: { folder.tint }, set: { model.setFolderTint(folder.id, $0) })) {
@@ -704,17 +704,17 @@ struct HomeView: View {
                 Label { Text(tint.label) } icon: { Image(uiImage: FolderTile.dot(tint)) }
                     .tag(String?.some(tint.rawValue))
             }
-        } label: { Label("Cor da pasta", systemImage: "paintpalette") }
+        } label: { Label("Cor da pasta", image: "Icon-palette") }
         .pickerStyle(.menu)
         .accessibilityIdentifier(A11y.Home.folderSettings)
         if rooms.contains(where: model.roomUnread) {
-            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+            Button { Task { await model.markRead(rooms) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
                 .accessibilityIdentifier(A11y.Home.folderRead)
         }
         reorder(folder.id)
         Divider()
         Button(role: .destructive) { withAnimation(.snappy) { model.deleteFolder(folder.id) } } label: {
-            Label("Excluir pasta", systemImage: "trash")
+            Label("Excluir pasta", image: "Icon-trash-01")
         }
         .accessibilityIdentifier(A11y.Home.folderDelete)
     }
@@ -753,7 +753,7 @@ struct HomeView: View {
         }
         if showsRail, !book.isConversation { reorder(book.id) }
         if model.roomUnread(book) {
-            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", systemImage: "checkmark.circle") }
+            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
         }
         // web RoomMenu: the star of the room's top bar, on every room that is not a DM.
@@ -765,10 +765,10 @@ struct HomeView: View {
             .accessibilityIdentifier(A11y.Home.favorite)
         }
         Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
-            Label("Copiar link", systemImage: "link")
+            Label("Copiar link", image: "Icon-link-01")
         }
         if !book.isConversation {
-            Button { sheet = .edit(book) } label: { Label("Editar sala…", systemImage: "pencil") }
+            Button { sheet = .edit(book) } label: { Label("Editar sala…", image: "Icon-pencil-01") }
                 .accessibilityIdentifier(A11y.Home.edit)
         }
         // web RoomMenu: "Novo comunicado" with this room's members, in any room that is not a DM, a smart Inbox or a
@@ -777,13 +777,13 @@ struct HomeView: View {
             Button {
                 let name = book.title.trimmingCharacters(in: .whitespaces)
                 sheet = .newBroadcast(.init(id: book.id, title: name.isEmpty ? book.id : name))
-            } label: { Label("Comunicado para a sala", systemImage: "bell") }
+            } label: { Label("Comunicado para a sala", image: "Icon-bell-01") }
                 .accessibilityIdentifier(A11y.Home.roomBroadcast)
         }
-        Button { archiving = book } label: { Label("Arquivar", systemImage: "archivebox") }
+        Button { archiving = book } label: { Label("Arquivar", image: "Icon-archive") }
             .accessibilityIdentifier(A11y.Home.archive)
         if !book.isDM, !book.isChatChannel {
-            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", systemImage: "rectangle.portrait.and.arrow.right") }
+            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", image: "Icon-log-out-01") }
                 .accessibilityIdentifier(A11y.Home.leave)
         }
     }

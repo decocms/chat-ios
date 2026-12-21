@@ -119,7 +119,7 @@ struct DocPane: View {
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
                     Menu {
-                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", systemImage: "pencil") }
+                        Button { text = model.docs[model.docKey] ?? ""; editing = true } label: { Label("Editar", image: "Icon-pencil-01") }
                             .accessibilityIdentifier(A11y.Doc.edit)
                         Button { showVersions = true } label: { Label("Versões do doc", systemImage: "clock.arrow.circlepath") }
                             .accessibilityIdentifier(A11y.Doc.versions)
@@ -350,7 +350,7 @@ struct TasksPane: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title).strikethrough(task.done).foregroundStyle(Theme.foreground)
                                     HStack(spacing: 8) {
-                                        if let owner = task.owner { Label(model.displayName(owner), systemImage: "person") }
+                                        if let owner = task.owner { Label(model.displayName(owner), image: "Icon-user-01") }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
                                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
@@ -710,18 +710,18 @@ struct FilesPane: View {
                 Section("Nesta thread") {
                     ForEach(files) { file in
                         Button { open(Attachment(id: file.id, name: file.name, type: file.type, size: 0, author: "", ts: 0)) } label: {
-                            Label(file.n > 1 ? "\(file.name) · \(file.n)×" : file.name, systemImage: "paperclip")
+                            Label(file.n > 1 ? "\(file.name) · \(file.n)×" : file.name, image: "Icon-paperclip")
                         }
                     }
                 }
             }
             if let folder {
-                Button { self.folder = nil } label: { Label("Todas as pastas", systemImage: "chevron.left") }
+                Button { self.folder = nil } label: { Label("Todas as pastas", image: "Icon-chevron-left") }
                     .accessibilityIdentifier(A11y.Files.up)
                 Text(folder).font(.inter(.headline))
             }
             ForEach(folders, id: \.self) { name in
-                Button { folder = name } label: { Label(name, systemImage: "folder") }
+                Button { folder = name } label: { Label(name, image: "Icon-folder") }
                     .accessibilityIdentifier(A11y.Files.folder(name))
             }
             if shown.isEmpty, folders.isEmpty { Text("Nenhum arquivo ainda.").foregroundStyle(Theme.mutedForeground) }
@@ -1009,10 +1009,10 @@ struct RemindersPane: View {
                 }
                 .contextMenu {
                     if reminder.name != nil {
-                        Button { edit(reminder) } label: { Label("Editar", systemImage: "pencil") }
+                        Button { edit(reminder) } label: { Label("Editar", image: "Icon-pencil-01") }
                             .accessibilityIdentifier(A11y.Pane.editReminder)
                     }
-                    Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", systemImage: "trash") }
+                    Button(role: .destructive) { deleting = reminder } label: { Label("Apagar lembrete", image: "Icon-trash-01") }
                 }
                 .accessibilityIdentifier(A11y.Pane.reminder(reminder.id))
             }

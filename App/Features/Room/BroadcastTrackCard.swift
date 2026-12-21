@@ -252,7 +252,7 @@ struct BroadcastTrackCard: View {
     }
 
     private var allButton: some View {
-        Button { panel = true } label: { Label("Ver todos", systemImage: "person.2").font(.inter(.footnote).weight(.semibold)) }
+        Button { panel = true } label: { Label("Ver todos", image: "Icon-users-01").font(.inter(.footnote).weight(.semibold)) }
             .buttonStyle(.borderless)
             .padding(.horizontal, 6).padding(.vertical, 4)
             .accessibilityIdentifier(A11y.Room.broadcastTrackAll)
@@ -268,7 +268,7 @@ struct BroadcastTrackCard: View {
         } else {
             Button { Task { await nudge(pending) } } label: {
                 Label(pending == 1 ? String(localized: "Lembrar 1 pendente") : String(localized: "Lembrar \(pending) pendentes"),
-                      systemImage: "bell").font(.inter(.footnote))
+                      image: "Icon-bell-01").font(.inter(.footnote))
             }
             .buttonStyle(.borderless)
             .disabled(nudgeBusy || nextAt != nil || pending == 0)

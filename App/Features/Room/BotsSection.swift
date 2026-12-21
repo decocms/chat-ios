@@ -170,7 +170,7 @@ private struct AddBotSheet: View {
     private func madeView(_ made: ChatAPI.InstalledBot) -> some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             Label("Copie agora: o token e o segredo de assinatura aparecem só desta vez. Trate como senha.",
-                  systemImage: "exclamationmark.triangle")
+                  image: "Icon-alert-triangle")
                 .font(.inter(size: 14)).foregroundStyle(Theme.warning)
                 .padding(Spacing.lg).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.warning.opacity(0.1)))

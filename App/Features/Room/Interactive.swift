@@ -57,7 +57,7 @@ struct PollView: View {
     var body: some View {
         let total = max(1, poll.votes.map(\.count).reduce(0, +))
         VStack(alignment: .leading, spacing: 8) {
-            Label(poll.question, systemImage: "chart.bar.xaxis").font(.inter(.subheadline).weight(.semibold))
+            Label(poll.question, image: "Icon-bar-chart-square-02").font(.inter(.subheadline).weight(.semibold))
             ForEach(Array(poll.options.enumerated()), id: \.offset) { i, option in
                 let voters = poll.votes.indices.contains(i) ? poll.votes[i] : []
                 let mine = model.me.map(voters.contains) ?? false

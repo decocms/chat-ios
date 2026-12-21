@@ -298,7 +298,7 @@ struct BroadcastComposerSheet: View {
             }
         case .write:
             ToolbarItem(placement: .cancellationAction) {
-                Button { step = .audience } label: { Label("Voltar", systemImage: "chevron.left") }
+                Button { step = .audience } label: { Label("Voltar", image: "Icon-chevron-left") }
                     .disabled(locked)
             }
         }
@@ -315,10 +315,10 @@ struct BroadcastComposerSheet: View {
                     .onSubmit(addFirst)
                     .accessibilityIdentifier(A11y.Home.broadcastSearch)
                 ForEach(domainHits, id: \.self) { domain in
-                    suggestion("Todos de @\(domain)", detail: "sua empresa", systemImage: "globe") { addDomain(domain) }
+                    suggestion("Todos de @\(domain)", detail: "sua empresa", icon: "globe-01") { addDomain(domain) }
                 }
                 ForEach(roomHits) { room in
-                    suggestion("Sala: \(room.title)", detail: "membros", systemImage: "number") { addRoom(room) }
+                    suggestion("Sala: \(room.title)", detail: "membros", icon: "hash-02") { addRoom(room) }
                 }
                 ForEach(people) { person in
                     Button { addPerson(person) } label: {
@@ -345,11 +345,11 @@ struct BroadcastComposerSheet: View {
         }
     }
 
-    private func suggestion(_ title: LocalizedStringKey, detail: LocalizedStringKey, systemImage: String,
+    private func suggestion(_ title: LocalizedStringKey, detail: LocalizedStringKey, icon: String,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: systemImage).frame(width: 30).foregroundStyle(Theme.mutedForeground)
+                DecoIcon(icon, size: IconSize.md).frame(width: 30).foregroundStyle(Theme.mutedForeground)
                 Text(title).foregroundStyle(Theme.foreground).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(detail).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
