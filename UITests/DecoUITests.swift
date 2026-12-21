@@ -687,6 +687,27 @@ final class DecoUITests: XCTestCase {
         captureScreen("threads-for-you")
     }
 
+    /// composer.drafts (web OrphanDrafts.svelte): a draft whose thread is gone shows under the composer; its review
+    /// shows it read-only and discards it.
+    func testOrphanDraftInTheComposer() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_ORPHAN"] = "1"
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        let strip = app.descendants(matching: .any)["room.orphans"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 10), "no Rascunhos de conversas removidas")
+        XCTAssertTrue(app.staticTexts["Rascunhos de conversas removidas: 1"].exists)
+        let review = app.buttons["room.orphan.0rphan00"]
+        XCTAssertEqual(review.label, "Revisar rascunho: 0rphan00")
+        review.tap()
+        let discard = app.buttons["room.orphanDiscard"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 3), "no review")
+        XCTAssertTrue(app.buttons["room.orphanCopy"].exists, "no Copiar")
+        XCTAssertTrue(app.descendants(matching: .any)["room.orphanText"].exists, "the review doesn't show the draft")
+        captureScreen("orphan-review")
+        discard.tap()
+        XCTAssertTrue(strip.waitForNonExistence(timeout: 3), "the discarded draft stayed")
+    }
+
     /// Reply by swiping left, then the posted reply quotes the original.
     func testSwipeToReplyQuotesTheOriginal() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f?t=a5671a52")

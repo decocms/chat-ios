@@ -1319,6 +1319,8 @@ struct RoomView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: canSend)
+            // composer.drafts: under the field, as the web's (ComposerForm's last child, OrphanDrafts.svelte).
+            OrphanDrafts(model: model)
         }
         .padding(.horizontal, 8).padding(.top, 6).padding(.bottom, 8)
         .background(Theme.background)

@@ -10616,6 +10616,56 @@
           }
         }
       }
+    },
+    "Rascunhos de conversas removidas: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts from removed conversations: %lld"
+          }
+        }
+      }
+    },
+    "Revisar rascunho: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review draft: %@"
+          }
+        }
+      }
+    },
+    "A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido. Descartar não desfaz um upload ou uma mensagem já enviada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original conversation isn't available. Copy or discard this local draft. Nothing will be sent or moved. Discarding doesn't undo an upload or a message already sent."
+          }
+        }
+      }
+    },
+    "Rascunho original": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original draft"
+          }
+        }
+      }
+    },
+    "Descartar rascunho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard draft"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -316,6 +316,8 @@ final class RoomModel {
             // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
             // unanswering for longer than 3 s, and the notice is gone before a query sees it.
             if let seconds = env["DECO_SAMPLE_NOTICE"].flatMap(Double.init) { noticeLife = seconds }
+            // A draft whose thread is gone, for the composer's "Rascunhos de conversas removidas".
+            if env["DECO_SAMPLE_ORPHAN"] != nil { drafts["0rphan00"] = "O que eu ia dizer na thread que sumiu" }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
