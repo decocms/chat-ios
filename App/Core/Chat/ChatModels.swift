@@ -27,6 +27,8 @@ struct Me: Decodable, Equatable {
     var notification_level: String? = nil
     /// Absent = "mentions", as on the web and in Settings.
     var notificationLevel: String { notification_level ?? "mentions" }
+    /// "Aprovar tudo" (Settings → Conta): false only when you turned it off (users.auto_approve = 0); absent = on.
+    var auto_approve: Bool? = nil
 
     struct Folder: Codable, Equatable, Identifiable, Hashable {
         let id: String

@@ -761,6 +761,11 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["account.theme"].label.contains("Automático"), "theme didn't go back")
         app.scrollTo(app.switches["account.faceID"])
         XCTAssertTrue(app.switches["account.faceID"].waitForExistence(timeout: 3), "no Face ID lock switch")
+        // account.auto-approve: "Aprovar tudo", on by default (web AutoApproveSetting).
+        let autoApprove = app.switches["account.autoApprove"]
+        app.scrollTo(autoApprove)
+        XCTAssertTrue(autoApprove.waitForExistence(timeout: 3), "no Aprovar tudo switch")
+        XCTAssertEqual(autoApprove.value as? String, "1", "Aprovar tudo is not on by default")
         let email = app.descendants(matching: .any).matching(identifier: "account.email").firstMatch
         app.scrollTo(email)
         XCTAssertTrue(email.exists, "no account email")

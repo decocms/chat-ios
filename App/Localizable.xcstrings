@@ -8326,6 +8326,36 @@
           }
         }
       }
+    },
+    "Aprovar tudo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve all"
+          }
+        }
+      }
+    },
+    "Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agents' permission requests are approved on their own, with no question."
+          }
+        }
+      }
+    },
+    "Não deu para salvar. Tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save. Try again."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
