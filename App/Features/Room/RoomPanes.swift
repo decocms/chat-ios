@@ -846,6 +846,15 @@ struct PinsPane: View {
 struct PinRow: View {
     let pin: Pin
     var room: String = ""
+
+    /// `#app:<connection>/<tool>?<args>` for an app pin's ref; the connection is "room" when the ref has none.
+    static func appLink(_ ref: String, room: String) -> URL? {
+        let parts = ref.split(separator: "?", maxSplits: 1).map(String.init)
+        guard let target = parts.first, let match = target.wholeMatch(of: /(?:([a-f0-9]{12}|room)\/)?([\w.-]{1,100})/),
+              let args = parts.count > 1 ? AppArgs.parse(parts[1]) : [:] else { return nil }
+        let query = AppArgs.format(args)
+        return URL(string: "https://chat.decocms.com/b/\(room)#app:\(match.1.map(String.init) ?? "room")/\(match.2)\(query.isEmpty ? "" : "?" + query)")
+    }
     @Environment(\.openURL) private var openURL
     @State private var live = false
 
@@ -854,6 +863,9 @@ struct PinRow: View {
             switch pin.kind {
             case "live": live = true
             case "file": openURL(URL(string: "https://chat.decocms.com/b/\(room)#f\(pin.ref)")!)
+            // An app pin, `[<connection>/]<tool>?a=b` (web pins/model.ts pinAppTarget): the app in the Apps pane, with its
+            // default args (apps.default-args).
+            case "app": if let url = Self.appLink(pin.ref, room: room) { openURL(url) }
             default: if let url = URL(string: pin.ref), url.scheme?.hasPrefix("http") == true { openURL(url) }
             }
         } label: {
