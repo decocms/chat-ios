@@ -499,6 +499,47 @@ struct Epic: Codable, Equatable, Identifiable {
         let done: Bool
         let owner: String?
         var due: String? = nil
+        /// Its lane: "todo", "doing", "review" or "done" (shared/room.ts TaskSchema `status`); absent on older servers.
+        var status: String? = nil
+        /// In doing: since when and whose (decocms/chat feat/task-doing-now); absent when not doing or not known.
+        var doing: Doing? = nil
+
+        /// shared/room.ts TaskSchema `doing`: when it went to doing (ms), the person (the agent's human, or who moved
+        /// it), and the agent's @name and kind.
+        struct Doing: Codable, Equatable {
+            let at: Double
+            var by: String? = nil
+            var name: String? = nil
+            var kind: String? = nil
+        }
+
+        /// An agent is on it now: the row spins the agent's mark (TasksPane) and the chat's end names it (WorkingCard).
+        var isDoing: Bool { !done && status == "doing" }
+
+        enum CodingKeys: String, CodingKey { case id, title, done, owner, due, status, doing }
+
+        init(id: String, title: String, done: Bool, owner: String?, due: String? = nil, status: String? = nil,
+             doing: Doing? = nil) {
+            self.id = id
+            self.title = title
+            self.done = done
+            self.owner = owner
+            self.due = due
+            self.status = status
+            self.doing = doing
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            done = try c.decode(Bool.self, forKey: .done)
+            owner = try c.decodeIfPresent(String.self, forKey: .owner)
+            due = try c.decodeIfPresent(String.self, forKey: .due)
+            // New fields: a wrong shape is no status, never a failed task.
+            status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? nil
+            doing = (try? c.decodeIfPresent(Doing.self, forKey: .doing)) ?? nil
+        }
     }
 
     let id: String
@@ -620,6 +661,8 @@ struct RoomSnapshot: Codable, Equatable {
     var messages: [Message]
     var names: [String: String]?
     var epics: [Epic]?
+    /// The main thread's own tasks (epic_id "main"; shared/room.ts `roomTasks`).
+    var roomTasks: [Epic.Task]?
     var members: [String]?
     var online: [String]?
     var avatars: [String: Double]?

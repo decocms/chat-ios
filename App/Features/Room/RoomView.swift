@@ -880,7 +880,7 @@ struct RoomView: View {
                             .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
-                    if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
+                    if !model.workers.isEmpty { WorkingCard(workers: model.workers, doing: model.doingTask) }
                     Color.clear.frame(height: 1).id(TimelineAnchor.bottom)
                 }
                 .padding(.bottom, 5)
@@ -2007,18 +2007,30 @@ struct ProductionBanner: View {
 }
 
 /// chat.thinking as the web's working card: the last thing in the chat, in the
-/// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner.
+/// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner. With a task of the thread in doing, it names
+/// it and its place: "Claude de Ana está fazendo: <task> · 2 de 5" (web ChatWorking.svelte).
 private struct WorkingCard: View {
     let workers: [String]
+    var doing: (task: Epic.Task, k: Int, n: Int)?
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.18))
                 .overlay { Text("✻").font(.inter(size: 15, weight: .bold)) }
                 .frame(width: 32, height: 32)
-            Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
-                                    : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
-                .font(.inter(size: 14, weight: .medium))
+            Group {
+                if let doing {
+                    Text(verbatim: "\(workers.joined(separator: ", ")) ")
+                        + (workers.count == 1 ? Text("está fazendo:") : Text("estão fazendo:"))
+                        + Text(verbatim: " \(doing.task.title)").fontWeight(.semibold)
+                        + Text(verbatim: " · ").fontWeight(.regular).foregroundColor(.white.opacity(0.8))
+                        + Text("\(doing.k) de \(doing.n)").fontWeight(.regular).foregroundColor(.white.opacity(0.8))
+                } else {
+                    Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
+                                            : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
+                }
+            }
+            .font(.inter(size: 14, weight: .medium))
             Spacer(minLength: 0)
             // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.
             Spinner().foregroundStyle(.white)

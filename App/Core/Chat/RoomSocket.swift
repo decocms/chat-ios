@@ -8,10 +8,10 @@ enum RoomEvent: Equatable {
     case edited(id: Int, text: String, deleted: Bool)
     case reactions(id: Int, reactions: [String: [String]])
     case moved(id: Int, thread: String)
-    case epics([Epic])
+    case epics([Epic], roomTasks: [Epic.Task]? = nil)
     /// What changed in the thread list since the last one (Book.broadcastEpics): `changed` replaces those threads,
     /// `order` is the whole list's order; a thread not in it is gone (deleted, or killed).
-    case epicsPatch(changed: [Epic], order: [String])
+    case epicsPatch(changed: [Epic], order: [String], roomTasks: [Epic.Task]? = nil)
     case online([String])
     /// Your follows changed (shared/events.ts threadFollow): the threads you dismissed, and one a new mention
     /// brought back as unread.
@@ -90,10 +90,11 @@ enum RoomEvent: Equatable {
             guard let id = params["id"] as? Int, let thread = params["thread"] as? String else { return nil }
             return .moved(id: id, thread: thread)
         case "epics":
-            return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+            return decode([Epic].self, params["epics"]).map { .epics($0, roomTasks: decode([Epic.Task].self, params["roomTasks"])) }
         case "epicsPatch":
             guard let order = decode([String].self, params["order"]) else { return nil }
-            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order)
+            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order,
+                               roomTasks: decode([Epic.Task].self, params["roomTasks"]))
         case "online":
             return decode([String].self, params["online"]).map(RoomEvent.online)
         case "threadFollow":

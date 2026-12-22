@@ -436,7 +436,12 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                CheckboxMark(checked: task.done, size: 20)
+                                // In doing: the agent's mark turns where the box was; a tap still marks it done.
+                                if task.isDoing {
+                                    DoingMark(kind: task.doing?.kind)
+                                } else {
+                                    CheckboxMark(checked: task.done, size: 20)
+                                }
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -445,7 +450,12 @@ struct TasksPane: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title).strikethrough(task.done).foregroundStyle(Theme.foreground)
                                     HStack(spacing: 8) {
-                                        if let owner = task.owner { Label(model.displayName(owner), image: "Icon-user-01") }
+                                        // Who is on it and since when, in place of the owner (web TaskList.svelte).
+                                        if task.isDoing {
+                                            doingLine(task)
+                                        } else if let owner = task.owner {
+                                            Label(model.displayName(owner), image: "Icon-user-01")
+                                        }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
                                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
@@ -454,6 +464,9 @@ struct TasksPane: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Tasks.row(task.id))
                         }
+                        // A light wash of the agent's colour behind a task it is doing now.
+                        .listRowBackground(task.isDoing ? AnyView(Color(uiColor: .secondarySystemGroupedBackground)
+                            .overlay(Theme.agentTile(task.doing?.kind).opacity(0.1))) : nil)
                         .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteTask(task, in: epic.id) } } }
                     }
                     HStack {
@@ -475,11 +488,60 @@ struct TasksPane: View {
         }
     }
 
+    /// "Claude de Ana fazendo agora · há 4 min": who in the agent's text colour, the time ticking every 30 s. No time
+    /// (doing from before the server kept it): who alone.
+    private func doingLine(_ task: Epic.Task) -> some View {
+        let doing = task.doing
+        let who: String = if let name = doing?.name, let by = doing?.by {
+            String(localized: "\(model.agentLabel(name, of: by)) fazendo agora")
+        } else if let by = doing?.by {
+            String(localized: "\(model.displayName(by)) fazendo agora")
+        } else {
+            String(localized: "Fazendo agora")
+        }
+        return TimelineView(.periodic(from: .now, by: 30)) { context in
+            let since = doing.map { Self.since($0.at, now: context.date) }
+            (Text(verbatim: who).fontWeight(.medium).foregroundColor(Theme.agentName(doing?.kind))
+                + Text(verbatim: since.map { " · \($0)" } ?? ""))
+        }
+    }
+
+    /// web features/tasks/doing.ts `doingSince`: "agora", "há N min", "há N h", "há N dias".
+    static func since(_ at: Double, now: Date) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince1970 * 1000 - at) / 60_000)
+        return minutes < 1 ? String(localized: "agora")
+            : minutes < 60 ? String(localized: "há \(minutes) min")
+            : minutes < 1440 ? String(localized: "há \(minutes / 60) h")
+            : String(localized: "há \(minutes / 1440) dias")
+    }
+
     private func add(_ epic: Epic) {
         let title = newTitle.trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return }
         newTitle = ""
         Task { await model.addTask(title, to: epic.id) }
+    }
+}
+
+/// A task in doing: the agent's mark (✻ for Claude) in its colour, turning once every 2 s; still under Reduce Motion.
+private struct DoingMark: View {
+    let kind: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let mark = Text(verbatim: Theme.agentMark(kind)).font(.inter(size: 17, weight: .semibold))
+            .foregroundStyle(Theme.agentName(kind))
+        Group {
+            if reduceMotion {
+                mark
+            } else {
+                TimelineView(.animation) { context in
+                    mark.rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 2) / 2 * 360))
+                }
+            }
+        }
+        .frame(width: 20, height: 20)
     }
 }
 

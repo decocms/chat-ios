@@ -38,6 +38,8 @@ final class RoomModel {
     private(set) var epics: [Epic] = []
     /// The room's copy of its threads (state, epics, epicsPatch).
     private var roomEpics: [Epic] = [] { didSet { settle(); redraw() } }
+    /// The main thread's own tasks (shared/room.ts `roomTasks`), for the chat's "está fazendo" in main.
+    private(set) var roomTasks: [Epic.Task] = []
     /// Threads killed here, hidden until the room's copy drops them (or "Desfazer" / a refusal brings them back).
     private var killing: Set<String> = [] { didSet { redraw() } }
     /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
@@ -580,6 +582,7 @@ final class RoomModel {
             online = snapshot.online ?? online
             // A resume with the same threads hash sends no threads: keep the room's.
             if snapshot.epicsSame != true { roomEpics = snapshot.epics ?? roomEpics }
+            roomTasks = snapshot.roomTasks ?? roomTasks
             unreadThreads = Set(snapshot.unread ?? [])
             dismissedThreads = Set(snapshot.dismissedThreads ?? [])
             serverThreadsForYou = snapshot.forYou
@@ -646,9 +649,11 @@ final class RoomModel {
             byID[id]?.reactions = me.map { reactionOverlay.sync(id, reactions, me: $0) } ?? reactions
         case let .moved(id, thread):
             byID[id]?.thread = thread
-        case let .epics(epics):
+        case let .epics(epics, tasks):
+            roomTasks = tasks ?? roomTasks
             roomEpics = epics
-        case let .epicsPatch(changed, order):
+        case let .epicsPatch(changed, order, tasks):
+            roomTasks = tasks ?? roomTasks
             roomEpics = Self.patched(roomEpics, changed: changed, order: order)
         case let .online(online):
             self.online = online
@@ -2309,6 +2314,18 @@ final class RoomModel {
 
     /// Agents working in the thread on screen (chat.thinking).
     var workers: [String] { Array(Set(workingAcks.map { agentLabel($0.name ?? $0.who, of: $0.email) })).sorted() }
+
+    /// The task in doing that the chat's working card names, with its place in the thread's list (k of n; web
+    /// features/tasks/doing.ts `doingTask`). Two in doing: the one that went to doing last (no time counts as oldest; a
+    /// tie goes to the later one). The main thread reads the room's own tasks.
+    var doingTask: (task: Epic.Task, k: Int, n: Int)? {
+        let tasks = thread == Self.main ? roomTasks : (epic?.tasks ?? [])
+        var best: Int?
+        for (i, task) in tasks.enumerated() where task.isDoing {
+            if best == nil || (task.doing?.at ?? 0) >= (tasks[best!].doing?.at ?? 0) { best = i }
+        }
+        return best.map { (task: tasks[$0], k: $0 + 1, n: tasks.count) }
+    }
 
     var workingAcks: [Ack] {
         let ids = Set(messages.map(\.id))
