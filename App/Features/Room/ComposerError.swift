@@ -22,7 +22,6 @@ enum ComposerError {
     /// web model.ts `composerError`: the line under the composer for an error code; anything else as it came.
     static func text(_ error: String) -> String {
         switch error {
-        case "offline": return String(localized: "Sem conexão. Seu rascunho foi mantido.")
         case "attachments-limit": return String(localized: "Anexe no máximo 10 arquivos por mensagem.")
         case "attachments-pending": return String(localized: "Espere os anexos terminarem ou remova-os.")
         case "reply-missing":

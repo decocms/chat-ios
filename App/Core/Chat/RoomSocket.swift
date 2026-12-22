@@ -316,7 +316,7 @@ final class RoomSocket {
                     backoff = 1
                     // Only when it changes: every frame used to say "connected" again, which redrew
                     // the room and, on /ws-me, reloaded /api/me on every presence ping.
-                    if !up { up = true; onConnected(true) }
+                    if !up { up = true; wake = false; onConnected(true) }
                     let data: Data = switch frame {
                     case let .string(text): Data(text.utf8)
                     case let .data(bytes): bytes
@@ -347,11 +347,21 @@ final class RoomSocket {
             up = false
             onConnected(false)
             guard !Task.isCancelled else { return }
-            // Jittered ×0.5–1.5, as the web's: a deploy closes every socket at once, and they must not all come back in
-            // the same second (MeReads.jittered, decocms/chat-desktop#379).
-            try? await Task.sleep(nanoseconds: UInt64(MeReads.jittered(TimeInterval(backoff)) * 1_000_000_000))
-            backoff = min(backoff * 2, 30)
+            // The backoff, jittered ×0.5–1.5 as the web's: a deploy closes every socket at once, and they must not all
+            // come back in the same second (MeReads.jittered, decocms/chat-desktop#379). Cut short by `retryNow` (the
+            // snackbar's "Tentar de novo").
+            let until = Date().addingTimeInterval(MeReads.jittered(TimeInterval(backoff)))
+            while !Task.isCancelled, !wake, Date() < until { try? await Task.sleep(nanoseconds: 200_000_000) }
+            if wake { wake = false; backoff = 1 } else { backoff = min(backoff * 2, 30) }
         }
+    }
+
+    private var wake = false
+
+    /// "Tentar de novo" on "Sem conexão. Reconectando…": the next try goes now instead of after the backoff.
+    func retryNow() {
+        guard !up else { return }
+        wake = true
     }
 
     /// web shared/sessionEnd.ts SESSION_ENDED.
@@ -387,9 +397,10 @@ enum SocketError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .offline: String(localized: "Sem conexão com a sala.")
+        // The warnings standard: the catalogue's words, never the room's raw reason (that one is for the log).
+        case .offline: Snack.text(.connection)
         case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
-        case let .refused(reason, _): reason
+        case let .refused(reason, _): Snack.text(Snack.rateLimited(status: nil, reason: reason) ? .rateLimited : .failed)
         }
     }
 }

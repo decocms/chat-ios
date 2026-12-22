@@ -98,6 +98,8 @@ targets:
       - path: App/Core/MeReads.swift
       # Decisões' day groups and line, and the empty panes' ask (UITests/DecisionDaysTests.swift) call it directly.
       - path: App/Core/DecisionDays.swift
+      # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
+      - path: App/Core/Snack.swift
     dependencies:
       - target: Deco
 

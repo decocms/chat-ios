@@ -134,6 +134,8 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.lost)
             } else {
                 timeline
+                    // The warnings standard's snackbar (Snack.swift): over the conversation, above the composer.
+                    .overlay(alignment: .bottom) { if !showThreads { snackbar } }
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
@@ -191,6 +193,7 @@ struct RoomView: View {
                                 showThreads = false
                                 Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                             })
+                            .overlay(alignment: .bottom) { snackbar }
                             .safeAreaInset(edge: .bottom, spacing: 0) { threadBarView(open: nil) }
                             .background(Theme.background.ignoresSafeArea(edges: .bottom))
                         }
@@ -749,6 +752,16 @@ struct RoomView: View {
             .frame(maxWidth: max(80, width - 138 - (footBar || model.book.isConversation ? 2 : 4) * 40
                                     - Self.glassSlack),
                    alignment: .leading)
+    }
+
+    /// The warnings standard's snackbar (Snack.swift), at the foot of what is on screen, above the composer or bar.
+    private var snackbar: some View {
+        ZStack {
+            if let snack = model.snack {
+                RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: model.snack?.id)
     }
 
     private var timeline: some View {
