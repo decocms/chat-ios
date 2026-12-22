@@ -246,7 +246,7 @@ struct ReviewWaitCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 8) {
                     AgentTile(via: ask.agent, size: 16)
-                    headline(ask).font(.inter(.footnote)).foregroundStyle(Theme.foreground)
+                    headline(ask).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                         .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     Text(verbatim: RoomRow.ago(wait.ts)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
@@ -254,10 +254,18 @@ struct ReviewWaitCard: View {
                     Text(verbatim: title).font(.inter(size: 14, weight: .medium)).lineSpacing(7)
                         .foregroundStyle(Theme.foreground).fixedSize(horizontal: false, vertical: true)
                 }
-                if let summary = ask.summary {
-                    Text(verbatim: summary).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground).lineLimit(2)
+                // What it delivered and the link to check it, on the page's colour inside the card (the mock's panel).
+                VStack(alignment: .leading, spacing: 8) {
+                    if let summary = ask.summary {
+                        Text(verbatim: summary).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+                            .lineLimit(2)
+                    }
+                    link(ask)
                 }
-                link(ask)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.background))
+                .padding(.top, 2)
             }
             .accessibilityElement(children: .contain)
             if adjusting { adjustRow(ask) } else { buttons }
@@ -275,7 +283,10 @@ struct ReviewWaitCard: View {
     private func headline(_ ask: ReviewAsk) -> Text {
         guard let name = ask.name else { return Text("Um agent terminou uma tarefa sua e pede seu ok") }
         var line = AttributedString(String(localized: "\(name) terminou uma tarefa sua e pede seu ok"))
-        if let range = line.range(of: name) { line[range].inlinePresentationIntent = .stronglyEmphasized }
+        if let range = line.range(of: name) {
+            line[range].inlinePresentationIntent = .stronglyEmphasized
+            line[range].foregroundColor = Theme.foreground
+        }
         return Text(line)
     }
 
@@ -286,8 +297,9 @@ struct ReviewWaitCard: View {
             Button { openURL(url) } label: {
                 if let tag = ask.githubTag {
                     Text(verbatim: tag).font(.inter(.footnote).weight(.medium)).foregroundStyle(Theme.foreground)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.background))
+                        .padding(.horizontal, 8).frame(minHeight: 24)
+                        .background(Capsule().fill(Theme.muted))
+                        .overlay(Capsule().strokeBorder(Theme.border))
                 } else {
                     HStack(spacing: 4) {
                         Text("Prévia")
