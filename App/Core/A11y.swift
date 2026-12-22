@@ -251,6 +251,8 @@ enum A11y {
     /// composer.agent-ask (ComposerAsks.swift): your Claude's ask in the composer's place.
     enum ComposerAsk {
         static let card = "composerAsk.card"
+        /// Under the card's buttons: "Não enviada · Tentar de novo", or "Não deu para fechar." (FailureLine).
+        static let notSent = "composerAsk.notSent"
         static let close = "composerAsk.close"
         static let other = "composerAsk.other"
         static let count = "composerAsk.count"
@@ -269,6 +271,9 @@ enum A11y {
     }
 
     enum Interactive {
+        /// A card's or permission's answer: "Enviando…", or "Não enviada · Tentar de novo" (AnswerStatusLine).
+        static func answerSending(_ id: Int) -> String { "interactive.answerSending.\(id)" }
+        static func answerNotSent(_ id: Int) -> String { "interactive.answerNotSent.\(id)" }
         static let history = "interactive.history"
         static let pollQuestion = "interactive.pollQuestion"
         static let pollPost = "interactive.pollPost"

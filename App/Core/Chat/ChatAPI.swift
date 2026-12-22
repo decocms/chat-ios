@@ -505,7 +505,7 @@ struct ChatAPI {
 
     func revokeAppShare(_ token: String) async throws {
         guard token.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
-            throw APIError(status: 400, message: String(localized: "Link público inválido"))
+            throw APIError(status: 400, message: "invalid public link")
         }
         let _: Ignored = try await send("DELETE", "/api/share/\(token)", body: nil, contentType: nil)
     }

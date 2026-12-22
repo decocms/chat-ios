@@ -452,7 +452,7 @@ struct BroadcastComposerSheet: View {
                 Text("No máximo \(BroadcastDraft.maxPeople) pessoas por comunicado e \(BroadcastDraft.dayMax) comunicados por dia. Só quem você já pode chamar na DM.")
                 if let previewError { Text(verbatim: previewError).foregroundStyle(Theme.destructive) }
                 if over {
-                    Text("São \(count) pessoas: o máximo é \(BroadcastDraft.maxPeople). Tire uma regra ou algumas pessoas.")
+                    Text("Máximo de \(BroadcastDraft.maxPeople) pessoas.")
                         .foregroundStyle(Theme.destructive)
                 }
             }

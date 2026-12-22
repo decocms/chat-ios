@@ -6,8 +6,14 @@ import SwiftUI
 /// state label, "Não enviada"); `retry`: "Tentar de novo", when the action can be repeated from here.
 struct FailureLine: View {
     let text: String
-    var retry: (() -> Void)?
-    var id: String = A11y.Failure.line
+    let id: String
+    let retry: (() -> Void)?
+
+    init(text: String, id: String = A11y.Failure.line, retry: (() -> Void)? = nil) {
+        self.text = text
+        self.id = id
+        self.retry = retry
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {

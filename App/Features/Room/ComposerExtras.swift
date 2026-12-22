@@ -50,7 +50,11 @@ struct EmojiPicker: View {
 @Observable
 final class Dictation {
     private(set) var listening = false
+    /// Why dictation did not start, for the room's snackbar (RoomView hands it over and clears it): never red under
+    /// the composer, never the system's own text.
     private(set) var error: String?
+
+    func clearError() { error = nil }
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -58,7 +62,7 @@ final class Dictation {
     func toggle(into draft: Binding<String>) async {
         if listening { stop(); return }
         guard await Self.authorized() else {
-            error = String(localized: "Libere o microfone e o reconhecimento de fala em Ajustes.")
+            error = String(localized: "Permita o microfone em Ajustes.")
             return
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale.current), recognizer.isAvailable else {
@@ -79,7 +83,8 @@ final class Dictation {
             engine.prepare()
             try engine.start()
         } catch {
-            self.error = error.localizedDescription
+            Snack.log.error("dictation failed: \(String(describing: error), privacy: .public)")
+            self.error = String(localized: "Ditado indisponível agora.")
             return
         }
         listening = true

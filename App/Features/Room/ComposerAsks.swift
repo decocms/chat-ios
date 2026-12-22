@@ -244,7 +244,10 @@ struct ComposerAskCard: View {
     let onsent: ([Int]) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var sending = false
-    @State private var failed = ""
+    /// What did not go (the warnings standard: under the card's buttons, never red text under the composer): the
+    /// answers ("Não enviada · Tentar de novo" sends them again) or the close ("Não deu para fechar.").
+    private enum Failure { case notSent([ComposerAsks.Slider.Answer]), close }
+    @State private var failure: Failure?
     /// One client id per ask until the room takes its answer: a retry after an unclear failure is the same send.
     @State private var sendIDs: [Int: String] = [:]
     /// The option ↑/↓ are on (web ComposerAsk `focusAt`): Enter picks it. Back to the first on each ask.
@@ -264,9 +267,17 @@ struct ComposerAskCard: View {
             }
             if sending && !state.reviewing(asks) {
                 Text("Enviando…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-            }
-            if !failed.isEmpty {
-                Text(failed).font(.inter(.caption)).foregroundStyle(Theme.destructive)
+            } else if !sending, let failure {
+                switch failure {
+                case let .notSent(list):
+                    FailureLine(text: String(localized: "Não enviada"), id: A11y.ComposerAsk.notSent) {
+                        Task { await send(list) }
+                    }
+                case .close:
+                    FailureLine(text: String(localized: "Não deu para fechar."), id: A11y.ComposerAsk.notSent) {
+                        Task { await dismiss() }
+                    }
+                }
             }
         }
         .padding(12)
@@ -520,12 +531,12 @@ struct ComposerAskCard: View {
 
     private func go(_ tab: ComposerAsks.Slider.Tab) {
         state.tab = tab
-        failed = ""
+        failure = nil
     }
 
     private func go(by: Int) {
         state.step(asks, by: by)
-        failed = ""
+        failure = nil
     }
 
     /// "Outra coisa…" (web ComposerAsk `choose` of the last row): the composer takes over, with a multi-select's picks.
@@ -552,7 +563,7 @@ struct ComposerAskCard: View {
     /// web ComposerAsk `answer`: one ask alone is sent at once, with no confirmation (#718); in a slider it is kept.
     private func answer(_ ask: Message, _ text: String) {
         guard !sending else { return }
-        failed = ""
+        failure = nil
         if case .send(let list) = state.answer(asks, ask, text) { Task { await send(list) } }
     }
 
@@ -568,8 +579,9 @@ struct ComposerAskCard: View {
             return
         }
         sending = true
-        failed = ""
+        failure = nil
         var done: [Int] = []
+        var left: [ComposerAsks.Slider.Answer] = []
         for item in list {
             let id = sendIDs[item.ask.id] ?? UUID().uuidString
             sendIDs[item.ask.id] = id
@@ -579,11 +591,13 @@ struct ComposerAskCard: View {
                 sendIDs[item.ask.id] = nil
                 done.append(item.ask.id)
             } catch {
-                failed = String(localized: "Não deu pra enviar. Tente de novo.")
+                Snack.log.error("ask answer failed: \(String(describing: error), privacy: .public)")
+                left = Array(list.drop { done.contains($0.ask.id) })
                 break
             }
         }
         sending = false
+        if !left.isEmpty { failure = .notSent(left) }
         guard !done.isEmpty else { return }
         state.sent(done)
         onsent(done)
@@ -596,7 +610,7 @@ struct ComposerAskCard: View {
         let ids = asks.map(\.id)
         guard !ids.isEmpty else { return }
         sending = true
-        failed = ""
+        failure = nil
         var done: [Int] = []
         for id in ids {
             do {
@@ -605,7 +619,7 @@ struct ComposerAskCard: View {
             } catch {}
         }
         sending = false
-        if done.count < ids.count { failed = String(localized: "Não deu pra fechar. Tente de novo.") }
+        if done.count < ids.count { failure = .close }
         if !done.isEmpty {
             state.sent(done)
             onsent(done)

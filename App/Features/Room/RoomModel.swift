@@ -144,10 +144,7 @@ final class RoomModel {
         didSet { if thread != oldValue { docVersions = []; oldDoc = nil } }
     }
     private(set) var loadingOlder = false
-    var replyingTo: Message? {
-        // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
-        didSet { if replyingTo == nil, sendError == ComposerError.text("reply-missing") { sendError = nil } }
-    }
+    var replyingTo: Message?
     /// Your message being edited in the composer (chat.edit).
     var editing: Message?
     /// Files uploaded for the next message (composer.attachments).
@@ -160,7 +157,6 @@ final class RoomModel {
     private(set) var madeThread: String?
     /// A message to scroll to and highlight (chat.scroll-anchor).
     var focus: Int?
-    var sendError: String?
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
@@ -911,22 +907,22 @@ final class RoomModel {
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         // web drafts.ts `submit`: uploads first, then the reply, then the length.
         guard uploading == 0 else {
-            sendError = ComposerError.text("attachments-pending")
+            warn(.limit(ComposerError.text("attachments-pending")))
             return
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
         guard attachments.count <= Self.maxFiles else {
-            sendError = ComposerError.text("attachments-limit")
+            warn(.limit(ComposerError.text("attachments-limit")))
             return
         }
         // The replied message is gone (deleted since): the draft stays until the reply is cancelled. One not loaded
         // here (an older page) is the room's to judge, as on chat-desktop.
         if let reply = replyingTo, message(reply.id)?.deleted ?? reply.deleted {
-            sendError = ComposerError.text("reply-missing")
+            warn(.limit(ComposerError.text("reply-missing")))
             return
         }
         guard text.count <= 4000 else {
-            sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
+            warn(.limit(String(localized: "Mensagem longa demais (máx. 4000).")))
             return
         }
         // The conversation goes to the top of the DM list and Pra você at once (web RoomShell `onsent` → personal `sent`).
@@ -940,7 +936,6 @@ final class RoomModel {
         quotes[thread] = nil
         replyingTo = nil
         attachments = []
-        sendError = nil
         // Not awaited: the composer is free for the next message while this one waits for the room.
         Task { await deliver(item) }
     }
@@ -1709,7 +1704,7 @@ final class RoomModel {
     /// The threads panel's + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova thread in this
     /// room from its first message. It sends the room's own commands, as "Criar thread" does: `epic` (its title is the
     /// start of the text), then `msg` in that thread. The new thread's id, or nil when the room refused (the caller
-    /// says "Não deu pra criar a thread.").
+    /// says "Não deu para criar a thread.").
     func newThread(_ text: String) async -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
@@ -2024,11 +2019,11 @@ final class RoomModel {
     /// composer with web model.ts `composerError`'s words.
     func attach(data: Data, name: String, type: String, api: ChatAPI) async {
         guard attachments.count + uploading < Self.maxFiles else {
-            sendError = ComposerError.text("attachments-limit")
+            warn(.limit(ComposerError.text("attachments-limit")))
             return
         }
         if let issue = ComposerError.fileIssue(name: name, type: type, size: data.count) {
-            sendError = ComposerError.text(issue)
+            warn(.limit(ComposerError.text(issue)))
             return
         }
         uploading += 1
@@ -2038,7 +2033,6 @@ final class RoomModel {
                 ? Attachment(id: "up\(attachments.count + 1)", name: name, type: type, size: Double(data.count), author: me ?? "", ts: 0)
                 : try await api.upload(book.id, data: data, name: name, type: type)
             attachments.append(file)
-            sendError = nil
         } catch {
             // The warnings standard: an upload that did not go (offline too) is a background action, in the snackbar;
             // what was typed stays in the composer and "Tentar de novo" uploads the file again.
@@ -2103,15 +2097,31 @@ final class RoomModel {
                           "client_id": UUID().uuidString])
     }
 
-    /// A card or permission answer that did not go: "Resposta não enviada." for 8 s, and "Tentar de novo" sends it
-    /// again with the same client id (the room keeps one if the first landed). Too many calls: "Muitas tentativas".
+    /// A card or permission answer in flight or that did not go, by the asking message's id: the card says so under
+    /// its buttons (AnswerStatusLine), "Enviando…" or "Não enviada · Tentar de novo" (the warnings standard: next to
+    /// its origin, never the snackbar).
+    enum AnswerState: Equatable { case sending, notSent }
+    private(set) var answerStates: [Int: AnswerState] = [:]
+    @ObservationIgnored private var answerRetries: [Int: [String: Any]] = [:]
+
+    /// "Tentar de novo" under a card: the same answer again, with the same client id (the room keeps one if the
+    /// first landed).
+    func retryAnswer(to id: Int) async {
+        guard let params = answerRetries[id] else { return }
+        await sendAnswer(params)
+    }
+
     private func sendAnswer(_ params: [String: Any]) async {
+        let id = params["reply_to"] as? Int ?? 0
+        answerStates[id] = .sending
         do {
             try await request("msg", params)
+            answerStates[id] = nil
+            answerRetries[id] = nil
         } catch {
-            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
-                Task { await self?.sendAnswer(params) }
-            }
+            Snack.log.error("answer failed: \(String(describing: error), privacy: .public)")
+            answerRetries[id] = params
+            answerStates[id] = .notSent
         }
     }
 
