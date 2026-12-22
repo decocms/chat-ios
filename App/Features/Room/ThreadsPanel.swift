@@ -115,10 +115,10 @@ struct ThreadsPanel: View {
         .overlay(alignment: .bottom) {
             if model.noticeOfKill, let notice = model.notice {
                 NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
-                           id: A11y.Room.threadsNotice, undoID: A11y.Room.threadsNoticeUndo)
-                    .padding(.bottom, 12)
+                           id: A11y.Room.threadsNotice, undoID: A11y.Room.threadsNoticeUndo) { model.notice = nil }
+                    .padding(.bottom, 16)
             } else if let snack = model.snack {
-                RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
+                RoomSnackbar(snack: snack) { model.dismissSnack() }.transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .accessibilityIdentifier(A11y.Room.threadsPanel)

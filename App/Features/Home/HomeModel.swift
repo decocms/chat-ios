@@ -619,6 +619,12 @@ final class HomeModel {
         warn(kind, retry: retry)
     }
 
+    /// The snackbar's ✕.
+    func dismissSnack() {
+        snackTimer?.cancel()
+        snack = nil
+    }
+
     func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
         snackTimer?.cancel()
         let new = Snack(kind, retry: retry)

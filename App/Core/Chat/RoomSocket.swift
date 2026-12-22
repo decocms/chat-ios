@@ -358,7 +358,7 @@ final class RoomSocket {
 
     private var wake = false
 
-    /// "Tentar de novo" on "Sem conexão. Reconectando…": the next try goes now instead of after the backoff.
+    /// The connection chip's "Tentar de novo" ("Sem conexão · Tentar de novo"): the next try goes now instead of after the backoff.
     func retryNow() {
         guard !up else { return }
         wake = true

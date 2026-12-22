@@ -6121,16 +6121,6 @@
         }
       }
     },
-    "reconectando…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "reconnecting…"
-          }
-        }
-      }
-    },
     "recusou": {
       "localizations": {
         "en": {
@@ -8043,26 +8033,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapse message"
-          }
-        }
-      }
-    },
-    "Sem conexão. Reconectando…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No connection. Reconnecting…"
-          }
-        }
-      }
-    },
-    "Conectado.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected."
           }
         }
       }
@@ -11913,6 +11883,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for confirmation…"
+          }
+        }
+      }
+    },
+    "Sem conexão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection"
+          }
+        }
+      }
+    },
+    "Reconectando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting…"
+          }
+        }
+      }
+    },
+    "Conectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
           }
         }
       }

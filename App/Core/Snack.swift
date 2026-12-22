@@ -9,10 +9,9 @@ import Foundation
 /// it goes to the log.
 struct Snack: Identifiable, Equatable {
     enum Kind: Equatable {
-        /// The room's socket is down (or the server doesn't answer): after `connectionDelay`, until it is back.
+        /// An action failed because the room is offline: not a snackbar, the room's status chip says "Sem conexão"
+        /// (RoomModel.link, ConnectionChip).
         case connection
-        /// It came back: replaces `connection` for 2 s.
-        case connected
         /// Too many calls (429, "muitas chamadas"): wait, no button.
         case rateLimited
         /// A background action (app, card, command) that failed: "Não deu para <ação>.", the sentence of the action.
@@ -31,20 +30,20 @@ struct Snack: Identifiable, Equatable {
 
     init(_ kind: Kind, retry: (() -> Void)? = nil) {
         self.kind = kind
-        // Only these carry the button (the guide's catalogue); "Conectado." and "Muitas tentativas." never do.
+        // Only these carry the button (the guide's catalogue); "Muitas tentativas." and a refusal never do.
         self.retry = Self.offersRetry(kind) ? retry : nil
     }
 
     static func == (a: Snack, b: Snack) -> Bool { a.id == b.id && a.kind == b.kind }
 
-    /// How long the connection must be down before the snackbar says so: a blip that heals by itself says nothing.
+    /// How long the connection must be down before its chip says "Reconectando…": a blip that heals by itself says
+    /// nothing.
     static let connectionDelay: TimeInterval = 2
 
     /// The catalogue's words (pt is the source language; en in Localizable.xcstrings).
     static func text(_ kind: Kind) -> String {
         switch kind {
-        case .connection: String(localized: "Sem conexão. Reconectando…")
-        case .connected: String(localized: "Conectado.")
+        case .connection: String(localized: "Sem conexão")
         case .rateLimited: String(localized: "Muitas tentativas. Aguarde um pouco.")
         case let .failed(sentence), let .refused(sentence), let .limit(sentence): sentence
         }
@@ -59,7 +58,6 @@ struct Snack: Identifiable, Equatable {
     static func life(_ kind: Kind) -> TimeInterval? {
         switch kind {
         case .connection: nil
-        case .connected: 2
         case .rateLimited, .limit: 4
         case .failed, .refused: 8
         }
@@ -69,18 +67,21 @@ struct Snack: Identifiable, Equatable {
     static func offersRetry(_ kind: Kind) -> Bool {
         switch kind {
         case .connection, .failed: true
-        case .connected, .rateLimited, .refused, .limit: false
+        case .rateLimited, .refused, .limit: false
         }
     }
 
-    /// SF Symbol on the left: wifi crossed out for the connection, info for the rest.
+    /// The DecoIcon on the left (ds-aviso: 16, the web's sprite, no SF Symbols): cloud-off for the connection,
+    /// info-circle for the rest.
     static func icon(_ kind: Kind) -> String {
         switch kind {
-        case .connection: "wifi.slash"
-        case .connected: "wifi"
-        default: "info.circle"
+        case .connection: "cloud-off"
+        default: "info-circle"
         }
     }
+
+    /// How long the room must be down before its chip says "Sem conexão · Tentar de novo" (ds-aviso).
+    static let offlineAfter: TimeInterval = 15
 
     // MARK: Reasons → kind
 

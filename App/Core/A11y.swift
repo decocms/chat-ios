@@ -651,8 +651,6 @@ enum A11y {
         static func chatNotice(_ id: Int) -> String { "room.chatNotice.\(id)" }
         static func chatPrivate(_ id: Int) -> String { "room.chatPrivate.\(id)" }
         static let send = "room.send"
-        static let sendError = "room.sendError"
-        static let offline = "room.offline"
         static let presence = "room.presence"
         static let title = "room.title"
         /// A room's thread: the room's icon in the top bar, the link to its threads list (web RoomCrumbLink).
@@ -720,6 +718,11 @@ enum A11y {
         /// "Tentar de novo".
         static let snack = "room.snack"
         static let snackRetry = "room.snackRetry"
+        /// The snackbar's ✕.
+        static let snackDismiss = "room.snackDismiss"
+        /// The connection's status chip (ds-aviso): "Reconectando…", "Sem conexão · Tentar de novo", "Conectado".
+        static let link = "room.link"
+        static let linkRetry = "room.linkRetry"
         /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
         static let noticeUndo = "room.noticeUndo"
         static let threadsNotice = "room.threadsNotice"

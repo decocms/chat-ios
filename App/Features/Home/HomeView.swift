@@ -179,7 +179,7 @@ struct HomeView: View {
         .overlay(alignment: .bottom) {
             ZStack {
                 if let snack = model.snack {
-                    RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
+                    RoomSnackbar(snack: snack) { model.dismissSnack() }.transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.snappy, value: model.snack?.id)
@@ -286,7 +286,9 @@ struct HomeView: View {
                 .overlay(alignment: .bottomTrailing) {
                     VStack(alignment: .trailing, spacing: 0) {
                         fab
-                        if let gone = model.deletedFolder { FolderDeletedToast(deleted: gone, model: model) }
+                        if let gone = model.deletedFolder {
+                            FolderDeletedToast(deleted: gone, model: model).frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 // onboarding.tour: over the home's own areas (Buscar, the rooms, the +); the rest are passed.
