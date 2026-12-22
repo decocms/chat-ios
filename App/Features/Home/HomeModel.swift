@@ -664,7 +664,7 @@ final class HomeModel {
         let before = railQueue
         let task = Task { @MainActor in
             await before?.value
-            await self.run(action)
+            await self.run(String(localized: "Não deu para salvar a organização das salas."), action)
         }
         railQueue = task
         await task.value
@@ -790,7 +790,7 @@ final class HomeModel {
             me = me?.replacing(book.id) { $0.withRead() }
             me?.counts?.removeValue(forKey: book.id)
         }
-        await run { try await self.api.markRead(book.id) }
+        await run(String(localized: "Não deu para marcar como lida.")) { try await self.api.markRead(book.id) }
     }
 
     /// "Favoritar sala" / "Tirar dos favoritos" (web app-navigation controller `favorite`): the star shows now; a
@@ -802,18 +802,23 @@ final class HomeModel {
             copy.favoriteAt = on ? (room.favoriteAt ?? max(Date().timeIntervalSince1970 * 1000, last + 1)) : nil
             return copy
         }
-        await run { try await self.api.setFavorite(book.id, on) }
+        let failure = on
+            ? String(localized: "Não deu para favoritar a sala.")
+            : String(localized: "Não deu para tirar a sala dos favoritos.")
+        await run(failure) { try await self.api.setFavorite(book.id, on) }
     }
 
     func archive(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
         // web rooms/session.ts `archive`: the scope of archiveScopeOf (for everyone, or only for you).
-        await run { try await self.api.setArchived(book.id, true, scope: book.archiveScope) }
+        await run(String(localized: "Não deu para arquivar a sala.")) {
+            try await self.api.setArchived(book.id, true, scope: book.archiveScope)
+        }
     }
 
     func leave(_ book: Book) async {
         if Self.usesSampleData { me = me?.removing(book.id) }
-        await run { try await self.api.leave(book.id) }
+        await run(String(localized: "Não deu para sair da sala.")) { try await self.api.leave(book.id) }
     }
 
     /// "Apagar sala" (web RoomMenu + rooms/session.ts `remove`): deletes the room for everyone. Once the server says
