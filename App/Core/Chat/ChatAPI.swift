@@ -404,7 +404,7 @@ struct ChatAPI {
         }
         struct Result: Decodable { struct R: Decodable { let ok: Bool; let error: String? }; let reminder: R? }
         let result = try? JSONDecoder().decode(Result.self, from: body)
-        return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
+        return result?.reminder?.ok == false ? (result?.reminder?.error ?? "invalid reminder") : nil
     }
 
     static let audioLimit = 25 * 1024 * 1024

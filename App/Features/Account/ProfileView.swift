@@ -18,7 +18,8 @@ struct ProfileView: View {
             VStack(spacing: 16) {
                 card
                 if let error {
-                    Text(error).font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
+                    // C01: what did not load, with "Tentar de novo"; the raw error is in the log.
+                    FailureLine(text: error) { Task { await load() } }
                 }
                 if let days = profile?.days, !days.isEmpty { usage(days) }
                 if let profile, profile.`self` || profile.limits != nil { limits(profile) }
@@ -167,7 +168,10 @@ struct ProfileView: View {
             profile = sample
             return
         }
-        do { profile = try await api.profile(who) } catch { self.error = error.localizedDescription }
+        error = nil
+        do { profile = try await api.profile(who) } catch {
+            self.error = ErrorText.say(error, String(localized: "Não deu para carregar o perfil."), context: "profile")
+        }
     }
 }
 

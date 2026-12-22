@@ -32,12 +32,16 @@ struct HomeNotices: View {
                 ForEach(invites.prefix(plan.invites)) { invite in
                     card(id: A11y.Home.invite(invite.book_id), title: invite.title,
                          line: String(localized: "Convite de \(invite.inviter_name ?? invite.inviter)"),
-                         decline: { Task { await model.run { try await model.api.answerInvite(invite.book_id, yes: false) } } },
+                         decline: { Task { await model.run(String(localized: "Não deu para recusar o convite."), at: A11y.Home.invite(invite.book_id)) {
+                             try await model.api.answerInvite(invite.book_id, yes: false)
+                         } } },
                          declineID: A11y.Home.inviteDecline(invite.book_id), action: "Entrar", actID: A11y.Home.inviteJoin(invite.book_id),
                          act: {
                              Task {
                                  var ok = false
-                                 await model.run { try await model.api.answerInvite(invite.book_id, yes: true); ok = true }
+                                 await model.run(String(localized: "Não deu para entrar na sala."), at: A11y.Home.invite(invite.book_id)) {
+                                     try await model.api.answerInvite(invite.book_id, yes: true); ok = true
+                                 }
                                  if ok || HomeModel.usesSampleData { open(invite.book_id) }
                              }
                          }) {
@@ -47,12 +51,16 @@ struct HomeNotices: View {
                 ForEach(requests.prefix(plan.requests)) { request in
                     card(id: A11y.Home.request(request.email), title: request.name ?? request.email,
                          line: request.msg ?? String(localized: "quer conversar com você"),
-                         decline: { Task { await model.run { try await model.api.dismissRequest(request.email) } } },
+                         decline: { Task { await model.run(String(localized: "Não deu para recusar o pedido."), at: A11y.Home.request(request.email)) {
+                             try await model.api.dismissRequest(request.email)
+                         } } },
                          declineID: A11y.Home.decline(request.email), action: "Aceitar", actID: A11y.Home.accept(request.email),
                          act: {
                              Task {
                                  var id: String?
-                                 await model.run { id = try await model.api.connect(request.email) }
+                                 await model.run(String(localized: "Não deu para aceitar o pedido."), at: A11y.Home.request(request.email)) {
+                                     id = try await model.api.connect(request.email)
+                                 }
                                  if let id { open(id) }
                              }
                          }) {
@@ -67,14 +75,7 @@ struct HomeNotices: View {
                     card(id: A11y.Home.companyCard(room.id), title: room.title,
                          line: room.new == true ? String(localized: "Nova · \(room.people) pessoas") : String(localized: "\(room.people) pessoas"),
                          decline: nil, declineID: "", action: "Entrar", actID: A11y.Home.companyJoin(room.id),
-                         act: {
-                             Task {
-                                 if !HomeModel.usesSampleData {
-                                     do { _ = try await model.api.join(room.id) } catch { model.error = error.localizedDescription; return }
-                                 }
-                                 open(room.id)
-                             }
-                         }) {
+                         act: { join(room) }) {
                         RoomIcon(book: Book(id: room.id, title: room.title, updatedAt: 0, icon: room.icon), size: 36)
                     }
                 }
@@ -90,6 +91,21 @@ struct HomeNotices: View {
 
     /// One line: the room or the face, the name and one line, a small ✕ (Recusar) and a compact Entrar or Aceitar,
     /// 32pt tall with a 44pt hit area.
+    /// "Entrar" on a company room's card. The warnings standard: one that did not go says so under the card (it was
+    /// silent before), with "Tentar de novo".
+    private func join(_ room: CompanyRooms.Room) {
+        Task {
+            if !HomeModel.usesSampleData {
+                do { _ = try await model.api.join(room.id) } catch {
+                    model.fail(error, String(localized: "Não deu para entrar na sala."),
+                               at: A11y.Home.companyCard(room.id)) { join(room) }
+                    return
+                }
+            }
+            open(room.id)
+        }
+    }
+
     private func card(id: String, title: String, line: String, decline: (() -> Void)?, declineID: String,
                       action: LocalizedStringKey, actID: String, act: @escaping () -> Void,
                       @ViewBuilder face: () -> some View) -> some View {
@@ -121,6 +137,13 @@ struct HomeNotices: View {
         }
         .padding(.leading, 10).padding(.trailing, 4)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+        .safeAreaInset(edge: .bottom, spacing: 4) {
+            // The warnings standard: an answer that did not go says so under its card, with "Tentar de novo".
+            if let failure = model.failures[id] {
+                FailureLine(text: failure, retry: model.retries[id])
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
     }

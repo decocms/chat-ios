@@ -558,12 +558,12 @@ struct PeoplePane: View {
                 }
                 if let domain = org?.domain, !model.book.isConversation {
                     Toggle("Aberta pra @\(domain)", isOn: Binding(get: { org?.org != nil }, set: { on in
-                        Task { await run { org = try await api.setOrgOpen(model.book.id, on) } }
+                        Task { await run(String(localized: "Não deu para mudar a sala.")) { org = try await api.setOrgOpen(model.book.id, on) } }
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
                 if let status { Text(status).font(.inter(.footnote)).foregroundStyle(Theme.success) }
-                if let error { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
+                if let error { FailureLine(text: error) }
             }
             if !model.requests.isEmpty {
                 Section("Pedindo pra entrar — \(model.requests.count)") {
@@ -571,10 +571,10 @@ struct PeoplePane: View {
                         HStack {
                             Text(request.name ?? request.email)
                             Spacer()
-                            Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
+                            Button("Liberar") { Task { await run(String(localized: "Não deu para liberar o acesso.")) { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
                                 .buttonStyle(.deco).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
-                            Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
+                            Button("Recusar") { Task { await run(String(localized: "Não deu para recusar o pedido.")) { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
                                 .buttonStyle(.deco(.outline)).controlSize(.small)
                         }
                     }
@@ -610,12 +610,12 @@ struct PeoplePane: View {
         }
         .confirmationDialog("Remover da sala?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { email in
-            Button("Remover", role: .destructive) { Task { await run { try await api.removeMember(model.book.id, email: email) } } }
+            Button("Remover", role: .destructive) { Task { await run(String(localized: "Não deu para remover a pessoa.")) { try await api.removeMember(model.book.id, email: email) } } }
                 .accessibilityIdentifier(A11y.Pane.confirmRemove)
         }
         .confirmationDialog("Cancelar convite?", isPresented: Binding(get: { canceling != nil }, set: { if !$0 { canceling = nil } }),
                             titleVisibility: .visible, presenting: canceling) { email in
-            Button("Cancelar convite", role: .destructive) { Task { await run { try await api.removeMember(model.book.id, email: email) } } }
+            Button("Cancelar convite", role: .destructive) { Task { await run(String(localized: "Não deu para cancelar o convite.")) { try await api.removeMember(model.book.id, email: email) } } }
         }
         .sheet(item: $team) { who in
             TeamAgentsSheet(email: who.email, person: model.displayName(who.email), marks: marks(who.email), mine: who.email == model.me)
@@ -705,7 +705,7 @@ struct PeoplePane: View {
 
     private func invite(_ address: String) async {
         let value = address.trimmingCharacters(in: .whitespaces).lowercased()
-        await run { try await api.invite(model.book.id, email: value) }
+        await run(String(localized: "Convite não enviado.")) { try await api.invite(model.book.id, email: value) }
         if error == nil {
             UIPasteboard.general.string = String(localized: "Te convidei pra \(model.title) no deco.chat: https://chat.decocms.com/b/\(model.book.id)")
             status = String(localized: "Convite enviado pra \(value). A instrução foi copiada.")
@@ -714,18 +714,20 @@ struct PeoplePane: View {
     }
 
     private func openDM(_ email: String) async {
-        await run {
+        await run(String(localized: "Não deu para abrir a conversa.")) {
             if let id = try await api.connect(email), let url = URL(string: "cx.deco.ios://b/\(id)") {
                 await UIApplication.shared.open(url)
             }
         }
     }
 
-    private func run(_ action: () async throws -> Void) async {
+    /// An action of the pane; `failure`: its "Não deu para <ação>.", shown in the pane when it did not go (its raw
+    /// error goes to the log).
+    private func run(_ failure: String, _ action: () async throws -> Void) async {
         do {
             if !HomeModel.usesSampleData { try await action() }
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, failure, context: "people") }
     }
 }
 
@@ -937,6 +939,8 @@ struct PinsPane: View {
     @State private var adding = false
     @State private var url = ""
     @State private var title = ""
+    /// "Fixar" with a link that is not http(s): the rule, under the field (the warnings standard, C10).
+    @State private var badLink = false
 
     var body: some View {
         List {
@@ -945,7 +949,7 @@ struct PinsPane: View {
             if model.pinsPending {
                 Text("Aguardando confirmação…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if let issue = model.pinIssue {
-                Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                FailureLine(text: issue, retry: model.pinRetry)
             }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id, files: model.files)
@@ -966,6 +970,11 @@ struct PinsPane: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .decoInput()
                             .accessibilityIdentifier(A11y.Files.pinURL)
+                            .onChange(of: url) { _, _ in badLink = false }
+                        if badLink {
+                            Text("Use um link http(s).").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                                .accessibilityIdentifier(A11y.Files.pinURLRule)
+                        }
                     }
                     LabeledField("Nome (opcional)") {
                         TextField("", text: Binding(get: { title }, set: { title = String($0.prefix(80)) }))
@@ -980,6 +989,7 @@ struct PinsPane: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { adding = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Fixar") {
+                            guard RoomModel.pinnable(url) else { badLink = true; return }
                             adding = false
                             Task { await model.pin(url: url, title: title); url = ""; title = "" }
                         }
@@ -1107,8 +1117,9 @@ struct RemindersPane: View {
                     // A reminder the server couldn't read can't be switched (web: disabled={!!reminder.error}).
                     .disabled(reminder.error != nil)
                     .accessibilityIdentifier(A11y.Pane.reminderOn(reminder.id))
-                    if let error = reminder.error {
-                        Label { Text(error) } icon: { DecoIcon("alert-triangle", size: 16) }
+                    if reminder.error != nil {
+                        // The server's own reading error is never shown (the warnings standard): one state line.
+                        Label { Text("Não deu para ler o lembrete.") } icon: { DecoIcon("alert-triangle", size: 16) }
                             .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                             .accessibilityIdentifier(A11y.Pane.reminderError(reminder.id))
                     }
@@ -1158,7 +1169,7 @@ struct RemindersPane: View {
                                 .decoInput(multiline: true)
                                 .accessibilityIdentifier(A11y.Pane.reminderText)
                         }
-                        if let error { Text(error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
+                        if let error { Text(verbatim: error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
                     }
                     .padding(Spacing.xl)
                 }

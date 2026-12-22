@@ -127,7 +127,7 @@ struct RoomView: View {
         Group {
             if let removed = model.lost {
                 // room-shell.access-lost
-                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…"),
+                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala."),
                            description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."),
                            icon: "lock")
                     .frame(maxHeight: .infinity)
@@ -139,15 +139,6 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
-                            // system.unconfirmed: a refused rename (or other thread change) says why under the title, as
-                            // the web's top bar does (RoomBarTitle.svelte `<MutationStatus>`), with the notice too
-                            // (threadActions.ts renameThread). The threads panel shows its own.
-                            if !showThreads, model.mutationError != nil {
-                                MutationStatus(model: model)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 14).padding(.vertical, 6)
-                                    .background(.bar)
-                            }
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
                         }
@@ -1499,7 +1490,8 @@ struct RoomView: View {
         if thread != model.thread { model.open(thread) }
         if let message = link.message {
             await model.reach(message)
-            if model.message(message) == nil { model.notice = String(localized: "Mensagem não encontrada") } else { model.focus = message }
+            // The warnings standard: a link with no place on screen yet says so in the snackbar.
+            if model.message(message) == nil { model.warn(.refused(String(localized: "Mensagem não encontrada."))) } else { model.focus = message }
         }
         switch link.target {
         case .doc:
@@ -1510,7 +1502,7 @@ struct RoomView: View {
             if let file = model.file(id) {
                 await openFile(file)
             } else {
-                model.notice = String(localized: "Não deu pra abrir o arquivo")
+                model.warn(.failed(Self.openFileFailure)) { Task { await follow(link) } }
             }
         case nil: break
         }
@@ -1523,9 +1515,14 @@ struct RoomView: View {
             textFile = text
         } else {
             do { viewing = try await FileDownload.local(file, room: model.book.id, api: api) }
-            catch { model.notice = String(localized: "Não deu pra abrir o arquivo") }
+            catch {
+                model.warn(error, Self.openFileFailure, context: "file.open") { Task { await openFile(file) } }
+            }
         }
     }
+
+    /// C02: a file that did not open (from a link or a chip): the snackbar, with "Tentar de novo".
+    private static var openFileFailure: String { String(localized: "Não deu para abrir o arquivo.") }
 
     /// Who's in this room's call while you aren't (nil = no call, or you're in it).
     private var othersInCall: [String]? {
@@ -1922,6 +1919,8 @@ private struct Forwarded: Identifiable {
 /// for its recipient, "Marcar como feito" (or "Ciente"), which marks the thread done. Done, it says "Feito" / "Ciente".
 /// It reads the thread's `broadcast`, not the c wait, so it still says what it was once done.
 struct BroadcastCardView: View {
+    /// The failure beside the button (the warnings standard: next to its origin).
+    static var failure: String { String(localized: "Não deu para marcar como feito.") }
     let epic: Epic
     let model: RoomModel
     @State private var busy = false
@@ -1951,6 +1950,14 @@ struct BroadcastCardView: View {
                 }
             }
             .padding(12)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // The warnings standard: a refused "Marcar como feito" says so under its button, with "Tentar de novo".
+                if model.broadcastFailed == epic.id, card.mine, !card.done {
+                    FailureLine(text: Self.failure) { busy = true; Task { await model.markBroadcastDone(epic.id); busy = false } }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 12).padding(.bottom, 10)
+                }
+            }
             .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
             .padding(.horizontal, 10).padding(.top, 10)
             .accessibilityElement(children: .contain)

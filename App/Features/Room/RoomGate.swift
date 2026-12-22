@@ -118,7 +118,7 @@ struct RoomGate: View {
             switch access?.state {
             case nil:
                 if let error {
-                    Text(error).foregroundStyle(Theme.destructive)
+                    Text(verbatim: error).foregroundStyle(Theme.destructive)
                     Button("Tentar de novo") { Task { await load() } }
                 } else {
                     Spinner()
@@ -132,7 +132,7 @@ struct RoomGate: View {
             case .ask:
                 title
                 Text("Você ainda não está nesta sala.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
-                primary("Pedir acesso", id: A11y.Gate.ask) {
+                primary("Pedir acesso", id: A11y.Gate.ask, failure: String(localized: "Não deu para pedir acesso.")) {
                     if !HomeModel.usesSampleData { try await api.requestAccess(link.roomID) }
                     access = RoomAccess(state: .asked, title: access?.title, inviter: nil)
                 }
@@ -147,7 +147,7 @@ struct RoomGate: View {
                 if let inviter = access?.inviter {
                     Text("\(inviter) te convidou.").font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                 }
-                primary("Entrar na sala", id: A11y.Gate.accept) {
+                primary("Entrar na sala", id: A11y.Gate.accept, failure: String(localized: "Não deu para entrar na sala.")) {
                     if !HomeModel.usesSampleData { try await api.answerInvite(link.roomID, yes: true) }
                     await onJoined()
                     access = RoomAccess(state: .member, title: access?.title, inviter: nil)
@@ -163,7 +163,7 @@ struct RoomGate: View {
             case .member:
                 Spinner()
             }
-            if let error, access != nil { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
+            if let error, access != nil { Text(verbatim: error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
         }
         .multilineTextAlignment(.center)
         .padding(32)
@@ -173,11 +173,13 @@ struct RoomGate: View {
         Text(access?.title ?? String(localized: "Sala")).font(.inter(.title3).weight(.semibold))
     }
 
-    private func primary(_ label: LocalizedStringKey, id: String, _ action: @escaping () async throws -> Void) -> some View {
+    /// `failure`: the action's "Não deu para <ação>.", under the button when it did not go.
+    private func primary(_ label: LocalizedStringKey, id: String, failure: String,
+                         _ action: @escaping () async throws -> Void) -> some View {
         Button {
             Task {
                 busy = true
-                do { try await action(); error = nil } catch { self.error = error.localizedDescription }
+                do { try await action(); error = nil } catch { self.error = ErrorText.say(error, failure, context: "gate") }
                 busy = false
             }
         } label: {
@@ -193,7 +195,9 @@ struct RoomGate: View {
             access = RoomAccess.samples[link.roomID] ?? RoomAccess(state: .missing, title: nil, inviter: nil)
             return
         }
-        do { access = try await api.access(link.roomID); error = nil } catch { self.error = error.localizedDescription }
+        do { access = try await api.access(link.roomID); error = nil } catch {
+            self.error = ErrorText.say(error, String(localized: "Não deu para abrir a sala."), context: "access")
+        }
     }
 }
 

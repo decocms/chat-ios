@@ -100,6 +100,7 @@ targets:
       - path: App/Core/DecisionDays.swift
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
+      - path: App/Core/ErrorText.swift
     dependencies:
       - target: Deco
 

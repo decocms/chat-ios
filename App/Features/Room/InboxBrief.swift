@@ -289,6 +289,8 @@ final class InboxBriefModel {
     var asking: String?
     private(set) var sending = false
     private(set) var failed = false
+    /// What did not go, when `failed`: "Não deu para <ação>." (the warnings standard: every failure names its action).
+    private(set) var failure = ""
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private let port: BriefPort
     @ObservationIgnored private let window: Double
@@ -346,6 +348,11 @@ final class InboxBriefModel {
         let keys = Set(p.keys)
         gone.removeAll { keys.contains($0) }
         receipts.removeAll { p.receipts.contains($0) }
+        failure = switch p.label {
+        case .doneMany, .doneOne: String(localized: "Não deu para concluir.")
+        case .snoozed: String(localized: "Não deu para adiar.")
+        case .kept: String(localized: "Não deu para manter aberta.")
+        }
         failed = true
     }
 
@@ -420,7 +427,7 @@ final class InboxBriefModel {
         let ok = await port.remind(row, text: text)
         sending = false
         asking = nil
-        guard ok else { failed = true; return }
+        guard ok else { failure = String(localized: "Não deu para lembrar."); failed = true; return }
         gone.append(row.key)
         receipts.append(.init(key: row.key, title: row.title, did: .reminded, who: who.name))
         if var t = triage, let at = t.keys.firstIndex(of: row.key) {

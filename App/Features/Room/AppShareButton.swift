@@ -123,7 +123,7 @@ struct AppShareButton: View {
                         }
                         if busy { Spinner() }
                         if let feedback { Text(feedback).foregroundStyle(Theme.success) }
-                        if let failure { Text(failure).foregroundStyle(Theme.destructive) }
+                        if let failure { Text(verbatim: failure).foregroundStyle(Theme.destructive) }
                         if failure != nil || (visibility == nil && !busy) {
                             Button("Tentar de novo") { Task { await refresh() } }
                                 .accessibilityIdentifier(A11y.Apps.shareRetry)
@@ -150,14 +150,14 @@ struct AppShareButton: View {
             failure = nil
         } catch is CancellationError {
         } catch {
-            failure = error.localizedDescription
+            failure = ErrorText.say(error, String(localized: "Não deu para carregar quem vê o app."), context: "app.shares")
         }
     }
 
     private func publish() async {
         do {
             if let link = try await model.appShares.publish(file, room: model.book.id, api: api) { copy(link) }
-        } catch { failure = error.localizedDescription }
+        } catch { failure = ErrorText.say(error, String(localized: "Não deu para criar o link."), context: "app.publish") }
     }
 
     private func revoke() async {
@@ -167,7 +167,7 @@ struct AppShareButton: View {
             failure = nil
         } catch {
             feedback = nil
-            failure = error.localizedDescription
+            failure = ErrorText.say(error, String(localized: "Não deu para desativar o link."), context: "app.revoke")
         }
     }
 

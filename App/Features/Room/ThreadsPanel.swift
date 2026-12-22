@@ -56,9 +56,6 @@ struct ThreadsPanel: View {
             } else {
                 pills.padding(.vertical, 8)
                 List {
-                    if model.mutationError != nil {
-                        MutationStatus(model: model).listRowBackground(Theme.background).listRowSeparator(.hidden)
-                    }
                     Button { open(RoomModel.main, nil) } label: {
                         ThreadRow(model: model, title: model.title, last: last[RoomModel.main], at: nil,
                                   fallback: String(localized: "Conversa principal"), unread: unread(RoomModel.main),
@@ -113,12 +110,15 @@ struct ThreadsPanel: View {
             RoomNewThread(model: model) { id in composing = false; open(id, nil) }
         }
         .onChange(of: model.book.id) { _, _ in limit = Self.page }
-        // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list.
+        // "Deletar thread"'s notice (and its Desfazer) at the panel's foot, over the list; the room's snackbar there
+        // too, so a thread change refused from this panel's menus says so here (the warnings standard).
         .overlay(alignment: .bottom) {
             if model.noticeOfKill, let notice = model.notice {
                 NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
                            id: A11y.Room.threadsNotice, undoID: A11y.Room.threadsNoticeUndo)
                     .padding(.bottom, 12)
+            } else if let snack = model.snack {
+                RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .accessibilityIdentifier(A11y.Room.threadsPanel)
@@ -386,11 +386,10 @@ struct SuggestionPreview: View {
             Text(suggestion.title).font(.inter(.title3).weight(.bold))
             if let why = suggestion.why { Text(why).foregroundStyle(Theme.mutedForeground) }
             ForEach(suggestion.tasks, id: \.self) { Label($0, image: "Icon-circle") }
-            MutationStatus(model: model)
             Spacer()
             HStack {
                 // system.unconfirmed: the suggestion leaves at once (RoomModel.answer); a refused one comes back to the
-                // list with its error over it (MutationStatus).
+                // list and the room's snackbar says so (this sheet has closed).
                 Button("Descartar") { answer(accept: false) }
                     .buttonStyle(.deco(.outline))
                     .accessibilityIdentifier(A11y.Room.suggestionDismiss)
@@ -408,20 +407,6 @@ struct SuggestionPreview: View {
         let suggestion = suggestion
         close()
         Task { await model.answer(suggestion, accept: accept) }
-    }
-}
-
-/// A refused thread or suggestion change's error (web room-sidebar/MutationStatus.svelte): the change itself already
-/// rolled back; this stays until the next change.
-struct MutationStatus: View {
-    let model: RoomModel
-
-    var body: some View {
-        if let error = model.mutationError {
-            Text(verbatim: String(localized: "Não deu pra enviar agora. Tente de novo.") + " " + error)
-                .font(.inter(.caption)).foregroundStyle(Theme.destructive)
-                .accessibilityIdentifier(A11y.Room.mutationStatus)
-        }
     }
 }
 

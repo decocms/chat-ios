@@ -62,6 +62,8 @@ final class RoomModel {
     /// A pin change in flight ("Aguardando confirmação…") and what the last one that did not go says (web pins/session.ts).
     private(set) var pinsPending = false
     private(set) var pinIssue: String?
+    /// "Tentar de novo" beside `pinIssue`, when the pin change can be sent again.
+    @ObservationIgnored private(set) var pinRetry: (() -> Void)?
     /// Your reactions drawn over the room's copy (system.unconfirmed, web optimisticReactions.ts) and the chips that
     /// shake because the room refused their toggle.
     @ObservationIgnored private var reactionOverlay = ReactionOverlay()
@@ -84,9 +86,6 @@ final class RoomModel {
     private(set) var dismissID: Int?
     private(set) var dismissPhase: Optimistic.Phase = .idle
     @ObservationIgnored private var dismissRun: UUID?
-    /// A refused thread or suggestion change's error, shown until the next one (web room-sidebar/session.ts
-    /// `MutationState`, MutationStatus.svelte); the change itself already rolled back.
-    private(set) var mutationError: String?
     /// Each message's acks, grouped once per change (every row asks for its own).
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
     private(set) var receipts: [Receipt] = []
@@ -123,6 +122,8 @@ final class RoomModel {
     }
     /// The last command error, for a toast.
     var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
+    /// The broadcast thread whose "Marcar como feito" / "Ciente" the room refused: its button says so beside it.
+    var broadcastFailed: String?
     /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.
     private(set) var noticeUndo: NoticeUndo?
     /// The notice is about "Deletar thread" (the undo, or what came of it): the thread sheet shows it too.
@@ -1018,7 +1019,7 @@ final class RoomModel {
             failed.failed = true
             if !Outbox.retryable(error) {
                 failed.retried = true
-                if Snack.kind(for: error, fallback: .failed, context: "msg") == .rateLimited { warn(.rateLimited) }
+                if Snack.rateLimited(error) { warn(.rateLimited) }
             }
             outbox = Outbox.replace(outbox, failed)
         }
@@ -1039,33 +1040,79 @@ final class RoomModel {
         attachments = []
     }
 
-    /// Any room command, its refusal shown as a notice. The change itself comes
-    /// back as events, like everyone else's.
+    /// Any room command; a failure is the snackbar's (the menu or bar it came from has closed). The change itself
+    /// comes back as events, like everyone else's. `commandFailed`: it did not go (edit and new thread stay open).
     func command(_ method: String, _ params: [String: Any]) async {
         guard !HomeModel.usesSampleData else { return }
+        commandFailed = false
         do {
             guard let socket else { throw SocketError.offline }
             try await socket.send(method, params)
-            notice = nil
         } catch let SocketError.refused(reason, code) where MessageRefusal.text(method, code: code, reason: reason) != nil {
-            notice = MessageRefusal.text(method, code: code, reason: reason)
+            // A known refusal says why, in its own sentence, and has nothing to repeat.
+            commandFailed = true
+            Snack.log.error("\(method, privacy: .public) refused: \(reason, privacy: .public)")
+            warn(.refused(MessageRefusal.text(method, code: code, reason: reason) ?? ""))
         } catch {
-            // The warnings standard: the snackbar's words, the raw reason to the log; the same command again on retry.
-            warn(Snack.kind(for: error, fallback: .failed, context: method)) { [weak self] in
+            // The warnings standard: "Não deu para <ação>." in the snackbar, the raw reason to the log; the same
+            // command again on retry.
+            commandFailed = true
+            warn(error, Self.failure(method), context: method) { [weak self] in
                 Task { await self?.command(method, params) }
             }
+        }
+    }
+
+    /// The last `command` did not go (its failure is in the snackbar).
+    @ObservationIgnored private(set) var commandFailed = false
+
+    /// The action of a room command, in the words of a failure: "Não deu para <ação>." (the warnings standard: every
+    /// failure names its action).
+    nonisolated static func failure(_ method: String) -> String {
+        switch method {
+        case "msg": String(localized: "Não deu para enviar a mensagem.")
+        case "msg.edit": String(localized: "Não deu para editar a mensagem.")
+        case "msg.delete": String(localized: "Não deu para apagar a mensagem.")
+        case "msg.history": String(localized: "Não deu para abrir o histórico.")
+        case "epic": String(localized: "Não deu para criar a thread.")
+        case "epic.del", "epic.kill": String(localized: "Não deu para apagar a thread.")
+        case "epic.restore": String(localized: "Não deu para desfazer.")
+        case "epic.rename": String(localized: "Não deu para renomear a thread.")
+        case "epic.status": String(localized: "Não deu para mudar a thread.")
+        case "suggestion": String(localized: "Não deu para responder à sugestão.")
+        case "pin.add": String(localized: "Não deu para fixar.")
+        case "task.toggle", "task.status": String(localized: "Não deu para mudar a tarefa.")
+        case "task.add": String(localized: "Não deu para criar a tarefa.")
+        case "task.rename", "task.assign": String(localized: "Não deu para salvar a tarefa.")
+        case "task.del": String(localized: "Não deu para apagar a tarefa.")
+        case "decision.del": String(localized: "Não deu para apagar a decisão.")
+        case "reminder.enable": String(localized: "Não deu para mudar o lembrete.")
+        case "reminder.delete": String(localized: "Não deu para apagar o lembrete.")
+        case "vote": String(localized: "Não deu para votar.")
+        case "poll.close": String(localized: "Não deu para encerrar a votação.")
+        case "poll.create": String(localized: "Não deu para criar a votação.")
+        case "doc": String(localized: "Não deu para salvar o doc.")
+        case "doc.get", "doc.versions", "doc.version": String(localized: "Não deu para abrir o doc.")
+        case "files.get": String(localized: "Não deu para carregar os arquivos.")
+        default: String(localized: "Não deu para concluir a ação.")
         }
     }
 
     // MARK: Snackbar (Snack.swift)
 
     /// Shows a snackbar, replacing the one on screen. `retry`: "Tentar de novo", where the kind carries it.
-    /// "Sem conexão" from an action while the socket is up is that action's own failure ("Não deu certo.").
     func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
         guard kind == .connection else { return show(Snack(kind, retry: retry)) }
-        guard !connected else { return show(Snack(.failed, retry: retry)) }
         saidOffline = true
         show(connectionSnack())
+    }
+
+    /// A failed action in the snackbar (the one translator, ErrorText): "Muitas tentativas", a known refusal, or
+    /// `failure` ("Não deu para <ação>."). Offline is the connection's line while the socket is down; with the socket
+    /// up it is the action's own failure. The raw error goes to the log with `context`.
+    func warn(_ error: Error, _ failure: String, context: String, retry: (() -> Void)? = nil) {
+        let kind = Snack.kind(for: error, fallback: .failed(failure), context: context)
+        warn(kind == .connection && connected ? .failed(failure) : kind, retry: retry)
     }
 
     private func show(_ new: Snack) {
@@ -1255,10 +1302,12 @@ final class RoomModel {
             return nil
         }
         do {
-            let result = try await api.uploadReminder(book.id, name: file, text: text)
-            return result
+            // The server's reading of the schedule ("runs too often…") is for the log; the form says it in one rule.
+            guard let refusal = try await api.uploadReminder(book.id, name: file, text: text) else { return nil }
+            Snack.log.error("reminder refused: \(refusal, privacy: .public)")
+            return String(localized: "Não deu para entender quando lembrar. Reescreva o texto.")
         } catch {
-            return Snack.line(for: error, context: "reminder")
+            return ErrorText.say(error, String(localized: "Não deu para salvar o lembrete."), context: "reminder")
         }
     }
 
@@ -1275,16 +1324,18 @@ final class RoomModel {
         // Drawn at once (web room-sidebar/session.ts `edit`): refused rolls back with its error; answered (or lost)
         // stays until the room's copy shows it, or `Optimistic.confirmSeconds`.
         statusing[epic] = status
-        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"]) {
+        // The menu has closed: a refusal is the snackbar's, with the action's words (web threadActions.ts
+        // `toggleThreadDone`), and "Tentar de novo" sets it again.
+        let failure = switch status {
+        case "done": String(localized: "Não deu para marcar como feita.")
+        case "todo": String(localized: "Não deu para reabrir a thread.")
+        default: Self.failure("epic.status")
+        }
+        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"], failure: failure,
+                        retry: { [weak self] in Task { await self?.setStatus(epic, status) } }) {
             backstop { if $0.statusing[epic] == status { $0.statusing[epic] = nil } }
         } else {
             if statusing[epic] == status { statusing[epic] = nil }
-            // web threadActions.ts `toggleThreadDone`: the refusal also said where the menu was pressed.
-            notice = switch status {
-            case "done": String(localized: "Não deu pra marcar como feita. Tente de novo.")
-            case "todo": String(localized: "Não deu pra reabrir a thread. Tente de novo.")
-            default: String(localized: "Não deu certo. Tente de novo.")
-            }
         }
     }
 
@@ -1304,21 +1355,25 @@ final class RoomModel {
         roomEpics[i] = updated
         if await !taken("epic.status", ["id": epic, "status": "done", "via": "broadcast"]) {
             if let j = roomEpics.firstIndex(where: { $0.id == epic }) { roomEpics[j] = before }
-            notice = String(localized: "Não deu certo. Tente de novo.")
+            // The button is back on screen: the failure shows next to it (BroadcastBar, `broadcastFailed`).
+            broadcastFailed = epic
+        } else if broadcastFailed == epic {
+            broadcastFailed = nil
         }
     }
 
     /// Accept (your agent is asked to make it) or dismiss a suggestion from chat (web room-sidebar/session.ts
-    /// `suggestion`): it leaves the list at once; a refused one comes back and its error is `mutationError`
-    /// (MutationStatus); an answered or lost one stays hidden until the room's copy drops it, or
-    /// `Optimistic.confirmSeconds`. False when the room refused it.
+    /// `suggestion`): it leaves the list at once; a refused one comes back and says so in the snackbar (its sheet has
+    /// closed); an answered or lost one stays hidden until the room's copy drops it, or `Optimistic.confirmSeconds`.
+    /// False when the room refused it.
     @discardableResult func answer(_ suggestion: Suggestion, accept: Bool) async -> Bool {
         guard let index = roomSuggestions.firstIndex(of: suggestion), !answering.contains(suggestion) else { return false }
         if HomeModel.usesSampleData { roomSuggestions.remove(at: index); return true }
         answering.append(suggestion)
         let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
         let taken = await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
-                                                "accept": accept])
+                                                "accept": accept], failure: Self.failure("suggestion"),
+                                 retry: { [weak self] in Task { await self?.answer(suggestion, accept: accept) } })
         if taken {
             backstop { $0.answering.removeAll { $0 == suggestion } }
         } else {
@@ -1338,13 +1393,15 @@ final class RoomModel {
         if drawn != suggestions { suggestions = drawn }
     }
 
+    /// A link that can be pinned: http(s). The form says so under its field (PinsPane).
+    nonisolated static func pinnable(_ url: String) -> Bool {
+        URL(string: url.trimmingCharacters(in: .whitespaces))?.scheme?.hasPrefix("http") == true
+    }
+
     /// pins.add-remove: a link, with an optional name.
     func pin(url: String, title: String) async {
         let ref = url.trimmingCharacters(in: .whitespaces)
-        guard URL(string: ref)?.scheme?.hasPrefix("http") == true else {
-            notice = String(localized: "Use um link http(s).")
-            return
-        }
+        guard Self.pinnable(ref) else { return }
         let name = title.trimmingCharacters(in: .whitespaces)
         if HomeModel.usesSampleData {
             pins.append(Pin(id: UUID().uuidString, kind: "link", ref: ref, title: name.isEmpty ? nil : name))
@@ -1370,7 +1427,9 @@ final class RoomModel {
             try await request(method, params)
             pinIssue = nil
         } catch {
-            pinIssue = Optimistic.pinIssue(error)
+            let issue = Optimistic.pinIssue(error, method: method)
+            pinRetry = issue.retry ? { [weak self] in Task { await self?.pinCommand(method, params) } } : nil
+            pinIssue = issue.text
         }
     }
 
@@ -1617,7 +1676,7 @@ final class RoomModel {
             apply(.edited(id: message.id, text: text, deleted: false))
         } else {
             await command("msg.edit", ["id": message.id, "text": text])
-            guard notice == nil else { return }
+            guard !commandFailed else { return }
         }
         editing = nil
         draft = ""
@@ -1637,7 +1696,7 @@ final class RoomModel {
             roomEpics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
         } else {
             await command("epic", ["title": thread, "from": message.id, "id": id])
-            guard notice == nil else { return }
+            guard !commandFailed else { return }
         }
         madeThread = id
         open(id)
@@ -1754,9 +1813,12 @@ final class RoomModel {
         if thread == id { open(Self.main) }
         threadHistory.forget(id)
         sayKill(String(localized: "Thread deletada"), undo: id)
-        if await !mutate("epic.kill", ["id": id, "via": via]) {
+        // The menu has closed: a refusal is the snackbar's ("Não deu para apagar a thread." · Tentar de novo), and the
+        // "Thread deletada" notice goes.
+        if await !mutate("epic.kill", ["id": id, "via": via], failure: Self.failure("epic.kill"),
+                         retry: { [weak self] in Task { await self?.killThread(id, via: via) } }) {
             killing.remove(id)
-            sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+            if noticeOfKill { notice = nil }
         } else {
             backstop { $0.killing.remove(id) }
         }
@@ -1768,11 +1830,24 @@ final class RoomModel {
         guard let undo = noticeUndo else { return }
         notice = nil
         killing.remove(undo.thread)
-        if await taken("epic.restore", ["id": undo.thread]) {
+        do {
+            try await request("epic.restore", ["id": undo.thread])
             sayKill(String(localized: "Thread de volta"))
-        } else {
-            sayKill(String(localized: "Não deu pra desfazer. Tente de novo."))
+        } catch where Optimistic.classify(error) != .refused {
+            sayKill(String(localized: "Thread de volta"))
+        } catch {
+            // "Desfazer" has gone with its notice: the snackbar says so ("Tentar de novo" sends the restore again).
+            let thread = undo.thread
+            warn(error, Self.failure("epic.restore"), context: "epic.restore") { [weak self] in
+                Task { await self?.restore(thread) }
+            }
         }
+    }
+
+    /// "Tentar de novo" after a "Desfazer" that did not go.
+    private func restore(_ thread: String) async {
+        noticeUndo = NoticeUndo(thread: thread)
+        await undoKill()
     }
 
     /// "Não tenho interesse" is in a thread's menu (web Sidebar.svelte ThreadMenu `ondismiss`): an open thread, you a
@@ -1801,11 +1876,14 @@ final class RoomModel {
             notice = String(localized: "Notificações dispensadas")
         } catch let SocketError.refused(reason, _) where reason == "thread changed" {
             undismiss(id)
-            notice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+            warn(.refused(String(localized: "A thread tem mensagens novas.")))
             return
         } catch {
+            // The menu has closed: the snackbar, with "Tentar de novo".
             undismiss(id)
-            notice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+            warn(error, String(localized: "Não deu para dispensar as notificações."), context: "thread.dismiss") { [weak self] in
+                Task { await self?.dismissThread(id) }
+            }
             return
         }
         // Taken: the room's threadFollow has it by now, or after the backstop it is the room's copy that draws.
@@ -1824,9 +1902,9 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }),
               let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
         renaming[id] = title
-        if await !mutate("epic.rename", ["id": id, "title": title]) {
+        if await !mutate("epic.rename", ["id": id, "title": title], failure: Self.failure("epic.rename"),
+                         retry: { [weak self] in Task { await self?.renameThread(id, to: title) } }) {
             if renaming[id] == title { renaming[id] = nil }
-            notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
         } else {
             backstop { if $0.renaming[id] == title { $0.renaming[id] = nil } }
         }
@@ -1853,16 +1931,17 @@ final class RoomModel {
         }
     }
 
-    /// A thread or suggestion change (web room-sidebar/session.ts `send`): the last refusal's error goes as it starts;
-    /// false only when the room refused it, and then its error stays on screen (MutationStatus) until the next one.
-    private func mutate(_ method: String, _ params: [String: Any]) async -> Bool {
-        mutationError = nil
+    /// A thread or suggestion change (web room-sidebar/session.ts `send`): false only when the room refused it, and
+    /// then the snackbar says so (the menu or sheet it came from has closed): a known refusal's sentence, or
+    /// `failure` ("Não deu para <ação>.") with "Tentar de novo" (`retry`).
+    private func mutate(_ method: String, _ params: [String: Any], failure: String,
+                        retry: @escaping () -> Void) async -> Bool {
         do {
             try await request(method, params)
             return true
         } catch {
             guard Optimistic.classify(error) == .refused else { return true }
-            mutationError = Optimistic.reason(error)
+            warn(error, failure, context: method, retry: retry)
             return false
         }
     }
@@ -1963,7 +2042,7 @@ final class RoomModel {
         } catch {
             // The warnings standard: an upload that did not go (offline too) is a background action, in the snackbar;
             // what was typed stays in the composer and "Tentar de novo" uploads the file again.
-            warn(Snack.actionKind(for: error, context: "upload")) { [weak self] in
+            warn(Snack.actionKind(for: error, failure: String(localized: "Não deu para enviar o arquivo."), context: "upload")) { [weak self] in
                 Task { await self?.attach(data: data, name: name, type: type, api: api) }
             }
         }

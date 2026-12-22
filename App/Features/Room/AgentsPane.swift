@@ -9,6 +9,8 @@ struct AgentsPane: View {
     let api: ChatAPI
     @State private var room: AgentsRoom?
     @State private var error: String?
+    /// C01: the pane did not load (its foot says so, with "Tentar de novo").
+    @State private var loadFailed: String?
     @State private var adding = false
     @State private var copied = false
 
@@ -40,7 +42,7 @@ struct AgentsPane: View {
                     renaming = nil
                     let name = newName.trimmingCharacters(in: .whitespaces)
                     guard let target, !name.isEmpty else { return }
-                    Task { renamedLocally[target.id] = name; await run { try await api.renamePersona(target.id, name: name) } }
+                    Task { renamedLocally[target.id] = name; await run(String(localized: "Não deu para renomear o agent.")) { try await api.renamePersona(target.id, name: name) } }
                 }
                 .accessibilityIdentifier(A11y.Agents.renameSave)
             }
@@ -50,7 +52,7 @@ struct AgentsPane: View {
                     let target = removing
                     removing = nil
                     guard let target else { return }
-                    Task { removedLocally.insert(target.id); await run { try await api.deletePersona(target.id) } }
+                    Task { removedLocally.insert(target.id); await run(String(localized: "Não deu para remover o agent.")) { try await api.deletePersona(target.id) } }
                 }
                 .accessibilityIdentifier(A11y.Agents.removeConfirm)
             } message: { Text("Ele sai de todas as salas e para de receber pedidos.") }
@@ -76,7 +78,7 @@ struct AgentsPane: View {
                 Text(state).font(.inter(.subheadline).weight(.semibold)).accessibilityIdentifier(A11y.Agents.state)
                 if let room {
                     Toggle(room.claude_on ? "Desligar agent" : "Ligar agent", isOn: Binding(get: { room.claude_on }, set: { on in
-                        Task { await run { _ = try await api.setClaude(model.book.id, on: on) } }
+                        Task { await run(on ? String(localized: "Não deu para ligar o agent.") : String(localized: "Não deu para desligar o agent.")) { _ = try await api.setClaude(model.book.id, on: on) } }
                     }))
                     .accessibilityIdentifier(A11y.Agents.toggle)
                 }
@@ -86,7 +88,7 @@ struct AgentsPane: View {
                     ForEach(mine, id: \.key) { agent in
                         VStack(alignment: .leading, spacing: 6) {
                             Toggle(isOn: Binding(get: { agent.delivery ?? true }, set: { on in
-                                Task { await run { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
+                                Task { await run(String(localized: "Não deu para mudar o agent.")) { try await api.setDelivery(model.book.id, on: on, persona: agent.persona, machine: agent.persona == nil ? agent.machine : nil, agent: agent.persona == nil && agent.machine == nil ? agent.id : nil) } }
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.subheadline).weight(.medium))
@@ -150,10 +152,11 @@ struct AgentsPane: View {
                 // web AgentQueue.svelte: a refused dismiss brought its row back; an unconfirmed one keeps the queue
                 // busy until you say you checked (roomCopy.ts `unconfirmed`, `reviewed`).
                 if model.dismissPhase == .error {
-                    Text("Não foi possível concluir. Tente novamente.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                    // The row is back, with its button: the failure under the queue (the warnings standard).
+                    FailureLine(text: String(localized: "Não deu para tirar da fila."))
                 } else if model.dismissPhase == .unconfirmed {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Ainda sem confirmação. Confira o estado atual antes de tentar novamente.").font(.inter(.caption))
+                        Text("Ainda sem confirmação").font(.inter(.caption))
                         Button("Conferi o estado atual") { model.reviewDismiss() }
                             .buttonStyle(.deco(.outline)).font(.inter(.caption))
                             .accessibilityIdentifier(A11y.Agents.reviewed)
@@ -177,7 +180,12 @@ struct AgentsPane: View {
                     Text("esperando seu agent conectar…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
+            // C01 (the pane did not load) with "Tentar de novo", or an action of the pane that did not go.
+            if let loadFailed {
+                FailureLine(text: loadFailed) { Task { await load(again: true) } }
+            } else if let error {
+                FailureLine(text: error)
+            }
         }
         .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load(again: true) } } }
         .task { await load() }
@@ -212,15 +220,19 @@ struct AgentsPane: View {
         do {
             let data = again ? try await model.agentsReads.refresh() : try await model.agentsReads.open()
             room = try JSONDecoder().decode(AgentsRoom.self, from: data)
-            error = nil
-        } catch { self.error = error.localizedDescription }
+            loadFailed = nil
+        } catch {
+            loadFailed = ErrorText.say(error, String(localized: "Não deu para carregar os agents."), context: "agents")
+        }
     }
 
-    private func run(_ action: () async throws -> Void) async {
+    /// An action of the pane; `failure`: its "Não deu para <ação>.", shown at the pane's foot when it did not go.
+    private func run(_ failure: String, _ action: () async throws -> Void) async {
+        error = nil
         do {
             if !HomeModel.usesSampleData { try await action() }
             await load(again: true)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, failure, context: "agents.action") }
     }
 }
 
@@ -386,7 +398,7 @@ struct AddAgentSheet: View {
                         Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
                     } footer: { Text("Cole num agent já aberto.") }
                 }
-                if let error { Text(error).foregroundStyle(Theme.destructive) }
+                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Adicionar agent").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -412,7 +424,7 @@ struct AddAgentSheet: View {
                 try await api.createSandbox(model.book.id, name: name)
             }
             done()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para adicionar o agent."), context: "agents.add") }
     }
 }
 
@@ -471,7 +483,7 @@ final class TerminalSession {
                 case let .data(data): view?.feed(byteArray: [UInt8](data)[...])
                 case let .string(text):
                     if text.contains("\"exited\"") { status = String(localized: "encerrado") }
-                    if text.contains("\"error\"") { status = String(localized: "erro") }
+                    if text.contains("\"error\"") { status = String(localized: "falhou") }
                 @unknown default: break
                 }
             }
