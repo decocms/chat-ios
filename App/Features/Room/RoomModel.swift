@@ -1203,14 +1203,6 @@ final class RoomModel {
         await command("task.toggle", ["id": task.id])
     }
 
-    func addTask(_ title: String, to epic: String) async {
-        if HomeModel.usesSampleData {
-            changeTask("", in: epic) { $0.append(Epic.Task(id: UUID().uuidString, title: title, done: false, owner: nil)) }
-            return
-        }
-        await command("task.add", ["epic": epic, "title": title])
-    }
-
     func updateTask(_ task: Epic.Task, in epic: String, title: String, owner: String?, due: String?) async {
         if HomeModel.usesSampleData {
             changeTask(task.id, in: epic) { list in
