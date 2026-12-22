@@ -292,6 +292,10 @@ enum A11y {
         static func link(_ id: Int, _ label: String) -> String { "interactive.link.\(id).\(label)" }
         static func seen(_ email: String) -> String { "interactive.seen.\(email)" }
         static func footer(_ id: Int) -> String { "interactive.footer.\(id)" }
+        /// "Pedir de novo" under your request an agent stopped on: its "– X parou" line, the button, and "Ligar X".
+        static func resumeLine(_ id: Int, _ agent: String) -> String { "interactive.resume.line.\(id).\(agent)" }
+        static func resumeAsk(_ id: Int, _ agent: String) -> String { "interactive.resume.ask.\(id).\(agent)" }
+        static func resumeTurnOn(_ id: Int, _ agent: String) -> String { "interactive.resume.turnOn.\(id).\(agent)" }
         static func embed(_ id: String) -> String { "interactive.embed.\(id)" }
         static func pollOption(_ i: Int) -> String { "interactive.pollOption.\(i)" }
         static func mention(_ email: String) -> String { "interactive.mention.\(email)" }

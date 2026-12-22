@@ -363,6 +363,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// Who it mentions, as the server resolved them (shared/room.ts MessageRefs `people`, emails). Nil: an older message
     /// with no refs stored. Cached on disk as the plain list under the same key.
     var mentions: [String]? = nil
+    /// The agents it mentions, by their `a_` ids (shared/room.ts MessageRefs `agents`): "Pedir de novo" reads a reply
+    /// that names the agent as a try (RoomModel.ackStates). Nil: an older message with no refs stored.
+    var agentRefs: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -374,11 +377,14 @@ struct Message: Codable, Equatable, Identifiable {
         case agentKind = "agent_kind"
         case agentID = "agent_id"
         case mentions = "refs"
+        case agentRefs = "refs_agents"
     }
 
     private struct Refs: Decodable {
         struct Person: Decodable { let email: String }
+        struct Agent: Decodable { let agent_id: String }
         let people: [Person]
+        var agents: [Agent]? = nil
     }
 
     /// This app, as `sent_via` on each message it sends.
@@ -458,8 +464,11 @@ struct Message: Codable, Equatable, Identifiable {
         sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
         agentKind = (try? c.decodeIfPresent(String.self, forKey: .agentKind)) ?? nil
         agentID = (try? c.decodeIfPresent(String.self, forKey: .agentID)) ?? nil
-        mentions = ((try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil).map { $0.people.map(\.email) }
+        let refs = (try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil
+        mentions = refs.map { $0.people.map(\.email) }
             ?? ((try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? nil)
+        agentRefs = refs?.agents.map { $0.map(\.agent_id) }
+            ?? ((try? c.decodeIfPresent([String].self, forKey: .agentRefs)) ?? nil)
     }
 
     /// The options of an agent's question (chat-interactive.choices).
@@ -879,6 +888,13 @@ struct Ack: Codable, Equatable {
     let name: String?
     /// The agent's kind (its model) when it acked (server shared/room.ts AckSchema); absent on older acks.
     var kind: String? = nil
+    /// The agent's `a_` id (shared/room.ts AckSchema `agent_id`); absent on older acks.
+    var agent_id: String? = nil
+
+    /// The same ack at another time ("Pedir de novo": your try's time stands for the agent's last sign).
+    func at(_ ts: Double) -> Ack {
+        Ack(msg_id: msg_id, email: email, who: who, status: status, ts: ts, note: note, name: name, kind: kind, agent_id: agent_id)
+    }
 }
 
 /// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an

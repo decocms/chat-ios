@@ -123,7 +123,7 @@ struct MessageRow: View {
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 bubble
-                MessageFooter(message: message, model: model)
+                MessageFooter(message: message, model: model, api: api)
                 // chat.under-row (web Message.svelte data-reaction-row): one 24pt row right under the message, chips
                 // on the left and the faces of who saw it on the right, on the same middle; faces alone use the same
                 // row, right-aligned, so they never sit on the next message. 8pt under an image or choices.
