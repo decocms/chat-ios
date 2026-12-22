@@ -305,6 +305,7 @@ final class DecoUITests: XCTestCase {
         back.tap()
         XCTAssertTrue(app.otherElements["room.threadsPanel"].waitForExistence(timeout: 5), "didn't open the threads list")
         XCTAssertFalse(back.exists, "back-to-main still shown on main")
+        app.showAllThreads()
         // A thread opened from the list: ← comes back to the list, not to the main chat.
         app.buttons["room.thread.d3d3d3d3"].tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5), "the list's row didn't open its thread")
@@ -334,6 +335,7 @@ final class DecoUITests: XCTestCase {
         let threads = app.descendants(matching: .any)["threadBar"].buttons["threadBar.threads"].firstMatch
         XCTAssertTrue(threads.waitForExistence(timeout: 10), "no Threads in the foot bar")
         threads.tap()
+        app.showAllThreads()
         let other = app.buttons["room.thread.d3d3d3d3"]
         XCTAssertTrue(other.waitForExistence(timeout: 5))
         other.tap()
@@ -627,6 +629,7 @@ final class DecoUITests: XCTestCase {
         title.tap()
         XCTAssertFalse(app.otherElements["room.threadTabs"].waitForExistence(timeout: 2), "the title opened the threads")
         app.buttons["threadBar.threads"].tap()
+        app.showAllThreads()
         let thread = app.buttons["room.thread.a5671a52"]
         XCTAssertTrue(thread.waitForExistence(timeout: 5), "thread missing from the drawer")
         XCTAssertTrue(app.staticTexts["1/2 tarefas"].exists, "no task progress")
@@ -652,6 +655,7 @@ final class DecoUITests: XCTestCase {
         app.descendants(matching: .any)["threadBar"].buttons["threadBar.chat"].firstMatch.tap()
         XCTAssertTrue(app.buttons["room.backToMain"].waitForExistence(timeout: 5), "Chat didn't come back")
         threads.tap()
+        app.showAllThreads()
         let open = app.buttons["room.thread.a5671a52"]
         XCTAssertTrue(open.waitForExistence(timeout: 5), "the open thread isn't in the list")
         XCTAssertTrue(open.isSelected, "the open thread isn't marked")
@@ -668,6 +672,7 @@ final class DecoUITests: XCTestCase {
     func testThreadDrawerShowsMostRecentActivityFirst() {
         let app = openSampleRoom()
         app.buttons["threadBar.threads"].tap()
+        app.showAllThreads()
         let newest = app.buttons["room.thread.d3d3d3d3"]
         let older = app.buttons["room.thread.a5671a52"]
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
@@ -1413,6 +1418,7 @@ final class DecoUITests: XCTestCase {
             XCTAssertFalse(undo.exists, "Desfazer stayed")
 
             app.buttons["threadBar.threads"].tap()
+            app.showAllThreads()
             let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5), "Desfazer didn't bring the thread back")
             XCTAssertTrue(row.label.contains("Login no iPhone"), "the list doesn't show the new title: \(row.label)")
@@ -1506,6 +1512,7 @@ final class DecoUITests: XCTestCase {
         _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
         XCTAssertTrue(app.buttons["threadBar.threads"].waitForExistence(timeout: 10))
         app.buttons["threadBar.threads"].tap()
+        app.showAllThreads()
         // By id: the room's 🔗 chip has the same label, and on the CI runner the label found the chip, not the menu's item.
         hold(app.buttons["room.thread.b1b1b1b1"], by: 1.2, app.buttons["room.threadCopyLink.b1b1b1b1"], what: "the thread")
     }
@@ -1917,6 +1924,17 @@ final class DecoUITests: XCTestCase {
     func testDrawer() {
         let app = openSampleRoom()
         app.buttons["threadBar.threads"].tap()
+        // The panel opens on Pra você (deco.chat thread c0078524); Todas, right above the list, shows every thread.
+        let forYou = app.buttons["room.threadPill.you"], all = app.buttons["room.threadPill.all"]
+        XCTAssertTrue(forYou.waitForExistence(timeout: 5), "the panel has no Pra você pill")
+        XCTAssertTrue(forYou.isSelected, "the panel didn't open on Pra você")
+        XCTAssertFalse(all.isSelected, "the panel opened on Todas")
+        XCTAssertFalse(app.buttons["room.thread.c2c2c2c2"].exists, "a thread not for you in the panel's first list")
+        captureScreen("threads-opened")
+        all.tap()
+        XCTAssertTrue(all.isSelected, "Todas didn't take")
+        XCTAssertFalse(forYou.isSelected, "Pra você stayed chosen")
+        XCTAssertTrue(app.buttons["room.thread.c2c2c2c2"].waitForExistence(timeout: 5), "Todas doesn't list every thread")
         XCTAssertTrue(app.buttons["room.thread.b1b1b1b1"].waitForExistence(timeout: 5), "sub-thread missing")
         XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].exists, "no waiting count on the thread")
         // Version B (decocms/chat#1564): the search always open, +, and the pills Pra você, Todas, Não lidas; no Done
@@ -3081,6 +3099,14 @@ extension XCUIElement {
 }
 
 extension XCUIApplication {
+    /// The threads panel opens on Pra você (deco.chat thread c0078524): Todas, for a test about every thread's row.
+    func showAllThreads() {
+        let all = buttons["room.threadPill.all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5), "the threads panel has no Todas pill")
+        if !all.isSelected { all.tap() }
+        XCTAssertTrue(all.isSelected, "Todas didn't take")
+    }
+
     /// A room opened by itself opens on its threads list (decocms/chat#1522): Chat, in the foot bar, swaps it for the
     /// main chat in place.
     func showMainChat() {

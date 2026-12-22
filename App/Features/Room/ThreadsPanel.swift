@@ -4,7 +4,9 @@ import SwiftUI
 /// place under the top bar, as Doc and the ⋮ panes, and the foot bar stays with Threads open. The room's main, then its
 /// threads in the home's Pra você rows (`InboxRow`'s shape: the face, the title and the time, "Name: text" and the
 /// number), under the computer's top bar and pills (version B, decocms/chat#1564, msg 4745): the search, always open,
-/// and + (Nova thread in this room), then Pra você · Todas · Não lidas N. A done thread stays in Todas, muted. No
+/// and + (Nova thread in this room), then Pra você · Todas · Não lidas N. The panel opens on Pra você (deco.chat thread
+/// c0078524, as web and desktop); a pill you pick stays while the panel lives, and Todas, right above the list, is the
+/// way to every thread. A done thread stays in Todas, muted. No
 /// Fixados on a phone (msg 3381). Words in the search put the room's search results in the list's place. No manual order (web chat#961, #1090: room-sidebar.reorder is gone): the rows follow
 /// web conversationOrder, the newest first, a red number or not (decocms/chat#1556, df22340d msg 4594); the open
 /// thread keeps its place (HeldRow). Pra você is the server's list
@@ -19,7 +21,7 @@ struct ThreadsPanel: View {
     let api: ChatAPI
     /// A search hit: its thread at its message.
     let found: (String, Int?) -> Void
-    @State private var tab: RoomPill = .all
+    @State private var tab: RoomPill = .you
     @State private var query = ""
     @State private var composing = false
     @State private var preview: Int?
@@ -69,7 +71,7 @@ struct ThreadsPanel: View {
                     .accessibilityIdentifier(A11y.Room.thread(RoomModel.main))
 
                     if all.isEmpty {
-                        Text(tab == .unread ? "Nada novo agora." : "Nenhuma thread aqui.")
+                        Text(tab == .unread ? "Nada novo agora." : tab == .you ? "Nada pra você agora." : "Nenhuma thread aqui.")
                             .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                             .listRowBackground(Theme.background).listRowSeparator(.hidden)
                     }
