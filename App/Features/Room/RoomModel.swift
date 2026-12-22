@@ -2353,7 +2353,7 @@ final class RoomModel {
 
     /// "Pedir de novo": a reply to your request that mentions the agent that stopped on it (web Message.svelte
     /// `askAgain`). A reply to your own agent wakes it (decocms/chat#969); `ackStates` reads the room's copy as a try.
-    /// False when it did not go (the snackbar says so, with Tentar de novo).
+    /// False when it did not go (the snackbar says "Não deu para enviar a mensagem.", with Tentar de novo).
     @discardableResult
     func askAgain(_ state: AckState, on message: Message) async -> Bool {
         guard let resume = state.resume else { return false }
@@ -2374,7 +2374,7 @@ final class RoomModel {
             try await request("msg", params)
             return true
         } catch {
-            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
+            warn(error, Self.failure("msg"), context: "msg") { [weak self] in
                 Task { _ = await self?.sendAskAgain(params) }
             }
             return false
