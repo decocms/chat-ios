@@ -115,6 +115,7 @@ enum Team {
         case .gemini: return "Gemini"
         case .cursor: return "Cursor"
         case .copilot: return "Copilot"
+        case .opencode: return "OpenCode"
         }
     }
 
