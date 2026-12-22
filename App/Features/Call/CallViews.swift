@@ -35,7 +35,7 @@ struct CallStage: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
             if let error = call.error {
-                Text(error).font(.inter(.footnote)).foregroundStyle(.white).padding(10)
+                Text(verbatim: error).font(.inter(.footnote)).foregroundStyle(.white).padding(10)
                     .background(RoundedRectangle(cornerRadius: 10).fill(.red.opacity(0.8)))
             }
             Spacer(minLength: 0)

@@ -1,10 +1,12 @@
 import Foundation
 
 /// The warnings standard (decocms/chat's "Guia de texto de erro", the same on web, desktop, iOS and Android): a general
-/// connection or background error is one short line in the room's snackbar, at the bottom over the conversation, above
-/// the composer. One at a time (the newest replaces the one on screen), at most one button ("Tentar de novo"). A send
-/// error is not here: it stays under its message row ("Não enviada · Tentar de novo · Apagar"). Raw server or
-/// exception text never reaches the screen; it goes to the log.
+/// connection error, or a background action whose origin is no longer on screen, is one short line in the room's
+/// snackbar, at the bottom over the conversation, above the composer. One at a time (the newest replaces the one on
+/// screen), at most one button ("Tentar de novo"). A failure whose origin is still on screen is not here: it shows next
+/// to it (a send error under its message row, "Não enviada · Tentar de novo · Apagar"). Every failure names its action,
+/// "Não deu para <ação>." (ErrorText.swift, the one translator); raw server or exception text never reaches the screen,
+/// it goes to the log.
 struct Snack: Identifiable, Equatable {
     enum Kind: Equatable {
         /// The room's socket is down (or the server doesn't answer): after `connectionDelay`, until it is back.
@@ -15,8 +17,10 @@ struct Snack: Identifiable, Equatable {
         case answerNotSent
         /// Too many calls (429, "muitas chamadas"): wait, no button.
         case rateLimited
-        /// A background action (app, card, command) that failed.
-        case failed
+        /// A background action (app, card, command) that failed: "Não deu para <ação>.", the sentence of the action.
+        case failed(String)
+        /// A known refusal of the room (ErrorText.refusal): its own sentence, which says why; nothing to repeat.
+        case refused(String)
     }
 
     let kind: Kind
@@ -42,7 +46,7 @@ struct Snack: Identifiable, Equatable {
         case .connected: String(localized: "Conectado.")
         case .answerNotSent: String(localized: "Resposta não enviada.")
         case .rateLimited: String(localized: "Muitas tentativas. Aguarde um pouco.")
-        case .failed: String(localized: "Não deu certo.")
+        case let .failed(sentence), let .refused(sentence): sentence
         }
     }
 
@@ -57,7 +61,7 @@ struct Snack: Identifiable, Equatable {
         case .connection: nil
         case .connected: 2
         case .rateLimited: 4
-        case .answerNotSent, .failed: 8
+        case .answerNotSent, .failed, .refused: 8
         }
     }
 
@@ -65,7 +69,7 @@ struct Snack: Identifiable, Equatable {
     static func offersRetry(_ kind: Kind) -> Bool {
         switch kind {
         case .connection, .answerNotSent, .failed: true
-        case .connected, .rateLimited: false
+        case .connected, .rateLimited, .refused: false
         }
     }
 
@@ -80,12 +84,14 @@ struct Snack: Identifiable, Equatable {
 
     // MARK: Reasons → kind
 
-    /// What a failed action says: rate limited first (whatever the action), then offline, else the action's own kind
-    /// (`fallback`: `.answerNotSent` for an answer, `.failed` for the rest). `status`: the HTTP status, when there was
-    /// one; `reason`: the server's or exception's text, read only to classify it.
+    /// What a failed action says: rate limited first (whatever the action), then a known refusal (its own sentence),
+    /// then offline, else the action's own kind (`fallback`: `.answerNotSent` for an answer, `.failed("Não deu para
+    /// <ação>.")` for the rest). `status`: the HTTP status, when there was one; `reason`: the server's or exception's
+    /// text, read only to classify it.
     static func kind(status: Int? = nil, reason: String?, offline: Bool, fallback: Kind) -> Kind {
         if rateLimited(status: status, reason: reason) { return .rateLimited }
-        if offline, fallback == .failed { return .connection }
+        if let refusal = ErrorText.refusal(reason) { return .refused(refusal) }
+        if offline, case .failed = fallback { return .connection }
         return fallback
     }
 

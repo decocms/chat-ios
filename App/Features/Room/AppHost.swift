@@ -108,10 +108,9 @@ final class AppHost {
         } catch let failure as APIError where failure.status == 401 {
             error = String(localized: "Entre na conexão pra usar este app.")
         } catch {
-            // The warnings standard: too many calls is the snackbar's "Muitas tentativas"; anything else is "Não deu
-            // certo." over the frame (↻ loads it again). The raw text goes to the log.
-            let kind = Snack.actionKind(for: error, context: "app")
-            if kind == .rateLimited { model.warn(.rateLimited) } else { self.error = Snack.text(.failed) }
+            // The warnings standard: the failure over the frame, its origin (↻ loads it again): "Não deu para abrir o
+            // app.", or "Muitas tentativas". The raw text goes to the log.
+            self.error = ErrorText.say(error, String(localized: "Não deu para abrir o app."), context: "app")
         }
     }
 
@@ -134,7 +133,8 @@ final class AppHost {
                 } catch {
                     // The page gets the catalogue's words, never the server's raw text ("429 Too Many Requests"); too
                     // many calls also shows the room's snackbar.
-                    let kind = Snack.actionKind(for: error, context: method)
+                    let kind = Snack.actionKind(for: error, failure: String(localized: "Não deu para concluir a ação."),
+                                                context: method)
                     if kind == .rateLimited { model.warn(.rateLimited) }
                     let words = Snack.text(kind)
                     send(["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": words]])

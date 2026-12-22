@@ -397,10 +397,11 @@ enum SocketError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        // The warnings standard: the catalogue's words, never the room's raw reason (that one is for the log).
+        // The warnings standard: the catalogue's words, never the room's raw reason (that one is for the log). The
+        // screens say the action's own failure (ErrorText.say); this is only a last resort.
         case .offline: Snack.text(.connection)
-        case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
-        case let .refused(reason, _): Snack.text(Snack.rateLimited(status: nil, reason: reason) ? .rateLimited : .failed)
+        case .unconfirmed: String(localized: "Ainda sem confirmação")
+        case let .refused(reason, _): ErrorText.text(reason: reason, failure: String(localized: "Não deu para concluir a ação."))
         }
     }
 }
@@ -414,9 +415,9 @@ enum MessageRefusal {
             .contains { reason.hasPrefix($0) }
         let missing = code == -32002 || reason == "no such message in this room" || reason == "this message was deleted"
         switch method {
-        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens e as dos seus agents.")
-        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas próprias mensagens.")
-        case "epic.del" where forbidden: return String(localized: "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.")
+        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens.")
+        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas mensagens.")
+        case "epic.del" where forbidden: return String(localized: "Essa thread já tem respostas de outros.")
         case "msg.delete" where missing, "msg.edit" where missing: return String(localized: "Essa mensagem não existe mais.")
         default: return nil
         }

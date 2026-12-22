@@ -64,7 +64,7 @@ struct SettingsView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let message = error ?? status {
-                Text(message)
+                Text(verbatim: message)
                     .font(.inter(.footnote).weight(.medium))
                     .foregroundStyle(error == nil ? Theme.foreground : Theme.destructive)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -127,7 +127,7 @@ struct SettingsView: View {
             Toggle("Som de mensagem nova", isOn: $sound).accessibilityIdentifier(A11y.Account.sound)
             Toggle("Exigir Face ID ao abrir", isOn: Binding(get: { faceID }, set: { on in
                 Task {
-                    if await lock.setEnabled(on) { faceID = on } else if on { error = String(localized: "Não deu pra ativar: o aparelho não tem Face ID nem código.") }
+                    if await lock.setEnabled(on) { faceID = on } else if on { error = String(localized: "Este aparelho não tem Face ID nem código.") }
                 }
             }))
             .accessibilityIdentifier(A11y.Account.faceID)
@@ -142,7 +142,10 @@ struct SettingsView: View {
                             do {
                                 if !HomeModel.usesSampleData { try await api.logoutAll() }
                                 auth.signOut()
-                            } catch { self.error = error.localizedDescription }
+                            } catch {
+                                self.error = ErrorText.say(error, String(localized: "Não deu para sair de todos os aparelhos."),
+                                                           context: "logout-all")
+                            }
                         }
                     }
                     .accessibilityIdentifier(A11y.Account.confirmSignOutAll)
@@ -228,7 +231,7 @@ struct SettingsView: View {
             status = String(localized: "Salvo")
             await onChange()
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.say(error, String(localized: "Não deu para salvar."), context: "settings")
         }
     }
 }
@@ -371,7 +374,7 @@ struct AutoApproveSetting: View {
                 Text("Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.")
                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 if failed {
-                    Text("Não deu para salvar. Tente de novo.")
+                    Text("Não deu para salvar.")
                         .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                 }
             }
@@ -405,7 +408,7 @@ struct NotificationsRow: View {
             Text("Notificações")
             switch status {
             case .denied?:
-                Text("Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.")
+                Text("Notificações bloqueadas no aparelho.")
                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 Button("Como permitir") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -475,7 +478,7 @@ struct NotificationLevelSetting: View {
             Text(hint + (legacyStale ? " " + String(localized: "Os avisos de threads paradas continuam ligados até você escolher um nível.") : ""))
                 .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             if failed {
-                Text("Não deu para salvar. Tente de novo.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                Text("Não deu para salvar.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
         }
     }

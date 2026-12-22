@@ -224,15 +224,30 @@ struct RequestRow: View {
             Button("Aceitar") {
                 Task {
                     var id: String?
-                    await model.run { id = try await model.api.connect(request.email) }
+                    await model.run(String(localized: "Não deu para aceitar o pedido."), at: A11y.Home.request(request.email)) {
+                        id = try await model.api.connect(request.email)
+                    }
                     if let id { open(id) }
                 }
             }
             .buttonStyle(.deco).controlSize(.small)
             .accessibilityIdentifier(A11y.Home.accept(request.email))
-            Button("Recusar") { Task { await model.run { try await model.api.dismissRequest(request.email) } } }
+            Button("Recusar") {
+                Task {
+                    await model.run(String(localized: "Não deu para recusar o pedido."), at: A11y.Home.request(request.email)) {
+                        try await model.api.dismissRequest(request.email)
+                    }
+                }
+            }
                 .buttonStyle(.deco(.outline)).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.decline(request.email))
+        }
+        .safeAreaInset(edge: .bottom, spacing: 4) {
+            // The warnings standard: an answer that did not go says so under the row's buttons.
+            if let failure = model.failures[A11y.Home.request(request.email)] {
+                FailureLine(text: failure, retry: model.retries[A11y.Home.request(request.email)])
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 60)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Home.request(request.email))

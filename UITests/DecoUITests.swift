@@ -741,7 +741,7 @@ final class DecoUITests: XCTestCase {
     // MARK: Epic 1 — Base
 
     /// auth.login-error: when the sign-in page itself can't load, the button
-    /// offers "Tentar novamente" and the error is on screen.
+    /// offers "Tentar de novo" and the error is on screen.
     func testLoginPageUnreachableOffersRetry() {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
@@ -752,7 +752,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(button.label, "Entrar com a deco")
         button.tap()
         XCTAssertTrue(app.descendants(matching: .any)["auth.error"].waitForExistence(timeout: 5), "no error shown")
-        XCTAssertEqual(app.buttons["auth.signIn"].label, "Tentar novamente")
+        XCTAssertEqual(app.buttons["auth.signIn"].label, "Tentar de novo")
     }
 
     /// auth.access-request: a non-member opens the room's link, asks, sees it sent.
@@ -1575,7 +1575,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.e557920a4fe6"].exists, "another room went with it")
     }
 
-    /// A refused delete keeps the room and says why, in the server's words.
+    /// A refused delete keeps the room and says why, in the home's snackbar.
     func testDeleteRoomRefusedKeepsTheRoom() {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_DELETE_STATUS"] = "403"
@@ -1585,10 +1585,9 @@ final class DecoUITests: XCTestCase {
         mine.press(forDuration: 1.2)
         app.buttons["home.delete"].tap()
         app.buttons["home.confirmDelete"].firstMatch.tap()
-        XCTAssertTrue(app.alerts["Não deu pra apagar a sala"].waitForExistence(timeout: 3), "no error after a refusal")
-        XCTAssertTrue(app.alerts.staticTexts["Só o dono da sala pode apagar a sala."].exists, "the error doesn't say why")
+        XCTAssertTrue(app.descendants(matching: .any)["room.snack"].waitForExistence(timeout: 3), "no error after a refusal")
+        XCTAssertTrue(app.staticTexts["Só o dono da sala pode apagar a sala."].exists, "the error doesn't say why")
         captureScreen("delete-room-error")
-        app.alerts.buttons["OK"].tap()
         XCTAssertTrue(mine.waitForExistence(timeout: 2), "a refused delete dropped the room")
     }
 

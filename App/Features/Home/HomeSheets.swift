@@ -23,7 +23,7 @@ struct NewRoomSheet: View {
                 } footer: {
                     Text("A sala ganha um título, convida quem você citar e já liga o seu Claude.")
                 }
-                if let error { Text(error).foregroundStyle(Theme.destructive) }
+                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Nova sala")
             .navigationBarTitleDisplayMode(.inline)
@@ -44,7 +44,7 @@ struct NewRoomSheet: View {
         do {
             let id = HomeModel.usesSampleData ? "5eb8262ac56f" : try await api.startRoom(text).id
             opened(id)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para criar a sala."), context: "room.start") }
     }
 }
 
@@ -102,7 +102,7 @@ struct NewMessageSheet: View {
                 Section("Pessoas das suas salas") {
                     ForEach(people) { person in personRow(person) }
                 }
-                if let error { Text(error).foregroundStyle(Theme.destructive) }
+                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Nova mensagem")
             .navigationBarTitleDisplayMode(.inline)
@@ -199,7 +199,7 @@ struct NewMessageSheet: View {
             }
             if let id { opened(id) } else { sentTo = email }
             await model.load()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para abrir a conversa."), context: "dm.connect") }
     }
 
     /// POST /api/groups, then /api/me again before it opens: the room opens with a DM's bar
@@ -211,7 +211,7 @@ struct NewMessageSheet: View {
             let id = HomeModel.usesSampleData ? Me.sampleGroupID : try await model.api.openGroup(picked.map(\.email)).id
             await model.load()
             opened(id)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para criar o grupo."), context: "group.open") }
     }
 }
 
@@ -243,7 +243,7 @@ struct EditRoomSheet: View {
                         ForEach(Tint.allCases) { swatch($0) }
                     }
                 }
-                if let error { Text(error).foregroundStyle(Theme.destructive) }
+                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Editar sala")
             .navigationBarTitleDisplayMode(.inline)
@@ -272,7 +272,7 @@ struct EditRoomSheet: View {
     private func save() async {
         busy = true
         defer { busy = false }
-        await model.run {
+        await model.run(String(localized: "Não deu para salvar.")) {
             let api = model.api
             if title != book.title, !title.isEmpty {
                 try await RoomSocket.once(origin: auth.origin, roomID: book.id, token: auth.accessToken, "title", ["title": title])
