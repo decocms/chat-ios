@@ -12,7 +12,8 @@ enum MarkdownBlock: Equatable {
     case heading(String, level: Int = 1)
     case quote(String)
     case code(String)
-    case table(header: [String], rows: [[String]])
+    /// `delimited`: the line under the header is the `|---|` one, a real GFM table (a doc may draw it as cards).
+    case table(header: [String], rows: [[String]], delimited: Bool = false)
     case rule
 
     /// Parsed once per text: a room redraws its rows often, and parsing each time made it slow.
@@ -96,8 +97,9 @@ enum MarkdownBlock: Equatable {
             line.trimmingCharacters(in: CharacterSet(charactersIn: "| ")).components(separatedBy: "|")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
         }
-        let body = rows.dropFirst().filter { !$0.allSatisfy { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil } }
-        return .table(header: rows.first ?? [], rows: Array(body))
+        func isDelimiter(_ row: [String]) -> Bool { row.allSatisfy { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil } }
+        let body = rows.dropFirst().filter { !isDelimiter($0) }
+        return .table(header: rows.first ?? [], rows: Array(body), delimited: rows.count > 1 && isDelimiter(rows[1]))
     }
 
     static func inline(_ text: String, context: RichContext = RichContext()) -> AttributedString {
@@ -337,8 +339,13 @@ struct MarkdownText: View {
                         .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2) }
                 case let .code(text):
                     CodeBlock(text: text)
-                case let .table(header, rows):
-                    TableBlock(header: header, rows: rows, context: context)
+                case let .table(header, rows, delimited):
+                    // A doc's table may turn into cards on a phone; a message's table stays the grid it always was.
+                    if doc, delimited, header.count >= 3, !rows.isEmpty {
+                        DocTableBlock(header: header, rows: rows, context: context)
+                    } else {
+                        TableBlock(header: header, rows: rows, context: context)
+                    }
                 case .rule:
                     Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 6)
                 }
@@ -489,6 +496,187 @@ private struct TableBlock: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxHeight: .infinity, alignment: .topLeading)
             .border(Theme.border, width: 0.5)
+    }
+}
+
+/// A doc's table on a phone (deco.chat unified, thread f1559c1d): with the doc under 600 pt wide, each row is a card,
+/// the 1st column its title and the others label and value. "Tabela" turns it back into the grid, which scrolls
+/// sideways with the 1st column fixed. 600 pt and wider, the grid as before. Only the doc in read mode draws this
+/// (`MarkdownStyle.doc`, 3+ columns, a body and the `|---|` line); Copiar doc copies the Markdown, not this.
+private struct DocTableBlock: View {
+    let header: [String]
+    let rows: [[String]]
+    let context: RichContext
+    @State private var width: CGFloat?
+    @State private var grid = false
+    @Environment(\.tapClaimed) private var tapClaimed
+
+    /// The web's breakpoint for the doc's container (same in chat and chat-android).
+    static let compact: CGFloat = 600
+
+    private var columns: Int { max(header.count, rows.map(\.count).max() ?? 0) }
+
+    var body: some View {
+        Group {
+            if let width, width >= Self.compact {
+                TableBlock(header: header, rows: rows, context: context)
+            } else {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    toggle.frame(maxWidth: .infinity, alignment: .trailing)
+                    if grid {
+                        StickyTable(header: header, rows: rows, columns: columns, context: context)
+                    } else {
+                        cards
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// ds.toggle-group `segmented`, size sm: muted track, the chosen one on a card pill. A tap here never opens the editor.
+    private var toggle: some View {
+        HStack(spacing: Spacing.xxs) {
+            option(Text("Cartões"), table: false, id: A11y.Doc.tableCards)
+            option(Text("Tabela"), table: true, id: A11y.Doc.tableGrid)
+        }
+        .padding(Spacing.xxs)
+        .background(Capsule().fill(Theme.muted))
+    }
+
+    private func option(_ label: Text, table: Bool, id: String) -> some View {
+        let on = grid == table
+        return Button {
+            tapClaimed()
+            grid = table
+        } label: {
+            label.font(.inter(size: 14, weight: .medium)).lineSpacing(0)
+                .foregroundStyle(on ? Theme.foreground : Theme.mutedForeground)
+                .padding(.horizontal, 10).frame(minHeight: 28)
+                .background { if on { Capsule().fill(Theme.card).decoShadow(.edge, in: Capsule()) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    /// One card per row, lazily: a doc with 100 rows scrolls without drawing them all.
+    private var cards: some View {
+        LazyVStack(alignment: .leading, spacing: Spacing.md) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                card(row, index: index)
+            }
+        }
+    }
+
+    /// Mock tabela-celular-cartoes: title 15 medium, label 12 muted (84 wide), value 14; card radius 14, 12×14 padding.
+    private func card(_ row: [String], index: Int) -> some View {
+        let title = row[safe: 0] ?? ""
+        return VStack(alignment: .leading, spacing: Spacing.sm) {
+            Group {
+                if title.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("Linha \(index + 1)").foregroundStyle(Theme.mutedForeground)
+                } else {
+                    MarkdownBlock.text(MarkdownBlock.inline(title, context: context))
+                }
+            }
+            .font(.inter(size: 15, weight: .medium))
+            .fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .topLeading, horizontalSpacing: Spacing.lg, verticalSpacing: Spacing.xs) {
+                ForEach(1 ..< max(columns, 1), id: \.self) { column in
+                    if let value = row[safe: column], !value.isEmpty {
+                        GridRow {
+                            label(column)
+                            MarkdownBlock.text(MarkdownBlock.inline(value, context: context))
+                                .font(.inter(size: 14))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        .lineSpacing(2)
+        .padding(.horizontal, 14).padding(.vertical, Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Theme.card))
+        .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11y.Doc.tableCard)
+    }
+
+    /// The column's name as the value's label; repeated on every card, so it is left out of a text selection.
+    private func label(_ column: Int) -> some View {
+        let name = header[safe: column] ?? ""
+        return Group {
+            if name.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text("Coluna \(column + 1)")
+            } else {
+                MarkdownBlock.text(MarkdownBlock.inline(name, context: context))
+            }
+        }
+        .font(.inter(size: 12))
+        .foregroundStyle(Theme.mutedForeground)
+        .frame(width: 84, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.disabled)
+    }
+}
+
+/// The doc's table with "Tabela" on, on a phone: the grid scrolls sideways and its 1st column stays put (drawn over the
+/// others, moved by the scroll), with a fade at the right edge while there is more to see.
+private struct StickyTable: View {
+    let header: [String]
+    let rows: [[String]]
+    let columns: Int
+    let context: RichContext
+    @State private var scrolled: CGFloat = 0
+    @State private var content: CGFloat = 0
+    @State private var viewport: CGFloat = 0
+    private static let space = "docTableScroll"
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { ForEach(0 ..< columns, id: \.self) { cell(header[safe: $0] ?? "", head: true, first: $0 == 0) } }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow { ForEach(0 ..< columns, id: \.self) { cell(row[safe: $0] ?? "", head: false, first: $0 == 0) } }
+                }
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
+                scrolled = max(0, -frame.minX)
+                content = frame.width
+            }
+        }
+        .coordinateSpace(.named(Self.space))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
+        .overlay(alignment: .trailing) {
+            if content - scrolled > viewport + 1 {
+                LinearGradient(colors: [Theme.card.opacity(0), Theme.card], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 32).allowsHitTesting(false)
+            }
+        }
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Theme.border, lineWidth: 1))
+        .font(.inter(size: 14))
+        .lineSpacing(2)
+    }
+
+    private func cell(_ text: String, head: Bool, first: Bool) -> some View {
+        MarkdownBlock.text(MarkdownBlock.inline(text, context: context))
+            .font(head ? .inter(size: 12, weight: .medium) : .inter(size: 14, weight: first ? .medium : .regular))
+            .foregroundStyle(head ? Theme.mutedForeground : Theme.foreground)
+            .frame(minWidth: first ? 96 : 120, maxWidth: first ? 140 : 220, alignment: .leading)
+            .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.md)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(head ? Theme.muted : Theme.card)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+            .overlay(alignment: .trailing) { if first { Rectangle().fill(Theme.border).frame(width: 1) } }
+            .offset(x: first ? scrolled : 0)
+            .zIndex(first ? 1 : 0)
     }
 }
 
