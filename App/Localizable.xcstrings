@@ -12092,6 +12092,36 @@
           }
         }
       }
+    },
+    "Pedir de novo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again"
+          }
+        }
+      }
+    },
+    "Ligar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on %@"
+          }
+        }
+      }
+    },
+    "@%@ retoma isto?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ can you pick this back up?"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

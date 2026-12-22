@@ -35,7 +35,7 @@ final class RoomModel {
     private(set) var members: [String] = []
     private(set) var online: [String] = []
     /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
-    private(set) var epics: [Epic] = []
+    private(set) var epics: [Epic] = [] { didSet { ackStatesCache = nil } }
     /// The room's copy of its threads (state, epics, epicsPatch).
     private var roomEpics: [Epic] = [] { didSet { settle(); redraw() } }
     /// The main thread's own tasks (shared/room.ts `roomTasks`), for the chat's "está fazendo" in main.
@@ -82,7 +82,7 @@ final class RoomModel {
     private var answering: [Suggestion] = [] { didSet { drawSuggestions() } }
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
-    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; confirmDismiss() } }
+    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; ackStatesCache = nil; confirmDismiss() } }
     /// "Tirar da fila" (web agents/room.ts `dismissing`, a `createAction` with review): the message taken out, and
     /// where its dismiss is. Pending or unconfirmed keeps every × busy; unconfirmed until "Conferi o estado atual".
     private(set) var dismissID: Int?
@@ -90,8 +90,10 @@ final class RoomModel {
     @ObservationIgnored private var dismissRun: UUID?
     /// Each message's acks, grouped once per change (every row asks for its own).
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
+    /// What every message's acks mean now (ackStates), computed once a second at most and on each change.
+    @ObservationIgnored private var ackStatesCache: (at: Double, value: [Int: [AckState]])?
     private(set) var receipts: [Receipt] = []
-    private(set) var handles: [String: String] = [:]
+    private(set) var handles: [String: String] = [:] { didSet { ackStatesCache = nil } }
     /// email → users.uid (shared/room.ts `uids`): a person mention link (`/u/<uid>`) names the member with it.
     private(set) var uids: [String: String] = [:]
     /// Agent placeholders still thinking: message id → note.
@@ -215,7 +217,7 @@ final class RoomModel {
     /// the bar's room name carries a pencil.
     var mainDraft: Bool { draftLine(RoomModel.main) != nil }
 
-    private var byID: [Int: Message] = [:] { didSet { sorted = [:] } }
+    private var byID: [Int: Message] = [:] { didSet { sorted = [:]; ackStatesCache = nil } }
     /// Each thread's messages, sorted once per change: rows read them many times per redraw.
     @ObservationIgnored private var sorted: [String: [Message]] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
@@ -2208,6 +2210,177 @@ final class RoomModel {
 
     func isFresh(_ ack: Ack, now: Date = Date()) -> Bool { now.timeIntervalSince1970 * 1000 - ack.ts < Self.fresh }
 
+    // MARK: Pedir de novo (web chat/model.ts ackStatuses + resumeStatuses, decocms/chat feat/pedir-de-novo)
+
+    /// What an agent's latest ack on a message means now (web `MessageStatus`).
+    struct AckState: Equatable {
+        enum Kind { case blocked, doing, done, waiting, idle }
+        /// "Pedir de novo": the agent's full @form for the reply, and how many times you asked again since its last sign.
+        struct Resume: Equatable {
+            let tag: String
+            let tries: Int
+        }
+
+        var ack: Ack
+        var kind: Kind
+        var resume: Resume? = nil
+
+        /// A line under the message (blocked, at work, or stopped on your request); else a face beside the receipts.
+        var drawnAsLine: Bool { kind == .blocked || kind == .doing || resume != nil }
+    }
+
+    /// How long a "Pedir de novo" reads as "está fazendo isso" while the agent has not acked it yet (web RESUME_WAIT).
+    nonisolated static let resumeWait: Double = 5 * 60 * 1000
+    /// After this many tries with no answer the line says "sem resposta"; the button stays (web RESUME_TRIES).
+    nonisolated static let resumeTries = 2
+
+    /// An agent's full @form (web shared/refs/format.ts agentTagOf): `<owner handle>-<agent>`, folded.
+    nonisolated static func agentTag(_ agent: String, email: String, handles: [String: String]) -> String {
+        let handle = handles[email].flatMap { $0.isEmpty ? nil : $0 } ?? String(email.split(separator: "@").first ?? "")
+        return MentionRank.fold("\(MentionRank.fold(handle))-\(agent)")
+    }
+
+    /// The lines under one message (MessageFooter): blocked, at work, or stopped on your request.
+    func footerStates(for message: Message, now: Date = Date()) -> [AckState] {
+        (ackStates(now: now)[message.id] ?? []).filter(\.drawnAsLine)
+    }
+
+    /// Each message's latest ack per agent (dismissed ones left out) and what it means now: blocked, doing (under 20
+    /// minutes), done, waiting (on the open tasks of a thread it started) or idle (web `ackStatuses`). Then, on a
+    /// request of yours that an agent took ("doing") and went quiet on with no message of it since, a "– X parou" line
+    /// with "Pedir de novo", only for you (web `resumeStatuses`). Your replies to the request that mention that agent
+    /// are its tries: the agent's acks on them count for the request (the try shows no line of its own), and a try it
+    /// did not ack yet reads as "doing" for `resumeWait`. Other people see the agent's face, as before.
+    func ackStates(now: Date = Date()) -> [Int: [AckState]] {
+        // Read what it depends on, so a row redraws when any of it changes (Observation), cached or not.
+        guard !acks.isEmpty else { return [:] }
+        let messages = byID, threads = self.epics, tags = self.handles
+        let at = now.timeIntervalSince1970 * 1000
+        if let cache = ackStatesCache, abs(cache.at - at) < 1000 { return cache.value }
+        var latest: [String: Ack] = [:]
+        for ack in acks {
+            let key = "\(ack.msg_id)|\(Self.agentOf(ack))|\(ack.email)"
+            if (latest[key]?.ts ?? -1) <= ack.ts { latest[key] = ack }
+        }
+        // A thread made from the message with open tasks that have owners: the agent waits on them.
+        let waiting = Set(threads.filter { !$0.done && $0.tasks.contains { !$0.done && $0.owner != nil } }.compactMap(\.fromMsg))
+        var out: [Int: [AckState]] = [:]
+        for ack in latest.values.sorted(by: { $0.ts < $1.ts }) where ack.status != "dismissed" {
+            let kind: AckState.Kind = ack.status == "blocked" ? .blocked
+                : ack.status == "doing" && at - ack.ts < Self.fresh ? .doing
+                : ack.status == "done" ? .done
+                : waiting.contains(ack.msg_id) ? .waiting : .idle
+            out[ack.msg_id, default: []].append(AckState(ack: ack, kind: kind))
+        }
+        if let me {
+            func mine(_ m: Message?) -> Bool { m.map { $0.author == me && !$0.isAgent && !$0.deleted } ?? false }
+            var replies: [Int: [Message]] = [:]
+            for m in messages.values.sorted(by: { $0.id < $1.id }) where mine(m) {
+                if let to = m.replyTo { replies[to, default: []].append(m) }
+            }
+            for id in out.keys.sorted() where mine(messages[id]) {
+                // A try handled before it keeps what its request took from it.
+                var next: [AckState] = []
+                for state in out[id] ?? [] {
+                    next.append(Self.resumed(state, tries: replies[id] ?? [], states: &out, messages: messages,
+                                             handles: tags, at: at))
+                }
+                out[id] = next
+            }
+        }
+        ackStatesCache = (at, out)
+        return out
+    }
+
+    nonisolated private static func agentOf(_ ack: Ack) -> String { ack.name ?? ack.who }
+
+    /// One agent's state on your request (web `resumeStatuses`' inner map): `replies` are your replies to the request;
+    /// the ones that mention the agent are its tries, and their acks of that agent move from `states` to the request.
+    nonisolated private static func resumed(_ state: AckState, tries replies: [Message], states: inout [Int: [AckState]],
+                                            messages: [Int: Message], handles: [String: String], at: Double) -> AckState {
+        guard state.ack.status == "doing" else { return state }
+        let agent = agentOf(state.ack), email = state.ack.email, agentID = state.ack.agent_id
+        let tag = agentTag(agent, email: email, handles: handles)
+        let tries = replies.filter { m in
+            (agentID.map { m.agentRefs?.contains($0) == true } ?? false) || m.text.lowercased().contains("@" + tag)
+        }
+        // The tries' acks are the request's: the try itself shows no line of its own.
+        var last = state
+        for m in tries {
+            guard let on = states[m.id] else { continue }
+            var kept: [AckState] = []
+            for other in on {
+                if agentOf(other.ack) == agent && other.ack.email == email {
+                    if other.ack.ts > last.ack.ts { last = other }
+                } else {
+                    kept.append(other)
+                }
+            }
+            states[m.id] = kept
+        }
+        let asked = tries.last?.ts ?? 0
+        let since = max(last.ack.ts, asked)
+        // It answered after its last sign: it did not stop, it just never said done.
+        let answered = messages.values.contains { m in
+            guard m.isAgent, m.author == email, m.ts > since else { return false }
+            if let agentID, let posted = m.agentID { return posted == agentID }
+            return (m.agentName ?? m.via) == agent
+        }
+        if answered { return last }
+        let resume = AckState.Resume(tag: tag, tries: tries.count)
+        if asked > last.ack.ts {
+            return at - asked < resumeWait
+                ? AckState(ack: last.ack.at(asked), kind: .doing)
+                : AckState(ack: last.ack.at(asked), kind: .idle, resume: resume)
+        }
+        // Quiet since its last ack (a "doing" over 20 minutes old, or the router passing on a try): it stopped.
+        if last.kind == .idle { last.resume = resume }
+        return last
+    }
+
+    /// Your agent's row here that acked (web room-scope `ownAgentRow`): by its id, else its @name. Nil: not yours.
+    func ownAgentRow(_ ack: Ack) -> AgentsRoom.Callable? {
+        guard let me, ack.email == me else { return nil }
+        return agentsRoom?.callable?.first { row in
+            guard row.email == me else { return false }
+            if let id = ack.agent_id, row.source == "agent" { return row.id == id }
+            return row.name == (ack.name ?? ack.who)
+        }
+    }
+
+    /// "Ligar <agent>" in place of "Pedir de novo": the agent is yours and its switch here is off.
+    func agentOff(_ ack: Ack) -> Bool { ownAgentRow(ack).map { !$0.on } ?? false }
+
+    /// "Pedir de novo": a reply to your request that mentions the agent that stopped on it (web Message.svelte
+    /// `askAgain`). A reply to your own agent wakes it (decocms/chat#969); `ackStates` reads the room's copy as a try.
+    /// False when it did not go (the snackbar says "Não deu para enviar a mensagem.", with Tentar de novo).
+    @discardableResult
+    func askAgain(_ state: AckState, on message: Message) async -> Bool {
+        guard let resume = state.resume else { return false }
+        let text = String(localized: "@\(resume.tag) retoma isto?")
+        if HomeModel.usesSampleData {
+            let id = (byID.keys.max() ?? 0) + 1
+            byID[id] = Message(id: id, thread: message.thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
+                               text: text, replyTo: message.id)
+            return true
+        }
+        return await sendAskAgain(["thread": message.thread, "text": text, "reply_to": message.id,
+                                   "client_id": UUID().uuidString])
+    }
+
+    /// Tentar de novo sends the same reply with the same client id: the room keeps one if the first landed.
+    private func sendAskAgain(_ params: [String: Any]) async -> Bool {
+        do {
+            try await request("msg", params)
+            return true
+        } catch {
+            warn(error, Self.failure("msg"), context: "msg") { [weak self] in
+                Task { _ = await self?.sendAskAgain(params) }
+            }
+            return false
+        }
+    }
+
     /// People (not you, not the author) who read up to this message.
     func readerEmails(of message: Message) -> [String] {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
@@ -2235,20 +2408,18 @@ final class RoomModel {
     func seenFaces(in list: [Message], now: Date = Date()) -> [Int: [SeenFace]] {
         let lines = list.filter { $0.id > 0 && $0.tag != "fire" }
         func system(_ m: Message) -> Bool { m.quiet || m.tag == "presence" || m.tag == "reminder" }
-        // web `ackStatuses`: the latest ack per message and agent; dismissed ones say nothing.
+        // web `ackStatuses` + `resumeStatuses`: the latest ack per message and agent; dismissed ones say nothing. One
+        // that is not at work is a face here, unless it stopped on your request ("Pedir de novo": a line, MessageFooter).
         var acked = Set<String>()
         var passed: [Int: [SeenFace]] = [:]
-        var latestAck: [String: Ack] = [:]
-        for ack in acks {
-            let key = "\(ack.msg_id)|\(ack.name ?? ack.who)|\(ack.email)"
-            if (latestAck[key]?.ts ?? -1) < ack.ts { latestAck[key] = ack }
-        }
-        for (key, ack) in latestAck.sorted(by: { $0.value.ts < $1.value.ts }) where ack.status != "dismissed" {
-            acked.insert(key)
-            let working = ack.status == "blocked" || (ack.status == "doing" && isFresh(ack, now: now))
-            if !working {
-                passed[ack.msg_id, default: []].append(
-                    SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+        for (id, states) in ackStates(now: now).sorted(by: { $0.key < $1.key }) {
+            for state in states {
+                let ack = state.ack
+                acked.insert("\(id)|\(ack.name ?? ack.who)|\(ack.email)")
+                if !state.drawnAsLine {
+                    passed[id, default: []].append(
+                        SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+                }
             }
         }
         // One read point per person or agent: the furthest it read, the furthest it got.
