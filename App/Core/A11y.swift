@@ -486,7 +486,14 @@ enum A11y {
         static func guest(_ email: String) -> String { "pane.guest.\(email)" }
         static func guestMenu(_ email: String) -> String { "pane.guestMenu.\(email)" }
         static func allow(_ email: String) -> String { "pane.allow.\(email)" }
-        static func agent(_ name: String) -> String { "pane.agent.\(name)" }
+        /// A person's agent chip in Pessoas and the sheet it opens (design "B"; chat-android A11y.Pane).
+        static let teamUsage = "pane.teamUsage"
+        static func teamChip(_ email: String) -> String { "pane.teamChip.\(email)" }
+        static func teamSheet(_ email: String) -> String { "pane.teamSheet.\(email)" }
+        static func teamLead(_ key: String) -> String { "pane.teamLead.\(key)" }
+        static func teamAgent(_ key: String) -> String { "pane.teamAgent.\(key)" }
+        static func teamStatus(_ key: String) -> String { "pane.teamStatus.\(key)" }
+        static func teamPace(_ window: String) -> String { "pane.teamPace.\(window)" }
         static func file(_ id: String) -> String { "pane.file.\(id)" }
         static func pin(_ id: String) -> String { "pane.pin.\(id)" }
         static func decision(_ id: Int) -> String { "pane.decision.\(id)" }
