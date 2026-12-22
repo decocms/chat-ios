@@ -11007,6 +11007,16 @@
         }
       }
     },
+    "Não deu para arquivar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't archive the room."
+          }
+        }
+      }
+    },
     "Não deu para cancelar o convite.": {
       "localizations": {
         "en": {
@@ -11417,6 +11427,16 @@
         }
       }
     },
+    "Não deu para favoritar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't favorite the room."
+          }
+        }
+      }
+    },
     "Não deu para fixar.": {
       "localizations": {
         "en": {
@@ -11513,6 +11533,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't mark it done."
+          }
+        }
+      }
+    },
+    "Não deu para marcar como lida.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark as read."
           }
         }
       }
@@ -11697,12 +11727,32 @@
         }
       }
     },
+    "Não deu para sair da sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't leave the room."
+          }
+        }
+      }
+    },
     "Não deu para sair de todos os aparelhos.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't sign out of every device."
+          }
+        }
+      }
+    },
+    "Não deu para salvar a organização das salas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save how the rooms are organized."
           }
         }
       }
@@ -11753,6 +11803,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't save. Check the key."
+          }
+        }
+      }
+    },
+    "Não deu para tirar a sala dos favoritos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the room from favorites."
           }
         }
       }
