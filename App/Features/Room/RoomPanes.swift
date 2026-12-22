@@ -246,7 +246,7 @@ extension DocPane {
     /// it as the doc), Copiar, Descartar.
     func unsavedBox(_ kept: String) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text("Uma edição não foi confirmada").font(.inter(size: 14, weight: .semibold))
+            Text("Uma edição não foi salva").font(.inter(size: 14, weight: .semibold))
             Text(verbatim: kept).font(.inter(.footnote)).lineLimit(6)
             HStack(spacing: Spacing.xs) {
                 Button("Usar") { Task { await model.saveDoc(kept); unsaved = nil } }

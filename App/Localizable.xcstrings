@@ -311,16 +311,6 @@
         }
       }
     },
-    "Link público inválido": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invalid public link"
-          }
-        }
-      }
-    },
     "Privado": {
       "localizations": {
         "en": {
@@ -3084,16 +3074,6 @@
         }
       }
     },
-    "Libere o microfone e o reconhecimento de fala em Ajustes.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow the microphone and speech recognition in Settings."
-          }
-        }
-      }
-    },
     "Lida": {
       "localizations": {
         "en": {
@@ -3303,16 +3283,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Message deleted"
-          }
-        }
-      }
-    },
-    "Mensagem longa demais (máx. 4000 caracteres).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Message too long (max 4000 characters)."
           }
         }
       }
@@ -5210,16 +5180,6 @@
         }
       }
     },
-    "Tentar novamente": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try again"
-          }
-        }
-      }
-    },
     "Terminal": {
       "localizations": {
         "en": {
@@ -6587,16 +6547,6 @@
         }
       }
     },
-    "Não deu certo. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That did not work. Try again."
-          }
-        }
-      }
-    },
     "Responder ao agent no terminal": {
       "localizations": {
         "en": {
@@ -6983,16 +6933,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "At most %lld people per announcement and %lld announcements a day. Only people you can already DM."
-          }
-        }
-      }
-    },
-    "São %lld pessoas: o máximo é %lld. Tire uma regra ou algumas pessoas.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That is %lld people: the most is %lld. Take out a rule or some people."
           }
         }
       }
@@ -7393,46 +7333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Left empty, it keeps the room's name."
-          }
-        }
-      }
-    },
-    "Anexe no máximo 10 arquivos por mensagem.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attach at most 10 files per message."
-          }
-        }
-      }
-    },
-    "Espere os anexos terminarem ou remova-os.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wait for the attachments to finish or remove them."
-          }
-        }
-      }
-    },
-    "A mensagem não está mais disponível. Cancele a resposta para continuar.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The message is no longer available. Cancel the reply to continue."
-          }
-        }
-      }
-    },
-    "Arquivo maior que o limite: 10MB, ou 50MB para áudio.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "File over the limit: 10MB, or 50MB for audio."
           }
         }
       }
@@ -7987,26 +7887,6 @@
         }
       }
     },
-    "Não deu pra enviar. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't send. Try again."
-          }
-        }
-      }
-    },
-    "Não deu pra fechar. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not close it. Try again."
-          }
-        }
-      }
-    },
     "voltar pro pedido": {
       "localizations": {
         "en": {
@@ -8183,16 +8063,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected."
-          }
-        }
-      }
-    },
-    "Resposta não enviada.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Answer not sent."
           }
         }
       }
@@ -9207,32 +9077,12 @@
         }
       }
     },
-    "Não deu pra carregar os bots.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t load the bots."
-          }
-        }
-      }
-    },
     "Remover bot": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Remove bot"
-          }
-        }
-      }
-    },
-    "Não deu pra remover o bot. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t remove the bot. Try again."
           }
         }
       }
@@ -9293,26 +9143,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Give the bot a name."
-          }
-        }
-      }
-    },
-    "Use uma URL https (porta 443), como https://exemplo.com/deco.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an https URL (port 443), like https://exemplo.com/deco."
-          }
-        }
-      }
-    },
-    "Não deu pra adicionar o bot. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t add the bot. Try again."
           }
         }
       }
@@ -10087,16 +9917,6 @@
         }
       }
     },
-    "Uma edição não foi confirmada": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An edit was not confirmed"
-          }
-        }
-      }
-    },
     "Usar": {
       "localizations": {
         "en": {
@@ -10303,16 +10123,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The thread's first message"
-          }
-        }
-      }
-    },
-    "Não deu pra criar a thread.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't create the thread."
           }
         }
       }
@@ -11973,6 +11783,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "No access to this room."
+          }
+        }
+      }
+    },
+    "A mensagem respondida foi apagada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message you replied to was deleted."
+          }
+        }
+      }
+    },
+    "Aguarde os anexos terminarem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the attachments to finish."
+          }
+        }
+      }
+    },
+    "Arquivo grande demais (máx. 10MB).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File too big (max 10MB)."
+          }
+        }
+      }
+    },
+    "Máximo de %lld pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %lld people."
+          }
+        }
+      }
+    },
+    "Máximo de 10 arquivos por mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to 10 files per message."
+          }
+        }
+      }
+    },
+    "Mensagem longa demais (máx. 4000).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message too long (max 4000)."
+          }
+        }
+      }
+    },
+    "Não deu para adicionar o bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the bot."
+          }
+        }
+      }
+    },
+    "Não deu para carregar os bots.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the bots."
+          }
+        }
+      }
+    },
+    "Não deu para fechar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't close it."
+          }
+        }
+      }
+    },
+    "Não deu para remover o bot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the bot."
+          }
+        }
+      }
+    },
+    "Uma edição não foi salva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An edit wasn't saved"
+          }
+        }
+      }
+    },
+    "Use uma URL https.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an https URL."
+          }
+        }
+      }
+    },
+    "Aguardando confirmação…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for confirmation…"
           }
         }
       }

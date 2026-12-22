@@ -1224,10 +1224,6 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
                     .accessibilityIdentifier(A11y.Room.typing)
             }
-            if let error = model.sendError ?? dictation.error {
-                Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive)
-                    .accessibilityIdentifier(A11y.Room.sendError)
-            }
             if !model.attachments.isEmpty || model.uploading > 0 {
                 // composer.attachments: removable cards before sending.
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1287,7 +1283,14 @@ struct RoomView: View {
                     if composerFocused { RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.input, lineWidth: 1) }
                 }
                 if dictation.listening || (!canSend && model.editing == nil) {
-                    Button { Task { await dictation.toggle(into: $model.draft) } } label: {
+                    Button {
+                        Task {
+                            await dictation.toggle(into: $model.draft)
+                            // The warnings standard: dictation that did not start is the snackbar's, not red text
+                            // under the composer.
+                            if let error = dictation.error { model.warn(.limit(error)); dictation.clearError() }
+                        }
+                    } label: {
                         Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.inter(size: 19, weight: .regular))
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))

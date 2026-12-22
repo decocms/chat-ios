@@ -30,7 +30,7 @@ struct ChoicesView: View {
                     .foregroundStyle(picked.contains(option) ? Theme.primaryForeground : Theme.foreground)
                 }
                 .buttonStyle(.plain)
-                .disabled(!canAnswer)
+                .disabled(!canAnswer || model.answerStates[message.id] == .sending)
                 .accessibilityIdentifier(A11y.Interactive.option(message.id, option))
             }
             if canAnswer, !message.isPermissionAsk {
@@ -40,11 +40,33 @@ struct ChoicesView: View {
             if answer != nil, !picked.isEmpty, !choices.options.contains(where: picked.contains) {
                 Text("Outro").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
+            AnswerStatusLine(model: model, message: message)
             if choices.closed == .terminal {
                 Text("foi pro terminal").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if !canAnswer, answer == nil {
                 Text("esperando \(model.displayName(message.author))").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
+        }
+    }
+}
+
+/// The warnings standard's line under a card's or a permission's buttons (ds-aviso "Resposta a card ou permissão"):
+/// "Enviando…" while the answer goes, "Não enviada · Tentar de novo" when it did not; nothing once the room took it.
+struct AnswerStatusLine: View {
+    let model: RoomModel
+    let message: Message
+
+    var body: some View {
+        switch model.answerStates[message.id] {
+        case .sending?:
+            Text("Enviando…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                .accessibilityIdentifier(A11y.Interactive.answerSending(message.id))
+        case .notSent?:
+            FailureLine(text: String(localized: "Não enviada"), id: A11y.Interactive.answerNotSent(message.id)) {
+                Task { await model.retryAnswer(to: message.id) }
+            }
+        case nil:
+            EmptyView()
         }
     }
 }
@@ -159,6 +181,7 @@ struct CardView: View {
                 element(spec.root, spec)
                 if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
                 if let fileFailed { FailureLine(text: fileFailed) { Task { await loadFile(spec) } } }
+                AnswerStatusLine(model: model, message: message)
             }
             // Web CardView: up to 576 wide, the web's Card (radius 16, shadow-edge), 16 inside.
             .frame(maxWidth: 576 - 32, alignment: .leading)
@@ -267,7 +290,7 @@ struct CardView: View {
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
                 .buttonStyle(.deco(props["style"] as? String == "danger" ? .destructive : .primary))
                 .controlSize(.small)
-                .disabled(off || !model.canAnswer(message))
+                .disabled(off || !model.canAnswer(message) || model.answerStates[message.id] == .sending)
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
         case "LinkButton":
             // web CardView: the same DS pill as the card's buttons (outline, primary with style "primary"), → for a link

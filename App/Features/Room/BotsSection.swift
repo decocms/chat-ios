@@ -14,12 +14,9 @@ struct BotsSection: View {
 
     var body: some View {
         Section {
-            if let error { Text(verbatim: error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
+            if let error { FailureLine(text: error) }
             if loadFailed {
-                HStack {
-                    Text("Não deu pra carregar os bots.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
-                    Button("Tentar de novo") { Task { await load() } }.buttonStyle(.deco(.ghost)).controlSize(.small)
-                }
+                FailureLine(text: String(localized: "Não deu para carregar os bots.")) { Task { await load() } }
             } else if let bots {
                 ForEach(bots, id: \.id) { bot in row(bot) }
             } else {
@@ -78,7 +75,7 @@ struct BotsSection: View {
     private func remove(_ bot: RoomBots.Bot) async {
         if !HomeModel.usesSampleData {
             do { try await api.removeBot(model.book.id, bot: bot.id) } catch {
-                self.error = String(localized: "Não deu pra remover o bot. Tente de novo.")
+                self.error = ErrorText.say(error, String(localized: "Não deu para remover o bot."), context: "bot.remove")
                 return
             }
         }
@@ -209,7 +206,7 @@ private struct AddBotSheet: View {
         error = nil
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { error = String(localized: "Dê um nome ao bot."); return }
-        guard !Self.urlProblem(url) else { error = String(localized: "Use uma URL https (porta 443), como https://exemplo.com/deco."); return }
+        guard !Self.urlProblem(url) else { error = String(localized: "Use uma URL https."); return }
         busy = true
         defer { busy = false }
         if HomeModel.usesSampleData {
@@ -217,7 +214,7 @@ private struct AddBotSheet: View {
                                         token: "dct_sample", signing_secret: "whsec_sample", asked: nil)
         } else {
             do { made = try await api.installBot(model.book.id, name: name, url: url.trimmingCharacters(in: .whitespaces)) } catch {
-                self.error = String(localized: "Não deu pra adicionar o bot. Tente de novo.")
+                self.error = ErrorText.say(error, String(localized: "Não deu para adicionar o bot."), context: "bot.install")
                 return
             }
         }

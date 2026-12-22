@@ -258,7 +258,7 @@ private struct RoomNewThread: View {
                 .accessibilityLabel("Primeira mensagem da thread")
                 .accessibilityIdentifier(A11y.Room.newThreadField)
             if failed {
-                Text("Não deu pra criar a thread.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                Text("Não deu para criar a thread.").font(.inter(.caption)).foregroundStyle(Theme.destructive)
             }
             HStack {
                 Spacer()

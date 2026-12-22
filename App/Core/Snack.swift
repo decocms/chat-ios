@@ -13,14 +13,15 @@ struct Snack: Identifiable, Equatable {
         case connection
         /// It came back: replaces `connection` for 2 s.
         case connected
-        /// A card or permission answer that did not go.
-        case answerNotSent
         /// Too many calls (429, "muitas chamadas"): wait, no button.
         case rateLimited
         /// A background action (app, card, command) that failed: "Não deu para <ação>.", the sentence of the action.
         case failed(String)
         /// A known refusal of the room (ErrorText.refusal): its own sentence, which says why; nothing to repeat.
         case refused(String)
+        /// A limit or a check before something goes (a file too big, too many files, a message too long, the
+        /// microphone, dictation): its rule in one sentence, 4 s, no button. Never red under the composer.
+        case limit(String)
     }
 
     let kind: Kind
@@ -44,9 +45,8 @@ struct Snack: Identifiable, Equatable {
         switch kind {
         case .connection: String(localized: "Sem conexão. Reconectando…")
         case .connected: String(localized: "Conectado.")
-        case .answerNotSent: String(localized: "Resposta não enviada.")
         case .rateLimited: String(localized: "Muitas tentativas. Aguarde um pouco.")
-        case let .failed(sentence), let .refused(sentence): sentence
+        case let .failed(sentence), let .refused(sentence), let .limit(sentence): sentence
         }
     }
 
@@ -60,16 +60,16 @@ struct Snack: Identifiable, Equatable {
         switch kind {
         case .connection: nil
         case .connected: 2
-        case .rateLimited: 4
-        case .answerNotSent, .failed, .refused: 8
+        case .rateLimited, .limit: 4
+        case .failed, .refused: 8
         }
     }
 
     /// Which kinds may carry "Tentar de novo".
     static func offersRetry(_ kind: Kind) -> Bool {
         switch kind {
-        case .connection, .answerNotSent, .failed: true
-        case .connected, .rateLimited, .refused: false
+        case .connection, .failed: true
+        case .connected, .rateLimited, .refused, .limit: false
         }
     }
 
@@ -85,8 +85,7 @@ struct Snack: Identifiable, Equatable {
     // MARK: Reasons → kind
 
     /// What a failed action says: rate limited first (whatever the action), then a known refusal (its own sentence),
-    /// then offline, else the action's own kind (`fallback`: `.answerNotSent` for an answer, `.failed("Não deu para
-    /// <ação>.")` for the rest). `status`: the HTTP status, when there was one; `reason`: the server's or exception's
+    /// then offline, else the action's own kind (`fallback`: `.failed("Não deu para <ação>.")`). `status`: the HTTP status, when there was one; `reason`: the server's or exception's
     /// text, read only to classify it.
     static func kind(status: Int? = nil, reason: String?, offline: Bool, fallback: Kind) -> Kind {
         if rateLimited(status: status, reason: reason) { return .rateLimited }

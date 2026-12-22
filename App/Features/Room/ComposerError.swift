@@ -19,22 +19,16 @@ enum ComposerError {
         return nil
     }
 
-    /// web model.ts `composerError`: the line under the composer for an error code; anything else as it came.
+    /// web model.ts `composerError`: the rule for an error code, one short sentence (C11, C12). The warnings standard:
+    /// it is the snackbar's (`Snack.Kind.limit`, 4 s, no button), never red text under the composer.
     static func text(_ error: String) -> String {
         switch error {
-        case "attachments-limit": return String(localized: "Anexe no máximo 10 arquivos por mensagem.")
-        case "attachments-pending": return String(localized: "Espere os anexos terminarem ou remova-os.")
-        case "reply-missing":
-            return String(localized: "A mensagem não está mais disponível. Cancele a resposta para continuar.")
+        case "attachments-limit": return String(localized: "Máximo de 10 arquivos por mensagem.")
+        case "attachments-pending": return String(localized: "Aguarde os anexos terminarem.")
+        case "reply-missing": return String(localized: "A mensagem respondida foi apagada.")
         default:
-            if error.hasPrefix("file-size:") {
-                let name = error.dropFirst("file-size:".count).trimmingCharacters(in: .whitespaces)
-                return "\(name): " + String(localized: "Arquivo maior que o limite: 10MB, ou 50MB para áudio.")
-            }
-            if error.hasPrefix("file-empty:") {
-                let name = error.dropFirst("file-empty:".count).trimmingCharacters(in: .whitespaces)
-                return "\(name): " + String(localized: "Arquivo vazio.")
-            }
+            if error.hasPrefix("file-size:") { return String(localized: "Arquivo grande demais (máx. 10MB).") }
+            if error.hasPrefix("file-empty:") { return String(localized: "Arquivo vazio.") }
             return error
         }
     }
