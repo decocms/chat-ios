@@ -51,6 +51,9 @@ struct Me: Decodable, Equatable {
         let ts: Double
         /// You said "Não tenho interesse" to its thread (src/rooms.ts `thread_dismissed`).
         var thread_dismissed: Int? = nil
+        /// What the wait is about (MeWait `about`, a string or null): a t wait's ask as JSON (ReviewAsk), an a wait's
+        /// choices; absent on older rows.
+        var about: String? = nil
         var id: String { "\(book_id):\(ref)" }
     }
 

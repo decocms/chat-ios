@@ -2024,6 +2024,29 @@ final class RoomModel {
                           "client_id": UUID().uuidString])
     }
 
+    /// composer.wait-done, a task in review (Pedido de ok): a line from the bar into this thread, a reply to the agent's
+    /// post when it is known (so the agent gets it). True when the room took it; else "Resposta não enviada." with
+    /// "Tentar de novo" (the same client id), and false, so what comes after it (the task back to doing) waits.
+    func postFromBar(_ text: String, replyTo: Int?) async -> Bool {
+        if HomeModel.usesSampleData {
+            let id = (byID.keys.max() ?? 0) + 1
+            byID[id] = Message(id: id, thread: thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
+                               text: text, replyTo: replyTo)
+            return true
+        }
+        var params: [String: Any] = ["thread": thread, "text": text, "files": [String](), "client_id": UUID().uuidString]
+        if let replyTo { params["reply_to"] = replyTo }
+        do {
+            try await request("msg", params)
+            return true
+        } catch {
+            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
+                Task { await self?.sendAnswer(params) }
+            }
+            return false
+        }
+    }
+
     /// A card or permission answer that did not go: "Resposta não enviada." for 8 s, and "Tentar de novo" sends it
     /// again with the same client id (the room keeps one if the first landed). Too many calls: "Muitas tentativas".
     private func sendAnswer(_ params: [String: Any]) async {

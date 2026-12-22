@@ -11006,6 +11006,146 @@
           }
         }
       }
+    },
+    "%@ terminou uma tarefa sua e pede seu ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ finished a task of yours and asks for your ok"
+          }
+        }
+      }
+    },
+    "Um agent terminou uma tarefa sua e pede seu ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent finished a task of yours and asks for your ok"
+          }
+        }
+      }
+    },
+    "Prévia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
+    "Sem link da entrega": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No delivery link"
+          }
+        }
+      }
+    },
+    "Pedir o link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask for the link"
+          }
+        }
+      }
+    },
+    "“%@”: manda o link da entrega?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: can you send the delivery link?"
+          }
+        }
+      }
+    },
+    "Pedir ajuste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request changes"
+          }
+        }
+      }
+    },
+    "Depois": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later"
+          }
+        }
+      }
+    },
+    "O que ajustar?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should change?"
+          }
+        }
+      }
+    },
+    "Vai pro %@ nesta thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goes to %@ in this thread"
+          }
+        }
+      }
+    },
+    "Vai pro agent nesta thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goes to the agent in this thread"
+          }
+        }
+      }
+    },
+    "%@ pede seu ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asks for your ok"
+          }
+        }
+      }
+    },
+    "Um agent pede seu ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent asks for your ok"
+          }
+        }
+      }
+    },
+    "%lld tarefas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tasks"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

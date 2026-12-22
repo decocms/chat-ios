@@ -627,6 +627,16 @@ enum A11y {
         static let waitUndo = "room.waitUndo"
         static func waitCard(_ ref: String) -> String { "room.waitCard.\(ref)" }
         static func waitAction(_ i: Int) -> String { "room.waitAction.\(i)" }
+        /// composer.wait-done, a task in review (Pedido de ok): Aprovar, Pedir ajuste and its field, Enviar and Cancelar,
+        /// Depois, the delivery link and Pedir o link.
+        static let reviewApprove = "room.review.approve"
+        static let reviewAdjust = "room.review.adjust"
+        static let reviewReason = "room.review.reason"
+        static let reviewSend = "room.review.send"
+        static let reviewCancel = "room.review.cancel"
+        static let reviewLater = "room.review.later"
+        static let reviewLink = "room.review.link"
+        static let reviewAskLink = "room.review.askLink"
         /// inbox.agent-off-composer: the bar in the Inbox composer's place, and its Ligar.
         static let agentOff = "room.agentOff"
         static let agentOn = "room.agentOn"

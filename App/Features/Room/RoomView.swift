@@ -1008,11 +1008,23 @@ struct RoomView: View {
                 composerBody
             }
         } else if let wait = waitHere, waitOpen, model.editing == nil {
-            // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
-            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
+            // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place; a task in
+            // review is its agent's "pedido de ok".
+            if wait.ref.first == "t" {
+                ReviewWaitCard(wait: wait, busy: waitBusy,
+                               approve: { runWait(wait, DoneWaits.Action(label: String(localized: "Aprovar"),
+                                                                        effect: .task(status: "done"), primary: true)) },
+                               adjust: { reason in adjustReview(wait, reason) },
+                               askLink: { await askReviewLink(wait) },
+                               later: { waitOpen = false })
+            } else {
+                WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
+            }
         } else {
             VStack(spacing: 0) {
-                if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitingAsks.isEmpty, let wait = waitHere {
+                    WaitPill(wait: wait, reviews: reviewsHere) { waitOpen = true }
+                }
                 if waitUndo != nil { WaitUndoRow { undoWait() } }
                 composerBody
             }
@@ -1024,6 +1036,39 @@ struct RoomView: View {
     private var waitHere: Me.Wait? {
         guard waitingAsks.isEmpty else { return nil }
         return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    /// How many tasks of yours wait in review in this thread (the pill's "· N tarefas").
+    private var reviewsHere: Int {
+        DoneWaits.here(model.waits, room: model.book.id, thread: model.thread).filter { $0.ref.first == "t" }.count
+    }
+
+    /// Pedir ajuste's Enviar (Pedido de ok): "“<title>”: <reason>" in the thread, a reply to the agent's post when known,
+    /// then the task back to doing; a line that did not go leaves the task as it was.
+    private func adjustReview(_ wait: Me.Wait, _ reason: String) {
+        let ask = ReviewAsk(wait.about)
+        let title = (wait.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = title.isEmpty ? reason : "“\(title)”: \(reason)"
+        waitBusy = true
+        Task {
+            guard await model.postFromBar(text, replyTo: ask.msg) else {
+                waitBusy = false
+                return
+            }
+            await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": "doing"])
+            waitBusy = false
+            if model.notice == nil {
+                model.hideWaits { $0.id == wait.id }
+                waitOpen = false
+            }
+        }
+    }
+
+    /// Pedir o link (Pedido de ok): "“<title>”: manda o link da entrega?" in the thread, a reply to the agent's post.
+    private func askReviewLink(_ wait: Me.Wait) async -> Bool {
+        let title = (wait.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return await model.postFromBar(String(localized: "“\(title)”: manda o link da entrega?"),
+                                       replyTo: ReviewAsk(wait.about).msg)
     }
 
     struct WaitUndo {
