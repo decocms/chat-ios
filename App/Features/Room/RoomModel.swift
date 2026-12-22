@@ -2230,12 +2230,12 @@ final class RoomModel {
     }
 
     /// How long a "Pedir de novo" reads as "está fazendo isso" while the agent has not acked it yet (web RESUME_WAIT).
-    static let resumeWait: Double = 5 * 60 * 1000
+    nonisolated static let resumeWait: Double = 5 * 60 * 1000
     /// After this many tries with no answer the line says "sem resposta"; the button stays (web RESUME_TRIES).
-    static let resumeTries = 2
+    nonisolated static let resumeTries = 2
 
     /// An agent's full @form (web shared/refs/format.ts agentTagOf): `<owner handle>-<agent>`, folded.
-    static func agentTag(_ agent: String, email: String, handles: [String: String]) -> String {
+    nonisolated static func agentTag(_ agent: String, email: String, handles: [String: String]) -> String {
         let handle = handles[email].flatMap { $0.isEmpty ? nil : $0 } ?? String(email.split(separator: "@").first ?? "")
         return MentionRank.fold("\(MentionRank.fold(handle))-\(agent)")
     }
@@ -2257,10 +2257,9 @@ final class RoomModel {
         let messages = byID, threads = self.epics, tags = self.handles
         let at = now.timeIntervalSince1970 * 1000
         if let cache = ackStatesCache, abs(cache.at - at) < 1000 { return cache.value }
-        func agentOf(_ ack: Ack) -> String { ack.name ?? ack.who }
         var latest: [String: Ack] = [:]
         for ack in acks {
-            let key = "\(ack.msg_id)|\(agentOf(ack))|\(ack.email)"
+            let key = "\(ack.msg_id)|\(Self.agentOf(ack))|\(ack.email)"
             if (latest[key]?.ts ?? -1) <= ack.ts { latest[key] = ack }
         }
         // A thread made from the message with open tasks that have owners: the agent waits on them.
@@ -2281,46 +2280,62 @@ final class RoomModel {
             }
             for id in out.keys.sorted() where mine(messages[id]) {
                 // A try handled before it keeps what its request took from it.
-                let next = (out[id] ?? []).map { state -> AckState in
-                    guard state.ack.status == "doing" else { return state }
-                    let agent = agentOf(state.ack), email = state.ack.email, agentID = state.ack.agent_id
-                    func same(_ ack: Ack) -> Bool { agentOf(ack) == agent && ack.email == email }
-                    let tag = Self.agentTag(agent, email: email, handles: tags)
-                    let tries = (replies[id] ?? []).filter { m in
-                        (agentID.map { m.agentRefs?.contains($0) == true } ?? false) || m.text.lowercased().contains("@" + tag)
-                    }
-                    // The tries' acks are the request's: the try itself shows no line of its own.
-                    var chain = [state]
-                    for m in tries {
-                        guard let on = out[m.id] else { continue }
-                        chain += on.filter { same($0.ack) }
-                        out[m.id] = on.filter { !same($0.ack) }
-                    }
-                    let last = chain.dropFirst().reduce(state) { $1.ack.ts > $0.ack.ts ? $1 : $0 }
-                    let asked = tries.last?.ts ?? 0
-                    let since = max(last.ack.ts, asked)
-                    // It answered after its last sign: it did not stop, it just never said done.
-                    let answered = messages.values.contains { m in
-                        guard m.isAgent, m.author == email, m.ts > since else { return false }
-                        if let agentID, let posted = m.agentID { return posted == agentID }
-                        return (m.agentName ?? m.via) == agent
-                    }
-                    if answered { return last }
-                    let resume = AckState.Resume(tag: tag, tries: tries.count)
-                    if asked > last.ack.ts {
-                        return at - asked < Self.resumeWait
-                            ? AckState(ack: last.ack.at(asked), kind: .doing)
-                            : AckState(ack: last.ack.at(asked), kind: .idle, resume: resume)
-                    }
-                    // Quiet since its last ack (a "doing" over 20 minutes old, or the router passing on a try): it stopped.
-                    if last.kind == .idle { var stopped = last; stopped.resume = resume; return stopped }
-                    return last
+                var next: [AckState] = []
+                for state in out[id] ?? [] {
+                    next.append(Self.resumed(state, tries: replies[id] ?? [], states: &out, messages: messages,
+                                             handles: tags, at: at))
                 }
                 out[id] = next
             }
         }
         ackStatesCache = (at, out)
         return out
+    }
+
+    nonisolated private static func agentOf(_ ack: Ack) -> String { ack.name ?? ack.who }
+
+    /// One agent's state on your request (web `resumeStatuses`' inner map): `replies` are your replies to the request;
+    /// the ones that mention the agent are its tries, and their acks of that agent move from `states` to the request.
+    nonisolated private static func resumed(_ state: AckState, tries replies: [Message], states: inout [Int: [AckState]],
+                                            messages: [Int: Message], handles: [String: String], at: Double) -> AckState {
+        guard state.ack.status == "doing" else { return state }
+        let agent = agentOf(state.ack), email = state.ack.email, agentID = state.ack.agent_id
+        let tag = agentTag(agent, email: email, handles: handles)
+        let tries = replies.filter { m in
+            (agentID.map { m.agentRefs?.contains($0) == true } ?? false) || m.text.lowercased().contains("@" + tag)
+        }
+        // The tries' acks are the request's: the try itself shows no line of its own.
+        var last = state
+        for m in tries {
+            guard let on = states[m.id] else { continue }
+            var kept: [AckState] = []
+            for other in on {
+                if agentOf(other.ack) == agent && other.ack.email == email {
+                    if other.ack.ts > last.ack.ts { last = other }
+                } else {
+                    kept.append(other)
+                }
+            }
+            states[m.id] = kept
+        }
+        let asked = tries.last?.ts ?? 0
+        let since = max(last.ack.ts, asked)
+        // It answered after its last sign: it did not stop, it just never said done.
+        let answered = messages.values.contains { m in
+            guard m.isAgent, m.author == email, m.ts > since else { return false }
+            if let agentID, let posted = m.agentID { return posted == agentID }
+            return (m.agentName ?? m.via) == agent
+        }
+        if answered { return last }
+        let resume = AckState.Resume(tag: tag, tries: tries.count)
+        if asked > last.ack.ts {
+            return at - asked < resumeWait
+                ? AckState(ack: last.ack.at(asked), kind: .doing)
+                : AckState(ack: last.ack.at(asked), kind: .idle, resume: resume)
+        }
+        // Quiet since its last ack (a "doing" over 20 minutes old, or the router passing on a try): it stopped.
+        if last.kind == .idle { last.resume = resume }
+        return last
     }
 
     /// Your agent's row here that acked (web room-scope `ownAgentRow`): by its id, else its @name. Nil: not yours.
