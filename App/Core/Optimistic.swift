@@ -35,19 +35,18 @@ enum Optimistic {
     /// until the person says they reviewed the current state (`review = true`).
     enum Phase: Equatable { case idle, pending, error, unconfirmed }
 
-    /// A refused change's error (web MutationStatus.svelte `$status.error`), in the warnings standard's words: the
-    /// room's raw reason goes to the log, never to the screen.
-    static func reason(_ error: Error) -> String { Snack.line(for: error, context: "mutation") }
-
-    /// Fixados (web pins/session.ts + PinnedItems.svelte `issueTitle`): what a pin change that did not go says.
-    static func pinIssue(_ error: Error) -> String {
+    /// Fixados (web pins/session.ts + PinnedItems.svelte `issueTitle`): what a pin change that did not go says, in the
+    /// pane, beside the list (its origin): "Ainda sem confirmação" when its answer was lost (it may have run; nothing to
+    /// repeat), else the one translator's words for "Não deu para atualizar os fixados." (`retry` true: "Tentar de
+    /// novo" sends it again).
+    static func pinIssue(_ error: Error, method: String) -> (text: String, retry: Bool) {
         switch error as? SocketError {
-        case .offline: return Snack.text(.connection)
-        case .unconfirmed: return String(localized: "Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.")
-        case let .refused(reason, _) where lostReasons.contains(reason):
-            return String(localized: "Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.")
-        case .refused: return String(localized: "Não deu pra atualizar os fixados. Tente de novo.")
-        case nil: return String(localized: "Não deu pra enviar agora. Tente de novo.")
+        case .unconfirmed: return (String(localized: "Ainda sem confirmação"), false)
+        case let .refused(reason, _) where lostReasons.contains(reason): return (String(localized: "Ainda sem confirmação"), false)
+        default:
+            let failure = method == "pin.del" ? String(localized: "Não deu para desafixar.")
+                : String(localized: "Não deu para fixar.")
+            return (ErrorText.say(error, failure, context: method), true)
         }
     }
 }

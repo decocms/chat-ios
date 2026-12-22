@@ -28,10 +28,8 @@ struct LoginView: View {
 
             VStack(spacing: 14) {
                 if case let .failed(message) = auth.state {
-                    VStack(spacing: 4) {
-                        Text("Não deu pra entrar.").font(.inter(.footnote).weight(.semibold))
-                        Text(message).font(.inter(.footnote))
-                    }
+                    // The warnings standard (C03): one line, the catalogue's; the raw error is in the log.
+                    Text(verbatim: message).font(.inter(.footnote).weight(.semibold))
                     .foregroundStyle(Theme.destructive)
                     .multilineTextAlignment(.center)
                     .accessibilityElement(children: .combine)
@@ -50,7 +48,7 @@ struct LoginView: View {
                     HStack(spacing: 8) {
                         if auth.state == .signingIn { Spinner().foregroundStyle(Theme.primaryForeground) }
                         Text(auth.state == .signingIn ? LocalizedStringKey("Entrando…")
-                             : auth.pageFailed ? LocalizedStringKey("Tentar novamente") : LocalizedStringKey("Entrar com a deco"))
+                             : auth.pageFailed ? LocalizedStringKey("Tentar de novo") : LocalizedStringKey("Entrar com a deco"))
                     }
                     .font(.inter(.body).weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 50)

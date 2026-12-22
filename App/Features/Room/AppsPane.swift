@@ -90,7 +90,7 @@ struct AppsPane: View {
                     Text("\(connection.title) · \(connection.scope == "room" ? String(localized: "da sala") : String(localized: "só minha"))")
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
+            if let error { FailureLine(text: error) }
         }
         .toolbar {
             if !model.book.isChatChannel {
@@ -103,7 +103,7 @@ struct AppsPane: View {
                 signingIn = nil
                 Task {
                     if let callback, !(await api.finishConnectionSignin(callback)) {
-                        error = String(localized: "Não deu pra entrar nessa conexão.")
+                        error = String(localized: "Não deu para entrar nessa conexão.")
                     }
                     await load()
                 }
@@ -133,7 +133,7 @@ struct AppsPane: View {
             await model.fetchFiles()
             await load()
             openLinked()
-            if case .app(_, .some, _) = linked { error = String(localized: "App não encontrado nesta sala") }
+            if case .app(_, .some, _) = linked { error = String(localized: "App não encontrado nesta sala.") }
         }
         // The socket says `conns` when connections change.
         .onChange(of: model.connectionsVersion) { _, _ in Task { await load() } }
@@ -159,7 +159,9 @@ struct AppsPane: View {
             }
             return
         }
-        do { connections = try await api.connections(model.book.id); error = nil } catch { self.error = error.localizedDescription }
+        do { connections = try await api.connections(model.book.id); error = nil } catch {
+            self.error = ErrorText.say(error, String(localized: "Não deu para carregar os apps."), context: "connections")
+        }
     }
 
     /// apps.signin (Android AppsPaneModel.signIn): the server's sign-in redirect, read as you, opens in the app's web
@@ -176,7 +178,7 @@ struct AppsPane: View {
         do {
             signingIn = SigninPage(connection: connection, url: try await api.connectionSignin(model.book.id, id: connection.id))
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.say(error, String(localized: "Não deu para entrar nessa conexão."), context: "connection.signin")
         }
     }
 }
@@ -273,7 +275,7 @@ struct ConnectSheet: View {
                     ])
                     .padding(.vertical, Spacing.xs)
                 }
-                if let error { Text(error).foregroundStyle(Theme.destructive) }
+                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Conectar app").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -294,6 +296,6 @@ struct ConnectSheet: View {
         do {
             let (connection, needs) = try await api.connect(model.book.id, url: url, scope: scope, title: title)
             done(connection, needs)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para conectar o app."), context: "connect") }
     }
 }

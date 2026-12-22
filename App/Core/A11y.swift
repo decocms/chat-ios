@@ -379,6 +379,7 @@ enum A11y {
         static let up = "files.up"
         static let pinLink = "files.pinLink"
         static let pinURL = "files.pinURL"
+        static let pinURLRule = "files.pinURL.rule"
         static let pinSave = "files.pinSave"
         static let pinTitle = "files.pinTitle"
         static let text = "files.text"
@@ -571,6 +572,12 @@ enum A11y {
     }
 
     /// Inside one room.
+    /// The warnings standard's inline failure line (FailureLine) and its "Tentar de novo".
+    enum Failure {
+        static let line = "failure.line"
+        static let retry = "failure.retry"
+    }
+
     enum Room {
         /// The threads panel's top bar (decocms/chat#1564): its search, its + (Nova thread) and the pills.
         static let threadsSearch = "room.threadsSearch"
@@ -583,8 +590,6 @@ enum A11y {
         /// chat.new-messages-pill: ↓ to the newest message, and @ to your next unread mention (web JumpToLatest.svelte).
         static let latest = "room.latest"
         static let mentionNext = "room.mentionNext"
-        /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
-        static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
         /// chat.system-lines: a run of system lines' row (web SystemLine.svelte), its popover and each line in it.
         static func systemLine(_ id: Int) -> String { "room.systemLine.\(id)" }

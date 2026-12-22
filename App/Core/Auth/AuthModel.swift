@@ -150,7 +150,10 @@ final class AuthModel {
             state = .signedOut
         } catch {
             pageFailed = !opened
-            state = .failed(error.localizedDescription)
+            // The warnings standard (C03): one line, "Não deu para entrar."; the raw error (HTTP status, OAuth text,
+            // the system's network message) goes to the log, never to the screen.
+            Snack.log.error("sign-in failed: \(String(describing: error), privacy: .public)")
+            state = .failed(String(localized: "Não deu para entrar."))
         }
     }
 

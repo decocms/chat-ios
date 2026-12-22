@@ -39,8 +39,6 @@ final class HomeModel {
     /// `follow_revision` when you did: gone from Pra você at once, and kept out after the room says yes until a read
     /// brings the thread back with a newer revision (a new mention restores it on the server, web `confirmFollowing`).
     private(set) var dismissals: [String: Int] = [:] { didSet { me?.hidden = hiddenHere } }
-    /// Why a "Não tenho interesse" did not go through (web dismissThreadNotification's copy).
-    var dismissNotice: String?
     /// Threads marked done from the Inbox's row menu (web inbox.ts `done`): out of Pra você at once, before the next
     /// read has them done too.
     private(set) var markedDone: Set<String> = [] { didSet { me?.hidden = hiddenHere } }
@@ -75,9 +73,17 @@ final class HomeModel {
         didSet { UserDefaults.standard.set(favoritesOpen, forKey: "home.favoritesOpen") }
     }
     var query = "" { didSet { scheduleSearch() } }
+    /// The last `run` that failed, in the one translator's words ("Não deu para <ação>."), for a sheet to show under
+    /// its button (HomeSheets).
     var error: String?
-    /// Why the last "Apagar sala" failed, for the home's alert (nil = nothing to say).
-    var deleteError: String?
+    /// A failed action whose card or row is still on screen, by its accessibility id: the card says so under it
+    /// (FailureLine), with "Tentar de novo" (`retries`). The warnings standard: next to the origin.
+    private(set) var failures: [String: String] = [:]
+    @ObservationIgnored private(set) var retries: [String: () -> Void] = [:]
+    /// The home's snackbar (Snack.swift): a failure with no place on screen (a menu or a dialog that closed, a screen
+    /// that never opened). One at a time, the newest replaces the one on screen.
+    private(set) var snack: Snack?
+    @ObservationIgnored private var snackTimer: Task<Void, Never>?
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
@@ -239,7 +245,7 @@ final class HomeModel {
         } catch is CancellationError {
         } catch {
             // Keep showing the last good list; say so only when there is none.
-            if me == nil { state = .failed(error.localizedDescription) }
+            if me == nil { state = .failed(ErrorText.say(error, String(localized: "Não deu para carregar suas salas."), context: "me")) }
         }
         if filter == .waiting { await loadInbox() } else { heldOrder = nil }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
@@ -315,10 +321,13 @@ final class HomeModel {
             await load()
         } catch {
             dismissals[item.id] = nil
+            // The row's menu has closed: the snackbar.
             if case let SocketError.refused(reason, _) = error, reason == "thread changed" {
-                dismissNotice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+                warn(.refused(String(localized: "A thread tem mensagens novas.")))
             } else {
-                dismissNotice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+                warn(error, String(localized: "Não deu para dispensar as notificações."), context: "thread.dismiss") { [weak self] in
+                    Task { await self?.dismiss(item, seenID: seenID, auth: auth) }
+                }
             }
         }
     }
@@ -331,7 +340,10 @@ final class HomeModel {
         } catch is CancellationError {
             return
         } catch {
-            dismissNotice = String(localized: "Não deu pra marcar como feita. Tente de novo.")
+            // The row's menu has closed: the snackbar.
+            warn(error, String(localized: "Não deu para marcar como feita."), context: "thread.done") { [weak self] in
+                Task { await self?.markDone(item) }
+            }
             return
         }
         markedDone.insert(item.id)
@@ -359,7 +371,7 @@ final class HomeModel {
         } catch is CancellationError {
         } catch {
             // Keep showing the last good list; say so only when there is none.
-            if read == inboxRead, threads.isEmpty { inboxState = .failed(error.localizedDescription) }
+            if read == inboxRead, threads.isEmpty { inboxState = .failed(Self.inboxFailure(error)) }
         }
     }
 
@@ -380,7 +392,7 @@ final class HomeModel {
             // Only Inbox-room threads so far: show the first-page retry instead of a spinner with no rows.
             guard !Task.isCancelled, read == inboxRead, threads.isEmpty else { return }
             inboxNext = nil
-            inboxState = .failed(error.localizedDescription)
+            inboxState = .failed(Self.inboxFailure(error))
         }
     }
 
@@ -573,14 +585,55 @@ final class HomeModel {
 
     // MARK: Room menu (navigation.room-menu)
 
-    func run(_ action: @escaping () async throws -> Void) async {
+    /// An action on the home (a notice card's, a sheet's): `failure` is its "Não deu para <ação>.". `place`: the card
+    /// or row it came from (its accessibility id), which then says so under it with "Tentar de novo"; without one, a
+    /// sheet reads `error` back.
+    func run(_ failure: String, at place: String? = nil, _ action: @escaping () async throws -> Void) async {
         do {
             if !Self.usesSampleData { try await action() }
             error = nil
+            if let place { failures[place] = nil; retries[place] = nil }
             await load()
         } catch {
-            self.error = error.localizedDescription
+            let text = ErrorText.say(error, failure, context: place ?? "home")
+            self.error = text
+            if let place {
+                retries[place] = { [weak self] in Task { await self?.run(failure, at: place, action) } }
+                failures[place] = text
+            }
         }
+    }
+
+    /// A failure whose card is still on screen (`place`), without `run`: says so under the card.
+    func fail(_ error: Error, _ failure: String, at place: String, retry: @escaping () -> Void) {
+        retries[place] = retry
+        failures[place] = ErrorText.say(error, failure, context: place)
+    }
+
+    // MARK: Snackbar (Snack.swift)
+
+    /// A failed action with no place on screen, in the snackbar: "Muitas tentativas", a known refusal, or `failure`
+    /// ("Não deu para <ação>.") with "Tentar de novo" (`retry`). The raw error goes to the log.
+    func warn(_ error: Error, _ failure: String, context: String, retry: (() -> Void)? = nil) {
+        let kind = Snack.actionKind(for: error, failure: failure, context: context)
+        warn(kind, retry: retry)
+    }
+
+    func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
+        snackTimer?.cancel()
+        let new = Snack(kind, retry: retry)
+        snack = new
+        guard let life = Snack.life(kind) else { return }
+        snackTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(life * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.snack?.id == new.id else { return }
+            self.snack = nil
+        }
+    }
+
+    /// C01: the Inbox did not load (its screen says so, with "Tentar de novo").
+    nonisolated static func inboxFailure(_ error: Error) -> String {
+        ErrorText.say(error, String(localized: "Não deu para carregar a caixa de entrada."), context: "inbox")
     }
 
     // MARK: Your rail (navigation.reorder, navigation.folders)
@@ -765,7 +818,7 @@ final class HomeModel {
 
     /// "Apagar sala" (web RoomMenu + rooms/session.ts `remove`): deletes the room for everyone. Once the server says
     /// so, the room leaves the list, its disk cache and its drafts at once, then /api/me is read again. A refusal keeps
-    /// the room and says why (`deleteMessage`); a 404 reads /api/me too, since the room may be gone already.
+    /// the room and says why (`deleteRefusal`) in the snackbar; a 404 reads /api/me too, since the room may be gone already.
     /// On samples, `DECO_SAMPLE_DELETE_STATUS=403` makes the server refuse, in its words (the UI tests' error path).
     @discardableResult
     func delete(_ book: Book) async -> Bool {
@@ -780,11 +833,19 @@ final class HomeModel {
         } catch is CancellationError {
             return false
         } catch {
-            deleteError = Self.deleteMessage(error)
+            // The confirmation has closed: the snackbar, with why when the server said why (its status), else "Não
+            // deu para apagar a sala." with "Tentar de novo".
+            if let refusal = Self.deleteRefusal(error) {
+                Snack.log.error("room delete refused: \(String(describing: error), privacy: .public)")
+                warn(.refused(refusal))
+            } else {
+                warn(error, String(localized: "Não deu para apagar a sala."), context: "room.delete") { [weak self] in
+                    Task { await self?.delete(book) }
+                }
+            }
             if (error as? APIError)?.status == 404, !Self.usesSampleData { await load() }
             return false
         }
-        deleteError = nil
         me = me?.removing(book.id)
         LocalCache.remove("room-\(book.id).json")
         Drafts.save(room: book.id, [:])
@@ -792,11 +853,17 @@ final class HomeModel {
         return true
     }
 
-    /// A refused "Apagar sala" in the server's words (decocms/chat src/rooms.ts deleteRoom: 403 not the owner, 400 a
-    /// conversation, 404 gone), as the web shows them (home/copy.ts homeIssue); without words, the web's `network` line.
-    nonisolated static func deleteMessage(_ error: Error) -> String {
-        if let error = error as? APIError, error.saysWhy { return error.message }
-        return String(localized: "Não deu para concluir. Tente novamente.")
+    /// A refused "Apagar sala", why in one sentence (decocms/chat src/rooms.ts deleteRoom: 403 not the owner, 400 a
+    /// conversation or an organization's main room, 404 gone), read from its status, never the server's text; nil when
+    /// it was not a refusal.
+    nonisolated static func deleteRefusal(_ error: Error) -> String? {
+        guard let error = error as? APIError, error.saysWhy else { return nil }
+        switch error.status {
+        case 403: return String(localized: "Só o dono da sala pode apagar a sala.")
+        case 400: return String(localized: "Esta sala só pode ser arquivada.")
+        case 404: return String(localized: "Esta sala não existe mais.")
+        default: return nil
+        }
     }
 }
 

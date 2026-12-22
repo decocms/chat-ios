@@ -174,10 +174,15 @@ struct HomeView: View {
         } message: { _ in
             Text("Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.")
         }
-        .alert("Não deu pra apagar a sala", isPresented: Binding(get: { model.deleteError != nil }, set: { if !$0 { model.deleteError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.deleteError ?? "").accessibilityIdentifier(A11y.Home.deleteError)
+        // The warnings standard: a failure with no place on screen (a closed menu or dialog, a room that did not
+        // open) is the home's snackbar, the room's own (RoomSnackbar).
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if let snack = model.snack {
+                    RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy, value: model.snack?.id)
         }
         .task {
             // A device that left the app on Pra você comes back to it, with its list.
@@ -256,7 +261,10 @@ struct HomeView: View {
                 let id = try await model.openInbox()
                 if agents { sheet = .agents(id) } else { path = NavigationPath([RoomLink(roomID: id)]) }
             } catch {
-                model.error = error.localizedDescription
+                // Was silent (`model.error` was never shown): the snackbar, with "Tentar de novo".
+                model.warn(error, String(localized: "Não deu para abrir o Inbox."), context: "inbox.open") {
+                    openInbox(then: agents)
+                }
             }
         }
     }
@@ -364,18 +372,23 @@ struct HomeView: View {
         .tint(Theme.foreground)
     }
 
+    /// navigation.guide: opens the guide room. Was silent when it failed: the snackbar, with "Tentar de novo".
+    private func openGuide() {
+        Task {
+            if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
+            do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch {
+                model.warn(error, String(localized: "Não deu para abrir o guia."), context: "guide") { openGuide() }
+            }
+        }
+    }
+
     /// What the old header's ⋯ and 📖 opened, now on the Você tab (web #1484 moved your account to the foot bar).
     @ViewBuilder private var places: some View {
         Section {
             Button { openInbox(then: true) } label: { Label("Seus agents", image: "Icon-stars-01") }
                 .accessibilityIdentifier(A11y.Home.agents)
             // navigation.guide: the guide is a room of your own the server keeps up to date.
-            Button {
-                Task {
-                    if HomeModel.usesSampleData { open(RoomLink(roomID: "f94aedb83899")); return }
-                    do { open(RoomLink(roomID: try await model.api.guideRoom())) } catch { model.error = error.localizedDescription }
-                }
-            } label: { Label("Guia do deco.chat", systemImage: "book") }
+            Button { openGuide() } label: { Label("Guia do deco.chat", systemImage: "book") }
                 .accessibilityIdentifier(A11y.Home.guide)
             // onboarding.tour: "Ver o tour" (web the guide's menu, AppNavigation.svelte), on the home's tab.
             Button { tab = .chats; Tour.shared.start() } label: { Label { Text("Ver o tour") } icon: { DecoIcon("play", size: IconSize.sm) } }
@@ -476,7 +489,8 @@ struct HomeView: View {
         case .loading:
             ListSkeleton().accessibilityIdentifier(A11y.Home.loading)
         case let .failed(message):
-            EmptyState(title: Text("Não deu pra carregar suas salas"), description: Text(message),
+            // C01: what did not load, never the error's text (the one translator; the raw error is in the log).
+            EmptyState(title: Text(verbatim: message),
                        icon: "wifi.exclamationmark", tone: .error) {
                 Button("Tentar de novo") { Task { await model.load() } }
             }

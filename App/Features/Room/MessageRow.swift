@@ -411,6 +411,10 @@ struct MessageRow: View {
                 .padding(.bottom, 12)
                 .accessibilityIdentifier(A11y.Room.broadcastCardDone(epic.id))
             }
+            if let broadcast, broadcast.mine, !broadcast.done, model.broadcastFailed == epic.id {
+                FailureLine(text: BroadcastCardView.failure) { Task { await model.markBroadcastDone(epic.id) } }
+                    .padding(.leading, 56).padding(.bottom, 12)
+            }
         }
         .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))

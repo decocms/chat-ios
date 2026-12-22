@@ -101,52 +101,12 @@
         }
       }
     },
-    "Não deu pra reabrir a thread. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't reopen the thread. Try again."
-          }
-        }
-      }
-    },
-    "Não deu pra enviar agora. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't send it now. Try again."
-          }
-        }
-      }
-    },
-    "Ainda sem confirmação. Confira o estado atual antes de tentar novamente.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not confirmed yet. Review the current state before trying again."
-          }
-        }
-      }
-    },
     "Conferi o estado atual": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "I reviewed the current state"
-          }
-        }
-      }
-    },
-    "Não foi possível concluir. Tente novamente.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not complete the action. Try again."
           }
         }
       }
@@ -267,16 +227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next action: %@"
-          }
-        }
-      }
-    },
-    "Não deu pra marcar como feita. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't mark it done. Try again."
           }
         }
       }
@@ -551,16 +501,6 @@
         }
       }
     },
-    "Não ligou. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It didn't turn on. Try again."
-          }
-        }
-      }
-    },
     "%lld%% da semana": {
       "localizations": {
         "en": {
@@ -733,16 +673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ are working on this"
-          }
-        }
-      }
-    },
-    "%@ falhou (HTTP %lld): %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ failed (HTTP %2$lld): %3$@"
           }
         }
       }
@@ -1091,16 +1021,6 @@
         }
       }
     },
-    "A resposta do login não bate com o pedido. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The sign-in answer doesn't match the request. Try again."
-          }
-        }
-      }
-    },
     "A sala ganha um título, convida quem você citar e já liga o seu Claude.": {
       "localizations": {
         "en": {
@@ -1351,16 +1271,6 @@
         }
       }
     },
-    "Ainda sem confirmação da sala.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No confirmation from the room yet."
-          }
-        }
-      }
-    },
     "Amarelo": {
       "localizations": {
         "en": {
@@ -1467,16 +1377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete task"
-          }
-        }
-      }
-    },
-    "App não encontrado nesta sala": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App not found in this room"
           }
         }
       }
@@ -3417,16 +3317,6 @@
         }
       }
     },
-    "Mensagem não encontrada": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Message not found"
-          }
-        }
-      }
-    },
     "Mensagens": {
       "localizations": {
         "en": {
@@ -3997,86 +3887,6 @@
         }
       }
     },
-    "Não deu pra abrir o arquivo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't open the file"
-          }
-        }
-      }
-    },
-    "Não deu pra ativar: o aparelho não tem Face ID nem código.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't turn it on: this device has no Face ID or passcode."
-          }
-        }
-      }
-    },
-    "Não deu pra carregar a caixa de entrada": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't load your inbox"
-          }
-        }
-      }
-    },
-    "Não deu pra carregar suas salas": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't load your rooms"
-          }
-        }
-      }
-    },
-    "Não deu pra deletar a thread. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't delete the thread. Try again."
-          }
-        }
-      }
-    },
-    "Não deu pra desfazer. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't undo. Try again."
-          }
-        }
-      }
-    },
-    "Não deu pra entrar.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't sign in."
-          }
-        }
-      }
-    },
-    "Não deu pra renomear a thread. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't rename the thread. Try again."
-          }
-        }
-      }
-    },
     "Não lidas": {
       "localizations": {
         "en": {
@@ -4107,32 +3917,12 @@
         }
       }
     },
-    "O login terminou sem código de autorização.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign-in finished without an authorization code."
-          }
-        }
-      }
-    },
     "O que é e com quem?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "What is it and with whom?"
-          }
-        }
-      }
-    },
-    "O servidor não deu o escopo person.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server didn't grant the person scope."
           }
         }
       }
@@ -4476,16 +4266,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Question"
-          }
-        }
-      }
-    },
-    "Permita o microfone em Ajustes pra entrar na chamada.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow the microphone in Settings to join the call."
           }
         }
       }
@@ -5170,16 +4950,6 @@
         }
       }
     },
-    "Sem acesso a esta sala…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No access to this room…"
-          }
-        }
-      }
-    },
     "Sem cor": {
       "localizations": {
         "en": {
@@ -5346,16 +5116,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your first room"
-          }
-        }
-      }
-    },
-    "Sua sessão acabou. Entre de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your session ended. Sign in again."
           }
         }
       }
@@ -6086,16 +5846,6 @@
         }
       }
     },
-    "erro": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "error"
-          }
-        }
-      }
-    },
     "espera você no terminal": {
       "localizations": {
         "en": {
@@ -6177,16 +5927,6 @@
     },
     "https://…": {
       "shouldTranslate": false
-    },
-    "lembrete inválido": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "invalid reminder"
-          }
-        }
-      }
     },
     "limites": {
       "localizations": {
@@ -6917,36 +6657,6 @@
         }
       }
     },
-    "Você só pode apagar suas mensagens e as dos seus agents.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can only delete your messages and your agents' messages."
-          }
-        }
-      }
-    },
-    "Você só pode editar suas próprias mensagens.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can only edit your own messages."
-          }
-        }
-      }
-    },
-    "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Other people already wrote in this thread: it can't be deleted."
-          }
-        }
-      }
-    },
     "Essa mensagem não existe mais.": {
       "localizations": {
         "en": {
@@ -7503,26 +7213,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not interested"
-          }
-        }
-      }
-    },
-    "A thread tem mensagens novas. Abra a thread e tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There are new messages. Open the thread and try again."
-          }
-        }
-      }
-    },
-    "Não deu pra dispensar as notificações. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't dismiss notifications. Try again."
           }
         }
       }
@@ -8357,16 +8047,6 @@
         }
       }
     },
-    "Não deu para salvar. Tente de novo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not save. Try again."
-          }
-        }
-      }
-    },
     "Renderizado": {
       "localizations": {
         "en": {
@@ -8433,16 +8113,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notifications"
-          }
-        }
-      }
-    },
-    "Bloqueadas no aparelho. Permita as notificações do deco.chat nos Ajustes do iPhone.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blocked on this device. Allow deco.chat's notifications in the iPhone's Settings."
           }
         }
       }
@@ -8533,16 +8203,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Too many tries. Wait a moment."
-          }
-        }
-      }
-    },
-    "Não deu certo.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That didn't work."
           }
         }
       }
@@ -9347,16 +9007,6 @@
         }
       }
     },
-    "Não foi possível concluir. Confira os dados e tente novamente.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not finish. Check the details and try again."
-          }
-        }
-      }
-    },
     "Remover credencial?": {
       "localizations": {
         "en": {
@@ -9773,16 +9423,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "are working on it"
-          }
-        }
-      }
-    },
-    "Não deu pra entrar nessa conexão.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not sign in to this connection."
           }
         }
       }
@@ -10857,16 +10497,6 @@
         }
       }
     },
-    "Não deu pra apagar a sala": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't delete the room"
-          }
-        }
-      }
-    },
     "Só o dono da sala pode apagar a sala.": {
       "localizations": {
         "en": {
@@ -10883,16 +10513,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Everyone loses access to the room's messages, docs and files, and its agents and webhooks stop. This can't be undone."
-          }
-        }
-      }
-    },
-    "Não deu para concluir. Tente novamente.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't finish. Try again."
           }
         }
       }
@@ -11003,6 +10623,1296 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every weekday at 8am, post a summary of what changed in this room."
+          }
+        }
+      }
+    },
+    "A mensagem está vazia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message is empty."
+          }
+        }
+      }
+    },
+    "A sugestão mudou.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The suggestion changed."
+          }
+        }
+      }
+    },
+    "A thread tem mensagens novas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thread has new messages."
+          }
+        }
+      }
+    },
+    "Ainda sem confirmação": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not confirmed yet"
+          }
+        }
+      }
+    },
+    "Apague antes a thread desta mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this message's thread first."
+          }
+        }
+      }
+    },
+    "App não encontrado nesta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App not found in this room."
+          }
+        }
+      }
+    },
+    "Comunicado não enviado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announcement not sent."
+          }
+        }
+      }
+    },
+    "Convite não enviado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite not sent."
+          }
+        }
+      }
+    },
+    "Essa pergunta já foi fechada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This question is already closed."
+          }
+        }
+      }
+    },
+    "Essa thread já tem respostas de outros.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others already replied in this thread."
+          }
+        }
+      }
+    },
+    "Esta conversa só recebe mensagens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation only receives messages."
+          }
+        }
+      }
+    },
+    "Esta mensagem já tem reações demais.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message has too many reactions."
+          }
+        }
+      }
+    },
+    "Esta mensagem já tem uma thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message already has a thread."
+          }
+        }
+      }
+    },
+    "Esta sala está arquivada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room is archived."
+          }
+        }
+      }
+    },
+    "Esta sala não existe mais.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room no longer exists."
+          }
+        }
+      }
+    },
+    "Esta sala só pode ser arquivada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room can only be archived."
+          }
+        }
+      }
+    },
+    "Esta thread não existe mais.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This thread no longer exists."
+          }
+        }
+      }
+    },
+    "Este aparelho não tem Face ID nem código.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device has no Face ID or passcode."
+          }
+        }
+      }
+    },
+    "falhou": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "failed"
+          }
+        }
+      }
+    },
+    "Já são 20 fixados, o máximo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are already 20 pins, the maximum."
+          }
+        }
+      }
+    },
+    "Mensagem não encontrada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message not found."
+          }
+        }
+      }
+    },
+    "Não deu para abrir a conversa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the conversation."
+          }
+        }
+      }
+    },
+    "Não deu para abrir a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the room."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the app."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o arquivo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the file."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o doc.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the doc."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o guia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the guide."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o histórico.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the history."
+          }
+        }
+      }
+    },
+    "Não deu para abrir o Inbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the Inbox."
+          }
+        }
+      }
+    },
+    "Não deu para aceitar o pedido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't accept the request."
+          }
+        }
+      }
+    },
+    "Não deu para adiar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't snooze."
+          }
+        }
+      }
+    },
+    "Não deu para adicionar o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the agent."
+          }
+        }
+      }
+    },
+    "Não deu para apagar a decisão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the decision."
+          }
+        }
+      }
+    },
+    "Não deu para apagar a mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the message."
+          }
+        }
+      }
+    },
+    "Não deu para apagar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the room."
+          }
+        }
+      }
+    },
+    "Não deu para apagar a tarefa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the task."
+          }
+        }
+      }
+    },
+    "Não deu para apagar a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the thread."
+          }
+        }
+      }
+    },
+    "Não deu para apagar o lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the reminder."
+          }
+        }
+      }
+    },
+    "Não deu para cancelar o convite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't cancel the invite."
+          }
+        }
+      }
+    },
+    "Não deu para carregar a caixa de entrada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load your inbox."
+          }
+        }
+      }
+    },
+    "Não deu para carregar as salas arquivadas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the archived rooms."
+          }
+        }
+      }
+    },
+    "Não deu para carregar as salas da empresa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the company rooms."
+          }
+        }
+      }
+    },
+    "Não deu para carregar o card.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the card."
+          }
+        }
+      }
+    },
+    "Não deu para carregar o perfil.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the profile."
+          }
+        }
+      }
+    },
+    "Não deu para carregar os agents.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the agents."
+          }
+        }
+      }
+    },
+    "Não deu para carregar os apps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the apps."
+          }
+        }
+      }
+    },
+    "Não deu para carregar os arquivos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the files."
+          }
+        }
+      }
+    },
+    "Não deu para carregar os sandboxes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the sandboxes."
+          }
+        }
+      }
+    },
+    "Não deu para carregar quem vê o app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load who sees the app."
+          }
+        }
+      }
+    },
+    "Não deu para carregar suas salas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load your rooms."
+          }
+        }
+      }
+    },
+    "Não deu para carregar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load."
+          }
+        }
+      }
+    },
+    "Não deu para concluir a ação.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish the action."
+          }
+        }
+      }
+    },
+    "Não deu para concluir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark it done."
+          }
+        }
+      }
+    },
+    "Não deu para conectar o app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect the app."
+          }
+        }
+      }
+    },
+    "Não deu para contar as pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't count the people."
+          }
+        }
+      }
+    },
+    "Não deu para criar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the room."
+          }
+        }
+      }
+    },
+    "Não deu para criar a tarefa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the task."
+          }
+        }
+      }
+    },
+    "Não deu para criar a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the thread."
+          }
+        }
+      }
+    },
+    "Não deu para criar a votação.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the poll."
+          }
+        }
+      }
+    },
+    "Não deu para criar o grupo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the group."
+          }
+        }
+      }
+    },
+    "Não deu para criar o link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the link."
+          }
+        }
+      }
+    },
+    "Não deu para criar o sandbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the sandbox."
+          }
+        }
+      }
+    },
+    "Não deu para desafixar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't unpin."
+          }
+        }
+      }
+    },
+    "Não deu para desativar o link.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't turn off the link."
+          }
+        }
+      }
+    },
+    "Não deu para desfazer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't undo."
+          }
+        }
+      }
+    },
+    "Não deu para desligar o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't turn off the agent."
+          }
+        }
+      }
+    },
+    "Não deu para dispensar a pessoa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't dismiss the person."
+          }
+        }
+      }
+    },
+    "Não deu para dispensar as notificações.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't dismiss the notifications."
+          }
+        }
+      }
+    },
+    "Não deu para editar a mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't edit the message."
+          }
+        }
+      }
+    },
+    "Não deu para encaminhar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't forward."
+          }
+        }
+      }
+    },
+    "Não deu para encerrar a votação.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't close the poll."
+          }
+        }
+      }
+    },
+    "Não deu para encerrar o comunicado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't close the announcement."
+          }
+        }
+      }
+    },
+    "Não deu para entender quando lembrar. Reescreva o texto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't tell when to remind. Rewrite the text."
+          }
+        }
+      }
+    },
+    "Não deu para entrar na chamada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't join the call."
+          }
+        }
+      }
+    },
+    "Não deu para entrar na sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't join the room."
+          }
+        }
+      }
+    },
+    "Não deu para entrar nessa conexão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sign in to this connection."
+          }
+        }
+      }
+    },
+    "Não deu para entrar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sign in."
+          }
+        }
+      }
+    },
+    "Não deu para enviar a mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the message."
+          }
+        }
+      }
+    },
+    "Não deu para enviar o arquivo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the file."
+          }
+        }
+      }
+    },
+    "Não deu para fixar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't pin."
+          }
+        }
+      }
+    },
+    "Não deu para lembrar as pessoas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remind the people."
+          }
+        }
+      }
+    },
+    "Não deu para lembrar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the reminder."
+          }
+        }
+      }
+    },
+    "Não deu para ler o lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the reminder."
+          }
+        }
+      }
+    },
+    "Não deu para liberar o acesso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't grant access."
+          }
+        }
+      }
+    },
+    "Não deu para ligar a máquina.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start the machine."
+          }
+        }
+      }
+    },
+    "Não deu para ligar o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't turn on the agent."
+          }
+        }
+      }
+    },
+    "Não deu para manter aberta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't keep it open."
+          }
+        }
+      }
+    },
+    "Não deu para marcar como feita.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark it done."
+          }
+        }
+      }
+    },
+    "Não deu para marcar como feito.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark it done."
+          }
+        }
+      }
+    },
+    "Não deu para mudar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the room."
+          }
+        }
+      }
+    },
+    "Não deu para mudar a tarefa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the task."
+          }
+        }
+      }
+    },
+    "Não deu para mudar a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the thread."
+          }
+        }
+      }
+    },
+    "Não deu para mudar o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the agent."
+          }
+        }
+      }
+    },
+    "Não deu para mudar o lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the reminder."
+          }
+        }
+      }
+    },
+    "Não deu para pausar a máquina.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't pause the machine."
+          }
+        }
+      }
+    },
+    "Não deu para pedir acesso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't ask for access."
+          }
+        }
+      }
+    },
+    "Não deu para reabrir a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reopen the thread."
+          }
+        }
+      }
+    },
+    "Não deu para recusar o convite.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't decline the invite."
+          }
+        }
+      }
+    },
+    "Não deu para recusar o pedido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't decline the request."
+          }
+        }
+      }
+    },
+    "Não deu para remover a pessoa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the person."
+          }
+        }
+      }
+    },
+    "Não deu para remover o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the agent."
+          }
+        }
+      }
+    },
+    "Não deu para remover o sandbox.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the sandbox."
+          }
+        }
+      }
+    },
+    "Não deu para renomear a thread.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't rename the thread."
+          }
+        }
+      }
+    },
+    "Não deu para renomear o agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't rename the agent."
+          }
+        }
+      }
+    },
+    "Não deu para responder à sugestão.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't answer the suggestion."
+          }
+        }
+      }
+    },
+    "Não deu para restaurar a sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't restore the room."
+          }
+        }
+      }
+    },
+    "Não deu para rodar o setup.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't run the setup."
+          }
+        }
+      }
+    },
+    "Não deu para sair de todos os aparelhos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sign out of every device."
+          }
+        }
+      }
+    },
+    "Não deu para salvar a tarefa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the task."
+          }
+        }
+      }
+    },
+    "Não deu para salvar o doc.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the doc."
+          }
+        }
+      }
+    },
+    "Não deu para salvar o lembrete.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the reminder."
+          }
+        }
+      }
+    },
+    "Não deu para salvar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save."
+          }
+        }
+      }
+    },
+    "Não deu para salvar. Confira a chave.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save. Check the key."
+          }
+        }
+      }
+    },
+    "Não deu para tirar da fila.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't take it out of the queue."
+          }
+        }
+      }
+    },
+    "Não deu para votar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't vote."
+          }
+        }
+      }
+    },
+    "Notificações bloqueadas no aparelho.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications blocked on this device."
+          }
+        }
+      }
+    },
+    "Para tirar o texto, apague a mensagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To remove the text, delete the message."
+          }
+        }
+      }
+    },
+    "Permita o microfone em Ajustes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the microphone in Settings."
+          }
+        }
+      }
+    },
+    "Segredos não entram na sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secrets can't go in the room."
+          }
+        }
+      }
+    },
+    "Só o dono da sala vê o histórico.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the room owner sees the history."
+          }
+        }
+      }
+    },
+    "Só quem abriu a thread pode matá-la.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the person who started the thread can kill it."
+          }
+        }
+      }
+    },
+    "Só quem abriu a thread pode trazê-la de volta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the person who started the thread can bring it back."
+          }
+        }
+      }
+    },
+    "Uma DM não muda de nome.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A DM keeps its name."
+          }
+        }
+      }
+    },
+    "Uma DM não tem threads.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A DM has no threads."
+          }
+        }
+      }
+    },
+    "Use um link http ou https válido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid http or https link."
+          }
+        }
+      }
+    },
+    "Você não tem acesso a esta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You don't have access to this room."
+          }
+        }
+      }
+    },
+    "Você só pode apagar suas mensagens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can only delete your own messages."
+          }
+        }
+      }
+    },
+    "Você só pode editar suas mensagens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can only edit your own messages."
+          }
+        }
+      }
+    },
+    "Sem acesso a esta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to this room."
           }
         }
       }

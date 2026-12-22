@@ -216,6 +216,8 @@ struct InboxAgentsSheet: View {
     @State private var tab: Tab
     @State private var data: InboxAgents?
     @State private var error: String?
+    /// C01: the agents did not load (with "Tentar de novo"); `error` is an action of the sheet that did not go.
+    @State private var loadFailed: String?
     @State private var busy: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -241,13 +243,15 @@ struct InboxAgentsSheet: View {
                     case .agents: agents
                     case .usage: usage
                     }
-                    if let error {
-                        Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive)
+                    if let loadFailed {
+                        FailureLine(text: loadFailed) { Task { await load(again: true) } }
+                    } else if let error {
+                        FailureLine(text: error)
                     }
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
-                .overlay { if data == nil, error == nil { Spinner() } }
+                .overlay { if data == nil, loadFailed == nil { Spinner() } }
             }
             .background(Theme.background)
             .navigationTitle("Seus agents")
@@ -368,8 +372,10 @@ struct InboxAgentsSheet: View {
             } else {
                 data = try await api.inboxAgents(roomID)
             }
-            error = nil
-        } catch { self.error = error.localizedDescription }
+            loadFailed = nil
+        } catch {
+            loadFailed = ErrorText.say(error, String(localized: "Não deu para carregar os agents."), context: "inbox.agents")
+        }
     }
 
     private func switchAgent(_ agent: InboxAgents.Agent, on: Bool) async {
@@ -378,11 +384,13 @@ struct InboxAgentsSheet: View {
         // At once on the screen; the server's answer comes back with the reload.
         if let index = data?.mine?.firstIndex(where: { $0.id == agent.id }) { data?.mine?[index].on = on }
         guard !HomeModel.usesSampleData else { return }
+        error = nil
         do {
             try await api.setDelivery(roomID, on: on, agent: agent.id)
             await load(again: true)
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.say(error, on ? String(localized: "Não deu para ligar o agent.")
+                                       : String(localized: "Não deu para desligar o agent."), context: "inbox.delivery")
             await load(again: true)
         }
     }
@@ -400,7 +408,7 @@ struct InboxAgentsSheet: View {
             try await api.addRoomAgent(roomID, machine: option.machine.id, kind: option.kind, name: option.name)
             error = nil
             await load(again: true)
-        } catch { self.error = String(localized: "Não ligou. Tente de novo.") }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para ligar o agent."), context: "inbox.add") }
     }
 }
 

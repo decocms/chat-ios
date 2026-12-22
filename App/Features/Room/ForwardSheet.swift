@@ -22,7 +22,7 @@ struct ForwardSheet: View {
                             TextField("Mensagem", text: $text, axis: .vertical).lineLimit(4 ... 14)
                                 .accessibilityIdentifier(A11y.Forward.text)
                         } header: { Text("Pra \(target.title)") }
-                        if let error { Text(error).foregroundStyle(Theme.destructive) }
+                        if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
                     }
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
@@ -100,6 +100,6 @@ struct ForwardSheet: View {
             }
             from.notice = String(localized: "Encaminhado pra \(book.title)")
             done()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para encaminhar."), context: "forward") }
     }
 }

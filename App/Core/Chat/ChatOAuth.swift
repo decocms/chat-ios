@@ -145,7 +145,7 @@ struct ChatSession: Codable, Equatable {
         }
         let wire = try JSONDecoder().decode(Wire.self, from: data)
         guard (wire.scope ?? "").split(separator: " ").contains("person") else {
-            throw AuthError.server("scope", String(localized: "O servidor não deu o escopo person."))
+            throw AuthError.server("scope", "the server didn't grant the person scope")
         }
         self.init(clientID: clientID, accessToken: wire.access_token,
                   refreshToken: wire.refresh_token ?? "",
@@ -163,13 +163,23 @@ enum AuthError: Error, LocalizedError, Equatable {
     case http(step: String, status: Int, body: String)
     case signedOut
 
+    /// The warnings standard (C03, C04): the person reads "Não deu para entrar." (or that the session ended), never
+    /// the step, the HTTP status or the server's OAuth text; those are `detail`, for the log.
     var errorDescription: String? {
         switch self {
-        case .stateMismatch: String(localized: "A resposta do login não bate com o pedido. Tente de novo.")
-        case .missingCode: String(localized: "O login terminou sem código de autorização.")
-        case let .server(error, description): description ?? error
-        case let .http(step, status, body): String(localized: "\(step) falhou (HTTP \(status)): \(body)")
-        case .signedOut: String(localized: "Sua sessão acabou. Entre de novo.")
+        case .signedOut: String(localized: "Sua sessão terminou. Entre de novo.")
+        default: String(localized: "Não deu para entrar.")
+        }
+    }
+
+    /// What really happened, for the log only.
+    var detail: String {
+        switch self {
+        case .stateMismatch: "state mismatch"
+        case .missingCode: "no authorization code"
+        case let .server(error, description): "\(error): \(description ?? "")"
+        case let .http(step, status, body): "\(step) failed (HTTP \(status)): \(body)"
+        case .signedOut: "signed out"
         }
     }
 }

@@ -147,6 +147,8 @@ struct CardView: View {
     @State private var local: [String: Any] = [:]
     @Environment(\.openURL) private var openURL
     @State private var fileLine: String?
+    /// The card's file did not load: the failure, in the card (FailureLine).
+    @State private var fileFailed: String?
     @State private var expanded: String?
 
     private var spec: CardSpec? { message.card.flatMap(CardSpec.parse) }
@@ -156,6 +158,7 @@ struct CardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 element(spec.root, spec)
                 if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
+                if let fileFailed { FailureLine(text: fileFailed) { Task { await loadFile(spec) } } }
             }
             // Web CardView: up to 576 wide, the web's Card (radius 16, shadow-edge), 16 inside.
             .frame(maxWidth: 576 - 32, alignment: .leading)
@@ -333,6 +336,7 @@ struct CardView: View {
             fileLine = String(localized: "Carregando \(name)…")
             return
         }
+        fileFailed = nil
         do {
             let data = HomeModel.usesSampleData ? Data("{}".utf8) : try await api.file(model.book.id, file.id)
             guard data.count <= 256_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -342,10 +346,10 @@ struct CardView: View {
             let ago = Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named))
             fileLine = String(localized: "Atualizado \(ago) · \(name)")
         } catch {
-            // The warnings standard: the room's snackbar ("Muitas tentativas", or "Não deu certo." with Tentar de
-            // novo), never the error's raw text; it goes to the log.
+            // The warnings standard: the card is on screen, so its failure shows in it, with "Tentar de novo"; never
+            // the error's raw text (it goes to the log).
             fileLine = nil
-            model.warn(Snack.actionKind(for: error, context: "card file")) { Task { await loadFile(spec) } }
+            fileFailed = ErrorText.say(error, String(localized: "Não deu para carregar o card."), context: "card file")
         }
     }
 

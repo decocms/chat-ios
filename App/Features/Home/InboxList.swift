@@ -195,7 +195,8 @@ struct InboxList<Header: View>: View {
                 case .ready:
                     empty
                 case let .failed(message):
-                    EmptyState(title: Text("Não deu pra carregar a caixa de entrada"), description: Text(message),
+                    // C01: what did not load, never the error's text (the raw error is in the log).
+                    EmptyState(title: Text(verbatim: message),
                                icon: "wifi.exclamationmark", tone: .error) {
                         Button("Tentar de novo") { Task { await model.loadInbox() } }
                     }
@@ -207,9 +208,6 @@ struct InboxList<Header: View>: View {
             if pill != .all, rows.isEmpty, !model.threads.isEmpty, model.inboxNext == nil { empty }
         }
         .refreshable { await model.loadInbox() }
-        .alert(model.dismissNotice ?? "", isPresented: Binding(
-            get: { model.dismissNotice != nil }, set: { if !$0 { model.dismissNotice = nil } }
-        )) {}
         .accessibilityIdentifier(A11y.Inbox.list)
     }
 }
