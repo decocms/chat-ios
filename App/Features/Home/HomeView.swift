@@ -301,12 +301,7 @@ struct HomeView: View {
             Button { sheet = .newMessage } label: { Label("Nova mensagem", systemImage: "square.and.pencil") }
                 .accessibilityIdentifier(A11y.Home.newMessage)
         } label: {
-            // deco's purple, not WhatsApp's green.
-            DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .semibold))
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(Theme.unread))
-                .foregroundStyle(Theme.background)
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+            HomeFabButton()
         }
         .accessibilityLabel("Novo")
         .accessibilityIdentifier(A11y.Home.plus)
@@ -392,29 +387,14 @@ struct HomeView: View {
     /// the filter chips. Nova sala, Novo comunicado and Nova mensagem are on the floating +; your account and the rest on Você.
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                DecoIcon("search-md", size: 16).foregroundStyle(Theme.mutedForeground)
-                TextField("Buscar", text: $model.query)
-                    .font(.inter(size: 17))
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier(A11y.Home.search)
-                    .focused($searching)
-                    .submitLabel(.search)
-                    // web SearchPalette.svelte: Enter opens the first row, a recent place while nothing is typed.
-                    .onSubmit { if model.query.trimmingCharacters(in: .whitespaces).isEmpty, let first = recent.first { openPlace(first) } }
-                    .onChange(of: searching) { _, now in
-                        guard now, let me = model.me?.email else { return }
-                        recent = Array(RecentPlaces.places(account: me).prefix(RecentPlaces.shown))
-                    }
-                if !model.query.isEmpty {
-                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(Theme.mutedForeground)
-                        .accessibilityLabel("Limpar busca")
-                }
+            // web SearchPalette.svelte: Enter opens the first row, a recent place while nothing is typed.
+            HomeSearchField(text: $model.query, id: A11y.Home.search, focus: $searching) {
+                if model.query.trimmingCharacters(in: .whitespaces).isEmpty, let first = recent.first { openPlace(first) }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+            .onChange(of: searching) { _, now in
+                guard now, let me = model.me?.email else { return }
+                recent = Array(RecentPlaces.places(account: me).prefix(RecentPlaces.shown))
+            }
             .tourTarget("search")
             // No title on screen (web: an sr-only h1); VoiceOver still finds the page's heading.
             .background(alignment: .leading) {
@@ -840,5 +820,53 @@ private struct AppLinks: ViewModifier {
             path.append(link)
             return .handled
         })
+    }
+}
+
+/// The phone home's search field (web home/HomeSearch.svelte, #1484): full width, the search icon, the words, × when
+/// there are some. A room's threads panel on a phone draws this same field (web HomeSearch `room`, decocms/chat#1587,
+/// Gimenes df22340d msg 5184): "Buscar na sala", its words filter the room's threads and messages, × clears them.
+struct HomeSearchField: View {
+    @Binding var text: String
+    var placeholder: LocalizedStringKey = "Buscar"
+    let id: String
+    var focus: FocusState<Bool>.Binding?
+    var submit: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 6) {
+            DecoIcon("search-md", size: 16).foregroundStyle(Theme.mutedForeground)
+            field
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .foregroundStyle(Theme.mutedForeground)
+                    .accessibilityLabel("Limpar busca")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 38)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
+    }
+
+    @ViewBuilder private var field: some View {
+        let input = TextField(placeholder, text: $text)
+            .font(.inter(size: 17))
+            .autocorrectionDisabled()
+            .accessibilityIdentifier(id)
+            .submitLabel(.search)
+            .onSubmit(submit)
+        if let focus { input.focused(focus) } else { input }
+    }
+}
+
+/// The floating +'s button (web home/shape.ts `HOME_FAB_BUTTON`): 56pt, round, raised, deco's purple (not WhatsApp's
+/// green). A room's threads panel on a phone draws the same + (web RoomNewThread `fab`, decocms/chat#1587).
+struct HomeFabButton: View {
+    var body: some View {
+        DecoIcon("plus", size: 24).font(.inter(size: 22, weight: .semibold))
+            .frame(width: 56, height: 56)
+            .background(Circle().fill(Theme.unread))
+            .foregroundStyle(Theme.background)
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
     }
 }
