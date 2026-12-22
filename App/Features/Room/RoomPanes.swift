@@ -90,6 +90,36 @@ struct DocPane: View {
     @State private var typed = false
     /// An edit the room did not confirm when "Pronto" was hit, kept to review: Usar, Copiar or Descartar.
     @State private var unsaved: String?
+    @State private var copied = false
+    /// When a link or a code block's Copiar last took a tap: that tap doesn't also edit.
+    @State private var claimedAt = Date.distantPast
+    @Environment(\.openURL) private var openURL
+
+    /// documents.edit: the pencil, or a tap on the doc's text (msg 831557c7).
+    private func startEditing() {
+        guard !editing, let doc = model.docs[model.docKey] else { return }
+        let tappedAt = Date.now
+        Task {
+            // A link or Copiar may take the same tap a moment before or after this; then it is theirs.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard abs(claimedAt.timeIntervalSince(tappedAt)) > 0.6 else { return }
+            openEditor(doc)
+        }
+    }
+
+    /// documents.edit: the shared live editor (as ⋮ > Editar), the plain one if the room refuses it.
+    private func openEditor(_ doc: String) {
+        text = doc
+        live = true; liveStatus = .connecting; synced = false; typed = false
+        editing = true
+    }
+
+    /// documents.copy: the whole doc as Markdown; the icon is a check for 1.5 s.
+    private func copyDoc() {
+        UIPasteboard.general.string = model.docs[model.docKey] ?? ""
+        copied = true
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); copied = false }
+    }
 
     var body: some View {
         Group {
@@ -130,8 +160,15 @@ struct DocPane: View {
                         if doc.isEmpty {
                             Text("Este doc ainda está vazio.").foregroundStyle(Theme.mutedForeground).padding(.top, 40)
                         } else {
-                            DocContent(text: doc, model: model, api: api).padding(16)
+                            DocContent(text: doc, model: model, api: api, onTapText: startEditing).padding(16)
                                 .environment(\.markdownStyle, .doc)
+                                // A link still opens and a code block still copies (msg 831557c7), without editing.
+                                .environment(\.tapClaimed, { claimedAt = .now })
+                                .environment(\.openURL, OpenURLAction { url in
+                                    claimedAt = .now
+                                    openURL(url)
+                                    return .handled
+                                })
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityElement(children: .contain)
                                 .accessibilityIdentifier(A11y.Pane.docText)
@@ -163,12 +200,13 @@ struct DocPane: View {
                 } else {
                     // "Ao vivo" / "vN", only when the doc has versions (web DocumentVersions picker).
                     if !model.docVersions.isEmpty { DocVersionPill(model: model) }
+                    // No hover on a phone: Copiar doc is always in sight, beside ⋮ (msg 831557c7).
+                    Button(action: copyDoc) { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
+                        .accessibilityLabel(copied ? Text("Copiado") : Text("Copiar doc"))
+                        .accessibilityIdentifier(A11y.Doc.copy)
+                        .disabled(model.docs[model.docKey] == nil)
                     Menu {
-                        Button {
-                            text = model.docs[model.docKey] ?? ""
-                            live = true; liveStatus = .connecting; synced = false; typed = false
-                            editing = true
-                        } label: { Label("Editar", image: "Icon-pencil-01") }
+                        Button { openEditor(model.docs[model.docKey] ?? "") } label: { Label("Editar", image: "Icon-pencil-01") }
                             .accessibilityIdentifier(A11y.Doc.edit)
                         Button { full = true } label: { Label("Expandir", systemImage: "arrow.up.left.and.arrow.down.right") }
                             .accessibilityIdentifier(A11y.Doc.expand)
@@ -234,6 +272,8 @@ struct DocContent: View {
     let text: String
     let model: RoomModel
     let api: ChatAPI
+    /// A tap on the doc's text (not on a diagram, card or app): the pane starts editing.
+    var onTapText: (() -> Void)?
 
     enum Part: Equatable {
         case markdown(String), mermaid(String), card(String), app(DocAppMarker)
@@ -275,7 +315,12 @@ struct DocContent: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(Self.parts(text).enumerated()), id: \.offset) { _, part in
                 switch part {
-                case let .markdown(text): MarkdownText(text: text)
+                case let .markdown(text):
+                    // A long press selects the text, to copy or share (msg 831557c7); a tap edits.
+                    MarkdownText(text: text)
+                        .textSelection(.enabled)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(TapGesture().onEnded { onTapText?() })
                 case let .mermaid(source): MermaidView(source: source).frame(height: 260)
                     .accessibilityIdentifier(A11y.Doc.mermaid)
                 case let .card(json):

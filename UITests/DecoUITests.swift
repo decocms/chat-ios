@@ -2571,6 +2571,21 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "doc not rendered")
         XCTAssertTrue(app.descendants(matching: .any)["doc.mermaid"].exists, "mermaid block not drawn")
         XCTAssertTrue(app.descendants(matching: .any)["doc.card"].exists, "card block not drawn")
+
+        // documents.copy (msg 831557c7): always in sight on a phone, a check for a moment once copied.
+        let copy = app.buttons["doc.copy"]
+        XCTAssertTrue(copy.exists, "no Copiar doc in the doc's bar")
+        XCTAssertEqual(copy.label, "Copiar doc")
+        copy.tap()
+        XCTAssertEqual(copy.label, "Copiado", "Copiar doc didn't show it copied")
+        XCTAssertTrue(app.buttons["doc.copy"].wait(for: \.label, toEqual: "Copiar doc", timeout: 3), "Copiado stayed")
+
+        // A tap on the doc's text edits it, with no ⋮ (msg 831557c7).
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'O que entrega e pra quem'")).firstMatch.tap()
+        XCTAssertTrue(app.textViews["doc.editor"].waitForExistence(timeout: 3), "a tap on the text didn't edit")
+        app.buttons["doc.done"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 3), "Pronto didn't go back")
+
         app.scrollTo(app.descendants(matching: .any)["doc.app.placar"])
         XCTAssertTrue(app.descendants(matching: .any)["doc.app.placar"].exists, "room app not embedded")
         XCTAssertTrue(app.descendants(matching: .any)["doc.appSize"].exists, "no Tamanho")
