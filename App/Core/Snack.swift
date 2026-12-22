@@ -1,0 +1,101 @@
+import Foundation
+
+/// The warnings standard (decocms/chat's "Guia de texto de erro", the same on web, desktop, iOS and Android): a general
+/// connection or background error is one short line in the room's snackbar, at the bottom over the conversation, above
+/// the composer. One at a time (the newest replaces the one on screen), at most one button ("Tentar de novo"). A send
+/// error is not here: it stays under its message row ("Não enviada · Tentar de novo · Apagar"). Raw server or
+/// exception text never reaches the screen; it goes to the log.
+struct Snack: Identifiable, Equatable {
+    enum Kind: Equatable {
+        /// The room's socket is down (or the server doesn't answer): after `connectionDelay`, until it is back.
+        case connection
+        /// It came back: replaces `connection` for 2 s.
+        case connected
+        /// A card or permission answer that did not go.
+        case answerNotSent
+        /// Too many calls (429, "muitas chamadas"): wait, no button.
+        case rateLimited
+        /// A background action (app, card, command) that failed.
+        case failed
+    }
+
+    let kind: Kind
+    /// "Tentar de novo": repeats the action (reconnects, for `connection`). Nil when the app can't repeat it.
+    let retry: (() -> Void)?
+    let id = UUID()
+
+    init(_ kind: Kind, retry: (() -> Void)? = nil) {
+        self.kind = kind
+        // Only these carry the button (the guide's catalogue); "Conectado." and "Muitas tentativas." never do.
+        self.retry = Self.offersRetry(kind) ? retry : nil
+    }
+
+    static func == (a: Snack, b: Snack) -> Bool { a.id == b.id && a.kind == b.kind }
+
+    /// How long the connection must be down before the snackbar says so: a blip that heals by itself says nothing.
+    static let connectionDelay: TimeInterval = 2
+
+    /// The catalogue's words (pt is the source language; en in Localizable.xcstrings).
+    static func text(_ kind: Kind) -> String {
+        switch kind {
+        case .connection: String(localized: "Sem conexão. Reconectando…")
+        case .connected: String(localized: "Conectado.")
+        case .answerNotSent: String(localized: "Resposta não enviada.")
+        case .rateLimited: String(localized: "Muitas tentativas. Aguarde um pouco.")
+        case .failed: String(localized: "Não deu certo.")
+        }
+    }
+
+    var text: String { Self.text(kind) }
+
+    /// The button's label, the same for every kind (never "Tentar novamente" nor "Retry").
+    static var retryLabel: String { String(localized: "Tentar de novo") }
+
+    /// Seconds on screen; nil stays until something replaces it (the connection, until it is back).
+    static func life(_ kind: Kind) -> TimeInterval? {
+        switch kind {
+        case .connection: nil
+        case .connected: 2
+        case .rateLimited: 4
+        case .answerNotSent, .failed: 8
+        }
+    }
+
+    /// Which kinds may carry "Tentar de novo".
+    static func offersRetry(_ kind: Kind) -> Bool {
+        switch kind {
+        case .connection, .answerNotSent, .failed: true
+        case .connected, .rateLimited: false
+        }
+    }
+
+    /// SF Symbol on the left: wifi crossed out for the connection, info for the rest.
+    static func icon(_ kind: Kind) -> String {
+        switch kind {
+        case .connection: "wifi.slash"
+        case .connected: "wifi"
+        default: "info.circle"
+        }
+    }
+
+    // MARK: Reasons → kind
+
+    /// What a failed action says: rate limited first (whatever the action), then offline, else the action's own kind
+    /// (`fallback`: `.answerNotSent` for an answer, `.failed` for the rest). `status`: the HTTP status, when there was
+    /// one; `reason`: the server's or exception's text, read only to classify it.
+    static func kind(status: Int? = nil, reason: String?, offline: Bool, fallback: Kind) -> Kind {
+        if rateLimited(status: status, reason: reason) { return .rateLimited }
+        if offline, fallback == .failed { return .connection }
+        return fallback
+    }
+
+    /// 429, or a reason that says too many calls (the room's socket and the apps' tools say it in words).
+    static func rateLimited(status: Int?, reason: String?) -> Bool {
+        if status == 429 { return true }
+        guard let reason = reason?.lowercased() else { return false }
+        return rateLimitMarks.contains { reason.contains($0) }
+    }
+
+    static let rateLimitMarks = ["429", "too many", "rate limit", "rate-limit", "rate_limit", "ratelimit",
+                                 "muitas chamadas", "muitas tentativas", "slow down"]
+}

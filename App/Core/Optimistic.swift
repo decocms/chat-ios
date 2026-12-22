@@ -35,16 +35,14 @@ enum Optimistic {
     /// until the person says they reviewed the current state (`review = true`).
     enum Phase: Equatable { case idle, pending, error, unconfirmed }
 
-    /// A refused change's error as the room gave it (web MutationStatus.svelte `$status.error`).
-    static func reason(_ error: Error) -> String {
-        if case let .refused(reason, _) = error as? SocketError { return reason }
-        return error.localizedDescription
-    }
+    /// A refused change's error (web MutationStatus.svelte `$status.error`), in the warnings standard's words: the
+    /// room's raw reason goes to the log, never to the screen.
+    static func reason(_ error: Error) -> String { Snack.line(for: error, context: "mutation") }
 
     /// Fixados (web pins/session.ts + PinnedItems.svelte `issueTitle`): what a pin change that did not go says.
     static func pinIssue(_ error: Error) -> String {
         switch error as? SocketError {
-        case .offline: return String(localized: "Sem conexão. Seu rascunho foi mantido.")
+        case .offline: return Snack.text(.connection)
         case .unconfirmed: return String(localized: "Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.")
         case let .refused(reason, _) where lostReasons.contains(reason):
             return String(localized: "Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.")
