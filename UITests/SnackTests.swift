@@ -5,8 +5,7 @@ import XCTest
 /// has no string table, so `String(localized:)` gives the pt source, the catalogue's pt column.
 final class SnackTests: XCTestCase {
     func testTheCatalogueWords() {
-        XCTAssertEqual(Snack.text(.connection), "Sem conexão. Reconectando…")
-        XCTAssertEqual(Snack.text(.connected), "Conectado.")
+        XCTAssertEqual(Snack.text(.connection), "Sem conexão")
         XCTAssertEqual(Snack.text(.rateLimited), "Muitas tentativas. Aguarde um pouco.")
         XCTAssertEqual(Snack.text(.failed("Não deu para apagar a thread.")), "Não deu para apagar a thread.")
         XCTAssertEqual(Snack.retryLabel, "Tentar de novo")
@@ -14,7 +13,6 @@ final class SnackTests: XCTestCase {
 
     func testHowLongEachStays() {
         XCTAssertNil(Snack.life(.connection), "the connection's line stays until it is back")
-        XCTAssertEqual(Snack.life(.connected), 2)
         XCTAssertEqual(Snack.life(.rateLimited), 4)
         XCTAssertEqual(Snack.life(.failed("Não deu para votar.")), 8)
         XCTAssertEqual(Snack.connectionDelay, 2)
@@ -25,7 +23,7 @@ final class SnackTests: XCTestCase {
         for kind in [Snack.Kind.connection, .failed("Não deu para votar.")] {
             XCTAssertNotNil(Snack(kind) { tapped += 1 }.retry, "\(kind)")
         }
-        for kind in [Snack.Kind.connected, .rateLimited] {
+        for kind in [Snack.Kind.rateLimited, .refused("Você só pode apagar suas mensagens.")] {
             XCTAssertNil(Snack(kind) { tapped += 1 }.retry, "\(kind) has no button")
         }
         XCTAssertNil(Snack(.failed("Não deu para votar.")).retry, "no button when the action can't be repeated")
@@ -52,8 +50,8 @@ final class SnackTests: XCTestCase {
     }
 
     func testTheIcons() {
-        XCTAssertEqual(Snack.icon(.connection), "wifi.slash")
-        XCTAssertEqual(Snack.icon(.failed("Não deu para votar.")), "info.circle")
-        XCTAssertEqual(Snack.icon(.rateLimited), "info.circle")
+        XCTAssertEqual(Snack.icon(.connection), "cloud-off")
+        XCTAssertEqual(Snack.icon(.failed("Não deu para votar.")), "info-circle")
+        XCTAssertEqual(Snack.icon(.rateLimited), "info-circle")
     }
 }

@@ -16,7 +16,9 @@ enum Theme {
     static let foreground = dynamic(0x0A0A09, 0xF2F2F2)
     static let primary = dynamic(0x0A0A09, 0xC4C4C4)
     static let primaryForeground = dynamic(0xFFFFFF, 0x090909)
-    static let destructive = dynamic(0xDF2225, 0xEE3533)
+    /// Dark: #f2524f, the warnings standard's destructive text tone (ds-aviso): #ee3533 on the dark background read
+    /// too dim at caption size.
+    static let destructive = dynamic(0xDF2225, 0xF2524F)
     /// The web's dark success (#006a1e) is a fill; as text or an icon on this background it's 2.8:1, so the light one stays.
     static let success = Color(hex: 0x009A41)
     static let warning = dynamic(0xC56E00, 0xC87B00)

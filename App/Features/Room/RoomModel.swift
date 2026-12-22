@@ -134,9 +134,10 @@ final class RoomModel {
     private(set) var snack: Snack?
     @ObservationIgnored private var snackTimer: Task<Void, Never>?
     @ObservationIgnored private var offlineTimer: Task<Void, Never>?
-    /// "Sem conexão. Reconectando…" was said for this drop: it comes back after a shorter snackbar, and the return
-    /// says "Conectado.".
-    @ObservationIgnored private var saidOffline = false
+    /// The connection's status chip (ds-aviso, ConnectionChip): down 2 s "Reconectando…", down 15 s (or an action
+    /// that failed offline) "Sem conexão · Tentar de novo", back after that "Conectado" for 2 s; nil says nothing.
+    enum LinkState: Equatable { case reconnecting, offline, back }
+    private(set) var link: LinkState?
     /// The thread on screen: "main" or an epic id.
     private(set) var thread = RoomModel.main {
         // Another doc on screen: the last one's versions go (web `$docVersionList.epic === key`), not shown until its
@@ -444,7 +445,7 @@ final class RoomModel {
         offlineTimer?.cancel()
         snackTimer?.cancel()
         snack = nil
-        saidOffline = false
+        link = nil
         hiddenBeat?.cancel()
         hiddenBeat = nil
         endGrace()
@@ -1098,8 +1099,16 @@ final class RoomModel {
     /// Shows a snackbar, replacing the one on screen. `retry`: "Tentar de novo", where the kind carries it.
     func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
         guard kind == .connection else { return show(Snack(kind, retry: retry)) }
-        saidOffline = true
-        show(connectionSnack())
+        // An action that failed offline: the chip says "Sem conexão" now, not a snackbar.
+        guard !connected else { return }
+        offlineTimer?.cancel()
+        link = .offline
+    }
+
+    /// The snackbar's ✕.
+    func dismissSnack() {
+        snackTimer?.cancel()
+        snack = nil
     }
 
     /// A failed action in the snackbar (the one translator, ErrorText): "Muitas tentativas", a known refusal, or
@@ -1118,31 +1127,44 @@ final class RoomModel {
         snackTimer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(life * 1_000_000_000))
             guard !Task.isCancelled, let self, self.snack?.id == id else { return }
-            // Still down: the connection's line comes back in its place.
-            if self.saidOffline, !self.connected { self.show(self.connectionSnack()) } else { self.snack = nil }
+            self.snack = nil
         }
     }
 
-    /// "Tentar de novo" reconnects now instead of after the socket's backoff.
-    private func connectionSnack() -> Snack {
-        Snack(.connection) { [weak self] in self?.socket?.retryNow() }
+    /// The chip's "Tentar de novo": reconnects now instead of after the socket's backoff, and says "Reconectando…"
+    /// again until it is back or another 15 s pass.
+    func reconnect() {
+        socket?.retryNow()
+        watchDrop(after: 0)
     }
 
-    /// The room's socket went down or came back: down for `Snack.connectionDelay` says "Sem conexão. Reconectando…"
-    /// until it is back, then "Conectado." for 2 s.
+    /// The room's socket went down or came back (ds-aviso's chip): down for `Snack.connectionDelay` says
+    /// "Reconectando…", for `Snack.offlineAfter` "Sem conexão · Tentar de novo"; back says "Conectado" for 2 s only
+    /// when "Sem conexão" showed, else the chip just goes.
     private func connectionChanged(_ up: Bool) {
         offlineTimer?.cancel()
         if up {
-            guard saidOffline else { return }
-            saidOffline = false
-            if snack == nil || snack?.kind == .connection { show(Snack(.connected)) }
+            guard link == .offline else { link = nil; return }
+            link = .back
+            offlineTimer = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled, let self, self.link == .back else { return }
+                self.link = nil
+            }
             return
         }
+        watchDrop(after: Snack.connectionDelay)
+    }
+
+    private func watchDrop(after delay: TimeInterval) {
+        offlineTimer?.cancel()
         offlineTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Snack.connectionDelay * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self, !self.connected else { return }
-            self.saidOffline = true
-            self.show(self.connectionSnack())
+            self.link = .reconnecting
+            try? await Task.sleep(nanoseconds: UInt64((Snack.offlineAfter - Snack.connectionDelay) * 1_000_000_000))
+            guard !Task.isCancelled, !self.connected else { return }
+            self.link = .offline
         }
     }
 
