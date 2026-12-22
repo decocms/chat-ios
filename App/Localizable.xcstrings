@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Em revisão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In review"
+          }
+        }
+      }
+    },
     "agora": {
       "localizations": {
         "en": {
@@ -4876,16 +4886,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resets %@"
-          }
-        }
-      }
-    },
-    "Requer ação": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Needs action"
           }
         }
       }
@@ -11003,6 +11003,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every weekday at 8am, post a summary of what changed in this room."
+          }
+        }
+      }
+    },
+    "Thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
           }
         }
       }
