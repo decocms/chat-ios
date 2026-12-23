@@ -483,7 +483,12 @@ final class RoomModel {
             MainActor.assumeIsolated { self?.endGrace() }
         }
         hiddenBeat = Task { [weak self] in
-            try? await api.roomHere(room, thread: thread, visible: false)
+            // At most 2 s: the open socket still reads the thread on screen (the person's "seen", decocms/chat#1627),
+            // so a slow answer must not keep it open for an app out of view. The beat below says it again.
+            let hidden = Task { try? await api.roomHere(room, thread: thread, visible: false) }
+            let deadline = Task { try? await Task.sleep(for: .seconds(2)); hidden.cancel() }
+            await hidden.value
+            deadline.cancel()
             if !Task.isCancelled, let self {
                 typingStopped()
                 socket?.stop()
@@ -2388,9 +2393,15 @@ final class RoomModel {
         }
     }
 
-    /// People (not you, not the author) who read up to this message.
+    /// The receipts under `thread`'s messages (web `footerReceipts`): the agents', and each person's "seen" there
+    /// (decocms/chat#1627), not the room's `p:` point, which a look at another thread moves.
+    func receipts(on thread: String) -> [Receipt] {
+        Receipts.on(thread: thread, receipts: receipts, seen: seen)
+    }
+
+    /// People (not you, not the author) who saw this message in its thread.
     func readerEmails(of message: Message) -> [String] {
-        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
+        Receipts.people(read: message.id, author: message.author, me: me, in: receipts(on: message.thread))
     }
 
     /// One face of the row under a message (web chat/model.ts `footerFaces`): a person, or an agent of a person.
@@ -2431,7 +2442,7 @@ final class RoomModel {
         }
         // One read point per person or agent: the furthest it read, the furthest it got.
         var points: [String: Receipt] = [:]
-        for r in receipts {
+        for r in receipts(on: thread) {
             let key = r.person == true ? "|\(r.email)" : "\(r.name ?? r.who)|\(r.email)"
             if let p = points[key] {
                 points[key] = Receipt(email: r.email, who: r.who, read: max(p.read, r.read), delivered: max(p.delivered, r.delivered),
@@ -2486,8 +2497,7 @@ final class RoomModel {
     }
 
     func readers(of message: Message) -> [String] {
-        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }
-            .map { displayName($0.email) }
+        readerEmails(of: message).map { displayName($0) }
     }
 
     /// Agents working in the thread on screen (chat.thinking).
