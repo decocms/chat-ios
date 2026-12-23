@@ -1372,9 +1372,9 @@ final class DecoUITests: XCTestCase {
             // .firstMatch: iOS 26 may draw a menu twice while it opens; one is enough to read.
             let rename = app.buttons["room.renameThread"].firstMatch, kill = app.buttons["room.killThreadMenu"].firstMatch
             XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
-            XCTAssertTrue(kill.exists, "no Matar thread in your thread's ⋮")
-            XCTAssertEqual(kill.label, "Matar thread")
-            // A thread's ⋮ (deco.chat msg 3325): Apps, Arquivos, Equipe, Lembretes, then Renomear thread, Matar thread,
+            XCTAssertTrue(kill.exists, "no Deletar thread in your thread's ⋮")
+            XCTAssertEqual(kill.label, "Deletar thread")
+            // A thread's ⋮ (deco.chat msg 3325): Apps, Arquivos, Equipe, Lembretes, then Renomear thread, Deletar thread,
             // then the rest. Threads, the link and the call are the foot bar's. Every item at least 44pt tall (msg 3266).
             let order = ["pane.open.apps", "pane.open.files", "pane.open.people", "pane.open.reminders", "room.renameThread",
                          "room.killThreadMenu", "room.threadDoneMenu"].map { app.buttons[$0].firstMatch }
