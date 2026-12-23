@@ -15,9 +15,10 @@ struct RoomView: View {
     @State private var askAway = false
     /// composer.wait-done: the thread's wait is opened from its pill (web Composer.svelte `opened`).
     @State private var waitOpen = false
-    @State private var waitBusy = false
     /// ✓ Feito waiting 5 s for Desfazer before it reaches the server (web Composer.svelte `undo`).
     @State private var waitUndo: WaitUndo?
+    /// The ask the review chip goes to next (web Composer.svelte `jumpAt`), round the end; a new set starts over.
+    @State private var reviewAt = 0
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
     /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
@@ -157,6 +158,7 @@ struct RoomView: View {
                             }
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
+                        .onChange(of: reviewJumps.map(\.msg)) { _, _ in reviewAt = 0 }
                         .onChange(of: model.thread) { _, _ in
                             // Leaving the thread sends what Desfazer still held (web onDestroy(settleUndo)).
                             settleWaitUndo()
@@ -1009,21 +1011,39 @@ struct RoomView: View {
             }
         } else if let wait = waitHere, waitOpen, model.editing == nil {
             // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
-            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
+            WaitCard(wait: wait, busy: false, run: { action in runWait(wait, action) }, close: { waitOpen = false })
         } else {
             VStack(spacing: 0) {
                 if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitingAsks.isEmpty, !reviewJumps.isEmpty {
+                    ReviewChip(jumps: reviewJumps, at: reviewAt) { jumpToReview() }
+                }
                 if waitUndo != nil { WaitUndoRow { undoWait() } }
                 composerBody
             }
         }
     }
 
-    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m › t), with no question of
-    /// your Claude waiting (web Composer.svelte `waitHere`).
+    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m), with no question of your
+    /// Claude waiting (web Composer.svelte `waitHere`). A task in review is the review chip's (reviewJumps).
     private var waitHere: Me.Wait? {
         guard waitingAsks.isEmpty else { return nil }
         return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    /// "Pedido de ok" (web Composer.svelte `jumps`, decocms/chat#1660): this thread's tasks of yours in review with an
+    /// ask to go to, the oldest ask first.
+    private var reviewJumps: [ReviewJumps.Jump<Me.Wait>] {
+        ReviewJumps.of(model.waits, room: model.book.id, thread: model.thread)
+    }
+
+    /// The review chip: to the next ask, scrolled to and lit as a link to a message is (chat.scroll-anchor, `follow`).
+    private func jumpToReview() {
+        let jumps = reviewJumps
+        guard !jumps.isEmpty else { return }
+        let next = jumps[reviewAt % jumps.count]
+        reviewAt = (reviewAt + 1) % jumps.count
+        Task { await follow(RoomLink(roomID: model.book.id, thread: model.thread, message: next.msg)) }
     }
 
     struct WaitUndo {
@@ -1053,16 +1073,6 @@ struct RoomView: View {
                 if !Task.isCancelled { settleWaitUndo() }
             }
             waitUndo = WaitUndo(wait: wait, hidden: hidden, timer: timer)
-        case let .task(status):
-            waitBusy = true
-            Task {
-                await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": status])
-                waitBusy = false
-                if model.notice == nil {
-                    model.hideWaits { $0.id == wait.id }
-                    waitOpen = false
-                }
-            }
         }
     }
 

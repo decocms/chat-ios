@@ -771,7 +771,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld waiting on you"
+            "value": "%lld waiting for you"
           }
         }
       }
@@ -7957,26 +7957,6 @@
         }
       }
     },
-    "Uma tarefa sua em revisão": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A task of yours in review"
-          }
-        }
-      }
-    },
-    "Devolver": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send back"
-          }
-        }
-      }
-    },
     "Notificações": {
       "localizations": {
         "en": {
@@ -12119,6 +12099,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "@%@ can you pick this back up?"
+          }
+        }
+      }
+    },
+    "%@ pede seu ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asks for your ok"
+          }
+        }
+      }
+    },
+    "Um agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent"
+          }
+        }
+      }
+    },
+    "Ver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
           }
         }
       }
