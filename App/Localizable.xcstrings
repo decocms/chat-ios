@@ -12122,6 +12122,286 @@
           }
         }
       }
+    },
+    "Pode fechar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good to close."
+          }
+        }
+      }
+    },
+    "Falta algo?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything missing?"
+          }
+        }
+      }
+    },
+    "Ainda precisa disso?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you still need this?"
+          }
+        }
+      }
+    },
+    "Pode seguir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go ahead."
+          }
+        }
+      }
+    },
+    "Vou olhar e volto aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'll take a look and come back here."
+          }
+        }
+      }
+    },
+    "Me explica melhor?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can you explain more?"
+          }
+        }
+      }
+    },
+    "1 mantida aberta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kept open"
+          }
+        }
+      }
+    },
+    "%lld mantidas abertas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kept open"
+          }
+        }
+      }
+    },
+    "Triagem: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triage: %@"
+          }
+        }
+      }
+    },
+    "Não deu para enviar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send."
+          }
+        }
+      }
+    },
+    "Não deu para salvar a triagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the triage."
+          }
+        }
+      }
+    },
+    "Sair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit"
+          }
+        }
+      }
+    },
+    "Anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        }
+      }
+    },
+    "Abrir a thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the thread"
+          }
+        }
+      }
+    },
+    "adiada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "snoozed"
+          }
+        }
+      }
+    },
+    "respondida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replied"
+          }
+        }
+      }
+    },
+    "Resumo da thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread summary"
+          }
+        }
+      }
+    },
+    "Pull request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request"
+          }
+        }
+      }
+    },
+    "Thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread"
+          }
+        }
+      }
+    },
+    "Mensagens anteriores estão na thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier messages are in the thread"
+          }
+        }
+      }
+    },
+    "Abra a thread para ver as mensagens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the thread to see the messages."
+          }
+        }
+      }
+    },
+    "Amanhã 9h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow 9am"
+          }
+        }
+      }
+    },
+    "Segunda 9h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monday 9am"
+          }
+        }
+      }
+    },
+    "Escolher…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a day…"
+          }
+        }
+      }
+    },
+    "Responder na thread…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply in the thread…"
+          }
+        }
+      }
+    },
+    "Dia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        }
+      }
+    },
+    "Adiar até": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze until"
+          }
+        }
+      }
+    },
+    "adiada até %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "snoozed until %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

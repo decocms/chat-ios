@@ -829,13 +829,7 @@ struct RoomView: View {
                         } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
-                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
-                                && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
-                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
-                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
-                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
-                                && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
+                            grouped: MessageRow.joins(message, after: previous),
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
@@ -1680,7 +1674,7 @@ private struct Person: Identifiable {
 }
 
 /// "Hoje", "Ontem", else the date (chat.messages).
-private struct DaySeparator: View {
+struct DaySeparator: View {
     let date: Date
 
     var body: some View {

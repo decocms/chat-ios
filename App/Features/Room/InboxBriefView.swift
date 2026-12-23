@@ -3,10 +3,10 @@ import SwiftUI
 /// chat's summary of the day in the smart Inbox (web `smart-inbox/SmartBrief.svelte`, decocms/chat #1355, #1379), drawn
 /// from its card's state in place of the plain card: the greeting with the counts, "Precisa de você" (a tap opens the
 /// thread), "Parecem concluídas" one by one (a tap opens, ✓ concludes, x keeps it open, each with 5 s of "Desfazer" in
-/// the row's place; "Concluir todas (N)"), the stuck threads ("Lembrar" asks first) and "Triar agora": one row at a
-/// time in this message (what needs you, what looks done, what is stuck), with Concluir / Adiar / Responder / Próxima
-/// (on a "parece concluída": Concluir / Manter aberta / Abrir / Próxima), a one-line receipt for each, and one muted
-/// line at the end. As on the web's phone, ✓ and x are always shown and the keys are the triage's buttons.
+/// the row's place; "Concluir todas (N)"), the stuck threads ("Lembrar" asks first) and "Triar agora", which opens the
+/// triage as a focus mode over the screen (TriageFocusView, decocms/chat#1618, #1643, #1648). Back from it, the summary
+/// shows the triage's receipts and its end line in place, and one line says what was done, with "Desfazer" for 8 s.
+/// As on the web's phone, ✓ and x are always shown.
 struct InboxBriefView: View {
     let message: Message
     let room: String
@@ -16,6 +16,8 @@ struct InboxBriefView: View {
 
     @State private var model: InboxBriefModel?
     @State private var allNeeds = false
+    /// "Abrir a thread" in the triage: the row whose thread opens once the triage has closed.
+    @State private var opening: InboxBrief.Row?
     private let brief: InboxBrief
 
     init(message: Message, brief: InboxBrief, room: String, api: ChatAPI, open: @escaping (_ book: String, _ thread: String) -> Void) {
@@ -32,7 +34,23 @@ struct InboxBriefView: View {
         let model = model ?? InboxBriefs.model(room: room, message: message.id, brief: brief, api: api)
         VStack(alignment: .leading, spacing: 10) {
             headline(model)
-            if model.triage != nil { triage(model) } else { groups(model) }
+            if model.end { triageEnd(model) } else { groups(model) }
+            if let note = model.exitNote {
+                HStack(spacing: Spacing.sm) {
+                    DecoIcon("check", size: 14).foregroundStyle(Theme.success)
+                    Text(verbatim: note).foregroundStyle(Theme.mutedForeground)
+                    if !model.held.isEmpty {
+                        Button { model.undoTriage() } label: {
+                            HStack(spacing: Spacing.xs) { DecoIcon("reverse-left", size: 12); Text("Desfazer") }
+                        }
+                        .buttonStyle(.deco(.ghost)).controlSize(.mini)
+                        .accessibilityIdentifier(A11y.Brief.triageUndo)
+                    }
+                }
+                .font(.inter(size: 14))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(A11y.Brief.triageNote)
+            }
             if let p = model.pending, !p.inline {
                 HStack(spacing: Spacing.sm) {
                     DecoIcon("check", size: 14).foregroundStyle(Theme.success)
@@ -52,6 +70,18 @@ struct InboxBriefView: View {
         .accessibilityIdentifier(A11y.Brief.root(message.id))
         .onAppear { if self.model == nil { self.model = model } }
         .onChange(of: brief) { _, brief in model.update(brief) }
+        // The triage over the screen while it lasts; "Sair", the last item or "Abrir a thread" end it.
+        .fullScreenCover(isPresented: Binding(get: { model.triage != nil }, set: { if !$0 { model.exitTriage() } }),
+                         onDismiss: {
+                             guard let row = opening else { return }
+                             opening = nil
+                             open(row.book, row.thread)
+                         }) {
+            TriageFocusView(model: model, api: api) { row in
+                opening = row
+                model.exitTriage()
+            }
+        }
     }
 
     // MARK: the greeting
@@ -103,7 +133,7 @@ struct InboxBriefView: View {
                         HStack(spacing: 10) {
                             roomIcon(n)
                             Text(verbatim: n.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            Text(verbatim: "\(verb(n.verb)) · \(String(localized: "há \(RoomRow.ago(n.since))"))")
+                            Text(verbatim: "\(Self.verb(n.verb)) · \(String(localized: "há \(RoomRow.ago(n.since))"))")
                                 .font(.inter(.caption))
                                 .foregroundStyle(Brief.late(n, now: now) ? Theme.destructive : Theme.mutedForeground)
                         }
@@ -201,7 +231,7 @@ struct InboxBriefView: View {
                     roomIcon(d)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(verbatim: d.title).font(.inter(size: 14)).foregroundStyle(Theme.foreground).lineLimit(1)
-                        Text(verbatim: "\(proofText(d)) · \(d.room)").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                        Text(verbatim: "\(Self.proofText(d)) · \(d.room)").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -304,9 +334,10 @@ struct InboxBriefView: View {
         }
     }
 
-    // MARK: the triage
+    // MARK: back from the triage
 
-    @ViewBuilder private func triage(_ model: InboxBriefModel) -> some View {
+    /// The triage's receipts, in place of the groups, until "voltar ao resumo" (web SmartBrief `local.end`).
+    @ViewBuilder private func triageEnd(_ model: InboxBriefModel) -> some View {
         if !model.receipts.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 ForEach(model.receipts) { r in
@@ -322,86 +353,7 @@ struct InboxBriefView: View {
             }
             .accessibilityIdentifier(A11y.Brief.receipts)
         }
-        if let (row, index) = model.current {
-            let of = model.triage?.keys.count ?? 0
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: Spacing.md) {
-                    roomIcon(row)
-                    Text(verbatim: "\(row.room) · " + (row.group == .needs ? verb(row.verb)
-                        : row.group == .done ? String(localized: "parece concluída")
-                        : String(localized: "parada há \(RoomRow.ago(row.since))")))
-                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    ProgressView(value: Double(index + 1), total: Double(max(1, of))).tint(Theme.foreground).frame(width: 96)
-                        .accessibilityHidden(true)
-                    Text(String(localized: "\(index + 1) de \(of)")).monospacedDigit()
-                        .accessibilityIdentifier(A11y.Brief.progress)
-                }
-                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                .padding(.horizontal, Spacing.xl).padding(.top, Spacing.lg)
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text(verbatim: row.title).font(.inter(size: 15, weight: .semibold))
-                    switch row.group {
-                    case .needs:
-                        if let line = row.line {
-                            Text(verbatim: (row.asker.map { "\($0): " } ?? "") + line)
-                                .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
-                        }
-                    case .stuck: stuckLine(row)
-                    case .done:
-                        // Why it looks done (web data-brief-proof: a success badge with a check).
-                        HStack(spacing: Spacing.xs) {
-                            DecoIcon("check", size: 12).foregroundStyle(Theme.success)
-                            Text(verbatim: proofText(row)).lineLimit(1)
-                        }
-                        .font(.inter(size: 11, weight: .medium))
-                        .padding(.horizontal, Spacing.sm).frame(height: 18)
-                        .background(Capsule().fill(Theme.card))
-                        .decoShadow(.edge, in: Capsule())
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .padding(.horizontal, Spacing.xl).padding(.top, Spacing.md).padding(.bottom, Spacing.lg)
-                Separator()
-                // The web's E / S / R / J (and M / Enter on a "parece concluída") as buttons, the strong one first.
-                FlowButtons {
-                    act(model, "Concluir", .conclude, strong: true, id: A11y.Brief.actConclude)
-                    if row.group == .done {
-                        act(model, "Manter aberta", .keep, id: A11y.Brief.actKeep)
-                        act(model, "Abrir", .open, id: A11y.Brief.actOpen)
-                    } else {
-                        act(model, "Adiar", .snooze, id: A11y.Brief.actSnooze)
-                        act(model, "Responder", .reply, id: A11y.Brief.actReply)
-                    }
-                    act(model, "Próxima", .next, id: A11y.Brief.actNext)
-                    Spacer(minLength: 0)
-                    Button("Parar") { model.stopTriage() }
-                        .buttonStyle(.deco(.ghost)).controlSize(.mini).foregroundStyle(Theme.mutedForeground)
-                        .accessibilityIdentifier(A11y.Brief.actStop)
-                }
-                .padding(.horizontal, Spacing.md).padding(.vertical, Spacing.sm)
-                .background(Theme.muted.opacity(0.4))
-            }
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.border, lineWidth: 1))
-            .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.surface))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: row.title))
-            .accessibilityIdentifier(A11y.Brief.card(row.key))
-        } else {
-            endLine(model)
-        }
-    }
-
-    private func act(_ model: InboxBriefModel, _ label: LocalizedStringKey, _ act: InboxBriefModel.Act, strong: Bool = false, id: String) -> some View {
-        Button {
-            if let row = model.act(act) { open(row.book, row.thread) }
-        } label: {
-            Text(label).fontWeight(strong ? .semibold : .regular)
-                .foregroundStyle(strong ? Theme.foreground : Theme.mutedForeground)
-        }
-        .buttonStyle(.deco(.ghost)).controlSize(.mini)
-        .accessibilityIdentifier(id)
+        endLine(model)
     }
 
     /// The end: one quiet line in the chat's flow, as a receipt (Pamela: no big card).
@@ -420,7 +372,7 @@ struct InboxBriefView: View {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 (Text(left > 0 ? String(localized: "Fim da triagem") : String(localized: "Tudo em dia")).fontWeight(.medium).foregroundStyle(Theme.foreground)
                  + Text(verbatim: " · \(line)"))
-                Button { model.stopTriage() } label: { Text("voltar ao resumo").underline() }
+                Button { model.backToSummary() } label: { Text("voltar ao resumo").underline() }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(A11y.Brief.back)
             }
@@ -469,7 +421,7 @@ struct InboxBriefView: View {
         }
     }
 
-    private func verb(_ verb: String) -> String {
+    static func verb(_ verb: String) -> String {
         switch verb {
         case "decide": String(localized: "decidir")
         case "approve": String(localized: "aprovar")
@@ -482,7 +434,7 @@ struct InboxBriefView: View {
     }
 
     /// Why a row looks done, in a few words (web SmartBrief proofText).
-    private func proofText(_ d: InboxBrief.Row) -> String {
+    static func proofText(_ d: InboxBrief.Row) -> String {
         switch d.proof {
         case "said": "“\(d.quote ?? "")”"
         case "tasks": String(localized: "tarefas feitas")
@@ -490,25 +442,23 @@ struct InboxBriefView: View {
         }
     }
 
+    /// "adiada até amanhã", or until the day picked ("adiada até seg., 29").
+    private func snoozedText(_ until: Double?) -> String {
+        guard let until else { return String(localized: "adiada até amanhã") }
+        let day = Date(timeIntervalSince1970: until / 1000)
+        if Calendar.current.isDate(day, inSameDayAs: Date(timeIntervalSince1970: Brief.tomorrowAt9() / 1000)) {
+            return String(localized: "adiada até amanhã")
+        }
+        return String(localized: "adiada até \(day.formatted(.dateTime.weekday(.abbreviated).day()))")
+    }
+
     private func did(_ r: Brief.Receipt) -> String {
         switch r.did {
         case .done: r.n != nil ? String(localized: "em lote") : String(localized: "concluída")
-        case .snoozed: String(localized: "adiada até amanhã")
-        case .replied: String(localized: "respondendo")
+        case .snoozed: snoozedText(r.until)
+        case .replied: String(localized: "respondida")
         case .reminded: String(localized: "lembrei \(r.who ?? "")")
         case .kept: String(localized: "mantida aberta")
-        }
-    }
-}
-
-/// The triage's footer (web `flex flex-wrap items-center gap-1`): the buttons on one line when they fit, else wrapped.
-private struct FlowButtons<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.xs) { content }
-            WrapLayout(spacing: Spacing.xs) { content }
         }
     }
 }
