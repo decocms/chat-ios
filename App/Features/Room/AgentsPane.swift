@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Your agent in this room (agents.*): its state, Ligar / Desligar, each of
 /// your agents' delivery switch with context and limits, the queue of what
-/// you asked, Adicionar agent (Computador, Nuvem, Sessão) and the setup card.
+/// you asked, Adicionar agent (Computador, Nuvem) and the setup card.
 struct AgentsPane: View {
     let model: RoomModel
     let api: ChatAPI
@@ -12,7 +12,6 @@ struct AgentsPane: View {
     /// C01: the pane did not load (its foot says so, with "Tentar de novo").
     @State private var loadFailed: String?
     @State private var adding = false
-    @State private var copied = false
 
     private var mine: [FullAgent] {
         (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
@@ -170,13 +169,9 @@ struct AgentsPane: View {
             }
             if mine.isEmpty {
                 // agents.setup
+                // The onboarding's prompt line, as the web's SetupInstructions (decocms/chat#1657).
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
-                    Button(copied ? "Copiado" : "Copiar") {
-                        UIPasteboard.general.string = Self.prompt(room: model.book.id)
-                        copied = true
-                    }
-                    .accessibilityIdentifier(A11y.Agents.copySetup)
+                    PromptLine(prompt: Self.prompt(api: api, me: model.me, room: model.book.id), copyID: A11y.Agents.copySetup)
                     Text("esperando seu agent conectar…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
@@ -194,8 +189,10 @@ struct AgentsPane: View {
         .onChange(of: model.agentsRoom) { _, read in if let read, !HomeModel.usesSampleData { room = read } }
     }
 
-    static func prompt(room: String) -> String {
-        "Read https://chat.decocms.com/llms.txt and set up deco.chat for this project. Room: https://chat.decocms.com/b/\(room)"
+    /// The prompt to connect your agent to this room: the onboarding's, in its in-app form (web inAppPrompt,
+    /// decocms/chat#1657), for the AI you picked in the welcome on this device, else Claude.
+    static func prompt(api: ChatAPI, me: String?, room: String) -> String {
+        WelcomePrompt.inApp(origin: api.origin, email: me ?? "", room: room)
     }
 
     /// The room's one agents read of this open (RoomModel.agentsReads), shared with its header and pictures; `again`
@@ -291,8 +288,9 @@ struct AgentLimits: View {
 }
 
 /// agents.where + agents.personas: Computador (a named agent on a machine
-/// running the deco.chat app), Nuvem (a sandbox) or Sessão (paste the setup
-/// into an agent already open).
+/// running the deco.chat app, and the onboarding's prompt line for any other
+/// computer) or Nuvem (a sandbox). The web dropped "Numa sessão aberta" for the
+/// prompt line (decocms/chat#1657): the same prompt twice.
 struct AddAgentSheet: View {
     let model: RoomModel
     let api: ChatAPI
@@ -363,7 +361,6 @@ struct AddAgentSheet: View {
                 Picker("Onde roda", selection: $place) {
                     Text("Computador").tag("computer")
                     Text("Nuvem").tag("cloud")
-                    Text("Sessão").tag("session")
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier(A11y.Agents.place)
@@ -383,32 +380,32 @@ struct AddAgentSheet: View {
                         Section {
                             ForEach(cards, id: \.machine.id) { card in machineCard(card) }
                             if cards.isEmpty {
-                                Text("Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.")
+                                Text("Nenhum computador com o app deco.chat ainda.")
                                     .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
                             }
                         } header: { Text("Passo 1 de 2") } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
+                        // The onboarding's prompt line (web AgentAddWizard, decocms/chat#1657): the AI installs and
+                        // connects everything, no terminal.
+                        Section {
+                            PromptLine(prompt: AgentsPane.prompt(api: api, me: model.me, room: model.book.id), copyID: A11y.Agents.copyPrompt)
+                        } footer: { Text("Outro computador? Cole o prompt na IA dele.") }
                     }
                 case "cloud":
                     Section { TextField("Nome da máquina", text: $name) } footer: {
                         Text("24h · cerca de US$0,13/h na sua conta do freestyle.sh.")
                     }
                 default:
-                    Section {
-                        Text(AgentsPane.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced))
-                        Button("Copiar") { UIPasteboard.general.string = AgentsPane.prompt(room: model.book.id); done() }
-                    } footer: { Text("Cole num agent já aberto.") }
+                    EmptyView()
                 }
                 if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Adicionar agent").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { done() } }
-                if place != "session" {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(place == "computer" ? "Adicionar" : "Criar") { Task { await create() } }
-                            .disabled(place == "computer" && picked == nil)
-                            .accessibilityIdentifier(A11y.Agents.create)
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(place == "computer" ? "Adicionar" : "Criar") { Task { await create() } }
+                        .disabled(place == "computer" && picked == nil)
+                        .accessibilityIdentifier(A11y.Agents.create)
                 }
             }
         }

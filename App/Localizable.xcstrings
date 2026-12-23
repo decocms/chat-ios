@@ -1731,16 +1731,6 @@
         }
       }
     },
-    "Cole num agent já aberto.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paste into an agent already open."
-          }
-        }
-      }
-    },
     "Com a trava, abrir o app ou voltar depois de 5 minutos pede Face ID.": {
       "localizations": {
         "en": {
@@ -3507,16 +3497,6 @@
         }
       }
     },
-    "Nenhum computador seu ainda. Abra o app do deco.chat no computador, ou use Sessão.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No computer of yours yet. Open the deco.chat app on your computer, or use Session."
-          }
-        }
-      }
-    },
     "Nenhum lembrete.": {
       "localizations": {
         "en": {
@@ -4956,16 +4936,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Week"
-          }
-        }
-      }
-    },
-    "Sessão": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session"
           }
         }
       }
@@ -12119,6 +12089,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "@%@ can you pick this back up?"
+          }
+        }
+      }
+    },
+    "Nenhum computador com o app deco.chat ainda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer with the deco.chat app yet."
+          }
+        }
+      }
+    },
+    "Outro computador? Cole o prompt na IA dele.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another computer? Paste the prompt in its AI."
           }
         }
       }

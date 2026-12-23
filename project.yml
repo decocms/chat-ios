@@ -101,6 +101,8 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # The in-app connect prompt's unit test (UITests/WelcomePromptTests.swift) calls it directly.
+      - path: App/Core/WelcomePrompt.swift
     dependencies:
       - target: Deco
 
