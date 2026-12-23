@@ -799,6 +799,24 @@ final class HomeModel {
         await run(String(localized: "Não deu para marcar como lida.")) { try await self.api.markRead(book.id) }
     }
 
+    /// "Marcar como não lida" (POST /api/books/:id/threads/main/read, read false): the room's main is unread for you
+    /// (a `umain` wait, its red 1 and bold) until you open it.
+    func markUnread(_ book: Book) async {
+        if Self.usesSampleData, var current = me {
+            if current.counts != nil {
+                current.counts?[book.id, default: [:]][RoomModel.main] = 1
+            } else {
+                current.waits = (current.waits ?? []) + [Me.Wait(book_id: book.id, room: book.title, ref: "u\(RoomModel.main)",
+                                                                 thread: RoomModel.main, topic: nil, author: nil, author_name: nil,
+                                                                 text: nil, ts: Date().timeIntervalSince1970 * 1000)]
+            }
+            me = current
+        }
+        await run(String(localized: "Não deu para marcar como não lida.")) {
+            try await self.api.markThreadRead(book.id, thread: RoomModel.main, read: false)
+        }
+    }
+
     /// "Favoritar sala" / "Tirar dos favoritos" (web app-navigation controller `favorite`): the star shows now; a
     /// new star goes after your last one, a repeated star keeps its place (src/favorite.ts).
     func favorite(_ book: Book, _ on: Bool) async {

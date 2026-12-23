@@ -98,6 +98,8 @@ enum A11y {
         static func archivedRow(_ id: String) -> String { "home.archivedRow.\(id)" }
         static let company = "home.company"
         static let markRead = "home.markRead"
+        /// A read room's "Marcar como não lida" (its main unread for you again).
+        static let markUnread = "home.markUnread"
         static let edit = "home.edit"
         static let editTitle = "home.editTitle"
         static let editSave = "home.editSave"
@@ -742,6 +744,13 @@ enum A11y {
         static let renameField = "room.renameField"
         static let renameSave = "room.renameSave"
         static func threadCard(_ epic: String) -> String { "room.threadCard.\(epic)" }
+        /// A thread menu's "Renomear thread" and its one read item ("Marcar como lida" / "Marcar como não lida"): a
+        /// row's long press, a card's, and the open thread's ⋮.
+        static func threadRename(_ epic: String) -> String { "room.threadRename.\(epic)" }
+        static func threadRead(_ epic: String) -> String { "room.threadRead.\(epic)" }
+        static func threadCardRename(_ epic: String) -> String { "room.threadCardRename.\(epic)" }
+        static func threadCardRead(_ epic: String) -> String { "room.threadCardRead.\(epic)" }
+        static let threadReadMenu = "room.threadReadMenu"
         /// A thread card's long press (web ThreadCards ThreadMenu): the link, "Não tenho interesse", "Matar thread".
         static func threadCardCopyLink(_ epic: String) -> String { "room.threadCardCopyLink.\(epic)" }
         static func threadCardDismiss(_ epic: String) -> String { "room.threadCardDismiss.\(epic)" }

@@ -418,13 +418,15 @@ struct MessageRow: View {
         }
         .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
-        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
+        // web ThreadCards.svelte ThreadMenu: the link; "Renomear thread" and the read item; "Não tenho interesse"; "Matar thread" (via "card"), after a
         // divider. No status nor Webhooks on the card. Over the row's own menu.
         .contextMenu {
             Button {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
             } label: { Label("Copiar link da thread", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.threadCardCopyLink(epic.id))
+            ThreadMenuItems(model: model, id: epic.id, renamable: model.canRename(epic),
+                            renameID: A11y.Room.threadCardRename(epic.id), readID: A11y.Room.threadCardRead(epic.id))
             if model.canDismiss(epic) {
                 Button { Task { await model.dismissThread(epic.id) } } label: {
                     Label("Não tenho interesse", image: "Icon-bell-off-01")

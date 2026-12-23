@@ -319,6 +319,7 @@ final class RoomModel {
     // MARK: Socket
 
     func start(auth: AuthModel) {
+        readAPI = ChatAPI(origin: auth.origin, token: auth.accessToken)
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
@@ -1918,6 +1919,41 @@ final class RoomModel {
     private func undismiss(_ id: String) {
         dismissing.remove(id)
         dismissedThreads.remove(id)
+    }
+
+    /// Who sees "Renomear thread" in a thread's long press (a row, a card): as the ⋮ (`canRenameThread`), for that thread.
+    func canRename(_ epic: Epic) -> Bool { Self.canRename(thread: epic.id, me: me, members: members, epics: epics) }
+
+    /// A thread's menus ask the room's view to open "Renomear thread" on this thread (the dialog lives there).
+    var renameAsked: String?
+
+    /// The REST client for the read routes; set when the room starts.
+    @ObservationIgnored private var readAPI: ChatAPI?
+
+    /// "Marcar como lida" / "Marcar como não lida" (POST /api/books/:id/threads/:thread/read): drawn at once, the
+    /// red 1 and the bold of an unread one (its `u<thread>` wait) or neither; a refusal rolls back and says so. Marking
+    /// the open thread unread goes back to the room's main first: the open view would read it again.
+    func setThreadRead(_ id: String, read: Bool) async {
+        let wasCount = unreadCounts[id]
+        let wasUnread = unreadThreads.contains(id)
+        if !read, id == thread { open(Self.main, record: false) }
+        if read {
+            unreadCounts.removeValue(forKey: id)
+            unreadThreads.remove(id)
+            waits.removeAll { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == id }
+        } else {
+            unreadCounts[id] = max(1, wasCount ?? 0)
+        }
+        SentActivity.shared.readLocally()
+        guard !HomeModel.usesSampleData, let api = readAPI else { return }
+        do {
+            try await api.markThreadRead(book.id, thread: id, read: read)
+        } catch {
+            unreadCounts[id] = wasCount
+            if wasUnread { unreadThreads.insert(id) }
+            warn(error, read ? String(localized: "Não deu para marcar como lida.") : String(localized: "Não deu para marcar como não lida."),
+                 context: "thread.read") { [weak self] in Task { await self?.setThreadRead(id, read: read) } }
+        }
     }
 
     /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the
