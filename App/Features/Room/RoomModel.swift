@@ -318,8 +318,12 @@ final class RoomModel {
 
     // MARK: Socket
 
-    func start(auth: AuthModel) {
-        readAPI = ChatAPI(origin: auth.origin, token: auth.accessToken)
+    func start(auth: AuthModel) { start(origin: auth.origin, token: auth.accessToken) }
+
+    /// The room's socket and reads with a Bearer (`token`), as `start(auth:)`; the Inbox triage's reply binds a room
+    /// with the summary's own ChatAPI (InboxBriefModel.reply).
+    func start(origin: URL, token: @escaping () async throws -> String) {
+        readAPI = ChatAPI(origin: origin, token: token)
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
@@ -392,7 +396,7 @@ final class RoomModel {
             apply(.state(cached))
             fromCache = true
         }
-        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
+        let socket = RoomSocket(origin: origin, path: "/ws/\(book.id)", thread: Self.main, token: token)
         socket.onEvent = { [weak self] in self?.apply($0) }
         // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
@@ -408,7 +412,7 @@ final class RoomModel {
         self.socket = socket
         socket.start()
         // One read per open (the way back from a pane reuses it): only agents with a version get their picture fetched.
-        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        let api = ChatAPI(origin: origin, token: token)
         agentsReads.fetch = { try await api.roomAgentsBody($0) }
         Task { [agentsReads] in _ = try? await agentsReads.open() }
     }

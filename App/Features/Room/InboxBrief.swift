@@ -118,6 +118,25 @@ final class InboxBriefModel {
     @ObservationIgnored private let port: BriefPort
     @ObservationIgnored private var endShown = false
 
+    /// "Responder" in the triage (decocms/chat#1677; Pamela, thread 2ab5c1c0, m7815 and m7825): the room's own composer
+    /// pipeline bound to the item's room and thread (a RoomModel, as RoomView's: its draft, its @ list, its optimistic
+    /// send and outbox). The reply shows under the item at once, dimmed with "enviando…", while the item's other
+    /// actions wait; the room's copy (the same client id) takes its place, the item gets "respondida", and after
+    /// `replyBeat` the triage goes on. A refusal stays as "Não enviada" with Tentar de novo and Apagar, and no stamp.
+    struct Reply {
+        let key: String
+        let room: RoomModel
+        /// The send under way or refused (its outbox client id); nil while typing.
+        var clientID: String?
+        /// The room took it: the item shows "respondida" until the triage goes on.
+        var landed = false
+    }
+
+    private(set) var reply: Reply?
+    @ObservationIgnored private var replyWatch: Task<Void, Never>?
+    /// How long the item stays after its reply landed, before the triage goes on (web REPLY_BEAT_MS).
+    static let replyBeat: Double = 0.9
+
     init(brief: InboxBrief, port: BriefPort) {
         self.brief = brief
         self.port = port
@@ -277,6 +296,7 @@ final class InboxBriefModel {
     /// Back to the summary, which shows the end in place. Everything already went to the server: nothing to undo.
     func stopTriage() {
         guard let t = triage else { return }
+        closeReply()
         triage = nil
         triageError = nil
         if var l = last {
@@ -308,10 +328,8 @@ final class InboxBriefModel {
         let port = port
         switch act {
         case .reply:
-            gone.append(row.key)
-            receipts.append(.init(key: row.key, title: row.title, did: .replied))
-            advance(from: index)
-            return row
+            openReply(row)
+            return nil
         case .next:
             advance(from: index)
             return nil
@@ -344,9 +362,109 @@ final class InboxBriefModel {
         }
     }
 
+    // MARK: "Responder": the room's composer, bound to the item's room and thread
+
+    /// Opens the reply field under the current item, with the room's draft for that thread (kept as the room keeps it).
+    func openReply(_ row: InboxBrief.Row) {
+        if reply?.key == row.key { return }
+        closeReply()
+        let room = RoomModel(book: Book(id: row.book, title: row.room, updatedAt: 0), thread: row.thread)
+        room.start(origin: port.api.origin, token: port.api.token)
+        reply = Reply(key: row.key, room: room)
+    }
+
+    /// The field goes (another item, Parar, the end): its room's socket closes; an unsent draft stays in the room.
+    func closeReply() {
+        replyWatch?.cancel()
+        replyWatch = nil
+        // A reply that landed counts, even when you leave during its beat.
+        if let r = reply, r.landed, !gone.contains(r.key) {
+            gone.append(r.key)
+            receipts.append(.init(key: r.key, title: Brief.row(brief, key: r.key)?.title ?? "", did: .replied))
+        }
+        reply?.room.stop()
+        reply = nil
+    }
+
+    /// Sends the field through the room's own send (chat.optimistic-send), then watches its outbox row.
+    func sendReply() async {
+        // A refused one on screen goes again only by Tentar de novo, or leaves by Apagar.
+        guard var r = reply, r.clientID == nil, saving == nil, let index = current?.index else { return }
+        let before = Set(r.room.outbox.map(\.clientID))
+        await r.room.send()
+        guard let item = r.room.outbox.first(where: { !before.contains($0.clientID) }) else { return }
+        r.clientID = item.clientID
+        reply = r
+        saving = r.key
+        triageError = nil
+        watchReply(index: index)
+    }
+
+    /// The reply's outbox row, while it is sending or was refused.
+    var replyOutgoing: Outbox.Item? {
+        guard let r = reply, let id = r.clientID else { return nil }
+        return r.room.outbox.first { $0.clientID == id }
+    }
+
+    /// The room's copy of the reply, once it is here.
+    var replyLanded: Message? {
+        guard let r = reply, let id = r.clientID else { return nil }
+        return r.room.messages(in: r.room.thread).last { $0.clientID == id }
+    }
+
+    var failedReply: Outbox.Item? { replyOutgoing.flatMap { $0.failed ? $0 : nil } }
+
+    /// "Tentar de novo" on a refused reply: the same client id, so the room keeps one if the first landed.
+    func retryReply() async {
+        guard let r = reply, let item = failedReply, let index = current?.index else { return }
+        saving = r.key
+        await r.room.retry(item.clientID)
+        watchReply(index: index)
+    }
+
+    /// "Apagar" on a refused reply: it leaves the outbox, and the item's actions are free again.
+    func discardReply() {
+        guard var r = reply, let item = failedReply else { return }
+        replyWatch?.cancel()
+        r.room.discard(item.clientID)
+        r.clientID = nil
+        reply = r
+        saving = nil
+    }
+
+    /// Until the room answers: its copy (or a confirmed send that left the outbox) lands it; a refusal frees the item.
+    private func watchReply(index: Int) {
+        replyWatch?.cancel()
+        replyWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let r = self.reply, r.clientID != nil else { return }
+                if self.replyLanded != nil || self.replyOutgoing == nil {
+                    await self.landReply(index: index)
+                    return
+                }
+                if self.failedReply != nil {
+                    self.saving = nil
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+        }
+    }
+
+    private func landReply(index: Int) async {
+        guard var r = reply else { return }
+        r.landed = true
+        reply = r
+        saving = nil
+        try? await Task.sleep(nanoseconds: UInt64(Self.replyBeat * 1_000_000_000))
+        guard !Task.isCancelled, reply?.key == r.key else { return }
+        if let t = triage, t.at == index { advance(from: index) } else { closeReply() }
+    }
+
     /// On to the next item still open; none left, the triage ends by itself.
     private func advance(from index: Int) {
         guard var t = triage else { return }
+        closeReply()
         t.at = index + 1
         triage = t
         if current == nil { stopTriage() }

@@ -12642,6 +12642,36 @@
           }
         }
       }
+    },
+    "Responder…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply…"
+          }
+        }
+      }
+    },
+    "enviando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending…"
+          }
+        }
+      }
+    },
+    "respondida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replied"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
