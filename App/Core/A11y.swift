@@ -315,7 +315,11 @@ enum A11y {
         static func pick(_ machine: String, _ kind: String) -> String { "agents.pick.\(machine).\(kind)" }
         static func rename(_ key: String) -> String { "agents.rename.\(key)" }
         static func remove(_ key: String) -> String { "agents.remove.\(key)" }
-        static func offReason(_ key: String) -> String { "agents.offReason.\(key)" }
+        /// "Seus agents" (decocms/chat#1616): an agent's row, its status line, its one button, and the header's counts.
+        static func row(_ id: String) -> String { "agents.row.\(id)" }
+        static func status(_ id: String) -> String { "agents.status.\(id)" }
+        static func action(_ id: String) -> String { "agents.action.\(id)" }
+        static let summary = "agents.summary"
         static let renameField = "agents.renameField"
         static let renameSave = "agents.renameSave"
         static let removeConfirm = "agents.removeConfirm"
