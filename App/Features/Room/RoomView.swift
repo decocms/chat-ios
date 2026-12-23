@@ -314,7 +314,8 @@ struct RoomView: View {
                                          beenHere: !HomeModel.usesSampleData && model.wroteHere) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
-                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {
+                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id,
+                             origin: api.origin, me: model.me) {
                     welcoming = false
                 }
             }

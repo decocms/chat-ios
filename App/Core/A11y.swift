@@ -323,6 +323,10 @@ enum A11y {
         static let toggle = "agents.toggle"
         static let add = "agents.add"
         static let copySetup = "agents.copySetup"
+        /// "Adicionar agent" → Computador: the onboarding's prompt line's "Copiar prompt" (decocms/chat#1657).
+        static let copyPrompt = "agents.copyPrompt"
+        /// The prompt's one line (PromptLine), wherever it shows.
+        static let promptLine = "agents.promptLine"
         static let limits = "agents.limits"
         static let place = "agents.place"
         static let name = "agents.name"
