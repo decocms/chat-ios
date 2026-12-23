@@ -72,6 +72,134 @@ struct AgentsPane: View {
         }
     }
 
+    /// Your agents here as the room's agents answer lists them (RoomAgentRow, `mine`), with what their status needs.
+    /// Empty from an older server (rows without `kind`/`on`): the pane keeps its old rows then.
+    private var statusRows: [AgentsRoom.Reading] {
+        let gone = (room?.agents ?? []).filter { removedLocally.contains($0.persona ?? "") }
+        return (room?.mine ?? []).filter { row in
+            row.kind != nil && row.on != nil && !gone.contains { $0.agent == row.id || ($0.id != nil && $0.id == row.process) }
+        }
+    }
+
+    /// The session row of one of your room agents (its context, and its persona to rename or remove it).
+    private func sessionOf(_ row: AgentsRoom.Reading) -> FullAgent? {
+        mine.first { $0.agent == row.id || ($0.id != nil && $0.id == row.process) }
+    }
+
+    /// The row whose command was just copied ("Copiado"), and the row whose "Tentar de novo" is on its way.
+    @State private var copiedRow: String?
+    @State private var acting: String?
+    /// The app's clock (ms) for the statuses' time limits; the pane's clock task moves it.
+    @State private var now = Date().timeIntervalSince1970 * 1000
+
+    /// One of your agents (web AgentRows.svelte): its logo with a dot of its tone, @name, one short status line under it
+    /// (muted while the app handles it, strong only when it needs you, a spinner while it opens or reconnects), its
+    /// switch (your intent; none for a session opened by hand that closed), and at most one button.
+    @ViewBuilder
+    private func statusRow(_ row: AgentsRoom.Reading, status: AgentStatus.Status) -> some View {
+        let session = sessionOf(row)
+        let kind = row.kind ?? "claude"
+        let client = AgentStatus.kindName(kind)
+        let name = renamedLocally[session?.persona ?? ""] ?? row.name ?? session?.name ?? session?.who ?? client
+        let key = session?.key ?? row.id
+        let on = row.on ?? false
+        // A phone names the computer on every row (decocms/chat#1616: "or on a phone").
+        let machine = row.machine_name ?? (AgentStatus.lang == .pt ? "computador" : "computer")
+        let label = AgentStatus.text(status.kind, agent: client, machine: machine)
+        let rest = status.tone == .on
+            ? ([client] + (row.managed == false ? [AgentStatus.lang == .pt ? "sessão" : "session"] : []) + [machine]).joined(separator: " · ")
+            : ""
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                AgentTile(via: kind, size: 32)
+                    .opacity(on ? 1 : 0.5)
+                    .overlay(alignment: .bottomTrailing) {
+                        Circle().fill(Self.dot(status.tone)).frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(Theme.background, lineWidth: 1.5))
+                            .offset(x: 2, y: 2)
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "@\(name)").font(.inter(.subheadline).weight(.medium)).lineLimit(1)
+                        .foregroundStyle(on ? Theme.foreground : Theme.mutedForeground)
+                    HStack(spacing: 4) {
+                        if status.busy { ProgressView().controlSize(.mini) }
+                        Text(verbatim: rest.isEmpty ? label : "\(label) · \(rest)")
+                            .font(status.tone == .bad ? Font.inter(.caption).weight(.medium) : Font.inter(.caption))
+                            .foregroundStyle(status.tone == .bad ? Theme.foreground : Theme.mutedForeground)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(A11y.Agents.status(row.id))
+                }
+                Spacer(minLength: 8)
+                if status.kind != .closed {
+                    Toggle("@\(name)", isOn: Binding(get: { on }, set: { on in
+                        Task { await run(String(localized: "Não deu para mudar o agent.")) { try await api.setDelivery(model.book.id, on: on, agent: row.id) } }
+                    }))
+                    .labelsHidden()
+                    .accessibilityIdentifier(A11y.Agents.delivery(key))
+                }
+            }
+            if let action = status.action {
+                Button(copiedRow == row.id ? AgentStatus.copied() : AgentStatus.button(action)) {
+                    Task { await perform(action, row: row) }
+                }
+                .buttonStyle(.deco(.outline)).controlSize(.small)
+                .disabled(acting == row.id)
+                .padding(.leading, 42)
+                .accessibilityIdentifier(A11y.Agents.action(row.id))
+            }
+            AgentLimits(context: session?.context, usage: row.usage)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Agents.row(row.id))
+        .contextMenu { personaMenu(session?.persona, name: name, key: key) }
+    }
+
+    /// Rename and remove, for an agent of yours with a persona.
+    @ViewBuilder
+    private func personaMenu(_ persona: String?, name: String, key: String) -> some View {
+        if let persona {
+            Button { renaming = (persona, name); newName = name } label: {
+                Label("Renomear", image: "Icon-pencil-01")
+            }
+            .accessibilityIdentifier(A11y.Agents.rename(key))
+            Button(role: .destructive) { removing = (persona, name) } label: {
+                Label("Remover agent", image: "Icon-trash-01")
+            }
+            .accessibilityIdentifier(A11y.Agents.remove(key))
+        }
+    }
+
+    /// The dot: green when it answers, amber while the app handles it, grey for nothing to do, red when it needs you.
+    private static func dot(_ tone: AgentStatus.Tone) -> Color {
+        switch tone {
+        case .on: Theme.brandLime
+        case .wait: Theme.warning
+        case .off: Theme.mutedForeground
+        case .bad: Theme.destructive
+        }
+    }
+
+    /// The row's one action: "Tentar de novo" turns it off and on again (a new launch, its relaunches start over, as on
+    /// the web); "Atualizar" and "Instalar" copy the command its computer needs.
+    private func perform(_ action: AgentStatus.Action, row: AgentsRoom.Reading) async {
+        switch action {
+        case .retry:
+            acting = row.id
+            defer { acting = nil }
+            await run(String(localized: "Não deu para mudar o agent.")) {
+                try await api.setDelivery(model.book.id, on: false, agent: row.id)
+                try await api.setDelivery(model.book.id, on: true, agent: row.id)
+            }
+        case .update, .install:
+            UIPasteboard.general.string = AgentStatus.command(action, kind: row.kind ?? "claude", platform: row.fail_detail)
+            copiedRow = row.id
+            try? await Task.sleep(for: .seconds(1.5))
+            if copiedRow == row.id { copiedRow = nil }
+        }
+    }
+
     private var list: some View {
         List {
             Section {
@@ -83,7 +211,32 @@ struct AgentsPane: View {
                     .accessibilityIdentifier(A11y.Agents.toggle)
                 }
             }
-            if !mine.isEmpty {
+            if !statusRows.isEmpty {
+                // The approved "Seus agents" card (decocms/chat#1616, Pamela, thread 7320b629): the switch is your intent,
+                // one short status line next to it, at most one button. A phone always names the computer.
+                let statuses = statusRows.map { $0.status(now: now) }
+                Section {
+                    ForEach(Array(statusRows.enumerated()), id: \.element.id) { index, row in
+                        statusRow(row, status: statuses[index])
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Seus agents aqui")
+                        if let summary = AgentStatus.header(statuses, agent: AgentStatus.kindName(statusRows.first?.kind ?? "claude")) {
+                            let needs = statuses.contains(where: \.needsYou)
+                            HStack(spacing: 6) {
+                                if needs { Circle().fill(Theme.destructive).frame(width: 7, height: 7) }
+                                Text(verbatim: summary)
+                                    .font(needs ? Font.inter(.caption).weight(.medium) : Font.inter(.caption))
+                                    .foregroundStyle(needs ? Theme.foreground : Theme.mutedForeground)
+                            }
+                            .textCase(nil)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier(A11y.Agents.summary)
+                        }
+                    }
+                }
+            } else if !mine.isEmpty {
                 Section("Seus agents aqui") {
                     ForEach(mine, id: \.key) { agent in
                         VStack(alignment: .leading, spacing: 6) {
@@ -92,38 +245,17 @@ struct AgentsPane: View {
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("✻ @\(renamedLocally[agent.persona ?? ""] ?? agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.subheadline).weight(.medium))
-                                    if let off = reading(of: agent)?.offReason {
-                                        // agents.off-reason: why the server turned it off, and what to do, in full.
-                                        Text(verbatim: off.label)
-                                            .font(.inter(.caption)).foregroundStyle(off.offline ? Theme.mutedForeground : Theme.destructive)
-                                            .accessibilityIdentifier(A11y.Agents.offReason(agent.key))
-                                        Text(verbatim: off.fix).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .textSelection(.enabled)
-                                    } else {
-                                        Text(agent.listening ? String(localized: "ouvindo")
-                                             : agent.delivery == false ? String(localized: "entrega desligada")
-                                             : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
-                                            .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
-                                    }
+                                    Text(agent.listening ? String(localized: "ouvindo")
+                                         : agent.delivery == false ? String(localized: "entrega desligada")
+                                         : agent.seen_at.map { String(localized: "visto \(Date(timeIntervalSince1970: $0 / 1000).formatted(.relative(presentation: .named)))") } ?? String(localized: "offline"))
+                                        .font(.inter(.caption)).foregroundStyle(agent.listening ? Theme.success : Theme.mutedForeground)
                                 }
                             }
                             .accessibilityIdentifier(A11y.Agents.delivery(agent.key))
                             AgentLimits(context: agent.context, usage: reading(of: agent)?.usage)
                         }
                         // agents.personas: an agent (persona) of yours can be renamed and removed.
-                        .contextMenu {
-                            if let persona = agent.persona {
-                                Button { renaming = (persona, agent.name ?? agent.who); newName = agent.name ?? agent.who } label: {
-                                    Label("Renomear", image: "Icon-pencil-01")
-                                }
-                                .accessibilityIdentifier(A11y.Agents.rename(agent.key))
-                                Button(role: .destructive) { removing = (persona, agent.name ?? agent.who) } label: {
-                                    Label("Remover agent", image: "Icon-trash-01")
-                                }
-                                .accessibilityIdentifier(A11y.Agents.remove(agent.key))
-                            }
-                        }
+                        .contextMenu { personaMenu(agent.persona, name: agent.name ?? agent.who, key: agent.key) }
                     }
                 }
             }
@@ -168,7 +300,7 @@ struct AgentsPane: View {
                 Button { adding = true } label: { Label("Adicionar agent", image: "Icon-plus") }
                     .accessibilityIdentifier(A11y.Agents.add)
             }
-            if mine.isEmpty {
+            if mine.isEmpty && statusRows.isEmpty {
                 // agents.setup
                 Section("Conecte seu agent") {
                     Text(Self.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
@@ -189,9 +321,35 @@ struct AgentsPane: View {
         }
         .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load(again: true) } } }
         .task { await load() }
+        // The room's clock: the opening stages' time limits read it (web AgentRows.svelte `now`, every 10 s there).
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                now = Date().timeIntervalSince1970 * 1000
+            }
+        }
         .refreshable { await load(again: true) }
         // A read the room got meanwhile (the /ws-me `agents` notice, an action in "Seus agents").
         .onChange(of: model.agentsRoom) { _, read in if let read, !HomeModel.usesSampleData { room = read } }
+    }
+
+    /// The sample room's "Seus agents" (DECO_SAMPLE_DATA): one listening, one the server opens again, one that did not
+    /// come back (its "Tentar de novo"), one you turned off. Header: "1 precisa de você · 1 ouvindo · 1 reconectando".
+    static func sampleMine(now: Double) -> [AgentsRoom.Reading] {
+        let mac = "MacBook do Gui"
+        return [
+            .init(id: "a_sample", process: "a1", usage: .init(five_hour: .init(pct: 50, resets_at: now / 1000 + 9000), at: now),
+                  name: "claude-2", kind: "claude", machine: "m1", machine_name: mac, on: true, listening: true, managed: true,
+                  online: true, server_now: now),
+            .init(id: "a_retry", process: nil, usage: nil, name: "codex", kind: "codex", machine: "m1", machine_name: mac,
+                  on: true, listening: false, managed: true, online: true, switched_at: now + 120_000, server_now: now,
+                  retries: 2, fail_reason: "ended"),
+            .init(id: "a_stuck", process: nil, usage: nil, name: "claude-docs", kind: "claude", machine: "m1", machine_name: mac,
+                  on: true, listening: false, managed: true, online: true, switched_at: now - 3_600_000, server_now: now,
+                  retries: AgentStatus.relaunchMax + 1, fail_reason: "ended"),
+            .init(id: "a_off", process: nil, usage: nil, name: "claude-3", kind: "claude", machine: "m1", machine_name: mac,
+                  on: false, listening: false, managed: true, online: true, server_now: now),
+        ]
     }
 
     static func prompt(room: String) -> String {
@@ -210,11 +368,7 @@ struct AgentsPane: View {
             ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true, kinds: ["claude": "2.1.4", "codex": "0.9.1"]),
                           .init(id: "m2", name: "Mac mini do escritório", kind: "herdr", online: false, on: false,
                                 seen_at: Date().timeIntervalSince1970 * 1000 - 7_200_000, kinds: ["claude": "2.0.9"])],
-                personas: nil, callable: nil, mine: [
-                    .init(id: "a_sample", process: "a1", usage: .init(
-                        five_hour: .init(pct: 50, resets_at: Date().timeIntervalSince1970 + 9000),
-                        at: Date().timeIntervalSince1970 * 1000))
-                ])
+                personas: nil, callable: nil, mine: Self.sampleMine(now: Date().timeIntervalSince1970 * 1000))
             return
         }
         do {

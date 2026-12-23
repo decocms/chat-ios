@@ -1081,17 +1081,34 @@ struct AgentsRoom: Decodable, Equatable {
         /// Why the server turned its switch off (shared/agentStage.ts AgentStageReason), and what its terminal showed.
         var off_reason: String? = nil
         var off_detail: String? = nil
+        /// Its opening stages (shared/agentStage.ts StageInput); the times are the server's (ms), server_now its clock.
+        var online: Bool? = nil
+        var bound: Bool? = nil
+        var cli_old: Bool? = nil
+        var ran: Bool? = nil
+        var ended: Bool? = nil
+        var down_at: Double? = nil
+        var switched_at: Double? = nil
+        var runner_at: Double? = nil
+        var started_at: Double? = nil
+        var server_now: Double? = nil
+        /// A runner's agent that is on and failed since it last listened (decocms/chat#1616): how many times the server
+        /// opened it again, why its last start failed, and with `missing` its machine's platform.
+        var retries: Int? = nil
+        var fail_reason: String? = nil
+        var fail_detail: String? = nil
 
-        /// agents.off-reason (web AgentRows.svelte agentStatus): "desligou: <why>" and the fix, when the server
-        /// turned it off with a reason.
-        var offReason: (label: String, fix: String, offline: Bool)? {
-            guard on != true, let reason = off_reason else { return nil }
-            let lang = AgentStageText.lang
-            let machine = machine_name ?? (lang == .pt ? "computador" : "computer")
-            guard let why = AgentStageText.of(lang, reason: reason,
-                                              vars: .init(machine: machine, kind: kind ?? "claude", managed: managed ?? true,
-                                                          detail: off_detail)) else { return nil }
-            return (AgentStageText.rowLabel(lang, why.message), why.fix, reason == "offline")
+        /// What "Seus agents" needs to say its status (AgentStatus.of).
+        var statusInput: AgentStatus.Input {
+            .init(on: on ?? false, online: online ?? true, listening: listening ?? false, working: working ?? false,
+                  managed: managed ?? true, bound: bound ?? false, cli_old: cli_old ?? false, ran: ran ?? false,
+                  ended: ended ?? false, down_at: down_at, switched_at: switched_at, runner_at: runner_at,
+                  started_at: started_at, server_now: server_now, retries: retries, fail_reason: fail_reason)
+        }
+
+        /// Its status at `now` (ms, the app's clock).
+        func status(now: Double = Date().timeIntervalSince1970 * 1000) -> AgentStatus.Status {
+            AgentStatus.of(statusInput, now: now)
         }
     }
     var mine: [Reading]? = nil
