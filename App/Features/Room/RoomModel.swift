@@ -394,7 +394,10 @@ final class RoomModel {
             apply(.state(cached))
             fromCache = true
         }
-        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
+        // The thread on screen at each connect, not main: the open reads it, and that is your "seen" there
+        // (decocms/chat#1627). A reconnect or the way back into the app on a thread opened main, and read it.
+        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: { [weak self] in self?.thread ?? Self.main },
+                                token: auth.accessToken)
         socket.onEvent = { [weak self] in self?.apply($0) }
         // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
