@@ -467,7 +467,7 @@ struct RoomView: View {
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
     /// threads and main, the Inbox's threads; deco.chat msgs 3325, 3328): the panes first, Apps, Arquivos, Equipe (not
-    /// in the Inbox), Lembretes, then the thread's Renomear and Matar thread; Threads, the link and the call are the
+    /// in the Inbox), Lembretes, then the thread's Renomear and Deletar thread; Threads, the link and the call are the
     /// foot bar's. Elsewhere: the open thread's link, rename and kill; the call; Arquivos, Apps and Lembretes. Then the
     /// iOS-only items.
     @ViewBuilder
@@ -1703,13 +1703,13 @@ private struct DaySeparator: View {
 
 extension RoomView {
     /// room-shell.rename-thread, room-sidebar.kill-thread: in the open thread's ⋮ after "Copiar link da thread", as the
-    /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename.
+    /// web's ⋮ on a phone (RoomHeader.svelte); "Deletar thread" only where you can also rename.
     @ViewBuilder private func renameAndKill(_ id: String, killable: Bool) -> some View {
         Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
             .accessibilityIdentifier(A11y.Room.renameThread)
         if killable {
             Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
-                Label("Matar thread", image: "Icon-trash-01")
+                Label("Deletar thread", image: "Icon-trash-01")
             }
             .accessibilityIdentifier(A11y.Room.killThreadMenu)
         }
