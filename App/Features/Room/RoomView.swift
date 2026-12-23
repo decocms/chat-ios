@@ -40,6 +40,11 @@ struct RoomView: View {
     @State private var glides = 0
     /// The content's height at the last measure: a change is the chat growing, not a scroll.
     @State private var lastContentHeight: CGFloat?
+    /// chat.day-pill: the chat's visible top in the window, the time the pill speaks for, whether it shows, its fade.
+    @State private var timelineTop: CGFloat = 0
+    @State private var dayPillTS: Double?
+    @State private var dayPillShown = false
+    @State private var dayPillHide: Task<Void, Never>?
     @State private var olderArmed = true
     @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
@@ -855,6 +860,7 @@ struct RoomView: View {
                         if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
                         }
                         }
+                        .background(DayPillRowReader(ts: message.ts))
                         .id(message.id)
                         // The @ button stops counting a mention that came on screen (web controller.ts passMentions).
                         .onAppear { if watching, mentionIDs.contains(message.id) { passed.insert(message.id) } }
@@ -900,6 +906,23 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .onReaderScroll { landing = nil }
+            // chat.day-pill: the day of the topmost message in view while you scroll, over the list (web DayPill).
+            .onPreferenceChange(DayPillRows.self) { rows in
+                let ts = DayPill.at(rows, top: timelineTop)
+                if ts != dayPillTS { dayPillTS = ts }
+            }
+            .onDayPillScroll { yours in
+                dayPillHide?.cancel()
+                if yours {
+                    if (lastContentHeight ?? 0) > viewport + 1 { dayPillShown = true }
+                } else if dayPillShown {
+                    dayPillHide = Task { @MainActor in
+                        try? await Task.sleep(for: DayPill.hold)
+                        if !Task.isCancelled { dayPillShown = false }
+                    }
+                }
+            }
+            .overlay(alignment: .top) { FloatingDayPill(ts: dayPillTS, shown: dayPillShown) }
             .accessibilityIdentifier(A11y.Room.timeline)
             // chat.new-messages-pill: ↓ while you are away from the newest message, @ over it while a mention of you
             // is unread (web JumpToLatest.svelte), bottom right over the composer.
@@ -1428,6 +1451,7 @@ struct RoomView: View {
         guard let content = value.content, let top = value.top, let bottom = value.bottom else { return }
         let height = bottom - top
         if abs(height - viewport) > 0.5 { viewport = height }
+        if abs(top - timelineTop) > 0.5 { timelineTop = top }
         let grew = abs(content.height - (lastContentHeight ?? content.height)) > 0.5
         if grew || lastContentHeight == nil { lastContentHeight = content.height }
         let now = content.maxY - bottom
@@ -1685,19 +1709,66 @@ private struct DaySeparator: View {
 
     var body: some View {
         // WhatsApp's day pill, in the middle of the timeline.
-        Text(label).font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.mutedForeground)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+        DayCapsule(text: DayPill.day(date))
             .frame(maxWidth: .infinity)
             .padding(.top, 14).padding(.bottom, 6)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.dayPill)
+            // chat.day-pill: the floating pill hides while a divider is under it.
+            .background(DayPillRowReader(ts: nil))
     }
+}
 
-    private var label: String {
-        if Calendar.current.isDateInToday(date) { return String(localized: "Hoje") }
-        if Calendar.current.isDateInYesterday(date) { return String(localized: "Ontem") }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+/// The day divider's capsule; the floating day pill (chat.day-pill) wears the same.
+private struct DayCapsule: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.mutedForeground)
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+    }
+}
+
+/// chat.day-pill: the timeline's rows in view (messages and day dividers), in the window, for `DayPill.at`.
+private struct DayPillRows: PreferenceKey {
+    static let defaultValue: [DayPill.Row] = []
+    static func reduce(value: inout [DayPill.Row], nextValue: () -> [DayPill.Row]) { value.append(contentsOf: nextValue()) }
+}
+
+/// One row's frame for DayPillRows: a message's time, or nil for a day divider.
+private struct DayPillRowReader: View {
+    let ts: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let frame = geometry.frame(in: .global)
+            Color.clear.preference(key: DayPillRows.self, value: [DayPill.Row(ts: ts, minY: frame.minY, maxY: frame.maxY)])
+        }
+    }
+}
+
+/// chat.day-pill (web DayPill.svelte): the day of the topmost message in view, floating at the top of the chat while
+/// you scroll. It sits in the chat's overlay, under the top bar (the safe area), and does not move the rows.
+private struct FloatingDayPill: View {
+    let ts: Double?
+    let shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var said = ""
+
+    var body: some View {
+        let visible = shown && ts != nil && !said.isEmpty
+        DayCapsule(text: said)
+            .padding(.top, 8).padding(.horizontal, 16)
+            .opacity(visible ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: visible ? DayPill.fadeIn : DayPill.fadeOut), value: visible)
+            .allowsHitTesting(false)
+            .accessibilityHidden(!visible)
+            .accessibilityIdentifier(A11y.Room.dayPillFloating)
+            // The last day it said stays on it while it fades over a divider.
+            .onAppear { if let ts { said = DayPill.label(Date(timeIntervalSince1970: ts / 1000)) } }
+            .onChange(of: ts) { _, ts in if let ts { said = DayPill.label(Date(timeIntervalSince1970: ts / 1000)) } }
     }
 }
 
@@ -2065,6 +2136,19 @@ extension View {
     @ViewBuilder func onReaderScroll(_ action: @escaping () -> Void) -> some View {
         if #available(iOS 18, *) {
             onScrollPhaseChange { _, current in if current == .interacting { action() } }
+        } else {
+            self
+        }
+    }
+
+    /// chat.day-pill (iOS 18+): `true` when your finger moves the chat, `false` when its scroll comes to rest after one
+    /// of yours (a fling's end too). A scroll you did not make (a jump, a new line, the room opening) says nothing.
+    @ViewBuilder func onDayPillScroll(_ action: @escaping (_ yours: Bool) -> Void) -> some View {
+        if #available(iOS 18, *) {
+            onScrollPhaseChange { previous, current in
+                if current == .interacting { action(true) }
+                if current == .idle, previous == .interacting || previous == .decelerating { action(false) }
+            }
         } else {
             self
         }

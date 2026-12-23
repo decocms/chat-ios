@@ -619,6 +619,8 @@ enum A11y {
         static func checksSent(_ id: Int) -> String { "room.checks.sent.\(id)" }
         static func checksRead(_ id: Int) -> String { "room.checks.read.\(id)" }
         static let dayPill = "room.dayPill"
+        /// chat.day-pill: the floating day at the top of the chat while you scroll (Android `A11y.Chat.DAY_PILL`).
+        static let dayPillFloating = "room.dayPill.floating"
         static let timeline = "room.timeline"
         static let welcome = "room.welcome"
         static let artifact = "room.artifact"
