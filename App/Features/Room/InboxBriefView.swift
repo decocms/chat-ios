@@ -43,7 +43,8 @@ struct InboxBriefView: View {
                 .accessibilityIdentifier(A11y.Brief.undo)
             }
             if model.failed {
-                Text("Não deu certo. Tente de novo.").font(.inter(size: 14)).foregroundStyle(Theme.destructive)
+                // The rows are back, with their buttons: the failure says which action, there (the warnings standard).
+                Text(verbatim: model.failure).font(.inter(size: 14)).foregroundStyle(Theme.destructive)
                     .accessibilityIdentifier(A11y.Brief.error)
             }
         }

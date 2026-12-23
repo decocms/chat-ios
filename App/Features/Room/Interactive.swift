@@ -30,7 +30,7 @@ struct ChoicesView: View {
                     .foregroundStyle(picked.contains(option) ? Theme.primaryForeground : Theme.foreground)
                 }
                 .buttonStyle(.plain)
-                .disabled(!canAnswer)
+                .disabled(!canAnswer || model.answerStates[message.id] == .sending)
                 .accessibilityIdentifier(A11y.Interactive.option(message.id, option))
             }
             if canAnswer, !message.isPermissionAsk {
@@ -40,11 +40,33 @@ struct ChoicesView: View {
             if answer != nil, !picked.isEmpty, !choices.options.contains(where: picked.contains) {
                 Text("Outro").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
+            AnswerStatusLine(model: model, message: message)
             if choices.closed == .terminal {
                 Text("foi pro terminal").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if !canAnswer, answer == nil {
                 Text("esperando \(model.displayName(message.author))").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             }
+        }
+    }
+}
+
+/// The warnings standard's line under a card's or a permission's buttons (ds-aviso "Resposta a card ou permissão"):
+/// "Enviando…" while the answer goes, "Não enviada · Tentar de novo" when it did not; nothing once the room took it.
+struct AnswerStatusLine: View {
+    let model: RoomModel
+    let message: Message
+
+    var body: some View {
+        switch model.answerStates[message.id] {
+        case .sending?:
+            Text("Enviando…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+                .accessibilityIdentifier(A11y.Interactive.answerSending(message.id))
+        case .notSent?:
+            FailureLine(text: String(localized: "Não enviada"), id: A11y.Interactive.answerNotSent(message.id)) {
+                Task { await model.retryAnswer(to: message.id) }
+            }
+        case nil:
+            EmptyView()
         }
     }
 }
@@ -147,6 +169,8 @@ struct CardView: View {
     @State private var local: [String: Any] = [:]
     @Environment(\.openURL) private var openURL
     @State private var fileLine: String?
+    /// The card's file did not load: the failure, in the card (FailureLine).
+    @State private var fileFailed: String?
     @State private var expanded: String?
 
     private var spec: CardSpec? { message.card.flatMap(CardSpec.parse) }
@@ -156,6 +180,8 @@ struct CardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 element(spec.root, spec)
                 if let fileLine { Text(fileLine).font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground) }
+                if let fileFailed { FailureLine(text: fileFailed) { Task { await loadFile(spec) } } }
+                AnswerStatusLine(model: model, message: message)
             }
             // Web CardView: up to 576 wide, the web's Card (radius 16, shadow-edge), 16 inside.
             .frame(maxWidth: 576 - 32, alignment: .leading)
@@ -264,7 +290,7 @@ struct CardView: View {
             return AnyView(Button(text(props["label"], spec)) { Task { await model.answerNow(answer, to: message) } }
                 .buttonStyle(.deco(props["style"] as? String == "danger" ? .destructive : .primary))
                 .controlSize(.small)
-                .disabled(off || !model.canAnswer(message))
+                .disabled(off || !model.canAnswer(message) || model.answerStates[message.id] == .sending)
                 .accessibilityIdentifier(A11y.Interactive.button(message.id, text(props["label"], spec))))
         case "LinkButton":
             // web CardView: the same DS pill as the card's buttons (outline, primary with style "primary"), → for a link
@@ -333,6 +359,7 @@ struct CardView: View {
             fileLine = String(localized: "Carregando \(name)…")
             return
         }
+        fileFailed = nil
         do {
             let data = HomeModel.usesSampleData ? Data("{}".utf8) : try await api.file(model.book.id, file.id)
             guard data.count <= 256_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -342,10 +369,10 @@ struct CardView: View {
             let ago = Date(timeIntervalSince1970: file.ts / 1000).formatted(.relative(presentation: .named))
             fileLine = String(localized: "Atualizado \(ago) · \(name)")
         } catch {
-            // The warnings standard: the room's snackbar ("Muitas tentativas", or "Não deu certo." with Tentar de
-            // novo), never the error's raw text; it goes to the log.
+            // The warnings standard: the card is on screen, so its failure shows in it, with "Tentar de novo"; never
+            // the error's raw text (it goes to the log).
             fileLine = nil
-            model.warn(Snack.actionKind(for: error, context: "card file")) { Task { await loadFile(spec) } }
+            fileFailed = ErrorText.say(error, String(localized: "Não deu para carregar o card."), context: "card file")
         }
     }
 
@@ -479,32 +506,96 @@ struct SeenFaces: View {
     }
 }
 
-/// chat.acks: who is on it, who finished.
+/// chat.acks: who is on it, who finished. Under your own request an agent stopped on: "– X parou" with "Pedir de novo"
+/// (or "Ligar X" when it is your agent and off here), web MessageFooter.svelte (decocms/chat feat/pedir-de-novo).
 struct MessageFooter: View {
     let message: Message
     let model: RoomModel
+    var api: ChatAPI? = nil
+    /// One try at a time: the button waits for the room's answer; the room's copy of the reply then turns the line to
+    /// "está fazendo isso" (RoomModel.ackStates).
+    @State private var asking = false
 
     var body: some View {
-        let acks = model.acks(for: message)
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(acks.enumerated()), id: \.offset) { _, ack in
-                let who = model.agentLabel(ack.name ?? ack.who, of: ack.email)
-                if ack.status == "blocked" {
-                    Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
-                } else if ack.status == "doing", model.isFresh(ack) {
-                    HStack(spacing: 4) {
-                        Spinner().controlSize(.mini)
-                        Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
+        // Each minute again: a "doing" goes stale at 20 minutes, and an unanswered "Pedir de novo" turns back into
+        // "parou" at 5 (RoomModel.resumeWait), with nothing new in the room to redraw the row.
+        TimelineView(.everyMinute) { context in lines(now: context.date) }
+    }
+
+    private func lines(now: Date) -> some View {
+        let states = model.footerStates(for: message, now: now)
+        return VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(states.filter { $0.resume == nil }.enumerated()), id: \.offset) { _, state in
+                    let ack = state.ack
+                    let who = model.agentLabel(ack.name ?? ack.who, of: ack.email)
+                    if state.kind == .blocked {
+                        Text("⏸ \(who) espera você no terminal\(ack.note.map { ": \($0)" } ?? "")")
+                    } else if state.kind == .doing {
+                        HStack(spacing: 4) {
+                            Spinner().controlSize(.mini)
+                            Text("\(who) está fazendo isso · \(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))")
+                        }
                     }
+                    // An agent that stopped or finished is a face in the row under the message (SeenFaces), not a line
+                    // (web model.ts messageFooters `passed`, Valls: no "✓ claude-2 did it" line).
                 }
-                // An agent that stopped or finished is a face in the row under the message (SeenFaces), not a line
-                // (web model.ts messageFooters `passed`, Valls: no "✓ claude-2 did it" line).
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(A11y.Interactive.footer(message.id))
+            ForEach(Array(states.filter { $0.resume != nil }.enumerated()), id: \.offset) { _, state in
+                resumeLine(state)
             }
         }
         .font(.inter(.caption2))
         .foregroundStyle(Theme.mutedForeground)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(A11y.Interactive.footer(message.id))
+    }
+
+    /// "– claude de Leo parou · há 25 min" (or "· sem resposta" after `RoomModel.resumeTries`), then its button.
+    private func resumeLine(_ state: RoomModel.AckState) -> some View {
+        let ack = state.ack
+        let agent = ack.name ?? ack.who
+        let who = model.agentLabel(agent, of: ack.email)
+        let unanswered = (state.resume?.tries ?? 0) >= RoomModel.resumeTries
+        return HStack(spacing: 6) {
+            (Text("– \(who) parou") + Text(verbatim: " · ")
+                + (unanswered ? Text("sem resposta")
+                    : Text(Date(timeIntervalSince1970: ack.ts / 1000), format: .relative(presentation: .named))))
+                .accessibilityIdentifier(A11y.Interactive.resumeLine(message.id, agent))
+            if model.agentOff(ack) {
+                Button("Ligar \(agent)") { Task { await turnOn(ack) } }
+                    .buttonStyle(.deco(.outline)).controlSize(.mini)
+                    .accessibilityIdentifier(A11y.Interactive.resumeTurnOn(message.id, agent))
+            } else {
+                Button {
+                    Task { await ask(state) }
+                } label: {
+                    HStack(spacing: 4) {
+                        DecoIcon("refresh-cw-01", size: 12)
+                        Text("Pedir de novo")
+                    }
+                }
+                .buttonStyle(.deco(.outline)).controlSize(.mini)
+                .disabled(asking)
+                .accessibilityIdentifier(A11y.Interactive.resumeAsk(message.id, agent))
+            }
+        }
+    }
+
+    private func ask(_ state: RoomModel.AckState) async {
+        guard !asking else { return }
+        asking = true
+        defer { asking = false }
+        await model.askAgain(state, on: message)
+    }
+
+    /// The same switch as "Seus agents aqui" (AgentsPane, web room-scope `agentSwitch.turnOn`): delivery on for that
+    /// agent, or for its sandbox's machine; then the room's agents are read again, so the button turns back.
+    private func turnOn(_ ack: Ack) async {
+        guard let api, let row = model.ownAgentRow(ack), !HomeModel.usesSampleData else { return }
+        let sandbox = row.source == "sandbox" ? row.machine : nil
+        try? await api.setDelivery(model.book.id, on: true, machine: sandbox, agent: sandbox == nil ? row.id : nil)
+        _ = try? await model.agentsReads.refresh()
     }
 }
 

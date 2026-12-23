@@ -404,7 +404,7 @@ struct ChatAPI {
         }
         struct Result: Decodable { struct R: Decodable { let ok: Bool; let error: String? }; let reminder: R? }
         let result = try? JSONDecoder().decode(Result.self, from: body)
-        return result?.reminder?.ok == false ? (result?.reminder?.error ?? String(localized: "lembrete inválido")) : nil
+        return result?.reminder?.ok == false ? (result?.reminder?.error ?? "invalid reminder") : nil
     }
 
     static let audioLimit = 25 * 1024 * 1024
@@ -505,7 +505,7 @@ struct ChatAPI {
 
     func revokeAppShare(_ token: String) async throws {
         guard token.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
-            throw APIError(status: 400, message: String(localized: "Link público inválido"))
+            throw APIError(status: 400, message: "invalid public link")
         }
         let _: Ignored = try await send("DELETE", "/api/share/\(token)", body: nil, contentType: nil)
     }

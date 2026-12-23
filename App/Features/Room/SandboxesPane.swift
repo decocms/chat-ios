@@ -65,11 +65,17 @@ struct SandboxesPane: View {
                                 .accessibilityIdentifier(A11y.Sandboxes.cost(sandbox.id))
                         }
                     }
-                    if let error = sandbox.error { Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive) }
+                    // The machine's own error text is for the log (the warnings standard): one state line.
+                    if sandbox.error != nil { Text("Não deu para ligar a máquina.").font(.inter(.caption)).foregroundStyle(Theme.destructive) }
                     if sandbox.provider != "studio" {
                         HStack {
                             Button(sandbox.state == "running" ? "Pausar" : "Ligar") {
-                                Task { await run { try await api.sandbox(sandbox.id, sandbox.state == "running" ? "pause" : "start") } }
+                                Task {
+                                    await run(sandbox.state == "running" ? String(localized: "Não deu para pausar a máquina.")
+                                              : String(localized: "Não deu para ligar a máquina.")) {
+                                        try await api.sandbox(sandbox.id, sandbox.state == "running" ? "pause" : "start")
+                                    }
+                                }
                             }
                             .accessibilityIdentifier(A11y.Sandboxes.power(sandbox.id))
                             Spacer()
@@ -82,7 +88,7 @@ struct SandboxesPane: View {
                         .buttonStyle(.borderless)
                         // web SandboxPanel: a running machine that is not ready yet can run its setup again.
                         if !sandbox.ready, sandbox.state == "running" {
-                            Button("Rodar setup") { Task { await run { try await api.sandbox(sandbox.id, "setup") } } }
+                            Button("Rodar setup") { Task { await run(String(localized: "Não deu para rodar o setup.")) { try await api.sandbox(sandbox.id, "setup") } } }
                                 .accessibilityIdentifier(A11y.Sandboxes.setup(sandbox.id))
                         }
                     }
@@ -90,7 +96,7 @@ struct SandboxesPane: View {
                 }
             }
             Section {
-                Button { Task { await run { try await api.createSandbox(bookID, name: nil) } } } label: {
+                Button { Task { await run(String(localized: "Não deu para criar o sandbox.")) { try await api.createSandbox(bookID, name: nil) } } } label: {
                     Label("Criar sandbox", image: "Icon-plus")
                 }
                 .disabled(mine.count >= 3 || list?.connected == false)
@@ -104,14 +110,14 @@ struct SandboxesPane: View {
                         ForEach(orgs) { Text($0.name).tag(String?.some($0.slug)) }
                     }
                     if let studioOrg {
-                        Button("Agent da organização") { Task { await run { try await api.createSandbox(bookID, name: nil, studio: (studioOrg, nil)) } } }
+                        Button("Agent da organização") { Task { await run(String(localized: "Não deu para criar o sandbox.")) { try await api.createSandbox(bookID, name: nil, studio: (studioOrg, nil)) } } }
                         ForEach(projects) { project in
-                            Button(project.title) { Task { await run { try await api.createSandbox(bookID, name: nil, studio: (studioOrg, project.id)) } } }
+                            Button(project.title) { Task { await run(String(localized: "Não deu para criar o sandbox.")) { try await api.createSandbox(bookID, name: nil, studio: (studioOrg, project.id)) } } }
                         }
                     }
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
+            if let error { FailureLine(text: error) }
         }
         .confirmationDialog("Remover credencial?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { kind in
@@ -135,7 +141,7 @@ struct SandboxesPane: View {
         .sheet(item: $terminal) { sandbox in TerminalView(sandbox: sandbox, api: api) }
         .confirmationDialog("Remover sandbox?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { sandbox in
-            Button("Remover", role: .destructive) { Task { await run { try await api.deleteSandbox(sandbox.id) } } }
+            Button("Remover", role: .destructive) { Task { await run(String(localized: "Não deu para remover o sandbox.")) { try await api.deleteSandbox(sandbox.id) } } }
         } message: { _ in
             Text("A máquina e seus arquivos serão apagados. Esta ação não pode ser desfeita.")
         }
@@ -213,7 +219,7 @@ struct SandboxesPane: View {
             if action == "token" { token = "" }
             notice = action.hasPrefix("remove") ? String(localized: "Credencial removida.") : String(localized: "Credencial salva.")
         } catch {
-            self.error = String(localized: "Não foi possível concluir. Confira os dados e tente novamente.")
+            self.error = ErrorText.say(error, String(localized: "Não deu para salvar. Confira a chave."), context: "sandbox.credential")
         }
     }
 
@@ -233,10 +239,13 @@ struct SandboxesPane: View {
             ])
             return
         }
-        do { list = try await api.sandboxes(bookID); error = nil } catch { self.error = error.localizedDescription }
+        do { list = try await api.sandboxes(bookID); error = nil } catch {
+            self.error = ErrorText.say(error, String(localized: "Não deu para carregar os sandboxes."), context: "sandboxes")
+        }
     }
 
-    private func run(_ action: () async throws -> Void) async {
+    /// A machine action; `failure`: its "Não deu para <ação>.", shown in the pane when it did not go.
+    private func run(_ failure: String, _ action: () async throws -> Void) async {
         do {
             if HomeModel.usesSampleData {
                 if let s = list?.sandboxes.first {
@@ -249,6 +258,6 @@ struct SandboxesPane: View {
             }
             try await action()
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = ErrorText.say(error, failure, context: "sandbox") }
     }
 }

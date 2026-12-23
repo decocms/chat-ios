@@ -246,7 +246,7 @@ extension DocPane {
     /// it as the doc), Copiar, Descartar.
     func unsavedBox(_ kept: String) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text("Uma edição não foi confirmada").font(.inter(size: 14, weight: .semibold))
+            Text("Uma edição não foi salva").font(.inter(size: 14, weight: .semibold))
             Text(verbatim: kept).font(.inter(.footnote)).lineLimit(6)
             HStack(spacing: Spacing.xs) {
                 Button("Usar") { Task { await model.saveDoc(kept); unsaved = nil } }
@@ -436,7 +436,12 @@ struct TasksPane: View {
                     ForEach(epic.tasks) { task in
                         HStack(spacing: 10) {
                             Button { Task { await model.toggle(task, in: epic.id) } } label: {
-                                CheckboxMark(checked: task.done, size: 20)
+                                // In doing: the agent's mark turns where the box was; a tap still marks it done.
+                                if task.isDoing {
+                                    DoingMark(kind: task.doing?.kind)
+                                } else {
+                                    CheckboxMark(checked: task.done, size: 20)
+                                }
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(task.done ? "Feita" : "Marcar como feita")
@@ -445,7 +450,12 @@ struct TasksPane: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title).strikethrough(task.done).foregroundStyle(Theme.foreground)
                                     HStack(spacing: 8) {
-                                        if let owner = task.owner { Label(model.displayName(owner), image: "Icon-user-01") }
+                                        // Who is on it and since when, in place of the owner (web TaskList.svelte).
+                                        if task.isDoing {
+                                            doingLine(task)
+                                        } else if let owner = task.owner {
+                                            Label(model.displayName(owner), image: "Icon-user-01")
+                                        }
                                         if let due = task.due { Label(due, systemImage: "calendar") }
                                     }
                                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
@@ -454,6 +464,9 @@ struct TasksPane: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier(A11y.Tasks.row(task.id))
                         }
+                        // A light wash of the agent's colour behind a task it is doing now.
+                        .listRowBackground(task.isDoing ? AnyView(Color(uiColor: .secondarySystemGroupedBackground)
+                            .overlay(Theme.agentTile(task.doing?.kind).opacity(0.1))) : nil)
                         .swipeActions { Button("Apagar", role: .destructive) { Task { await model.deleteTask(task, in: epic.id) } } }
                     }
                     HStack {
@@ -475,11 +488,60 @@ struct TasksPane: View {
         }
     }
 
+    /// "Claude de Ana fazendo agora · há 4 min": who in the agent's text colour, the time ticking every 30 s. No time
+    /// (doing from before the server kept it): who alone.
+    private func doingLine(_ task: Epic.Task) -> some View {
+        let doing = task.doing
+        let who: String = if let name = doing?.name, let by = doing?.by {
+            String(localized: "\(model.agentLabel(name, of: by)) fazendo agora")
+        } else if let by = doing?.by {
+            String(localized: "\(model.displayName(by)) fazendo agora")
+        } else {
+            String(localized: "Fazendo agora")
+        }
+        return TimelineView(.periodic(from: .now, by: 30)) { context in
+            let since = doing.map { Self.since($0.at, now: context.date) }
+            (Text(verbatim: who).fontWeight(.medium).foregroundColor(Theme.agentName(doing?.kind))
+                + Text(verbatim: since.map { " · \($0)" } ?? ""))
+        }
+    }
+
+    /// web features/tasks/doing.ts `doingSince`: "agora", "há N min", "há N h", "há N dias".
+    static func since(_ at: Double, now: Date) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince1970 * 1000 - at) / 60_000)
+        return minutes < 1 ? String(localized: "agora")
+            : minutes < 60 ? String(localized: "há \(minutes) min")
+            : minutes < 1440 ? String(localized: "há \(minutes / 60) h")
+            : String(localized: "há \(minutes / 1440) dias")
+    }
+
     private func add(_ epic: Epic) {
         let title = newTitle.trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return }
         newTitle = ""
         Task { await model.addTask(title, to: epic.id) }
+    }
+}
+
+/// A task in doing: the agent's mark (✻ for Claude) in its colour, turning once every 2 s; still under Reduce Motion.
+private struct DoingMark: View {
+    let kind: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let mark = Text(verbatim: Theme.agentMark(kind)).font(.inter(size: 17, weight: .semibold))
+            .foregroundStyle(Theme.agentName(kind))
+        Group {
+            if reduceMotion {
+                mark
+            } else {
+                TimelineView(.animation) { context in
+                    mark.rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 2) / 2 * 360))
+                }
+            }
+        }
+        .frame(width: 20, height: 20)
     }
 }
 
@@ -524,13 +586,17 @@ struct TaskEditor: View {
     }
 }
 
-/// Pessoas (people.*): members by Online / Offline / Convidados, their agents,
+/// Pessoas (people.*): members by Online / Offline / Convidados, their agents
+/// as one chip each (design "B", decocms/chat#1374: a tap opens "Agents de <Nome>"),
 /// invite by email, cancel or resend an invite, remove, access requests, the
 /// company switch, and a DM from a member.
 struct PeoplePane: View {
     let model: RoomModel
     let api: ChatAPI
-    @State private var agents: [RoomAgent] = []
+    /// `GET /api/books/:id/agents` whole: everyone's processes, and your agents with their plan usage.
+    @State private var agents: AgentsRoom?
+    /// Whose agents' sheet is open.
+    @State private var team: TeamOf?
     @State private var email = ""
     @State private var org: RoomOrg?
     @State private var removing: String?
@@ -554,12 +620,12 @@ struct PeoplePane: View {
                 }
                 if let domain = org?.domain, !model.book.isConversation {
                     Toggle("Aberta pra @\(domain)", isOn: Binding(get: { org?.org != nil }, set: { on in
-                        Task { await run { org = try await api.setOrgOpen(model.book.id, on) } }
+                        Task { await run(String(localized: "Não deu para mudar a sala.")) { org = try await api.setOrgOpen(model.book.id, on) } }
                     }))
                     .accessibilityIdentifier(A11y.Pane.orgOpen)
                 }
                 if let status { Text(status).font(.inter(.footnote)).foregroundStyle(Theme.success) }
-                if let error { Text(error).font(.inter(.footnote)).foregroundStyle(Theme.destructive) }
+                if let error { FailureLine(text: error) }
             }
             if !model.requests.isEmpty {
                 Section("Pedindo pra entrar — \(model.requests.count)") {
@@ -567,10 +633,10 @@ struct PeoplePane: View {
                         HStack {
                             Text(request.name ?? request.email)
                             Spacer()
-                            Button("Liberar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
+                            Button("Liberar") { Task { await run(String(localized: "Não deu para liberar o acesso.")) { try await api.answerAccess(model.book.id, email: request.email, ok: true) } } }
                                 .buttonStyle(.deco).controlSize(.small)
                                 .accessibilityIdentifier(A11y.Pane.allow(request.email))
-                            Button("Recusar") { Task { await run { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
+                            Button("Recusar") { Task { await run(String(localized: "Não deu para recusar o pedido.")) { try await api.answerAccess(model.book.id, email: request.email, ok: false) } } }
                                 .buttonStyle(.deco(.outline)).controlSize(.small)
                         }
                     }
@@ -606,20 +672,21 @@ struct PeoplePane: View {
         }
         .confirmationDialog("Remover da sala?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { email in
-            Button("Remover", role: .destructive) { Task { await run { try await api.removeMember(model.book.id, email: email) } } }
+            Button("Remover", role: .destructive) { Task { await run(String(localized: "Não deu para remover a pessoa.")) { try await api.removeMember(model.book.id, email: email) } } }
                 .accessibilityIdentifier(A11y.Pane.confirmRemove)
         }
         .confirmationDialog("Cancelar convite?", isPresented: Binding(get: { canceling != nil }, set: { if !$0 { canceling = nil } }),
                             titleVisibility: .visible, presenting: canceling) { email in
-            Button("Cancelar convite", role: .destructive) { Task { await run { try await api.removeMember(model.book.id, email: email) } } }
+            Button("Cancelar convite", role: .destructive) { Task { await run(String(localized: "Não deu para cancelar o convite.")) { try await api.removeMember(model.book.id, email: email) } } }
+        }
+        .sheet(item: $team) { who in
+            TeamAgentsSheet(email: who.email, person: model.displayName(who.email), marks: marks(who.email), mine: who.email == model.me)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .task {
             guard !HomeModel.usesSampleData else {
-                agents = [RoomAgent(email: "gui@deco.cx", who: "Gui", repo: "deco-ios", seen_at: nil, listening: true,
-                                    context: .init(tokens: 64000, window: 200_000,
-                                                   limits: .init(five_hour: .init(p: 42, r: Date().timeIntervalSince1970 + 7200),
-                                                                 seven_day: .init(p: 71, r: Date().timeIntervalSince1970 + 300_000))),
-                                    name: "claude-2")]
+                agents = Self.sampleAgents(me: model.me ?? "gui@deco.cx")
                 return
             }
             // The room's one agents read of this open (RoomModel.agentsReads; web agents/room.ts: the panes read the
@@ -629,7 +696,7 @@ struct PeoplePane: View {
         }
         // That read, and each one the room gets after (the /ws-me `agents` notice, your own agent actions).
         .onChange(of: model.agentsRoom, initial: true) { _, read in
-            if let read, !HomeModel.usesSampleData { agents = read.agents.map(RoomAgent.init) }
+            if let read, !HomeModel.usesSampleData { agents = read }
         }
     }
 
@@ -643,6 +710,9 @@ struct PeoplePane: View {
                     }
                 Text(model.displayName(email)).opacity(online ? 1 : 0.6)
                 Spacer()
+                TeamChip(email: email, person: model.displayName(email), marks: marks(email)) { team = TeamOf(email: email) }
+                    .opacity(online ? 1 : 0.6)
+                // Pamela: "Manter o ⋮ no celular": DM and remove stay in ⋮.
                 if email != model.me {
                     Menu {
                         Button("Abrir conversa com \(model.displayName(email))") { Task { await openDM(email) } }
@@ -656,18 +726,48 @@ struct PeoplePane: View {
                         .accessibilityIdentifier(A11y.Pane.personMenu(email))
                 }
             }
-            // Their agents, as the web's member list (room-sidebar.agent-presence).
-            ForEach(agents.filter { $0.email == email }) { agent in
-                AgentLine(agent: agent).padding(.leading, 42)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Pane.person(email))
     }
 
+    private struct TeamOf: Identifiable { let email: String; var id: String { email } }
+
+    private func marks(_ email: String) -> [Team.Mark] {
+        agents.map { Team.marks($0, acks: model.acks, email: email, me: model.me) } ?? []
+    }
+
+    /// The UI tests' room: you with three agents and their plan usage (one working), Rafael with two.
+    static func sampleAgents(me: String, now: Double = Date().timeIntervalSince1970 * 1000) -> AgentsRoom {
+        func usage(_ five: Double, _ week: Double, fiveLeftH: Double, weekLeftH: Double, account: Bool = false) -> InboxAgents.Usage {
+            InboxAgents.Usage(five_hour: .init(pct: five, resets_at: (now + fiveLeftH * Team.hourMs) / 1000),
+                       seven_day: .init(pct: week, resets_at: (now + weekLeftH * Team.hourMs) / 1000),
+                       at: now - 60_000, account: account ? .init(email: me, plan: "max") : nil)
+        }
+        let mine: [AgentsRoom.Reading] = [
+            .init(id: "a1", process: "p1", usage: usage(64, 38, fiveLeftH: 2, weekLeftH: 90, account: true), name: "claude-2", kind: "claude",
+                  machine: "m1", machine_name: "MacBook do Gui", on: true, listening: true, working: true),
+            .init(id: "a2", process: nil, usage: usage(22, 31, fiveLeftH: 3, weekLeftH: 100), name: "codex", kind: "codex",
+                  machine: "m1", machine_name: "MacBook do Gui", on: true, listening: true),
+            .init(id: "a3", process: nil, usage: nil, name: "claude-docs", kind: "claude", machine: "m1", machine_name: "MacBook do Gui", on: false),
+        ]
+        let ctx = FullAgent.Context(tokens: 36_000, window: 200_000)
+        return AgentsRoom(claude_on: true, agents: [
+            FullAgent(email: me, who: "claude-opus-5-5", repo: "deco-ios", seen_at: now, listening: true, context: ctx,
+                      id: "p1", persona: nil, machine: "m1", delivery: true, name: "claude-2"),
+            FullAgent(email: "rafael@deco.cx", who: "claude-opus-5-5", repo: nil, seen_at: now - 30_000, listening: true, context: ctx,
+                      id: nil, persona: nil, machine: nil, delivery: nil, name: "claude"),
+            FullAgent(email: "rafael@deco.cx", who: "codex", repo: nil, seen_at: now - 600_000, listening: false, context: nil,
+                      id: nil, persona: nil, machine: nil, delivery: nil, name: "codex"),
+        ], machines: [.init(id: "m1", name: "MacBook do Gui", kind: "herdr-app", online: true, on: true)], personas: nil,
+        callable: mine.map { .init(id: $0.id, name: $0.name ?? "", email: me, source: "agent", kind: $0.kind, machine: $0.machine,
+                                   on: $0.on ?? false, listening: $0.listening ?? false, process: $0.process) },
+        mine: mine)
+    }
+
     private func invite(_ address: String) async {
         let value = address.trimmingCharacters(in: .whitespaces).lowercased()
-        await run { try await api.invite(model.book.id, email: value) }
+        await run(String(localized: "Convite não enviado.")) { try await api.invite(model.book.id, email: value) }
         if error == nil {
             UIPasteboard.general.string = String(localized: "Te convidei pra \(model.title) no deco.chat: https://chat.decocms.com/b/\(model.book.id)")
             status = String(localized: "Convite enviado pra \(value). A instrução foi copiada.")
@@ -676,58 +776,20 @@ struct PeoplePane: View {
     }
 
     private func openDM(_ email: String) async {
-        await run {
+        await run(String(localized: "Não deu para abrir a conversa.")) {
             if let id = try await api.connect(email), let url = URL(string: "cx.deco.ios://b/\(id)") {
                 await UIApplication.shared.open(url)
             }
         }
     }
 
-    private func run(_ action: () async throws -> Void) async {
+    /// An action of the pane; `failure`: its "Não deu para <ação>.", shown in the pane when it did not go (its raw
+    /// error goes to the log).
+    private func run(_ failure: String, _ action: () async throws -> Void) async {
         do {
             if !HomeModel.usesSampleData { try await action() }
             error = nil
-        } catch { self.error = error.localizedDescription }
-    }
-}
-
-/// One agent: mark, @name · repo, listening or when seen, context bar.
-struct AgentLine: View {
-    let agent: RoomAgent
-    @State private var open = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            line
-            // A tap shows the context and the plan's limits with when they reset.
-            if open { AgentLimits(context: agent.context).padding(.leading, 20) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.snappy) { open.toggle() } }
-    }
-
-    private var line: some View {
-        HStack(spacing: 8) {
-            Text("✻").foregroundStyle(Theme.brandGreenText)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("@\(agent.name ?? agent.who)\(agent.repo.map { " · \($0)" } ?? "")").font(.inter(.caption).weight(.medium))
-                if agent.listening {
-                    Text("ouvindo").font(.inter(.caption2)).foregroundStyle(Theme.success)
-                } else if let seen = agent.seen_at {
-                    Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.inter(.caption2)).foregroundStyle(Theme.mutedForeground)
-                }
-            }
-            Spacer()
-            if let percent = agent.context?.percent {
-                ProgressView(value: Double(percent), total: 100)
-                    .tint(percent >= 80 ? Theme.destructive : percent >= 60 ? Theme.warning : Theme.success)
-                    .frame(width: 50)
-                Text("\(percent)%").font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(A11y.Pane.agent(agent.name ?? agent.who))
+        } catch { self.error = ErrorText.say(error, failure, context: "people") }
     }
 }
 
@@ -939,6 +1001,8 @@ struct PinsPane: View {
     @State private var adding = false
     @State private var url = ""
     @State private var title = ""
+    /// "Fixar" with a link that is not http(s): the rule, under the field (the warnings standard, C10).
+    @State private var badLink = false
 
     var body: some View {
         List {
@@ -947,7 +1011,7 @@ struct PinsPane: View {
             if model.pinsPending {
                 Text("Aguardando confirmação…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
             } else if let issue = model.pinIssue {
-                Text(issue).font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                FailureLine(text: issue, retry: model.pinRetry)
             }
             ForEach(model.pins) { pin in
                 PinRow(pin: pin, room: model.book.id, files: model.files)
@@ -968,6 +1032,11 @@ struct PinsPane: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .decoInput()
                             .accessibilityIdentifier(A11y.Files.pinURL)
+                            .onChange(of: url) { _, _ in badLink = false }
+                        if badLink {
+                            Text("Use um link http(s).").font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                                .accessibilityIdentifier(A11y.Files.pinURLRule)
+                        }
                     }
                     LabeledField("Nome (opcional)") {
                         TextField("", text: Binding(get: { title }, set: { title = String($0.prefix(80)) }))
@@ -982,6 +1051,7 @@ struct PinsPane: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { adding = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Fixar") {
+                            guard RoomModel.pinnable(url) else { badLink = true; return }
                             adding = false
                             Task { await model.pin(url: url, title: title); url = ""; title = "" }
                         }
@@ -1109,8 +1179,9 @@ struct RemindersPane: View {
                     // A reminder the server couldn't read can't be switched (web: disabled={!!reminder.error}).
                     .disabled(reminder.error != nil)
                     .accessibilityIdentifier(A11y.Pane.reminderOn(reminder.id))
-                    if let error = reminder.error {
-                        Label { Text(error) } icon: { DecoIcon("alert-triangle", size: 16) }
+                    if reminder.error != nil {
+                        // The server's own reading error is never shown (the warnings standard): one state line.
+                        Label { Text("Não deu para ler o lembrete.") } icon: { DecoIcon("alert-triangle", size: 16) }
                             .font(.inter(.caption)).foregroundStyle(Theme.destructive)
                             .accessibilityIdentifier(A11y.Pane.reminderError(reminder.id))
                     }
@@ -1160,7 +1231,7 @@ struct RemindersPane: View {
                                 .decoInput(multiline: true)
                                 .accessibilityIdentifier(A11y.Pane.reminderText)
                         }
-                        if let error { Text(error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
+                        if let error { Text(verbatim: error).font(.inter(size: 14)).foregroundStyle(Theme.destructive) }
                     }
                     .padding(Spacing.xl)
                 }

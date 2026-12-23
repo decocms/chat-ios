@@ -8,10 +8,10 @@ enum RoomEvent: Equatable {
     case edited(id: Int, text: String, deleted: Bool)
     case reactions(id: Int, reactions: [String: [String]])
     case moved(id: Int, thread: String)
-    case epics([Epic])
+    case epics([Epic], roomTasks: [Epic.Task]? = nil)
     /// What changed in the thread list since the last one (Book.broadcastEpics): `changed` replaces those threads,
     /// `order` is the whole list's order; a thread not in it is gone (deleted, or killed).
-    case epicsPatch(changed: [Epic], order: [String])
+    case epicsPatch(changed: [Epic], order: [String], roomTasks: [Epic.Task]? = nil)
     case online([String])
     /// Your follows changed (shared/events.ts threadFollow): the threads you dismissed, and one a new mention
     /// brought back as unread.
@@ -90,10 +90,11 @@ enum RoomEvent: Equatable {
             guard let id = params["id"] as? Int, let thread = params["thread"] as? String else { return nil }
             return .moved(id: id, thread: thread)
         case "epics":
-            return decode([Epic].self, params["epics"]).map(RoomEvent.epics)
+            return decode([Epic].self, params["epics"]).map { .epics($0, roomTasks: decode([Epic.Task].self, params["roomTasks"])) }
         case "epicsPatch":
             guard let order = decode([String].self, params["order"]) else { return nil }
-            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order)
+            return .epicsPatch(changed: decode([Epic].self, params["changed"]) ?? [], order: order,
+                               roomTasks: decode([Epic.Task].self, params["roomTasks"]))
         case "online":
             return decode([String].self, params["online"]).map(RoomEvent.online)
         case "threadFollow":
@@ -358,7 +359,7 @@ final class RoomSocket {
 
     private var wake = false
 
-    /// "Tentar de novo" on "Sem conexão. Reconectando…": the next try goes now instead of after the backoff.
+    /// The connection chip's "Tentar de novo" ("Sem conexão · Tentar de novo"): the next try goes now instead of after the backoff.
     func retryNow() {
         guard !up else { return }
         wake = true
@@ -397,10 +398,11 @@ enum SocketError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        // The warnings standard: the catalogue's words, never the room's raw reason (that one is for the log).
+        // The warnings standard: the catalogue's words, never the room's raw reason (that one is for the log). The
+        // screens say the action's own failure (ErrorText.say); this is only a last resort.
         case .offline: Snack.text(.connection)
-        case .unconfirmed: String(localized: "Ainda sem confirmação da sala.")
-        case let .refused(reason, _): Snack.text(Snack.rateLimited(status: nil, reason: reason) ? .rateLimited : .failed)
+        case .unconfirmed: String(localized: "Ainda sem confirmação")
+        case let .refused(reason, _): ErrorText.text(reason: reason, failure: String(localized: "Não deu para concluir a ação."))
         }
     }
 }
@@ -414,9 +416,9 @@ enum MessageRefusal {
             .contains { reason.hasPrefix($0) }
         let missing = code == -32002 || reason == "no such message in this room" || reason == "this message was deleted"
         switch method {
-        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens e as dos seus agents.")
-        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas próprias mensagens.")
-        case "epic.del" where forbidden: return String(localized: "Outras pessoas já escreveram nessa thread: ela não pode ser apagada.")
+        case "msg.delete" where forbidden: return String(localized: "Você só pode apagar suas mensagens.")
+        case "msg.edit" where forbidden: return String(localized: "Você só pode editar suas mensagens.")
+        case "epic.del" where forbidden: return String(localized: "Essa thread já tem respostas de outros.")
         case "msg.delete" where missing, "msg.edit" where missing: return String(localized: "Essa mensagem não existe mais.")
         default: return nil
         }

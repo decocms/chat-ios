@@ -5,7 +5,10 @@ struct ArchivedView: View {
     let api: ChatAPI
     let open: (String) -> Void
     @State private var rooms: [ArchivedRoom]?
-    @State private var error: String?
+    /// C01: the list did not load (the screen says so, with "Tentar de novo").
+    @State private var loadFailed: String?
+    /// A "Restaurar" that did not go, by room: under its row.
+    @State private var failed: [String: String] = [:]
 
     var body: some View {
         let split = ArchivedRoom.split(rooms ?? [])
@@ -28,9 +31,14 @@ struct ArchivedView: View {
                     Text("Conversas").accessibilityIdentifier(A11y.Home.archivedConversations)
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if rooms == nil, error == nil { Spinner() } }
+        .overlay {
+            if let loadFailed {
+                EmptyState(title: Text(verbatim: loadFailed), icon: "wifi.exclamationmark", tone: .error) {
+                    Button("Tentar de novo") { Task { await load() } }
+                }
+            } else if rooms == nil { Spinner() }
+        }
         .navigationTitle("Salas arquivadas")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -39,6 +47,15 @@ struct ArchivedView: View {
     }
 
     private func row(_ room: ArchivedRoom) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            rowLine(room)
+            if let failure = failed[room.id] { FailureLine(text: failure) { Task { await restore(room) } } }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Home.archivedRow(room.id))
+    }
+
+    private func rowLine(_ room: ArchivedRoom) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.title).font(.inter(.body))
@@ -53,8 +70,6 @@ struct ArchivedView: View {
                 .buttonStyle(.deco).controlSize(.small)
                 .accessibilityIdentifier(A11y.Home.restore(room.id))
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Home.archivedRow(room.id))
     }
 
     private func load() async {
@@ -64,14 +79,20 @@ struct ArchivedView: View {
                               ArchivedRoom(id: "dmold000001", title: "Caio", archived_at: 1_758_000_000_000, summary: nil, dm: true)]
             return
         }
-        do { rooms = try await api.archived() } catch { self.error = error.localizedDescription }
+        loadFailed = nil
+        do { rooms = try await api.archived() } catch {
+            loadFailed = ErrorText.say(error, String(localized: "Não deu para carregar as salas arquivadas."), context: "archived")
+        }
     }
 
     private func restore(_ room: ArchivedRoom) async {
+        failed[room.id] = nil
         do {
             if !HomeModel.usesSampleData { try await api.setArchived(room.id, false) }
             rooms?.removeAll { $0.id == room.id }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            failed[room.id] = ErrorText.say(error, String(localized: "Não deu para restaurar a sala."), context: "archive.restore")
+        }
     }
 }
 
@@ -80,7 +101,10 @@ struct CompanyRoomsView: View {
     let api: ChatAPI
     let open: (String) -> Void
     @State private var result: CompanyRooms?
-    @State private var error: String?
+    /// C01: the list did not load (the screen says so, with "Tentar de novo").
+    @State private var loadFailed: String?
+    /// An "Entrar" that did not go, by room: under its row.
+    @State private var failed: [String: String] = [:]
 
     var body: some View {
         List {
@@ -106,10 +130,21 @@ struct CompanyRoomsView: View {
                         .buttonStyle(.deco).controlSize(.small)
                         .accessibilityIdentifier(A11y.Home.join(room.id))
                 }
+                .safeAreaInset(edge: .bottom, spacing: 4) {
+                    if let failure = failed[room.id] {
+                        FailureLine(text: failure) { Task { await join(room) } }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 52)
+                    }
+                }
             }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
         }
-        .overlay { if result == nil, error == nil { Spinner() } }
+        .overlay {
+            if let loadFailed {
+                EmptyState(title: Text(verbatim: loadFailed), icon: "wifi.exclamationmark", tone: .error) {
+                    Button("Tentar de novo") { Task { await load() } }
+                }
+            } else if result == nil { Spinner() }
+        }
         .navigationTitle(result?.domain.map { "@\($0)" } ?? String(localized: "Salas da empresa"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -121,14 +156,20 @@ struct CompanyRoomsView: View {
             result = .sample
             return
         }
-        do { result = try await api.companyRooms() } catch { self.error = error.localizedDescription }
+        loadFailed = nil
+        do { result = try await api.companyRooms() } catch {
+            loadFailed = ErrorText.say(error, String(localized: "Não deu para carregar as salas da empresa."), context: "company")
+        }
     }
 
     private func join(_ room: CompanyRooms.Room) async {
+        failed[room.id] = nil
         do {
             if !HomeModel.usesSampleData { _ = try await api.join(room.id) }
             open(room.id)
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            failed[room.id] = ErrorText.say(error, String(localized: "Não deu para entrar na sala."), context: "company.join")
+        }
     }
 }
 

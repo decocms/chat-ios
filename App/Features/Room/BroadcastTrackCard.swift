@@ -206,8 +206,7 @@ struct BroadcastTrackCard: View {
             .background(Theme.muted.opacity(0.4))
             if let nextAt, closedAt == nil { nudgeLine(nextAt).padding(.horizontal, 12).padding(.bottom, 6) }
             if let error {
-                Text(verbatim: error).font(.inter(.caption)).foregroundStyle(Theme.destructive)
-                    .padding(.horizontal, 12).padding(.bottom, 8)
+                FailureLine(text: error).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
         .frame(maxWidth: 640, alignment: .leading)
@@ -306,7 +305,7 @@ struct BroadcastTrackCard: View {
                 // Too soon: the broadcast says when it works again.
                 nudgeAt = (try? await api.broadcastDetail(track.id))?.broadcast.nudge_next_at
             } catch {
-                self.error = (error as? APIError)?.message.nonEmpty ?? String(localized: "Não deu certo. Tente de novo.")
+                self.error = ErrorText.say(error, String(localized: "Não deu para lembrar as pessoas."), context: "broadcast.nudge")
             }
         }
         now = Date().timeIntervalSince1970 * 1000
@@ -320,7 +319,7 @@ struct BroadcastTrackCard: View {
             if !HomeModel.usesSampleData { try await api.broadcastClose(track.id) }
             closedHere = Date().timeIntervalSince1970 * 1000
         } catch {
-            self.error = (error as? APIError)?.message.nonEmpty ?? String(localized: "Não deu certo. Tente de novo.")
+            self.error = ErrorText.say(error, String(localized: "Não deu para encerrar o comunicado."), context: "broadcast.close")
         }
     }
 }
@@ -371,7 +370,7 @@ struct BroadcastPanelView<Footer: View>: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
                 }
                 if detail == nil, let loadError {
-                    Text(verbatim: loadError).font(.inter(.footnote)).foregroundStyle(Theme.destructive).padding(16)
+                    FailureLine(text: loadError) { Task { await load() } }.padding(16)
                 } else if detail == nil {
                     HStack(spacing: 8) { Spinner(); Text("Carregando…") }.padding(16)
                 } else if list.isEmpty {
@@ -392,7 +391,7 @@ struct BroadcastPanelView<Footer: View>: View {
                     .padding(.horizontal, 16).padding(.vertical, 6)
                 }
                 if let rowError {
-                    Text(verbatim: rowError).font(.inter(.caption)).foregroundStyle(Theme.destructive).padding(.horizontal, 16)
+                    FailureLine(text: rowError).padding(.horizontal, 16)
                 }
                 Separator()
                 HStack(spacing: 4) { footer(detail.map { $0.recipients.filter { $0.status == "pending" }.count } ?? track.counts.pending) }
@@ -483,7 +482,7 @@ struct BroadcastPanelView<Footer: View>: View {
             detail = try await api.broadcastDetail(track.id, fromPanel: first)
             loadError = nil
         } catch {
-            loadError = (error as? APIError)?.message.nonEmpty ?? String(localized: "Não deu certo. Tente de novo.")
+            loadError = ErrorText.say(error, String(localized: "Não deu para carregar."), context: "broadcast.detail")
         }
     }
 
@@ -503,7 +502,8 @@ struct BroadcastPanelView<Footer: View>: View {
             }
             undo = back ? nil : (email, name)
         } catch {
-            rowError = (error as? APIError)?.message.nonEmpty ?? String(localized: "Não deu certo. Tente de novo.")
+            rowError = ErrorText.say(error, back ? String(localized: "Não deu para desfazer.")
+                                     : String(localized: "Não deu para dispensar a pessoa."), context: "broadcast.dismiss")
         }
     }
 }

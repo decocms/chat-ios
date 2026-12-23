@@ -251,6 +251,8 @@ enum A11y {
     /// composer.agent-ask (ComposerAsks.swift): your Claude's ask in the composer's place.
     enum ComposerAsk {
         static let card = "composerAsk.card"
+        /// Under the card's buttons: "Não enviada · Tentar de novo", or "Não deu para fechar." (FailureLine).
+        static let notSent = "composerAsk.notSent"
         static let close = "composerAsk.close"
         static let other = "composerAsk.other"
         static let count = "composerAsk.count"
@@ -269,6 +271,9 @@ enum A11y {
     }
 
     enum Interactive {
+        /// A card's or permission's answer: "Enviando…", or "Não enviada · Tentar de novo" (AnswerStatusLine).
+        static func answerSending(_ id: Int) -> String { "interactive.answerSending.\(id)" }
+        static func answerNotSent(_ id: Int) -> String { "interactive.answerNotSent.\(id)" }
         static let history = "interactive.history"
         static let pollQuestion = "interactive.pollQuestion"
         static let pollPost = "interactive.pollPost"
@@ -287,6 +292,10 @@ enum A11y {
         static func link(_ id: Int, _ label: String) -> String { "interactive.link.\(id).\(label)" }
         static func seen(_ email: String) -> String { "interactive.seen.\(email)" }
         static func footer(_ id: Int) -> String { "interactive.footer.\(id)" }
+        /// "Pedir de novo" under your request an agent stopped on: its "– X parou" line, the button, and "Ligar X".
+        static func resumeLine(_ id: Int, _ agent: String) -> String { "interactive.resume.line.\(id).\(agent)" }
+        static func resumeAsk(_ id: Int, _ agent: String) -> String { "interactive.resume.ask.\(id).\(agent)" }
+        static func resumeTurnOn(_ id: Int, _ agent: String) -> String { "interactive.resume.turnOn.\(id).\(agent)" }
         static func embed(_ id: String) -> String { "interactive.embed.\(id)" }
         static func pollOption(_ i: Int) -> String { "interactive.pollOption.\(i)" }
         static func mention(_ email: String) -> String { "interactive.mention.\(email)" }
@@ -379,6 +388,7 @@ enum A11y {
         static let up = "files.up"
         static let pinLink = "files.pinLink"
         static let pinURL = "files.pinURL"
+        static let pinURLRule = "files.pinURL.rule"
         static let pinSave = "files.pinSave"
         static let pinTitle = "files.pinTitle"
         static let text = "files.text"
@@ -410,6 +420,9 @@ enum A11y {
         static let menu = "doc.menu"
         static let mermaid = "doc.mermaid"
         static let card = "doc.card"
+        static let tableCards = "doc.table.cards"
+        static let tableGrid = "doc.table.grid"
+        static let tableCard = "doc.table.card"
         static let appSize = "doc.appSize"
         static let oldVersion = "doc.oldVersion"
         static let oldVersionTitle = "doc.oldVersionTitle"
@@ -486,7 +499,14 @@ enum A11y {
         static func guest(_ email: String) -> String { "pane.guest.\(email)" }
         static func guestMenu(_ email: String) -> String { "pane.guestMenu.\(email)" }
         static func allow(_ email: String) -> String { "pane.allow.\(email)" }
-        static func agent(_ name: String) -> String { "pane.agent.\(name)" }
+        /// A person's agent chip in Pessoas and the sheet it opens (design "B"; chat-android A11y.Pane).
+        static let teamUsage = "pane.teamUsage"
+        static func teamChip(_ email: String) -> String { "pane.teamChip.\(email)" }
+        static func teamSheet(_ email: String) -> String { "pane.teamSheet.\(email)" }
+        static func teamLead(_ key: String) -> String { "pane.teamLead.\(key)" }
+        static func teamAgent(_ key: String) -> String { "pane.teamAgent.\(key)" }
+        static func teamStatus(_ key: String) -> String { "pane.teamStatus.\(key)" }
+        static func teamPace(_ window: String) -> String { "pane.teamPace.\(window)" }
         static func file(_ id: String) -> String { "pane.file.\(id)" }
         static func pin(_ id: String) -> String { "pane.pin.\(id)" }
         static func decision(_ id: Int) -> String { "pane.decision.\(id)" }
@@ -571,6 +591,12 @@ enum A11y {
     }
 
     /// Inside one room.
+    /// The warnings standard's inline failure line (FailureLine) and its "Tentar de novo".
+    enum Failure {
+        static let line = "failure.line"
+        static let retry = "failure.retry"
+    }
+
     enum Room {
         /// The threads panel's top bar (decocms/chat#1564): its search, its + (Nova thread) and the pills.
         static let threadsSearch = "room.threadsSearch"
@@ -583,8 +609,6 @@ enum A11y {
         /// chat.new-messages-pill: ↓ to the newest message, and @ to your next unread mention (web JumpToLatest.svelte).
         static let latest = "room.latest"
         static let mentionNext = "room.mentionNext"
-        /// system.unconfirmed: a refused thread or suggestion change's error (web MutationStatus.svelte).
-        static let mutationStatus = "room.mutationStatus"
         /// WhatsApp-like bubbles: the bubble, its time, and ✓✓ on yours (sent / read).
         /// chat.system-lines: a run of system lines' row (web SystemLine.svelte), its popover and each line in it.
         static func systemLine(_ id: Int) -> String { "room.systemLine.\(id)" }
@@ -644,8 +668,6 @@ enum A11y {
         static func chatNotice(_ id: Int) -> String { "room.chatNotice.\(id)" }
         static func chatPrivate(_ id: Int) -> String { "room.chatPrivate.\(id)" }
         static let send = "room.send"
-        static let sendError = "room.sendError"
-        static let offline = "room.offline"
         static let presence = "room.presence"
         static let title = "room.title"
         /// A room's thread: the room's icon in the top bar, the link to its threads list (web RoomCrumbLink).
@@ -713,6 +735,11 @@ enum A11y {
         /// "Tentar de novo".
         static let snack = "room.snack"
         static let snackRetry = "room.snackRetry"
+        /// The snackbar's ✕.
+        static let snackDismiss = "room.snackDismiss"
+        /// The connection's status chip (ds-aviso): "Reconectando…", "Sem conexão · Tentar de novo", "Conectado".
+        static let link = "room.link"
+        static let linkRetry = "room.linkRetry"
         /// room-sidebar.kill-thread: the notice's "Desfazer"; the thread sheet's copy of the notice and its button.
         static let noticeUndo = "room.noticeUndo"
         static let threadsNotice = "room.threadsNotice"

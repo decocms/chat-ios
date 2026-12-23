@@ -35,9 +35,11 @@ final class RoomModel {
     private(set) var members: [String] = []
     private(set) var online: [String] = []
     /// The threads as drawn: the room's copy (`roomEpics`) with this phone's kills and renames still in flight over it.
-    private(set) var epics: [Epic] = []
+    private(set) var epics: [Epic] = [] { didSet { ackStatesCache = nil } }
     /// The room's copy of its threads (state, epics, epicsPatch).
     private var roomEpics: [Epic] = [] { didSet { settle(); redraw() } }
+    /// The main thread's own tasks (shared/room.ts `roomTasks`), for the chat's "está fazendo" in main.
+    private(set) var roomTasks: [Epic.Task] = []
     /// Threads killed here, hidden until the room's copy drops them (or "Desfazer" / a refusal brings them back).
     private var killing: Set<String> = [] { didSet { redraw() } }
     /// Titles renamed here, drawn until the room's copy shows them (or a refusal rolls them back).
@@ -62,6 +64,8 @@ final class RoomModel {
     /// A pin change in flight ("Aguardando confirmação…") and what the last one that did not go says (web pins/session.ts).
     private(set) var pinsPending = false
     private(set) var pinIssue: String?
+    /// "Tentar de novo" beside `pinIssue`, when the pin change can be sent again.
+    @ObservationIgnored private(set) var pinRetry: (() -> Void)?
     /// Your reactions drawn over the room's copy (system.unconfirmed, web optimisticReactions.ts) and the chips that
     /// shake because the room refused their toggle.
     @ObservationIgnored private var reactionOverlay = ReactionOverlay()
@@ -78,19 +82,18 @@ final class RoomModel {
     private var answering: [Suggestion] = [] { didSet { drawSuggestions() } }
     private(set) var counts: [String: Int] = [:]
     private(set) var polls: [String: Poll] = [:]
-    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; confirmDismiss() } }
+    private(set) var acks: [Ack] = [] { didSet { acksByMessage = nil; ackStatesCache = nil; confirmDismiss() } }
     /// "Tirar da fila" (web agents/room.ts `dismissing`, a `createAction` with review): the message taken out, and
     /// where its dismiss is. Pending or unconfirmed keeps every × busy; unconfirmed until "Conferi o estado atual".
     private(set) var dismissID: Int?
     private(set) var dismissPhase: Optimistic.Phase = .idle
     @ObservationIgnored private var dismissRun: UUID?
-    /// A refused thread or suggestion change's error, shown until the next one (web room-sidebar/session.ts
-    /// `MutationState`, MutationStatus.svelte); the change itself already rolled back.
-    private(set) var mutationError: String?
     /// Each message's acks, grouped once per change (every row asks for its own).
     @ObservationIgnored private var acksByMessage: [Int: [Ack]]?
+    /// What every message's acks mean now (ackStates), computed once a second at most and on each change.
+    @ObservationIgnored private var ackStatesCache: (at: Double, value: [Int: [AckState]])?
     private(set) var receipts: [Receipt] = []
-    private(set) var handles: [String: String] = [:]
+    private(set) var handles: [String: String] = [:] { didSet { ackStatesCache = nil } }
     /// email → users.uid (shared/room.ts `uids`): a person mention link (`/u/<uid>`) names the member with it.
     private(set) var uids: [String: String] = [:]
     /// Agent placeholders still thinking: message id → note.
@@ -123,6 +126,8 @@ final class RoomModel {
     }
     /// The last command error, for a toast.
     var notice: String? { didSet { noticeUndo = nil; noticeOfKill = false } }
+    /// The broadcast thread whose "Marcar como feito" / "Ciente" the room refused: its button says so beside it.
+    var broadcastFailed: String?
     /// The notice's "Desfazer" (after "Deletar thread"): the thread it brings back, until `undoWindow` ends.
     private(set) var noticeUndo: NoticeUndo?
     /// The notice is about "Deletar thread" (the undo, or what came of it): the thread sheet shows it too.
@@ -133,9 +138,10 @@ final class RoomModel {
     private(set) var snack: Snack?
     @ObservationIgnored private var snackTimer: Task<Void, Never>?
     @ObservationIgnored private var offlineTimer: Task<Void, Never>?
-    /// "Sem conexão. Reconectando…" was said for this drop: it comes back after a shorter snackbar, and the return
-    /// says "Conectado.".
-    @ObservationIgnored private var saidOffline = false
+    /// The connection's status chip (ds-aviso, ConnectionChip): down 2 s "Reconectando…", down 15 s (or an action
+    /// that failed offline) "Sem conexão · Tentar de novo", back after that "Conectado" for 2 s; nil says nothing.
+    enum LinkState: Equatable { case reconnecting, offline, back }
+    private(set) var link: LinkState?
     /// The thread on screen: "main" or an epic id.
     private(set) var thread = RoomModel.main {
         // Another doc on screen: the last one's versions go (web `$docVersionList.epic === key`), not shown until its
@@ -143,10 +149,7 @@ final class RoomModel {
         didSet { if thread != oldValue { docVersions = []; oldDoc = nil } }
     }
     private(set) var loadingOlder = false
-    var replyingTo: Message? {
-        // "Cancele a resposta para continuar": cancelling it clears that error (web drafts.ts reply-missing).
-        didSet { if replyingTo == nil, sendError == ComposerError.text("reply-missing") { sendError = nil } }
-    }
+    var replyingTo: Message?
     /// Your message being edited in the composer (chat.edit).
     var editing: Message?
     /// Files uploaded for the next message (composer.attachments).
@@ -159,7 +162,6 @@ final class RoomModel {
     private(set) var madeThread: String?
     /// A message to scroll to and highlight (chat.scroll-anchor).
     var focus: Int?
-    var sendError: String?
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
@@ -215,7 +217,7 @@ final class RoomModel {
     /// the bar's room name carries a pencil.
     var mainDraft: Bool { draftLine(RoomModel.main) != nil }
 
-    private var byID: [Int: Message] = [:] { didSet { sorted = [:] } }
+    private var byID: [Int: Message] = [:] { didSet { sorted = [:]; ackStatesCache = nil } }
     /// Each thread's messages, sorted once per change: rows read them many times per redraw.
     @ObservationIgnored private var sorted: [String: [Message]] = [:]
     /// Threads with nothing older to fetch (sent whole, or paged to the start).
@@ -447,7 +449,7 @@ final class RoomModel {
         offlineTimer?.cancel()
         snackTimer?.cancel()
         snack = nil
-        saidOffline = false
+        link = nil
         hiddenBeat?.cancel()
         hiddenBeat = nil
         endGrace()
@@ -582,6 +584,7 @@ final class RoomModel {
             online = snapshot.online ?? online
             // A resume with the same threads hash sends no threads: keep the room's.
             if snapshot.epicsSame != true { roomEpics = snapshot.epics ?? roomEpics }
+            roomTasks = snapshot.roomTasks ?? roomTasks
             unreadThreads = Set(snapshot.unread ?? [])
             dismissedThreads = Set(snapshot.dismissedThreads ?? [])
             serverThreadsForYou = snapshot.forYou
@@ -648,9 +651,11 @@ final class RoomModel {
             byID[id]?.reactions = me.map { reactionOverlay.sync(id, reactions, me: $0) } ?? reactions
         case let .moved(id, thread):
             byID[id]?.thread = thread
-        case let .epics(epics):
+        case let .epics(epics, tasks):
+            roomTasks = tasks ?? roomTasks
             roomEpics = epics
-        case let .epicsPatch(changed, order):
+        case let .epicsPatch(changed, order, tasks):
+            roomTasks = tasks ?? roomTasks
             roomEpics = Self.patched(roomEpics, changed: changed, order: order)
         case let .online(online):
             self.online = online
@@ -910,22 +915,22 @@ final class RoomModel {
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
         // web drafts.ts `submit`: uploads first, then the reply, then the length.
         guard uploading == 0 else {
-            sendError = ComposerError.text("attachments-pending")
+            warn(.limit(ComposerError.text("attachments-pending")))
             return
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
         guard attachments.count <= Self.maxFiles else {
-            sendError = ComposerError.text("attachments-limit")
+            warn(.limit(ComposerError.text("attachments-limit")))
             return
         }
         // The replied message is gone (deleted since): the draft stays until the reply is cancelled. One not loaded
         // here (an older page) is the room's to judge, as on chat-desktop.
         if let reply = replyingTo, message(reply.id)?.deleted ?? reply.deleted {
-            sendError = ComposerError.text("reply-missing")
+            warn(.limit(ComposerError.text("reply-missing")))
             return
         }
         guard text.count <= 4000 else {
-            sendError = String(localized: "Mensagem longa demais (máx. 4000 caracteres).")
+            warn(.limit(String(localized: "Mensagem longa demais (máx. 4000).")))
             return
         }
         // The conversation goes to the top of the DM list and Pra você at once (web RoomShell `onsent` → personal `sent`).
@@ -939,7 +944,6 @@ final class RoomModel {
         quotes[thread] = nil
         replyingTo = nil
         attachments = []
-        sendError = nil
         // Not awaited: the composer is free for the next message while this one waits for the room.
         Task { await deliver(item) }
     }
@@ -1018,7 +1022,7 @@ final class RoomModel {
             failed.failed = true
             if !Outbox.retryable(error) {
                 failed.retried = true
-                if Snack.kind(for: error, fallback: .failed, context: "msg") == .rateLimited { warn(.rateLimited) }
+                if Snack.rateLimited(error) { warn(.rateLimited) }
             }
             outbox = Outbox.replace(outbox, failed)
         }
@@ -1039,33 +1043,87 @@ final class RoomModel {
         attachments = []
     }
 
-    /// Any room command, its refusal shown as a notice. The change itself comes
-    /// back as events, like everyone else's.
+    /// Any room command; a failure is the snackbar's (the menu or bar it came from has closed). The change itself
+    /// comes back as events, like everyone else's. `commandFailed`: it did not go (edit and new thread stay open).
     func command(_ method: String, _ params: [String: Any]) async {
         guard !HomeModel.usesSampleData else { return }
+        commandFailed = false
         do {
             guard let socket else { throw SocketError.offline }
             try await socket.send(method, params)
-            notice = nil
         } catch let SocketError.refused(reason, code) where MessageRefusal.text(method, code: code, reason: reason) != nil {
-            notice = MessageRefusal.text(method, code: code, reason: reason)
+            // A known refusal says why, in its own sentence, and has nothing to repeat.
+            commandFailed = true
+            Snack.log.error("\(method, privacy: .public) refused: \(reason, privacy: .public)")
+            warn(.refused(MessageRefusal.text(method, code: code, reason: reason) ?? ""))
         } catch {
-            // The warnings standard: the snackbar's words, the raw reason to the log; the same command again on retry.
-            warn(Snack.kind(for: error, fallback: .failed, context: method)) { [weak self] in
+            // The warnings standard: "Não deu para <ação>." in the snackbar, the raw reason to the log; the same
+            // command again on retry.
+            commandFailed = true
+            warn(error, Self.failure(method), context: method) { [weak self] in
                 Task { await self?.command(method, params) }
             }
+        }
+    }
+
+    /// The last `command` did not go (its failure is in the snackbar).
+    @ObservationIgnored private(set) var commandFailed = false
+
+    /// The action of a room command, in the words of a failure: "Não deu para <ação>." (the warnings standard: every
+    /// failure names its action).
+    nonisolated static func failure(_ method: String) -> String {
+        switch method {
+        case "msg": String(localized: "Não deu para enviar a mensagem.")
+        case "msg.edit": String(localized: "Não deu para editar a mensagem.")
+        case "msg.delete": String(localized: "Não deu para apagar a mensagem.")
+        case "msg.history": String(localized: "Não deu para abrir o histórico.")
+        case "epic": String(localized: "Não deu para criar a thread.")
+        case "epic.del", "epic.kill": String(localized: "Não deu para apagar a thread.")
+        case "epic.restore": String(localized: "Não deu para desfazer.")
+        case "epic.rename": String(localized: "Não deu para renomear a thread.")
+        case "epic.status": String(localized: "Não deu para mudar a thread.")
+        case "suggestion": String(localized: "Não deu para responder à sugestão.")
+        case "pin.add": String(localized: "Não deu para fixar.")
+        case "task.toggle", "task.status": String(localized: "Não deu para mudar a tarefa.")
+        case "task.add": String(localized: "Não deu para criar a tarefa.")
+        case "task.rename", "task.assign": String(localized: "Não deu para salvar a tarefa.")
+        case "task.del": String(localized: "Não deu para apagar a tarefa.")
+        case "decision.del": String(localized: "Não deu para apagar a decisão.")
+        case "reminder.enable": String(localized: "Não deu para mudar o lembrete.")
+        case "reminder.delete": String(localized: "Não deu para apagar o lembrete.")
+        case "vote": String(localized: "Não deu para votar.")
+        case "poll.close": String(localized: "Não deu para encerrar a votação.")
+        case "poll.create": String(localized: "Não deu para criar a votação.")
+        case "doc": String(localized: "Não deu para salvar o doc.")
+        case "doc.get", "doc.versions", "doc.version": String(localized: "Não deu para abrir o doc.")
+        case "files.get": String(localized: "Não deu para carregar os arquivos.")
+        default: String(localized: "Não deu para concluir a ação.")
         }
     }
 
     // MARK: Snackbar (Snack.swift)
 
     /// Shows a snackbar, replacing the one on screen. `retry`: "Tentar de novo", where the kind carries it.
-    /// "Sem conexão" from an action while the socket is up is that action's own failure ("Não deu certo.").
     func warn(_ kind: Snack.Kind, retry: (() -> Void)? = nil) {
         guard kind == .connection else { return show(Snack(kind, retry: retry)) }
-        guard !connected else { return show(Snack(.failed, retry: retry)) }
-        saidOffline = true
-        show(connectionSnack())
+        // An action that failed offline: the chip says "Sem conexão" now, not a snackbar.
+        guard !connected else { return }
+        offlineTimer?.cancel()
+        link = .offline
+    }
+
+    /// The snackbar's ✕.
+    func dismissSnack() {
+        snackTimer?.cancel()
+        snack = nil
+    }
+
+    /// A failed action in the snackbar (the one translator, ErrorText): "Muitas tentativas", a known refusal, or
+    /// `failure` ("Não deu para <ação>."). Offline is the connection's line while the socket is down; with the socket
+    /// up it is the action's own failure. The raw error goes to the log with `context`.
+    func warn(_ error: Error, _ failure: String, context: String, retry: (() -> Void)? = nil) {
+        let kind = Snack.kind(for: error, fallback: .failed(failure), context: context)
+        warn(kind == .connection && connected ? .failed(failure) : kind, retry: retry)
     }
 
     private func show(_ new: Snack) {
@@ -1076,31 +1134,44 @@ final class RoomModel {
         snackTimer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(life * 1_000_000_000))
             guard !Task.isCancelled, let self, self.snack?.id == id else { return }
-            // Still down: the connection's line comes back in its place.
-            if self.saidOffline, !self.connected { self.show(self.connectionSnack()) } else { self.snack = nil }
+            self.snack = nil
         }
     }
 
-    /// "Tentar de novo" reconnects now instead of after the socket's backoff.
-    private func connectionSnack() -> Snack {
-        Snack(.connection) { [weak self] in self?.socket?.retryNow() }
+    /// The chip's "Tentar de novo": reconnects now instead of after the socket's backoff, and says "Reconectando…"
+    /// again until it is back or another 15 s pass.
+    func reconnect() {
+        socket?.retryNow()
+        watchDrop(after: 0)
     }
 
-    /// The room's socket went down or came back: down for `Snack.connectionDelay` says "Sem conexão. Reconectando…"
-    /// until it is back, then "Conectado." for 2 s.
+    /// The room's socket went down or came back (ds-aviso's chip): down for `Snack.connectionDelay` says
+    /// "Reconectando…", for `Snack.offlineAfter` "Sem conexão · Tentar de novo"; back says "Conectado" for 2 s only
+    /// when "Sem conexão" showed, else the chip just goes.
     private func connectionChanged(_ up: Bool) {
         offlineTimer?.cancel()
         if up {
-            guard saidOffline else { return }
-            saidOffline = false
-            if snack == nil || snack?.kind == .connection { show(Snack(.connected)) }
+            guard link == .offline else { link = nil; return }
+            link = .back
+            offlineTimer = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled, let self, self.link == .back else { return }
+                self.link = nil
+            }
             return
         }
+        watchDrop(after: Snack.connectionDelay)
+    }
+
+    private func watchDrop(after delay: TimeInterval) {
+        offlineTimer?.cancel()
         offlineTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Snack.connectionDelay * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self, !self.connected else { return }
-            self.saidOffline = true
-            self.show(self.connectionSnack())
+            self.link = .reconnecting
+            try? await Task.sleep(nanoseconds: UInt64((Snack.offlineAfter - Snack.connectionDelay) * 1_000_000_000))
+            guard !Task.isCancelled, !self.connected else { return }
+            self.link = .offline
         }
     }
 
@@ -1255,10 +1326,12 @@ final class RoomModel {
             return nil
         }
         do {
-            let result = try await api.uploadReminder(book.id, name: file, text: text)
-            return result
+            // The server's reading of the schedule ("runs too often…") is for the log; the form says it in one rule.
+            guard let refusal = try await api.uploadReminder(book.id, name: file, text: text) else { return nil }
+            Snack.log.error("reminder refused: \(refusal, privacy: .public)")
+            return String(localized: "Não deu para entender quando lembrar. Reescreva o texto.")
         } catch {
-            return Snack.line(for: error, context: "reminder")
+            return ErrorText.say(error, String(localized: "Não deu para salvar o lembrete."), context: "reminder")
         }
     }
 
@@ -1275,16 +1348,18 @@ final class RoomModel {
         // Drawn at once (web room-sidebar/session.ts `edit`): refused rolls back with its error; answered (or lost)
         // stays until the room's copy shows it, or `Optimistic.confirmSeconds`.
         statusing[epic] = status
-        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"]) {
+        // The menu has closed: a refusal is the snackbar's, with the action's words (web threadActions.ts
+        // `toggleThreadDone`), and "Tentar de novo" sets it again.
+        let failure = switch status {
+        case "done": String(localized: "Não deu para marcar como feita.")
+        case "todo": String(localized: "Não deu para reabrir a thread.")
+        default: Self.failure("epic.status")
+        }
+        if await mutate("epic.status", ["id": epic, "status": status, "via": "menu"], failure: failure,
+                        retry: { [weak self] in Task { await self?.setStatus(epic, status) } }) {
             backstop { if $0.statusing[epic] == status { $0.statusing[epic] = nil } }
         } else {
             if statusing[epic] == status { statusing[epic] = nil }
-            // web threadActions.ts `toggleThreadDone`: the refusal also said where the menu was pressed.
-            notice = switch status {
-            case "done": String(localized: "Não deu pra marcar como feita. Tente de novo.")
-            case "todo": String(localized: "Não deu pra reabrir a thread. Tente de novo.")
-            default: String(localized: "Não deu certo. Tente de novo.")
-            }
         }
     }
 
@@ -1304,21 +1379,25 @@ final class RoomModel {
         roomEpics[i] = updated
         if await !taken("epic.status", ["id": epic, "status": "done", "via": "broadcast"]) {
             if let j = roomEpics.firstIndex(where: { $0.id == epic }) { roomEpics[j] = before }
-            notice = String(localized: "Não deu certo. Tente de novo.")
+            // The button is back on screen: the failure shows next to it (BroadcastBar, `broadcastFailed`).
+            broadcastFailed = epic
+        } else if broadcastFailed == epic {
+            broadcastFailed = nil
         }
     }
 
     /// Accept (your agent is asked to make it) or dismiss a suggestion from chat (web room-sidebar/session.ts
-    /// `suggestion`): it leaves the list at once; a refused one comes back and its error is `mutationError`
-    /// (MutationStatus); an answered or lost one stays hidden until the room's copy drops it, or
-    /// `Optimistic.confirmSeconds`. False when the room refused it.
+    /// `suggestion`): it leaves the list at once; a refused one comes back and says so in the snackbar (its sheet has
+    /// closed); an answered or lost one stays hidden until the room's copy drops it, or `Optimistic.confirmSeconds`.
+    /// False when the room refused it.
     @discardableResult func answer(_ suggestion: Suggestion, accept: Bool) async -> Bool {
         guard let index = roomSuggestions.firstIndex(of: suggestion), !answering.contains(suggestion) else { return false }
         if HomeModel.usesSampleData { roomSuggestions.remove(at: index); return true }
         answering.append(suggestion)
         let expected: [String: Any] = ["title": suggestion.title, "tasks": suggestion.tasks, "why": suggestion.why as Any]
         let taken = await mutate("suggestion", ["i": index, "expected": expected.compactMapValues { $0 is NSNull ? nil : $0 },
-                                                "accept": accept])
+                                                "accept": accept], failure: Self.failure("suggestion"),
+                                 retry: { [weak self] in Task { await self?.answer(suggestion, accept: accept) } })
         if taken {
             backstop { $0.answering.removeAll { $0 == suggestion } }
         } else {
@@ -1338,13 +1417,15 @@ final class RoomModel {
         if drawn != suggestions { suggestions = drawn }
     }
 
+    /// A link that can be pinned: http(s). The form says so under its field (PinsPane).
+    nonisolated static func pinnable(_ url: String) -> Bool {
+        URL(string: url.trimmingCharacters(in: .whitespaces))?.scheme?.hasPrefix("http") == true
+    }
+
     /// pins.add-remove: a link, with an optional name.
     func pin(url: String, title: String) async {
         let ref = url.trimmingCharacters(in: .whitespaces)
-        guard URL(string: ref)?.scheme?.hasPrefix("http") == true else {
-            notice = String(localized: "Use um link http(s).")
-            return
-        }
+        guard Self.pinnable(ref) else { return }
         let name = title.trimmingCharacters(in: .whitespaces)
         if HomeModel.usesSampleData {
             pins.append(Pin(id: UUID().uuidString, kind: "link", ref: ref, title: name.isEmpty ? nil : name))
@@ -1370,7 +1451,9 @@ final class RoomModel {
             try await request(method, params)
             pinIssue = nil
         } catch {
-            pinIssue = Optimistic.pinIssue(error)
+            let issue = Optimistic.pinIssue(error, method: method)
+            pinRetry = issue.retry ? { [weak self] in Task { await self?.pinCommand(method, params) } } : nil
+            pinIssue = issue.text
         }
     }
 
@@ -1617,7 +1700,7 @@ final class RoomModel {
             apply(.edited(id: message.id, text: text, deleted: false))
         } else {
             await command("msg.edit", ["id": message.id, "text": text])
-            guard notice == nil else { return }
+            guard !commandFailed else { return }
         }
         editing = nil
         draft = ""
@@ -1637,7 +1720,7 @@ final class RoomModel {
             roomEpics.append(Epic(id: id, title: thread, owner: me, created: Date().timeIntervalSince1970 * 1000, fromMsg: message.id))
         } else {
             await command("epic", ["title": thread, "from": message.id, "id": id])
-            guard notice == nil else { return }
+            guard !commandFailed else { return }
         }
         madeThread = id
         open(id)
@@ -1650,7 +1733,7 @@ final class RoomModel {
     /// The threads panel's + (web room-sidebar/RoomNewThread.svelte, decocms/chat#1564, msg 4765): Nova thread in this
     /// room from its first message. It sends the room's own commands, as "Criar thread" does: `epic` (its title is the
     /// start of the text), then `msg` in that thread. The new thread's id, or nil when the room refused (the caller
-    /// says "Não deu pra criar a thread.").
+    /// says "Não deu para criar a thread.").
     func newThread(_ text: String) async -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
@@ -1754,9 +1837,12 @@ final class RoomModel {
         if thread == id { open(Self.main) }
         threadHistory.forget(id)
         sayKill(String(localized: "Thread deletada"), undo: id)
-        if await !mutate("epic.kill", ["id": id, "via": via]) {
+        // The menu has closed: a refusal is the snackbar's ("Não deu para apagar a thread." · Tentar de novo), and the
+        // "Thread deletada" notice goes.
+        if await !mutate("epic.kill", ["id": id, "via": via], failure: Self.failure("epic.kill"),
+                         retry: { [weak self] in Task { await self?.killThread(id, via: via) } }) {
             killing.remove(id)
-            sayKill(String(localized: "Não deu pra deletar a thread. Tente de novo."))
+            if noticeOfKill { notice = nil }
         } else {
             backstop { $0.killing.remove(id) }
         }
@@ -1768,11 +1854,24 @@ final class RoomModel {
         guard let undo = noticeUndo else { return }
         notice = nil
         killing.remove(undo.thread)
-        if await taken("epic.restore", ["id": undo.thread]) {
+        do {
+            try await request("epic.restore", ["id": undo.thread])
             sayKill(String(localized: "Thread de volta"))
-        } else {
-            sayKill(String(localized: "Não deu pra desfazer. Tente de novo."))
+        } catch where Optimistic.classify(error) != .refused {
+            sayKill(String(localized: "Thread de volta"))
+        } catch {
+            // "Desfazer" has gone with its notice: the snackbar says so ("Tentar de novo" sends the restore again).
+            let thread = undo.thread
+            warn(error, Self.failure("epic.restore"), context: "epic.restore") { [weak self] in
+                Task { await self?.restore(thread) }
+            }
         }
+    }
+
+    /// "Tentar de novo" after a "Desfazer" that did not go.
+    private func restore(_ thread: String) async {
+        noticeUndo = NoticeUndo(thread: thread)
+        await undoKill()
     }
 
     /// "Não tenho interesse" is in a thread's menu (web Sidebar.svelte ThreadMenu `ondismiss`): an open thread, you a
@@ -1801,11 +1900,14 @@ final class RoomModel {
             notice = String(localized: "Notificações dispensadas")
         } catch let SocketError.refused(reason, _) where reason == "thread changed" {
             undismiss(id)
-            notice = String(localized: "A thread tem mensagens novas. Abra a thread e tente de novo.")
+            warn(.refused(String(localized: "A thread tem mensagens novas.")))
             return
         } catch {
+            // The menu has closed: the snackbar, with "Tentar de novo".
             undismiss(id)
-            notice = String(localized: "Não deu pra dispensar as notificações. Tente de novo.")
+            warn(error, String(localized: "Não deu para dispensar as notificações."), context: "thread.dismiss") { [weak self] in
+                Task { await self?.dismissThread(id) }
+            }
             return
         }
         // Taken: the room's threadFollow has it by now, or after the backstop it is the room's copy that draws.
@@ -1824,9 +1926,9 @@ final class RoomModel {
         guard let epic = epics.first(where: { $0.id == id }),
               let title = Self.renamedTitle(Self.clamped(draft), shown: epic.title) else { return }
         renaming[id] = title
-        if await !mutate("epic.rename", ["id": id, "title": title]) {
+        if await !mutate("epic.rename", ["id": id, "title": title], failure: Self.failure("epic.rename"),
+                         retry: { [weak self] in Task { await self?.renameThread(id, to: title) } }) {
             if renaming[id] == title { renaming[id] = nil }
-            notice = String(localized: "Não deu pra renomear a thread. Tente de novo.")
         } else {
             backstop { if $0.renaming[id] == title { $0.renaming[id] = nil } }
         }
@@ -1853,16 +1955,17 @@ final class RoomModel {
         }
     }
 
-    /// A thread or suggestion change (web room-sidebar/session.ts `send`): the last refusal's error goes as it starts;
-    /// false only when the room refused it, and then its error stays on screen (MutationStatus) until the next one.
-    private func mutate(_ method: String, _ params: [String: Any]) async -> Bool {
-        mutationError = nil
+    /// A thread or suggestion change (web room-sidebar/session.ts `send`): false only when the room refused it, and
+    /// then the snackbar says so (the menu or sheet it came from has closed): a known refusal's sentence, or
+    /// `failure` ("Não deu para <ação>.") with "Tentar de novo" (`retry`).
+    private func mutate(_ method: String, _ params: [String: Any], failure: String,
+                        retry: @escaping () -> Void) async -> Bool {
         do {
             try await request(method, params)
             return true
         } catch {
             guard Optimistic.classify(error) == .refused else { return true }
-            mutationError = Optimistic.reason(error)
+            warn(error, failure, context: method, retry: retry)
             return false
         }
     }
@@ -1945,11 +2048,11 @@ final class RoomModel {
     /// composer with web model.ts `composerError`'s words.
     func attach(data: Data, name: String, type: String, api: ChatAPI) async {
         guard attachments.count + uploading < Self.maxFiles else {
-            sendError = ComposerError.text("attachments-limit")
+            warn(.limit(ComposerError.text("attachments-limit")))
             return
         }
         if let issue = ComposerError.fileIssue(name: name, type: type, size: data.count) {
-            sendError = ComposerError.text(issue)
+            warn(.limit(ComposerError.text(issue)))
             return
         }
         uploading += 1
@@ -1959,11 +2062,10 @@ final class RoomModel {
                 ? Attachment(id: "up\(attachments.count + 1)", name: name, type: type, size: Double(data.count), author: me ?? "", ts: 0)
                 : try await api.upload(book.id, data: data, name: name, type: type)
             attachments.append(file)
-            sendError = nil
         } catch {
             // The warnings standard: an upload that did not go (offline too) is a background action, in the snackbar;
             // what was typed stays in the composer and "Tentar de novo" uploads the file again.
-            warn(Snack.actionKind(for: error, context: "upload")) { [weak self] in
+            warn(Snack.actionKind(for: error, failure: String(localized: "Não deu para enviar o arquivo."), context: "upload")) { [weak self] in
                 Task { await self?.attach(data: data, name: name, type: type, api: api) }
             }
         }
@@ -2025,8 +2127,9 @@ final class RoomModel {
     }
 
     /// composer.wait-done, a task in review (Pedido de ok): a line from the bar into this thread, a reply to the agent's
-    /// post when it is known (so the agent gets it). True when the room took it; else "Resposta não enviada." with
-    /// "Tentar de novo" (the same client id), and false, so what comes after it (the task back to doing) waits.
+    /// post when it is known (so the agent gets it). True when the room took it; else the warnings standard ("Não deu
+    /// para enviar a mensagem." with "Tentar de novo", the same client id), and false, so what comes after it (the task
+    /// back to doing) waits.
     func postFromBar(_ text: String, replyTo: Int?) async -> Bool {
         if HomeModel.usesSampleData {
             let id = (byID.keys.max() ?? 0) + 1
@@ -2036,26 +2139,47 @@ final class RoomModel {
         }
         var params: [String: Any] = ["thread": thread, "text": text, "files": [String](), "client_id": UUID().uuidString]
         if let replyTo { params["reply_to"] = replyTo }
+        return await sendFromBar(params)
+    }
+
+    /// Tentar de novo sends the same line with the same client id: the room keeps one if the first landed.
+    private func sendFromBar(_ params: [String: Any]) async -> Bool {
         do {
             try await request("msg", params)
             return true
         } catch {
-            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
-                Task { await self?.sendAnswer(params) }
+            warn(error, Self.failure("msg"), context: "msg") { [weak self] in
+                Task { _ = await self?.sendFromBar(params) }
             }
             return false
         }
     }
 
-    /// A card or permission answer that did not go: "Resposta não enviada." for 8 s, and "Tentar de novo" sends it
-    /// again with the same client id (the room keeps one if the first landed). Too many calls: "Muitas tentativas".
+    /// A card or permission answer in flight or that did not go, by the asking message's id: the card says so under
+    /// its buttons (AnswerStatusLine), "Enviando…" or "Não enviada · Tentar de novo" (the warnings standard: next to
+    /// its origin, never the snackbar).
+    enum AnswerState: Equatable { case sending, notSent }
+    private(set) var answerStates: [Int: AnswerState] = [:]
+    @ObservationIgnored private var answerRetries: [Int: [String: Any]] = [:]
+
+    /// "Tentar de novo" under a card: the same answer again, with the same client id (the room keeps one if the
+    /// first landed).
+    func retryAnswer(to id: Int) async {
+        guard let params = answerRetries[id] else { return }
+        await sendAnswer(params)
+    }
+
     private func sendAnswer(_ params: [String: Any]) async {
+        let id = params["reply_to"] as? Int ?? 0
+        answerStates[id] = .sending
         do {
             try await request("msg", params)
+            answerStates[id] = nil
+            answerRetries[id] = nil
         } catch {
-            warn(Snack.kind(for: error, fallback: .answerNotSent, context: "answer")) { [weak self] in
-                Task { await self?.sendAnswer(params) }
-            }
+            Snack.log.error("answer failed: \(String(describing: error), privacy: .public)")
+            answerRetries[id] = params
+            answerStates[id] = .notSent
         }
     }
 
@@ -2115,6 +2239,177 @@ final class RoomModel {
 
     func isFresh(_ ack: Ack, now: Date = Date()) -> Bool { now.timeIntervalSince1970 * 1000 - ack.ts < Self.fresh }
 
+    // MARK: Pedir de novo (web chat/model.ts ackStatuses + resumeStatuses, decocms/chat feat/pedir-de-novo)
+
+    /// What an agent's latest ack on a message means now (web `MessageStatus`).
+    struct AckState: Equatable {
+        enum Kind { case blocked, doing, done, waiting, idle }
+        /// "Pedir de novo": the agent's full @form for the reply, and how many times you asked again since its last sign.
+        struct Resume: Equatable {
+            let tag: String
+            let tries: Int
+        }
+
+        var ack: Ack
+        var kind: Kind
+        var resume: Resume? = nil
+
+        /// A line under the message (blocked, at work, or stopped on your request); else a face beside the receipts.
+        var drawnAsLine: Bool { kind == .blocked || kind == .doing || resume != nil }
+    }
+
+    /// How long a "Pedir de novo" reads as "está fazendo isso" while the agent has not acked it yet (web RESUME_WAIT).
+    nonisolated static let resumeWait: Double = 5 * 60 * 1000
+    /// After this many tries with no answer the line says "sem resposta"; the button stays (web RESUME_TRIES).
+    nonisolated static let resumeTries = 2
+
+    /// An agent's full @form (web shared/refs/format.ts agentTagOf): `<owner handle>-<agent>`, folded.
+    nonisolated static func agentTag(_ agent: String, email: String, handles: [String: String]) -> String {
+        let handle = handles[email].flatMap { $0.isEmpty ? nil : $0 } ?? String(email.split(separator: "@").first ?? "")
+        return MentionRank.fold("\(MentionRank.fold(handle))-\(agent)")
+    }
+
+    /// The lines under one message (MessageFooter): blocked, at work, or stopped on your request.
+    func footerStates(for message: Message, now: Date = Date()) -> [AckState] {
+        (ackStates(now: now)[message.id] ?? []).filter(\.drawnAsLine)
+    }
+
+    /// Each message's latest ack per agent (dismissed ones left out) and what it means now: blocked, doing (under 20
+    /// minutes), done, waiting (on the open tasks of a thread it started) or idle (web `ackStatuses`). Then, on a
+    /// request of yours that an agent took ("doing") and went quiet on with no message of it since, a "– X parou" line
+    /// with "Pedir de novo", only for you (web `resumeStatuses`). Your replies to the request that mention that agent
+    /// are its tries: the agent's acks on them count for the request (the try shows no line of its own), and a try it
+    /// did not ack yet reads as "doing" for `resumeWait`. Other people see the agent's face, as before.
+    func ackStates(now: Date = Date()) -> [Int: [AckState]] {
+        // Read what it depends on, so a row redraws when any of it changes (Observation), cached or not.
+        guard !acks.isEmpty else { return [:] }
+        let messages = byID, threads = self.epics, tags = self.handles
+        let at = now.timeIntervalSince1970 * 1000
+        if let cache = ackStatesCache, abs(cache.at - at) < 1000 { return cache.value }
+        var latest: [String: Ack] = [:]
+        for ack in acks {
+            let key = "\(ack.msg_id)|\(Self.agentOf(ack))|\(ack.email)"
+            if (latest[key]?.ts ?? -1) <= ack.ts { latest[key] = ack }
+        }
+        // A thread made from the message with open tasks that have owners: the agent waits on them.
+        let waiting = Set(threads.filter { !$0.done && $0.tasks.contains { !$0.done && $0.owner != nil } }.compactMap(\.fromMsg))
+        var out: [Int: [AckState]] = [:]
+        for ack in latest.values.sorted(by: { $0.ts < $1.ts }) where ack.status != "dismissed" {
+            let kind: AckState.Kind = ack.status == "blocked" ? .blocked
+                : ack.status == "doing" && at - ack.ts < Self.fresh ? .doing
+                : ack.status == "done" ? .done
+                : waiting.contains(ack.msg_id) ? .waiting : .idle
+            out[ack.msg_id, default: []].append(AckState(ack: ack, kind: kind))
+        }
+        if let me {
+            func mine(_ m: Message?) -> Bool { m.map { $0.author == me && !$0.isAgent && !$0.deleted } ?? false }
+            var replies: [Int: [Message]] = [:]
+            for m in messages.values.sorted(by: { $0.id < $1.id }) where mine(m) {
+                if let to = m.replyTo { replies[to, default: []].append(m) }
+            }
+            for id in out.keys.sorted() where mine(messages[id]) {
+                // A try handled before it keeps what its request took from it.
+                var next: [AckState] = []
+                for state in out[id] ?? [] {
+                    next.append(Self.resumed(state, tries: replies[id] ?? [], states: &out, messages: messages,
+                                             handles: tags, at: at))
+                }
+                out[id] = next
+            }
+        }
+        ackStatesCache = (at, out)
+        return out
+    }
+
+    nonisolated private static func agentOf(_ ack: Ack) -> String { ack.name ?? ack.who }
+
+    /// One agent's state on your request (web `resumeStatuses`' inner map): `replies` are your replies to the request;
+    /// the ones that mention the agent are its tries, and their acks of that agent move from `states` to the request.
+    nonisolated private static func resumed(_ state: AckState, tries replies: [Message], states: inout [Int: [AckState]],
+                                            messages: [Int: Message], handles: [String: String], at: Double) -> AckState {
+        guard state.ack.status == "doing" else { return state }
+        let agent = agentOf(state.ack), email = state.ack.email, agentID = state.ack.agent_id
+        let tag = agentTag(agent, email: email, handles: handles)
+        let tries = replies.filter { m in
+            (agentID.map { m.agentRefs?.contains($0) == true } ?? false) || m.text.lowercased().contains("@" + tag)
+        }
+        // The tries' acks are the request's: the try itself shows no line of its own.
+        var last = state
+        for m in tries {
+            guard let on = states[m.id] else { continue }
+            var kept: [AckState] = []
+            for other in on {
+                if agentOf(other.ack) == agent && other.ack.email == email {
+                    if other.ack.ts > last.ack.ts { last = other }
+                } else {
+                    kept.append(other)
+                }
+            }
+            states[m.id] = kept
+        }
+        let asked = tries.last?.ts ?? 0
+        let since = max(last.ack.ts, asked)
+        // It answered after its last sign: it did not stop, it just never said done.
+        let answered = messages.values.contains { m in
+            guard m.isAgent, m.author == email, m.ts > since else { return false }
+            if let agentID, let posted = m.agentID { return posted == agentID }
+            return (m.agentName ?? m.via) == agent
+        }
+        if answered { return last }
+        let resume = AckState.Resume(tag: tag, tries: tries.count)
+        if asked > last.ack.ts {
+            return at - asked < resumeWait
+                ? AckState(ack: last.ack.at(asked), kind: .doing)
+                : AckState(ack: last.ack.at(asked), kind: .idle, resume: resume)
+        }
+        // Quiet since its last ack (a "doing" over 20 minutes old, or the router passing on a try): it stopped.
+        if last.kind == .idle { last.resume = resume }
+        return last
+    }
+
+    /// Your agent's row here that acked (web room-scope `ownAgentRow`): by its id, else its @name. Nil: not yours.
+    func ownAgentRow(_ ack: Ack) -> AgentsRoom.Callable? {
+        guard let me, ack.email == me else { return nil }
+        return agentsRoom?.callable?.first { row in
+            guard row.email == me else { return false }
+            if let id = ack.agent_id, row.source == "agent" { return row.id == id }
+            return row.name == (ack.name ?? ack.who)
+        }
+    }
+
+    /// "Ligar <agent>" in place of "Pedir de novo": the agent is yours and its switch here is off.
+    func agentOff(_ ack: Ack) -> Bool { ownAgentRow(ack).map { !$0.on } ?? false }
+
+    /// "Pedir de novo": a reply to your request that mentions the agent that stopped on it (web Message.svelte
+    /// `askAgain`). A reply to your own agent wakes it (decocms/chat#969); `ackStates` reads the room's copy as a try.
+    /// False when it did not go (the snackbar says "Não deu para enviar a mensagem.", with Tentar de novo).
+    @discardableResult
+    func askAgain(_ state: AckState, on message: Message) async -> Bool {
+        guard let resume = state.resume else { return false }
+        let text = String(localized: "@\(resume.tag) retoma isto?")
+        if HomeModel.usesSampleData {
+            let id = (byID.keys.max() ?? 0) + 1
+            byID[id] = Message(id: id, thread: message.thread, author: me ?? "", ts: Date().timeIntervalSince1970 * 1000,
+                               text: text, replyTo: message.id)
+            return true
+        }
+        return await sendAskAgain(["thread": message.thread, "text": text, "reply_to": message.id,
+                                   "client_id": UUID().uuidString])
+    }
+
+    /// Tentar de novo sends the same reply with the same client id: the room keeps one if the first landed.
+    private func sendAskAgain(_ params: [String: Any]) async -> Bool {
+        do {
+            try await request("msg", params)
+            return true
+        } catch {
+            warn(error, Self.failure("msg"), context: "msg") { [weak self] in
+                Task { _ = await self?.sendAskAgain(params) }
+            }
+            return false
+        }
+    }
+
     /// People (not you, not the author) who read up to this message.
     func readerEmails(of message: Message) -> [String] {
         receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
@@ -2142,20 +2437,18 @@ final class RoomModel {
     func seenFaces(in list: [Message], now: Date = Date()) -> [Int: [SeenFace]] {
         let lines = list.filter { $0.id > 0 && $0.tag != "fire" }
         func system(_ m: Message) -> Bool { m.quiet || m.tag == "presence" || m.tag == "reminder" }
-        // web `ackStatuses`: the latest ack per message and agent; dismissed ones say nothing.
+        // web `ackStatuses` + `resumeStatuses`: the latest ack per message and agent; dismissed ones say nothing. One
+        // that is not at work is a face here, unless it stopped on your request ("Pedir de novo": a line, MessageFooter).
         var acked = Set<String>()
         var passed: [Int: [SeenFace]] = [:]
-        var latestAck: [String: Ack] = [:]
-        for ack in acks {
-            let key = "\(ack.msg_id)|\(ack.name ?? ack.who)|\(ack.email)"
-            if (latestAck[key]?.ts ?? -1) < ack.ts { latestAck[key] = ack }
-        }
-        for (key, ack) in latestAck.sorted(by: { $0.value.ts < $1.value.ts }) where ack.status != "dismissed" {
-            acked.insert(key)
-            let working = ack.status == "blocked" || (ack.status == "doing" && isFresh(ack, now: now))
-            if !working {
-                passed[ack.msg_id, default: []].append(
-                    SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+        for (id, states) in ackStates(now: now).sorted(by: { $0.key < $1.key }) {
+            for state in states {
+                let ack = state.ack
+                acked.insert("\(id)|\(ack.name ?? ack.who)|\(ack.email)")
+                if !state.drawnAsLine {
+                    passed[id, default: []].append(
+                        SeenFace(email: ack.email, agent: ack.name ?? ack.who, kind: ack.kind ?? ack.who, read: nil))
+                }
             }
         }
         // One read point per person or agent: the furthest it read, the furthest it got.
@@ -2221,6 +2514,18 @@ final class RoomModel {
 
     /// Agents working in the thread on screen (chat.thinking).
     var workers: [String] { Array(Set(workingAcks.map { agentLabel($0.name ?? $0.who, of: $0.email) })).sorted() }
+
+    /// The task in doing that the chat's working card names, with its place in the thread's list (k of n; web
+    /// features/tasks/doing.ts `doingTask`). Two in doing: the one that went to doing last (no time counts as oldest; a
+    /// tie goes to the later one). The main thread reads the room's own tasks.
+    var doingTask: (task: Epic.Task, k: Int, n: Int)? {
+        let tasks = thread == Self.main ? roomTasks : (epic?.tasks ?? [])
+        var best: Int?
+        for (i, task) in tasks.enumerated() where task.isDoing {
+            if best == nil || (task.doing?.at ?? 0) >= (tasks[best!].doing?.at ?? 0) { best = i }
+        }
+        return best.map { (task: tasks[$0], k: $0 + 1, n: tasks.count) }
+    }
 
     var workingAcks: [Ack] {
         let ids = Set(messages.map(\.id))

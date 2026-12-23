@@ -279,7 +279,7 @@ struct BroadcastComposerSheet: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 preview = nil
-                previewError = failure(error)
+                previewError = ErrorText.say(error, String(localized: "Não deu para contar as pessoas."), context: "broadcast.preview")
             }
             previewBusy = false
         }
@@ -450,9 +450,9 @@ struct BroadcastComposerSheet: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No máximo \(BroadcastDraft.maxPeople) pessoas por comunicado e \(BroadcastDraft.dayMax) comunicados por dia. Só quem você já pode chamar na DM.")
-                if let previewError { Text(previewError).foregroundStyle(Theme.destructive) }
+                if let previewError { Text(verbatim: previewError).foregroundStyle(Theme.destructive) }
                 if over {
-                    Text("São \(count) pessoas: o máximo é \(BroadcastDraft.maxPeople). Tire uma regra ou algumas pessoas.")
+                    Text("Máximo de \(BroadcastDraft.maxPeople) pessoas.")
                         .foregroundStyle(Theme.destructive)
                 }
             }
@@ -521,7 +521,7 @@ struct BroadcastComposerSheet: View {
                     .disabled(!ready || sending)
                     .accessibilityIdentifier(A11y.Home.broadcastSend)
                 }
-                if let sendError { Text(sendError).foregroundStyle(Theme.destructive) }
+                if let sendError { Text(verbatim: sendError).foregroundStyle(Theme.destructive) }
             }
         }
     }
@@ -598,11 +598,7 @@ struct BroadcastComposerSheet: View {
             dismiss()
             if let tracker { opened(RoomLink(roomID: tracker.book_id, thread: tracker.thread)) }
         } catch {
-            sendError = failure(error)
+            sendError = ErrorText.say(error, String(localized: "Comunicado não enviado."), context: "broadcast.send")
         }
-    }
-
-    private func failure(_ error: Error) -> String {
-        (error as? APIError)?.message ?? String(localized: "Não deu certo. Tente de novo.")
     }
 }

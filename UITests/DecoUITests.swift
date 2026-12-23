@@ -519,7 +519,7 @@ final class DecoUITests: XCTestCase {
     }
 
     /// navigation.room-badges: a room with a call on shows a green phone and who's in it.
-    /// room-sidebar.agent-presence: an agent in Pessoas opens its context and limits.
+    /// room-sidebar.agent-presence: your agents' chip in Pessoas opens their card with the plan usage.
     func testCallBadgeAndAgentLimitsInPeople() {
         let app = launch(accessToken: "test-token")
         XCTAssertTrue(app.descendants(matching: .any)["home.call.f94aedb83899"].waitForExistence(timeout: 10), "no call mark on the room")
@@ -532,10 +532,10 @@ final class DecoUITests: XCTestCase {
         let people = app.buttons["pane.open.people"]
         XCTAssertTrue(people.waitForExistence(timeout: 5))
         people.tap()
-        let agent = app.descendants(matching: .any)["pane.agent.claude-2"]
-        XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        agent.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agents.limits"].waitForExistence(timeout: 3), "no limits under the agent")
+        let chip = app.buttons["pane.teamChip.gui@deco.cx"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pane.teamUsage"].firstMatch.waitForExistence(timeout: 3), "no plan usage in your agents' card")
     }
 
     /// navigation.guide: Você's "Guia do deco.chat" (the old header's 📖, web #1484) opens your guide room.
@@ -741,7 +741,7 @@ final class DecoUITests: XCTestCase {
     // MARK: Epic 1 — Base
 
     /// auth.login-error: when the sign-in page itself can't load, the button
-    /// offers "Tentar novamente" and the error is on screen.
+    /// offers "Tentar de novo" and the error is on screen.
     func testLoginPageUnreachableOffersRetry() {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
@@ -752,7 +752,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertEqual(button.label, "Entrar com a deco")
         button.tap()
         XCTAssertTrue(app.descendants(matching: .any)["auth.error"].waitForExistence(timeout: 5), "no error shown")
-        XCTAssertEqual(app.buttons["auth.signIn"].label, "Tentar novamente")
+        XCTAssertEqual(app.buttons["auth.signIn"].label, "Tentar de novo")
     }
 
     /// auth.access-request: a non-member opens the room's link, asks, sees it sent.
@@ -1575,7 +1575,7 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.row.e557920a4fe6"].exists, "another room went with it")
     }
 
-    /// A refused delete keeps the room and says why, in the server's words.
+    /// A refused delete keeps the room and says why, in the home's snackbar.
     func testDeleteRoomRefusedKeepsTheRoom() {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_DELETE_STATUS"] = "403"
@@ -1585,10 +1585,9 @@ final class DecoUITests: XCTestCase {
         mine.press(forDuration: 1.2)
         app.buttons["home.delete"].tap()
         app.buttons["home.confirmDelete"].firstMatch.tap()
-        XCTAssertTrue(app.alerts["Não deu pra apagar a sala"].waitForExistence(timeout: 3), "no error after a refusal")
-        XCTAssertTrue(app.alerts.staticTexts["Só o dono da sala pode apagar a sala."].exists, "the error doesn't say why")
+        XCTAssertTrue(app.descendants(matching: .any)["room.snack"].waitForExistence(timeout: 3), "no error after a refusal")
+        XCTAssertTrue(app.staticTexts["Só o dono da sala pode apagar a sala."].exists, "the error doesn't say why")
         captureScreen("delete-room-error")
-        app.alerts.buttons["OK"].tap()
         XCTAssertTrue(mine.waitForExistence(timeout: 2), "a refused delete dropped the room")
     }
 
@@ -1810,7 +1809,7 @@ final class DecoUITests: XCTestCase {
         app.buttons["pane.more"].tap()
         app.buttons["pane.open.people"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pane.person.rafael@deco.cx"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["pane.agent.claude-2"].exists, "agents not under their person")
+        XCTAssertTrue(app.buttons["pane.teamChip.rafael@deco.cx"].exists, "no agent chip on the person's row")
         XCTAssertTrue(app.descendants(matching: .any)["pane.guest.ana@cliente.com"].exists, "no Convidados")
         XCTAssertTrue(app.buttons["pane.allow.joao@parceiro.com"].exists, "no Pedindo pra entrar")
         let email = app.textFields["pane.inviteEmail"]
@@ -1823,6 +1822,51 @@ final class DecoUITests: XCTestCase {
         app.buttons["pane.remove.rafael@deco.cx"].tap()
         XCTAssertTrue(app.buttons["pane.confirmRemove"].firstMatch.waitForExistence(timeout: 3), "no confirmation")
         captureScreen("people")
+    }
+
+    /// Pessoas, design "B" (decocms/chat#1374): one chip per person (the lead's mark, "+N"); a tap opens "Agents de
+    /// <Nome> · N" with the lead expanded; the plan usage (Uso, pace, projection) only on your own agents; ⋮ stays on
+    /// other people's rows. Light and dark.
+    func testTeamChipAndAgentsSheet() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            // A room's main: Equipe is in ⋮ (deco.chat msg 3328).
+            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+            app.buttons["pane.more"].tap()
+            let people = app.buttons["pane.open.people"]
+            XCTAssertTrue(people.waitForExistence(timeout: 5))
+            people.tap()
+            let theirs = app.buttons["pane.teamChip.rafael@deco.cx"]
+            XCTAssertTrue(theirs.waitForExistence(timeout: 5), "no chip on Rafael's row")
+            XCTAssertTrue(theirs.label.contains("2"), "the chip doesn't count Rafael's agents: \(theirs.label)")
+            captureScreen("team-list-\(theme)")
+
+            theirs.tap()
+            let sheet = app.descendants(matching: .any)["pane.teamSheet.rafael@deco.cx"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5), "the chip didn't open the agents' card")
+            XCTAssertFalse(app.descendants(matching: .any)["pane.teamUsage"].exists, "someone else's agents show plan usage")
+            captureScreen("team-sheet-\(theme)")
+            app.swipeDown(velocity: .fast)
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+
+            app.buttons["pane.teamChip.gui@deco.cx"].tap()
+            XCTAssertTrue(app.descendants(matching: .any)["pane.teamUsage"].firstMatch.waitForExistence(timeout: 5), "your agents' card has no Uso")
+            XCTAssertTrue(app.descendants(matching: .any)["pane.teamStatus.agent:a1"].label.contains("trabalhando"), "the lead isn't working")
+            captureScreen("team-mine-\(theme)")
+            app.swipeDown(velocity: .fast)
+
+            let menu = app.buttons["pane.personMenu.rafael@deco.cx"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "no ⋮ on Rafael's row")
+            menu.tap()
+            XCTAssertTrue(app.buttons["pane.remove.rafael@deco.cx"].waitForExistence(timeout: 3), "⋮ lost Remover da sala")
+            captureScreen("team-menu-\(theme)")
+            app.terminate()
+        }
     }
 
     /// room-shell.room-search: words or a person, results open in place.

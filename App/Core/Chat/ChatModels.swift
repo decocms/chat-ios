@@ -366,6 +366,9 @@ struct Message: Codable, Equatable, Identifiable {
     /// Who it mentions, as the server resolved them (shared/room.ts MessageRefs `people`, emails). Nil: an older message
     /// with no refs stored. Cached on disk as the plain list under the same key.
     var mentions: [String]? = nil
+    /// The agents it mentions, by their `a_` ids (shared/room.ts MessageRefs `agents`): "Pedir de novo" reads a reply
+    /// that names the agent as a try (RoomModel.ackStates). Nil: an older message with no refs stored.
+    var agentRefs: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, thread, author, ts, text, kind, via, tag, reactions, files, edited, deleted, quiet
@@ -377,11 +380,14 @@ struct Message: Codable, Equatable, Identifiable {
         case agentKind = "agent_kind"
         case agentID = "agent_id"
         case mentions = "refs"
+        case agentRefs = "refs_agents"
     }
 
     private struct Refs: Decodable {
         struct Person: Decodable { let email: String }
+        struct Agent: Decodable { let agent_id: String }
         let people: [Person]
+        var agents: [Agent]? = nil
     }
 
     /// This app, as `sent_via` on each message it sends.
@@ -461,8 +467,11 @@ struct Message: Codable, Equatable, Identifiable {
         sentVia = (try? c.decodeIfPresent(String.self, forKey: .sentVia)) ?? nil
         agentKind = (try? c.decodeIfPresent(String.self, forKey: .agentKind)) ?? nil
         agentID = (try? c.decodeIfPresent(String.self, forKey: .agentID)) ?? nil
-        mentions = ((try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil).map { $0.people.map(\.email) }
+        let refs = (try? c.decodeIfPresent(Refs.self, forKey: .mentions)) ?? nil
+        mentions = refs.map { $0.people.map(\.email) }
             ?? ((try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? nil)
+        agentRefs = refs?.agents.map { $0.map(\.agent_id) }
+            ?? ((try? c.decodeIfPresent([String].self, forKey: .agentRefs)) ?? nil)
     }
 
     /// The options of an agent's question (chat-interactive.choices).
@@ -502,6 +511,47 @@ struct Epic: Codable, Equatable, Identifiable {
         let done: Bool
         let owner: String?
         var due: String? = nil
+        /// Its lane: "todo", "doing", "review" or "done" (shared/room.ts TaskSchema `status`); absent on older servers.
+        var status: String? = nil
+        /// In doing: since when and whose (decocms/chat feat/task-doing-now); absent when not doing or not known.
+        var doing: Doing? = nil
+
+        /// shared/room.ts TaskSchema `doing`: when it went to doing (ms), the person (the agent's human, or who moved
+        /// it), and the agent's @name and kind.
+        struct Doing: Codable, Equatable {
+            let at: Double
+            var by: String? = nil
+            var name: String? = nil
+            var kind: String? = nil
+        }
+
+        /// An agent is on it now: the row spins the agent's mark (TasksPane) and the chat's end names it (WorkingCard).
+        var isDoing: Bool { !done && status == "doing" }
+
+        enum CodingKeys: String, CodingKey { case id, title, done, owner, due, status, doing }
+
+        init(id: String, title: String, done: Bool, owner: String?, due: String? = nil, status: String? = nil,
+             doing: Doing? = nil) {
+            self.id = id
+            self.title = title
+            self.done = done
+            self.owner = owner
+            self.due = due
+            self.status = status
+            self.doing = doing
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            done = try c.decode(Bool.self, forKey: .done)
+            owner = try c.decodeIfPresent(String.self, forKey: .owner)
+            due = try c.decodeIfPresent(String.self, forKey: .due)
+            // New fields: a wrong shape is no status, never a failed task.
+            status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? nil
+            doing = (try? c.decodeIfPresent(Doing.self, forKey: .doing)) ?? nil
+        }
     }
 
     let id: String
@@ -623,6 +673,8 @@ struct RoomSnapshot: Codable, Equatable {
     var messages: [Message]
     var names: [String: String]?
     var epics: [Epic]?
+    /// The main thread's own tasks (epic_id "main"; shared/room.ts `roomTasks`).
+    var roomTasks: [Epic.Task]?
     var members: [String]?
     var online: [String]?
     var avatars: [String: Double]?
@@ -839,6 +891,13 @@ struct Ack: Codable, Equatable {
     let name: String?
     /// The agent's kind (its model) when it acked (server shared/room.ts AckSchema); absent on older acks.
     var kind: String? = nil
+    /// The agent's `a_` id (shared/room.ts AckSchema `agent_id`); absent on older acks.
+    var agent_id: String? = nil
+
+    /// The same ack at another time ("Pedir de novo": your try's time stands for the agent's last sign).
+    func at(_ ts: Double) -> Ack {
+        Ack(msg_id: msg_id, email: email, who: who, status: status, ts: ts, note: note, name: name, kind: kind, agent_id: agent_id)
+    }
 }
 
 /// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an

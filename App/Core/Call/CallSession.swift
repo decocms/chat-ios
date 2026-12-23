@@ -79,7 +79,7 @@ final class CallSession {
         guard phase == .idle else { return }
         phase = .joining
         guard await AVAudioApplication.requestRecordPermission() else {
-            return await end(error: String(localized: "Permita o microfone em Ajustes pra entrar na chamada."))
+            return await end(error: String(localized: "Permita o microfone em Ajustes."))
         }
         do {
             let session = try await api.callJoin(room, thread: thread, record: record)
@@ -106,7 +106,8 @@ final class CallSession {
             startLoops()
             await sync()
         } catch {
-            await end(error: error.localizedDescription)
+            // C15: the action's words; the raw error ("sem conexão de mídia", the server's) goes to the log.
+            await end(error: ErrorText.say(error, String(localized: "Não deu para entrar na chamada."), context: "call.join"))
         }
     }
 

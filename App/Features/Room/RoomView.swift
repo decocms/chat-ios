@@ -127,7 +127,7 @@ struct RoomView: View {
         Group {
             if let removed = model.lost {
                 // room-shell.access-lost
-                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala…"),
+                EmptyState(title: Text(removed ? "Você foi removido desta sala." : "Sem acesso a esta sala."),
                            description: Text(removed ? "Peça pra alguém da sala te chamar de novo." : "Peça acesso pelo link da sala."),
                            icon: "lock")
                     .frame(maxHeight: .infinity)
@@ -139,15 +139,6 @@ struct RoomView: View {
                     .safeAreaInset(edge: .top) {
                         VStack(spacing: 0) {
                             statusBar
-                            // system.unconfirmed: a refused rename (or other thread change) says why under the title, as
-                            // the web's top bar does (RoomBarTitle.svelte `<MutationStatus>`), with the notice too
-                            // (threadActions.ts renameThread). The threads panel shows its own.
-                            if !showThreads, model.mutationError != nil {
-                                MutationStatus(model: model)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 14).padding(.vertical, 6)
-                                    .background(.bar)
-                            }
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
                         }
@@ -227,7 +218,7 @@ struct RoomView: View {
                 tapped = nil
                 Task { await follow(link) }
             }
-            .modifier(RoomNotice(model: model, underSheet: showThreads))
+            .modifier(RoomNotice(model: model))
             .modifier(RenameThreadDialog(model: model, renaming: $renaming, draft: $renameDraft))
             .navigationBarTitleDisplayMode(.inline)
             // room-shell.top-bar: the web's phone bar (RoomHeader.svelte, layout B). Its own ← in the main thread too,
@@ -621,11 +612,8 @@ struct RoomView: View {
                     .lineLimit(1).layoutPriority(1)
                     .accessibilityIdentifier(A11y.Room.crumb)
                 if model.mainDraft { mainDraftPencil }
-                if !model.connected {
-                    DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
-                    Text("reconectando…").lineLimit(1).foregroundStyle(Theme.destructive)
-                        .accessibilityIdentifier(A11y.Room.offline)
-                } else if !subtitle.isEmpty {
+                // The connection is the chip's above the composer (ds-aviso), not red text in the title.
+                if !subtitle.isEmpty {
                     DecoIcon("chevron-right", size: 12).font(.inter(size: 12)).foregroundStyle(Theme.subtleForeground)
                     Text(subtitle).lineLimit(1)
                         .accessibilityIdentifier(A11y.Room.presence)
@@ -719,16 +707,12 @@ struct RoomView: View {
                     }
                     .font(.inter(size: 15, weight: .medium))
                     .frame(minHeight: 20)
-                    if model.book.isChatChannel, model.connected {
+                    if model.book.isChatChannel {
                         Text("Perfil oficial do deco.chat").font(.inter(size: 12)).lineLimit(1)
                             .foregroundStyle(Theme.mutedForeground)
-                    } else if !model.loaded, model.connected {
+                    } else if !model.loaded {
                         // Who's here isn't known yet (it read "0 pessoas").
                         Skeleton(width: 72, height: 10).frame(height: 16)
-                    } else if !model.connected {
-                        Text("reconectando…").font(.inter(size: 12)).lineLimit(1).frame(minHeight: 16)
-                            .foregroundStyle(Theme.destructive)
-                            .accessibilityIdentifier(A11y.Room.offline)
                     } else if !subtitle.isEmpty {
                         HStack(spacing: 4) {
                             if soloMain { DecoIcon("lock-01", size: 10) }
@@ -754,14 +738,30 @@ struct RoomView: View {
                    alignment: .leading)
     }
 
-    /// The warnings standard's snackbar (Snack.swift), at the foot of what is on screen, above the composer or bar.
+    /// The warnings standard's foot (ds-aviso), above the composer or bar, centered: the snackbar (Snack.swift, 16
+    /// above; a notice such as "Copiado" or "Thread deletada · Desfazer" is the same snackbar and goes first) and,
+    /// under it, the connection's chip (8 above).
     private var snackbar: some View {
-        ZStack {
-            if let snack = model.snack {
-                RoomSnackbar(snack: snack).transition(.move(edge: .bottom).combined(with: .opacity))
+        VStack(spacing: 0) {
+            if let notice = model.notice, !(showThreads && model.noticeOfKill) {
+                NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
+                           id: A11y.Room.notice, undoID: A11y.Room.noticeUndo) { model.notice = nil }
+                    .padding(.bottom, model.link == nil ? 16 : 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let snack = model.snack {
+                RoomSnackbar(snack: snack) { model.dismissSnack() }
+                    .padding(.bottom, model.link == nil ? 0 : -8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if let link = model.link {
+                ConnectionChip(link: link) { model.reconnect() }
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
             }
         }
         .animation(.snappy, value: model.snack?.id)
+        .animation(.snappy, value: model.notice)
+        .animation(.easeOut(duration: 0.2), value: model.link)
     }
 
     private var timeline: some View {
@@ -880,7 +880,7 @@ struct RoomView: View {
                             .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
                             .frame(maxWidth: .infinity).padding(.top, 40)
                     }
-                    if !model.workers.isEmpty { WorkingCard(workers: model.workers) }
+                    if !model.workers.isEmpty { WorkingCard(workers: model.workers, doing: model.doingTask) }
                     Color.clear.frame(height: 1).id(TimelineAnchor.bottom)
                 }
                 .padding(.bottom, 5)
@@ -1278,10 +1278,6 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
                     .accessibilityIdentifier(A11y.Room.typing)
             }
-            if let error = model.sendError ?? dictation.error {
-                Text(error).font(.inter(.caption)).foregroundStyle(Theme.destructive)
-                    .accessibilityIdentifier(A11y.Room.sendError)
-            }
             if !model.attachments.isEmpty || model.uploading > 0 {
                 // composer.attachments: removable cards before sending.
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1341,7 +1337,14 @@ struct RoomView: View {
                     if composerFocused { RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.input, lineWidth: 1) }
                 }
                 if dictation.listening || (!canSend && model.editing == nil) {
-                    Button { Task { await dictation.toggle(into: $model.draft) } } label: {
+                    Button {
+                        Task {
+                            await dictation.toggle(into: $model.draft)
+                            // The warnings standard: dictation that did not start is the snackbar's, not red text
+                            // under the composer.
+                            if let error = dictation.error { model.warn(.limit(error)); dictation.clearError() }
+                        }
+                    } label: {
                         Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.inter(size: 19, weight: .regular))
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(dictation.listening ? Theme.destructive : .clear))
@@ -1544,7 +1547,8 @@ struct RoomView: View {
         if thread != model.thread { model.open(thread) }
         if let message = link.message {
             await model.reach(message)
-            if model.message(message) == nil { model.notice = String(localized: "Mensagem não encontrada") } else { model.focus = message }
+            // The warnings standard: a link with no place on screen yet says so in the snackbar.
+            if model.message(message) == nil { model.warn(.refused(String(localized: "Mensagem não encontrada."))) } else { model.focus = message }
         }
         switch link.target {
         case .doc:
@@ -1555,7 +1559,7 @@ struct RoomView: View {
             if let file = model.file(id) {
                 await openFile(file)
             } else {
-                model.notice = String(localized: "Não deu pra abrir o arquivo")
+                model.warn(.failed(Self.openFileFailure)) { Task { await follow(link) } }
             }
         case nil: break
         }
@@ -1568,9 +1572,14 @@ struct RoomView: View {
             textFile = text
         } else {
             do { viewing = try await FileDownload.local(file, room: model.book.id, api: api) }
-            catch { model.notice = String(localized: "Não deu pra abrir o arquivo") }
+            catch {
+                model.warn(error, Self.openFileFailure, context: "file.open") { Task { await openFile(file) } }
+            }
         }
     }
+
+    /// C02: a file that did not open (from a link or a chip): the snackbar, with "Tentar de novo".
+    private static var openFileFailure: String { String(localized: "Não deu para abrir o arquivo.") }
 
     /// Who's in this room's call while you aren't (nil = no call, or you're in it).
     private var othersInCall: [String]? {
@@ -1967,6 +1976,8 @@ private struct Forwarded: Identifiable {
 /// for its recipient, "Marcar como feito" (or "Ciente"), which marks the thread done. Done, it says "Feito" / "Ciente".
 /// It reads the thread's `broadcast`, not the c wait, so it still says what it was once done.
 struct BroadcastCardView: View {
+    /// The failure beside the button (the warnings standard: next to its origin).
+    static var failure: String { String(localized: "Não deu para marcar como feito.") }
     let epic: Epic
     let model: RoomModel
     @State private var busy = false
@@ -1996,6 +2007,14 @@ struct BroadcastCardView: View {
                 }
             }
             .padding(12)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // The warnings standard: a refused "Marcar como feito" says so under its button, with "Tentar de novo".
+                if model.broadcastFailed == epic.id, card.mine, !card.done {
+                    FailureLine(text: Self.failure) { busy = true; Task { await model.markBroadcastDone(epic.id); busy = false } }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 12).padding(.bottom, 10)
+                }
+            }
             .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
             .padding(.horizontal, 10).padding(.top, 10)
             .accessibilityElement(children: .contain)
@@ -2033,18 +2052,30 @@ struct ProductionBanner: View {
 }
 
 /// chat.thinking as the web's working card: the last thing in the chat, in the
-/// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner.
+/// agent's colour, "Claude de Ana está trabalhando nisso" and a spinner. With a task of the thread in doing, it names
+/// it and its place: "Claude de Ana está fazendo: <task> · 2 de 5" (web ChatWorking.svelte).
 private struct WorkingCard: View {
     let workers: [String]
+    var doing: (task: Epic.Task, k: Int, n: Int)?
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.18))
                 .overlay { Text("✻").font(.inter(size: 15, weight: .bold)) }
                 .frame(width: 32, height: 32)
-            Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
-                                    : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
-                .font(.inter(size: 14, weight: .medium))
+            Group {
+                if let doing {
+                    Text(verbatim: "\(workers.joined(separator: ", ")) ")
+                        + (workers.count == 1 ? Text("está fazendo:") : Text("estão fazendo:"))
+                        + Text(verbatim: " \(doing.task.title)").fontWeight(.semibold)
+                        + Text(verbatim: " · ").fontWeight(.regular).foregroundColor(.white.opacity(0.8))
+                        + Text("\(doing.k) de \(doing.n)").fontWeight(.regular).foregroundColor(.white.opacity(0.8))
+                } else {
+                    Text(workers.count == 1 ? "\(workers[0]) está trabalhando nisso"
+                                            : "\(workers.joined(separator: ", ")) estão trabalhando nisso")
+                }
+            }
+            .font(.inter(size: 14, weight: .medium))
             Spacer(minLength: 0)
             // ponytail: a system spinner, not the web's turning ✻: a forever animation keeps the UI tests from going idle.
             Spinner().foregroundStyle(.white)
@@ -2139,22 +2170,15 @@ private struct ThreadEdgePan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The room's notice, on top: gone after the model's noticeLife (3 s); after "Deletar thread" it carries "Desfazer"
+/// The room's notice (shown at the foot as the snackbar, RoomView `snackbar`): gone after the model's noticeLife (3 s); after "Deletar thread" it carries "Desfazer"
 /// and stays the model's undoWindow (5 s). Under the thread sheet, "Deletar thread"'s notices show in the sheet instead
 /// (ThreadsPanel).
 private struct RoomNotice: ViewModifier {
     let model: RoomModel
-    let underSheet: Bool
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .top) {
-                if let notice = model.notice, !(underSheet && model.noticeOfKill) {
-                    NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
-                               id: A11y.Room.notice, undoID: A11y.Room.noticeUndo)
-                        .padding(.top, 6)
-                }
-            }
+            // Shown at the foot as the snackbar (RoomView `snackbar`, ds-aviso); here only its clock.
             .task(id: model.notice) {
                 guard model.notice != nil, model.noticeUndo == nil else { return }
                 do {
@@ -2207,20 +2231,13 @@ struct NoticePill: View {
     let undo: (() -> Void)?
     let id: String
     let undoID: String
+    let dismiss: () -> Void
 
+    /// ds-aviso: the room's notice is the snackbar (DarkToast), "Desfazer" its one button.
     var body: some View {
-        HStack(spacing: 14) {
-            Text(text).font(.inter(.footnote).weight(.medium))
-                .accessibilityIdentifier(id)
-            if let undo {
-                Button("Desfazer", action: undo)
-                    .font(.inter(.footnote).weight(.semibold)).foregroundStyle(Theme.link)
-                    .accessibilityIdentifier(undoID)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Capsule().fill(.bar))
-        .accessibilityElement(children: .contain)
+        DarkToast(icon: "info-circle", label: Text(verbatim: text), labelID: id,
+                  button: undo == nil ? nil : Text("Desfazer"), buttonID: undoID, action: undo, dismiss: dismiss)
+            .accessibilityElement(children: .contain)
     }
 }
 
@@ -2237,7 +2254,8 @@ private struct UnsentBar: View {
             Button("Tentar de novo") { Task { await model.retry(clientID) } }
                 .font(.inter(.caption).weight(.semibold))
                 .accessibilityIdentifier(A11y.Room.resend)
-            Button("Apagar", role: .destructive) { model.discard(clientID) }
+            // ds-aviso: "Apagar" is not red; the line's red is "Não enviada".
+            Button("Apagar") { model.discard(clientID) }
                 .font(.inter(.caption).weight(.semibold))
                 .accessibilityIdentifier(A11y.Room.discardUnsent)
         }

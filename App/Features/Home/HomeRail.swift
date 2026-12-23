@@ -270,11 +270,12 @@ struct FolderDeletedToast: View {
     let model: HomeModel
 
     var body: some View {
+        // ds-aviso: the snackbar, "Desfazer" its button, ✕ closes it.
         DarkToast(icon: "folder", label: Text("\(MoveToFolderSheet.label(deleted.folder)) excluída"),
-                  button: Text("Desfazer"), buttonID: A11y.Home.folderUndo) {
-            withAnimation(.snappy) { model.undoDeleteFolder(deleted) }
-        }
-        .padding(.horizontal, 12).padding(.bottom, 10)
+                  button: Text("Desfazer"), buttonID: A11y.Home.folderUndo,
+                  action: { withAnimation(.snappy) { model.undoDeleteFolder(deleted) } },
+                  dismiss: { withAnimation(.snappy) { model.deletedFolder = nil } })
+        .padding(.bottom, 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Home.folderDeleted)
         .task(id: deleted.id) {
