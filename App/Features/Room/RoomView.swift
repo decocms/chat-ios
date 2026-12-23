@@ -220,6 +220,12 @@ struct RoomView: View {
             }
             .modifier(RoomNotice(model: model))
             .modifier(RenameThreadDialog(model: model, renaming: $renaming, draft: $renameDraft))
+            // A row's or a card's "Renomear thread" (ThreadMenuItems) opens the same dialog on its thread.
+            .onChange(of: model.renameAsked) { _, id in
+                guard let id else { return }
+                model.renameAsked = nil
+                startRenaming(id)
+            }
             .navigationBarTitleDisplayMode(.inline)
             // room-shell.top-bar: the web's phone bar (RoomHeader.svelte, layout B). Its own ← in the main thread too,
             // with the count of what waits for you; the edge swipe goes back as the system's did (ThreadEdgeBack).
@@ -261,7 +267,8 @@ struct RoomView: View {
                     let call = model.callsOn && !model.book.isChatChannel && !footBar ? callLabel : nil
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
                     let plain = callPlain
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain]) {
+                    let bold = epic.map { model.isBold($0.id) }
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain, bold]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable, plain: plain)
                     } label: {
                         DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
@@ -477,14 +484,14 @@ struct RoomView: View {
                 Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
             }
-            if (epic != nil && renamable) || plain { Divider() }
-            if let epic, renamable { renameAndKill(epic.id, killable: killable) }
+            if epic != nil || plain { Divider() }
+            if let epic { renameAndKill(epic.id, renamable: renamable, killable: killable) }
             if plain { callPlainItem }
         } else {
             if let epic {
                 Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
-                if renamable { renameAndKill(epic.id, killable: killable) }
+                renameAndKill(epic.id, renamable: renamable, killable: killable)
                 Divider()
             }
             if let call {
@@ -1703,11 +1710,23 @@ private struct DaySeparator: View {
 
 extension RoomView {
     /// room-shell.rename-thread, room-sidebar.kill-thread: in the open thread's ⋮ after "Copiar link da thread", as the
-    /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename.
-    @ViewBuilder private func renameAndKill(_ id: String, killable: Bool) -> some View {
-        Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
-            .accessibilityIdentifier(A11y.Room.renameThread)
-        if killable {
+    /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename. Between them the read
+    /// item (ThreadMenuItems): the open thread has nothing new, so "Marcar como não lida", which goes back to the
+    /// room's list (or main) first, as ← does, since the open view would read it again.
+    @ViewBuilder private func renameAndKill(_ id: String, renamable: Bool, killable: Bool) -> some View {
+        if renamable {
+            Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
+                .accessibilityIdentifier(A11y.Room.renameThread)
+        }
+        let unread = model.isBold(id)
+        Button {
+            if !unread, model.thread == id { model.open(RoomModel.main, record: false); showThreads = roomThreads }
+            Task { await model.setThreadRead(id, read: unread) }
+        } label: {
+            if unread { Label("Marcar como lida", image: "Icon-check") } else { Label("Marcar como não lida", image: "Icon-mail-01") }
+        }
+        .accessibilityIdentifier(A11y.Room.threadReadMenu)
+        if renamable, killable {
             Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
                 Label("Matar thread", image: "Icon-trash-01")
             }
@@ -2161,7 +2180,7 @@ private struct RenameThreadDialog: ViewModifier {
                     .accessibilityIdentifier(A11y.Room.renameField)
                 Button("Cancelar", role: .cancel) { renaming = nil }
                 Button("Salvar", action: save)
-                    .disabled(RoomModel.renamedTitle(draft, shown: model.threadTitle) == nil)
+                    .disabled(RoomModel.renamedTitle(draft, shown: shownTitle) == nil)
                     .accessibilityIdentifier(A11y.Room.renameSave)
             }
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
@@ -2171,6 +2190,9 @@ private struct RenameThreadDialog: ViewModifier {
             .onChange(of: model.thread) { _, _ in renaming = nil }
             .onChange(of: model.canRenameThread) { _, can in if !can { renaming = nil } }
     }
+
+    /// The title of the thread being renamed (a row's may not be the open one).
+    private var shownTitle: String { model.epics.first { $0.id == renaming }?.title ?? model.threadTitle }
 
     private func save() {
         guard let id = renaming else { return }

@@ -795,9 +795,13 @@ struct HomeView: View {
             .accessibilityIdentifier(A11y.Home.move)
         }
         if showsRail, !book.isConversation { reorder(book.id) }
+        // One read item, never hidden (deco.chat thread 04b8d09e msg 6266): a read room offers "Marcar como não lida".
         if model.roomUnread(book) {
             Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
                 .accessibilityIdentifier(A11y.Home.markRead)
+        } else {
+            Button { Task { await model.markUnread(book) } } label: { Label("Marcar como não lida", image: "Icon-mail-01") }
+                .accessibilityIdentifier(A11y.Home.markUnread)
         }
         // web RoomMenu: the star of the room's top bar, on every room that is not a DM.
         if !book.isConversation {

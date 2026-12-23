@@ -3237,6 +3237,16 @@
         }
       }
     },
+    "Marcar como não lida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as unread"
+          }
+        }
+      }
+    },
     "Marcar pasta como lida": {
       "localizations": {
         "en": {
@@ -11323,6 +11333,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't mark as read."
+          }
+        }
+      }
+    },
+    "Não deu para marcar como não lida.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't mark as unread."
           }
         }
       }

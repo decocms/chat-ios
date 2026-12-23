@@ -140,7 +140,8 @@ struct ThreadsPanel: View {
         }
         .modifier(PanelRow(selected: model.thread == epic.id))
         .accessibilityIdentifier(A11y.Room.thread(epic.id))
-        // room-sidebar.thread-menu: done/reopen and the link; then, for who may, "Deletar thread"
+        // room-sidebar.thread-menu: done/reopen, the link, "Renomear thread" and the read item; then, for who may,
+        // "Deletar thread"
         // (room-sidebar.kill-thread), last, after a divider, as on the web.
         .contextMenu {
             if epic.isDone {
@@ -153,6 +154,7 @@ struct ThreadsPanel: View {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
             } label: { Label("Copiar link da thread", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.threadCopyLink(epic.id))
+            ThreadMenuItems(model: model, id: epic.id, renamable: model.canRename(epic))
             // web ThreadMenu `ondismiss`: after the link, before the kill.
             if model.canDismiss(epic) {
                 Button { Task { await model.dismissThread(epic.id) } } label: {
@@ -168,6 +170,29 @@ struct ThreadsPanel: View {
                 .accessibilityIdentifier(A11y.Room.killThread(epic.id))
             }
         }
+    }
+}
+
+/// A thread menu's "Renomear thread" (for who may, as the ⋮) and its one read item (deco.chat thread 04b8d09e msgs
+/// 6263/6266): "Marcar como lida" when the thread has something new for you (its row is bold), else "Marcar como não
+/// lida"; never disabled. In a row's and a card's long press and in the open thread's ⋮.
+struct ThreadMenuItems: View {
+    let model: RoomModel
+    let id: String
+    var renamable: Bool = true
+    var renameID: String? = nil
+    var readID: String? = nil
+
+    var body: some View {
+        if renamable {
+            Button { model.renameAsked = id } label: { Label("Renomear thread", image: "Icon-pencil-01") }
+                .accessibilityIdentifier(renameID ?? A11y.Room.threadRename(id))
+        }
+        let unread = model.isBold(id)
+        Button { Task { await model.setThreadRead(id, read: unread) } } label: {
+            if unread { Label("Marcar como lida", image: "Icon-check") } else { Label("Marcar como não lida", image: "Icon-mail-01") }
+        }
+        .accessibilityIdentifier(readID ?? A11y.Room.threadRead(id))
     }
 }
 
