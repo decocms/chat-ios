@@ -100,6 +100,10 @@ struct InboxRequest {
         return Int(wait.ref.dropFirst())
     }
 
+    /// Where the row opens (web threadInbox.ts `inboxTarget`): a task of yours in review opens at the agent's message that
+    /// asks for the ok (its about.msg), lit (decocms/chat#1660); every other row at the thread's last read point.
+    var opensAt: Int? { kind == .review ? ReviewAsk(wait.about).msg : nil }
+
     /// What you saw when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message (0 when it has
     /// none), else the thread's last line. A thread of yours that only waits to be closed or stood still (web waitAsk's
     /// "close" and "stale" asks) has an ask with no message: 0, as on the web.
@@ -123,15 +127,16 @@ struct InboxRequest {
 /// Pra você (inbox.threads, web ThreadInbox.svelte): every open thread that is for you across your rooms, the newest
 /// first, a red number or not (`HomeModel.forYouRows`, decocms/chat#1556).
 /// A tap opens the thread at its last read point, under the "N mensagens não lidas" line, as every open does (Gimenes
-/// msg 3648; chat.unread-divider), not at the message that asks you; opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
+/// msg 3648; chat.unread-divider), not at the message that asks you; a task of yours in review opens at the agent's
+/// ask, lit (`InboxRequest.opensAt`, decocms/chat#1660). Opening it reads it, here and in its room. A long press has the room's thread menu (web ThreadMenu.svelte): "Copiar link da thread", "Não tenho
 /// interesse" (the row goes at once) and "Marcar como feita". `header`: what
 /// waits on you outside a thread (your agent's asks, requests, invites), as over the web's list.
 struct InboxList<Header: View>: View {
     let model: HomeModel
     /// The Threads tab's pill (web HomePanel `threadsPill`, decocms/chat#1564): Pra você, or one of its filters.
     var pill: InboxPill = .all
-    /// The thread to open (at its last read point).
-    let open: (InboxThread) -> Void
+    /// The thread to open: at its last read point, or at the message to light (a review's ask).
+    let open: (InboxThread, Int?) -> Void
     let dismiss: (InboxThread, Int) -> Void
     @ViewBuilder let header: Header
 
@@ -141,7 +146,7 @@ struct InboxList<Header: View>: View {
             header
             ForEach(rows) { item in
                 let request = InboxRequest.best(for: item, in: model.me?.waits ?? [])
-                Button { open(item) } label: { InboxRow(item: item, model: model, request: request) }
+                Button { open(item, request?.opensAt) } label: { InboxRow(item: item, model: model, request: request) }
                     // inbox.row-menu: the room's thread menu (web ThreadMenu.svelte via ThreadInbox `onmenu`): the
                     // link, "Não tenho interesse", "Marcar como feita" (done in its room, then out of the list).
                     .contextMenu {

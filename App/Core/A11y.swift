@@ -645,6 +645,8 @@ enum A11y {
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
         static let waitPill = "room.waitPill"
+        /// composer.wait-done, a task of yours in review (Pedido de ok): the chip that goes to the agent's ask.
+        static let reviewChip = "room.reviewChip"
         static let messageFold = "room.messageFold"
         static func tweet(_ id: String) -> String { "room.tweet.\(id)" }
         static let waitClose = "room.waitClose"

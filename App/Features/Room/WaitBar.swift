@@ -4,12 +4,13 @@ import SwiftUI
 /// the composer. Your Claude's questions (a) are ComposerAsks; this is the rest the bar handles:
 ///   m  a message for you:   Responder (your reply resolves it) · ✓ Feito (resolves it, with Desfazer)
 ///   b  your agent stuck:    Responder · ✓ Feito
-///   t  your task in review: Aprovar (task done) · Devolver (task back to doing) · Outra coisa…
+/// A task of yours in review (t) has no card: its chip (ReviewChip) goes to the agent's message that asks for the ok
+/// (web waits/doneAction.ts reviewJumps, decocms/chat#1660; Pamela, deco.chat thread 3bf05c29).
 enum DoneWaits {
     /// The kinds, in the order the bar shows them (web DONE_ORDER b › a › m › t › e).
     static let order: [Character] = ["b", "a", "m", "t", "e"]
-    /// The kinds the composer's bar takes (web Composer.svelte `firstDone(waits, ["b", "m", "t"])`).
-    static let composerKinds: [Character] = ["b", "m", "t"]
+    /// The kinds the composer's bar takes (web Composer.svelte `firstDone(waits, ["b", "m"])`).
+    static let composerKinds: [Character] = ["b", "m"]
 
     /// This thread's waits on you that the bar handles (web room-scope `wait.thread === writesTo`).
     static func here(_ waits: [Me.Wait], room: String, thread: String) -> [Me.Wait] {
@@ -30,7 +31,6 @@ enum DoneWaits {
         switch wait.ref.first {
         case "b": String(localized: "Seu agent espera você no terminal")
         case "m": String(localized: "Uma mensagem pra você")
-        case "t": String(localized: "Uma tarefa sua em revisão")
         default: ""
         }
     }
@@ -45,7 +45,7 @@ enum DoneWaits {
         }
     }
 
-    enum Effect: Equatable { case compose, resolve, task(status: String) }
+    enum Effect: Equatable { case compose, resolve }
     struct Action: Equatable {
         let label: String
         let effect: Effect
@@ -60,12 +60,48 @@ enum DoneWaits {
         case "m", "b":
             [Action(label: String(localized: "Responder"), effect: .compose, primary: true),
              Action(label: String(localized: "Feito"), effect: .resolve, check: true)]
-        case "t":
-            [Action(label: String(localized: "Aprovar"), effect: .task(status: "done"), primary: true, check: true),
-             Action(label: String(localized: "Devolver"), effect: .task(status: "doing")),
-             Action(label: String(localized: "Outra coisa…"), effect: .compose)]
         default: []
         }
+    }
+}
+
+/// The thread's tasks of yours in review with an ask to go to (App/Core/ReviewAsk.swift `ReviewJumps`).
+extension ReviewJumps {
+    static func of(_ waits: [Me.Wait], room: String, thread: String) -> [Jump<Me.Wait>] {
+        order(waits.filter { $0.book_id == room && ($0.thread ?? RoomModel.main) == thread }, ref: \.ref, about: \.about)
+    }
+
+    static func label(_ jumps: [Jump<Me.Wait>]) -> String {
+        label(count: jumps.count, about: jumps.first?.item.about, title: jumps.first?.item.text ?? "")
+    }
+}
+
+/// The chip over the composer for the thread's tasks of yours in review (web Composer.svelte data-review-chip): a tap
+/// goes to the agent's message that asks for the ok, scrolled to and lit; with several, each tap goes to the next one.
+/// You answer there, in the conversation, and the room takes the task out of review.
+struct ReviewChip: View {
+    let jumps: [ReviewJumps.Jump<Me.Wait>]
+    /// The ask the next tap goes to: past the first, the hint says "Próximo" (web `jumpAt > 0`).
+    let at: Int
+    let jump: () -> Void
+
+    var body: some View {
+        Button(action: jump) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark").imageScale(.small)
+                Text(ReviewJumps.label(jumps)).lineLimit(1).truncationMode(.tail)
+                Text(ReviewJumps.hint(count: jumps.count, at: at))
+                    .foregroundStyle(Theme.mutedForeground)
+            }
+            .font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.foreground)
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(Capsule().fill(Theme.muted))
+            .overlay(Capsule().strokeBorder(Theme.border))
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.top, 8)
+        .accessibilityIdentifier(A11y.Room.reviewChip)
     }
 }
 

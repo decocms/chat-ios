@@ -101,6 +101,8 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # "Pedido de ok"'s chip order and words (UITests/ReviewAskTests.swift) call them directly.
+      - path: App/Core/ReviewAsk.swift
     dependencies:
       - target: Deco
 
