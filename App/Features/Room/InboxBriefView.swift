@@ -522,6 +522,10 @@ struct InboxBriefView: View {
                     }
                 }
                 .padding(.horizontal, Spacing.xl).padding(.top, Spacing.md).padding(.bottom, Spacing.lg)
+                if let reply = model.reply, reply.key == row.key {
+                    Separator()
+                    replyArea(model, reply.room)
+                }
                 Separator()
                 // The web phone's bar: Concluir, Adiar, Responder, Dispensar, Manter, side by side. Manter is for what
                 // looks done only: elsewhere it shows, off.
@@ -558,6 +562,77 @@ struct InboxBriefView: View {
             .accessibilityLabel(Text(verbatim: row.title))
             .accessibilityIdentifier(A11y.Brief.card(row.key))
         }
+    }
+
+    /// "Responder" (decocms/chat#1677): the room's composer pipeline bound to the item's room and thread, under the
+    /// item (the iOS triage is inline, so there is no thread view: the reply shows here). The room's @ list
+    /// (MentionSuggestions) over the field; the reply at once, dimmed with "enviando…"; the room's copy in its place
+    /// with "respondida"; a refusal as "Não enviada" with Tentar de novo and Apagar.
+    @ViewBuilder private func replyArea(_ model: InboxBriefModel, _ room: RoomModel) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            if let landed = model.replyLanded {
+                replyLine(landed.text, dim: false)
+                Label { Text("respondida") } icon: { DecoIcon("corner-down-right", size: 12) }
+                    .font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.success)
+                    .accessibilityIdentifier(A11y.Brief.replyStamp)
+            } else if let out = model.replyOutgoing {
+                replyLine(out.text, dim: true)
+                if out.failed {
+                    HStack(spacing: Spacing.md) {
+                        Text("Não enviada").foregroundStyle(Theme.destructive)
+                        Button("Tentar de novo") { Task { await model.retryReply() } }
+                            .buttonStyle(.deco(.ghost)).controlSize(.mini)
+                            .accessibilityIdentifier(A11y.Brief.replyRetry)
+                        Button("Apagar") { model.discardReply() }
+                            .buttonStyle(.deco(.ghost)).controlSize(.mini)
+                            .accessibilityIdentifier(A11y.Brief.replyDiscard)
+                    }
+                    .font(.inter(size: 12))
+                } else {
+                    Text("enviando…").font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
+                        .accessibilityIdentifier(A11y.Brief.replySending)
+                }
+            } else if model.reply?.landed == true {
+                Label { Text("respondida") } icon: { DecoIcon("corner-down-right", size: 12) }
+                    .font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.success)
+                    .accessibilityIdentifier(A11y.Brief.replyStamp)
+            } else {
+                MentionSuggestions(model: room)
+                HStack(alignment: .bottom, spacing: Spacing.sm) {
+                    TextField(String(localized: "Responder…"), text: Binding(get: { room.draft }, set: { room.draft = $0 }), axis: .vertical)
+                        .font(.inter(size: 15))
+                        .lineLimit(1 ... 5)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .frame(minHeight: 34)
+                        .background(RoundedRectangle(cornerRadius: 17).fill(Theme.muted))
+                        .accessibilityIdentifier(A11y.Brief.replyField)
+                    let empty = room.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button { Task { await model.sendReply() } } label: {
+                        Image(systemName: "arrow.up").font(.inter(size: 15, weight: .bold))
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(empty ? Theme.muted : Theme.unread))
+                            .foregroundStyle(empty ? Theme.mutedForeground : Theme.background)
+                    }
+                    .disabled(empty)
+                    .accessibilityLabel(Text("Enviar"))
+                    .accessibilityIdentifier(A11y.Brief.replySend)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.xl).padding(.vertical, Spacing.md)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Brief.reply)
+    }
+
+    /// Your reply as the thread will show it: dimmed while it is sending or was refused.
+    private func replyLine(_ text: String, dim: Bool) -> some View {
+        HStack(alignment: .top, spacing: Spacing.sm) {
+            DecoIcon("corner-down-right", size: 14).foregroundStyle(Theme.mutedForeground).padding(.top, 2)
+            Text(verbatim: text).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .opacity(dim ? 0.55 : 1)
     }
 
     /// The progress, one colour (mock v5): done and current filled, the current one wider. The dots shrink to fit.

@@ -596,6 +596,14 @@ enum A11y {
         static let actKeep = "brief.act.keep"
         static let actNext = "brief.act.next"
         static let actStop = "brief.act.stop"
+        /// The triage's reply: the room's composer under the item, its row and its states.
+        static let reply = "brief.reply"
+        static let replyField = "brief.reply.field"
+        static let replySend = "brief.reply.send"
+        static let replySending = "brief.reply.sending"
+        static let replyStamp = "brief.reply.stamp"
+        static let replyRetry = "brief.reply.retry"
+        static let replyDiscard = "brief.reply.discard"
         /// The end: "Tudo em dia" (card), its one line once seen, or "X de Y · faltam N".
         static let end = "brief.end"
         static let endLine = "brief.end.line"
