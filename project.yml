@@ -101,6 +101,8 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # A thread card's "N novas" rules (UITests/ThreadCardNewsTests.swift) call it directly.
+      - path: App/Core/ThreadCardNews.swift
     dependencies:
       - target: Deco
 

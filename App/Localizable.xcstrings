@@ -12122,6 +12122,26 @@
           }
         }
       }
+    },
+    "1 nova": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 new"
+          }
+        }
+      }
+    },
+    "%lld novas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld new"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
