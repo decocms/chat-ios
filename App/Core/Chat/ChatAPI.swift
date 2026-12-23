@@ -148,6 +148,12 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }
 
+    /// "Marcar como lida" / "Marcar como não lida" on one conversation of a room (`main` is the room's own): read
+    /// reads it for you; unread makes it unread for you (a `u<thread>` wait) until you open it.
+    func markThreadRead(_ bookID: String, thread: String, read: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(thread)/read", json: ["read": read])
+    }
+
     /// `scope` as the web's home/api.ts `archive`: "room" archives for everyone, "me" only for you (shared/roomArchive.ts);
     /// none is the server's default (a restore, an old archive).
     func setArchived(_ bookID: String, _ archived: Bool, scope: ArchiveScope? = nil) async throws {
