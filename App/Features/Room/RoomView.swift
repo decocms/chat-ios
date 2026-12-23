@@ -843,6 +843,7 @@ struct RoomView: View {
                             onPerson: { person = $0 },
                             onAgent: { agentCard = AgentCardTarget($0, room: model.book.id) },
                             onThread: { model.open($0) },
+                            cardNews: cardNews,
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
@@ -1406,6 +1407,17 @@ struct RoomView: View {
             watching = true
         }
         return true
+    }
+
+    /// room-sidebar.thread-card-news (web controller.ts `unreadIn`): a thread card's "N novas", the number its "N
+    /// mensagens não lidas" line would show if it opened now (same read point, same messages, same "not yours"). Only
+    /// while the room says the thread is new for you (`unreadThreads`) and you follow it; 0 with no read point.
+    private func cardNews(_ epic: Epic) -> Int {
+        guard model.unreadThreads.contains(epic.id), model.follows(epic, origin: auth.origin) else { return 0 }
+        let lines = model.messages(in: epic.id).filter { !model.isHidden($0) }
+            .map { ThreadCardNews.Line(id: $0.id, author: $0.author, agent: $0.isAgent) }
+        return ThreadCardNews.count(lines, after: NewMessages.readPoint(room: readFrom, seen: seenIn[epic.id]),
+                                    me: model.me, unread: true)
     }
 
     /// The @ button's count: your mentions in the thread after the read point that you have not seen.

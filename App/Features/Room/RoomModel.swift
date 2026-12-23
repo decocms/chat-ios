@@ -1876,6 +1876,23 @@ final class RoomModel {
 
     /// "Não tenho interesse" is in a thread's menu (web Sidebar.svelte ThreadMenu `ondismiss`): an open thread, you a
     /// member, not dismissed already.
+    /// room-sidebar.thread-card-news (web room-sidebar/inbox.ts `followsThread`): you follow the thread, so its card
+    /// shows "N novas" (ThreadCardNews.follows). Its first line, the message it came from, counts too.
+    func follows(_ epic: Epic, origin: URL?) -> Bool {
+        guard let me else { return false }
+        var lines = messages(in: epic.id)
+        if let from = epic.fromMsg, let first = byID[from], first.thread != epic.id { lines.insert(first, at: 0) }
+        let handle = handles[me], uid = uids[me]
+        return ThreadCardNews.follows(
+            me: me, done: epic.isDone, dismissed: dismissedThreads.contains(epic.id), owner: epic.owner,
+            listed: serverThreadsForYou?[epic.id]?.isEmpty == false,
+            lines: lines.map { line in
+                ThreadCardNews.Line(id: line.id, author: line.author, agent: line.isAgent,
+                                    mentionsYou: RowAttention.mentions(line, reader: me, handle: handle, uid: uid, origin: origin),
+                                    deleted: line.deleted)
+            })
+    }
+
     func canDismiss(_ epic: Epic) -> Bool {
         !epic.isDone && members.contains(me ?? "") && !dismissedThreads.contains(epic.id)
     }
