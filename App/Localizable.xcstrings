@@ -12183,52 +12183,12 @@
         }
       }
     },
-    "1 mantida aberta": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 kept open"
-          }
-        }
-      }
-    },
-    "%lld mantidas abertas": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld kept open"
-          }
-        }
-      }
-    },
-    "Triagem: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Triage: %@"
-          }
-        }
-      }
-    },
     "Não deu para enviar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't send."
-          }
-        }
-      }
-    },
-    "Não deu para salvar a triagem.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't save the triage."
           }
         }
       }

@@ -578,9 +578,6 @@ enum A11y {
         static let back = "brief.back"
         static let undo = "brief.undo"
         static let undoButton = "brief.undo.button"
-        /// The triage's exit line ("Triagem: 1 concluída · Desfazer") and its "Desfazer".
-        static let triageNote = "brief.triage.note"
-        static let triageUndo = "brief.triage.undo"
         static let error = "brief.error"
     }
 
@@ -595,6 +592,8 @@ enum A11y {
         static let position = "triage.position"
         static func item(_ key: String) -> String { "triage.item.\(key)" }
         static let stamp = "triage.stamp"
+        /// "Não deu para salvar." on an item whose last action the server refused.
+        static let unsaved = "triage.unsaved"
         static let title = "triage.title"
         static let summary = "triage.summary"
         static let files = "triage.files"

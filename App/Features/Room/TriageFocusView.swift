@@ -12,9 +12,12 @@ import SwiftUI
 ///   thread has older ones (no divider, no button).
 /// - Bottom: Concluir, Adiar (Amanhã 9h, Segunda 9h, Escolher…), Responder (2–3 short answers while you reply; sending
 ///   goes on to the next item), and Manter aberta on a "parece concluída" (Próxima on the others).
-/// - Swiping the item sideways moves to the next or the previous one; it follows the finger. Going back never undoes.
+/// - Swiping the item sideways moves to the next or the previous one; it follows the finger.
+/// - Every action goes to the server at once (Pamela, m7349: no "Desfazer"). Going back to a handled item shows its
+///   stamp and offers what the routes can still do (TriageRules.allows); a refused action puts the item back and says
+///   "Não deu para salvar." on it.
 ///
-/// It draws and listens; InboxBriefModel keeps the state, the hold and the server.
+/// It draws and listens; InboxBriefModel keeps the state and talks to the server.
 struct TriageFocusView: View {
     let model: InboxBriefModel
     let api: ChatAPI
@@ -157,6 +160,15 @@ struct TriageFocusView: View {
                     .accessibilityIdentifier(A11y.Triage.summary)
             }
             files(row)
+            if model.unsaved.contains(row.key) {
+                HStack(spacing: Spacing.xs) {
+                    DecoIcon("alert-circle", size: 14)
+                    Text("Não deu para salvar.")
+                }
+                .font(.inter(.caption)).foregroundStyle(Theme.destructive)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(A11y.Triage.unsaved)
+            }
         }
     }
 
@@ -338,9 +350,9 @@ struct TriageFocusView: View {
     // MARK: bottom: the keys as buttons
 
     private func keys(_ item: InboxBriefModel.Item, at: Int, count: Int) -> some View {
-        let handled = item.stamp != nil
+        let snooze = model.allows(.snoozed)
         return HStack(spacing: 0) {
-            key("Concluir", icon: "check", disabled: handled, id: A11y.Triage.conclude) { model.settle(.done) }
+            key("Concluir", icon: "check", disabled: !model.allows(.done), id: A11y.Triage.conclude) { model.settle(.done) }
             Menu {
                 Button("Amanhã 9h") { model.settle(.snoozed, until: TriageRules.tomorrowAt9()) }
                     .accessibilityIdentifier(A11y.Triage.snoozeOption(1))
@@ -352,16 +364,16 @@ struct TriageFocusView: View {
                 }
                 .accessibilityIdentifier(A11y.Triage.snoozeOption(3))
             } label: {
-                keyLabel("Adiar", icon: "clock", disabled: handled)
+                keyLabel("Adiar", icon: "clock", disabled: !snooze)
             }
-            .disabled(handled)
+            .disabled(!snooze)
             .accessibilityIdentifier(A11y.Triage.snooze)
-            key("Responder", icon: "corner-down-right", disabled: handled, id: A11y.Triage.reply) {
+            key("Responder", icon: "corner-down-right", disabled: !model.allows(.replied), id: A11y.Triage.reply) {
                 replying = true
                 fieldFocused = true
             }
             if item.row.group == .done {
-                key("Manter aberta", icon: "x", disabled: handled, id: A11y.Triage.keep) { model.settle(.kept) }
+                key("Manter aberta", icon: "x", disabled: !model.allows(.kept), id: A11y.Triage.keep) { model.settle(.kept) }
             } else {
                 key("Próxima", icon: "chevron-right", disabled: at >= count - 1, id: A11y.Triage.nextButton) { model.go(at + 1) }
             }

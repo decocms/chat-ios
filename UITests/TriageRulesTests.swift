@@ -17,16 +17,56 @@ final class TriageRulesTests: XCTestCase {
         XCTAssertTrue(t.finished, "every item has its stamp: the triage ends")
     }
 
-    /// K / ‹ / a swipe right goes back without undoing (Cecília, decocms/chat#1618).
-    func testGoingBackKeepsTheStamp() {
+    /// ‹ or a swipe right goes back keeping what was done (Cecília, decocms/chat#1618); another action replaces the
+    /// stamp (Pamela, m7349: every action goes at once, no "Desfazer").
+    func testGoingBackKeepsTheStampAndAnotherActionReplacesIt() {
         var t = TriageSession(keys: ["a", "b"])
-        t.settle("a", as: .done)
+        t.settle("a", as: .snoozed)
         XCTAssertTrue(t.go(0))
         XCTAssertEqual(t.key, "a")
-        XCTAssertEqual(t.stamp, .done)
+        XCTAssertEqual(t.stamp, .snoozed)
+        t.settle("a", as: .done)
+        XCTAssertEqual(t.stamps["a"], .done, "the newer action's stamp")
+        XCTAssertEqual(t.key, "b", "and on to the one still open")
+    }
+
+    /// The server refused: the stamp goes back to what it was, and the triage stays where it is.
+    func testARefusedActionRestoresTheEarlierStamp() {
+        var t = TriageSession(keys: ["a", "b"])
         t.settle("a", as: .snoozed)
-        XCTAssertEqual(t.stamps["a"], .done, "a handled item is not handled twice")
-        XCTAssertEqual(t.key, "a", "and the triage stays on it")
+        XCTAssertTrue(t.go(0))
+        t.settle("a", as: .done)
+        t.restore("a", to: .snoozed)
+        XCTAssertEqual(t.stamps["a"], .snoozed)
+        XCTAssertEqual(t.key, "b")
+        t.restore("b", to: nil)
+        t.settle("b", as: .kept)
+        t.restore("b", to: nil)
+        XCTAssertNil(t.stamps["b"], "open again")
+        XCTAssertFalse(t.finished)
+    }
+
+    /// What a handled item still takes, as far as the routes go: nothing reopens a concluded thread.
+    func testWhatAnItemStillTakes() {
+        for action in [TriageStamp.done, .snoozed, .replied] {
+            XCTAssertTrue(TriageRules.allows(action, after: nil, looksDone: false), "\(action) on an open item")
+        }
+        XCTAssertFalse(TriageRules.allows(.kept, after: nil, looksDone: false), "Manter aberta only on a parece concluída")
+        XCTAssertTrue(TriageRules.allows(.kept, after: nil, looksDone: true))
+        // After Concluir: only a reply.
+        XCTAssertTrue(TriageRules.allows(.replied, after: .done, looksDone: true))
+        for action in [TriageStamp.done, .snoozed, .kept] {
+            XCTAssertFalse(TriageRules.allows(action, after: .done, looksDone: true), "\(action) after Concluir")
+        }
+        // After Adiar: another day, or anything else.
+        XCTAssertTrue(TriageRules.allows(.snoozed, after: .snoozed, looksDone: false))
+        XCTAssertTrue(TriageRules.allows(.done, after: .snoozed, looksDone: false))
+        XCTAssertTrue(TriageRules.allows(.kept, after: .snoozed, looksDone: true))
+        // After Manter aberta or a reply.
+        XCTAssertFalse(TriageRules.allows(.kept, after: .kept, looksDone: true), "the same action twice")
+        XCTAssertTrue(TriageRules.allows(.done, after: .kept, looksDone: true))
+        XCTAssertTrue(TriageRules.allows(.replied, after: .replied, looksDone: false))
+        XCTAssertTrue(TriageRules.allows(.done, after: .replied, looksDone: false))
     }
 
     func testGoStaysInsideTheQueue() {
@@ -44,15 +84,6 @@ final class TriageRulesTests: XCTestCase {
         t.settle("a", as: .replied)
         XCTAssertEqual(t.key, "c")
         XCTAssertEqual(t.stamps["a"], .replied)
-    }
-
-    func testDesfazerReopensTheItems() {
-        var t = TriageSession(keys: ["a", "b"])
-        t.settle("a", as: .done)
-        t.settle("b", as: .kept)
-        t.reopen(["a", "b"])
-        XCTAssertTrue(t.stamps.isEmpty)
-        XCTAssertFalse(t.finished)
     }
 
     func testNextOpen() {
@@ -109,12 +140,8 @@ final class TriageRulesTests: XCTestCase {
 
     // MARK: words
 
-    func testPositionAndExitNote() {
+    func testPosition() {
         XCTAssertEqual(TriageRules.position(0, of: 3), "1 de 3")
-        XCTAssertEqual(TriageRules.note(done: 1, snoozed: 2, replied: 0, kept: 1),
-                       "Triagem: 1 concluída, 2 adiadas, 1 mantida aberta")
-        XCTAssertEqual(TriageRules.note(done: 0, snoozed: 0, replied: 3, kept: 0), "Triagem: 3 respondidas")
-        XCTAssertNil(TriageRules.note(done: 0, snoozed: 0, replied: 0, kept: 0))
     }
 
     func testSuggestionsByWhatTheItemAsks() {

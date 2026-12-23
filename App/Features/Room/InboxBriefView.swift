@@ -5,7 +5,7 @@ import SwiftUI
 /// thread), "Parecem concluídas" one by one (a tap opens, ✓ concludes, x keeps it open, each with 5 s of "Desfazer" in
 /// the row's place; "Concluir todas (N)"), the stuck threads ("Lembrar" asks first) and "Triar agora", which opens the
 /// triage as a focus mode over the screen (TriageFocusView, decocms/chat#1618, #1643, #1648). Back from it, the summary
-/// shows the triage's receipts and its end line in place, and one line says what was done, with "Desfazer" for 8 s.
+/// shows the triage's receipts and its end line in place (each action already went to the server: no "Desfazer").
 /// As on the web's phone, ✓ and x are always shown.
 struct InboxBriefView: View {
     let message: Message
@@ -35,22 +35,6 @@ struct InboxBriefView: View {
         VStack(alignment: .leading, spacing: 10) {
             headline(model)
             if model.end { triageEnd(model) } else { groups(model) }
-            if let note = model.exitNote {
-                HStack(spacing: Spacing.sm) {
-                    DecoIcon("check", size: 14).foregroundStyle(Theme.success)
-                    Text(verbatim: note).foregroundStyle(Theme.mutedForeground)
-                    if !model.held.isEmpty {
-                        Button { model.undoTriage() } label: {
-                            HStack(spacing: Spacing.xs) { DecoIcon("reverse-left", size: 12); Text("Desfazer") }
-                        }
-                        .buttonStyle(.deco(.ghost)).controlSize(.mini)
-                        .accessibilityIdentifier(A11y.Brief.triageUndo)
-                    }
-                }
-                .font(.inter(size: 14))
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier(A11y.Brief.triageNote)
-            }
             if let p = model.pending, !p.inline {
                 HStack(spacing: Spacing.sm) {
                     DecoIcon("check", size: 14).foregroundStyle(Theme.success)

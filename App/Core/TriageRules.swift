@@ -60,7 +60,8 @@ enum TriageStamp: Equatable {
 
 /// The triage's queue as the focus mode walks it (web SmartBrief `local.triage` + brief.ts `nextOpen`): the keys in
 /// order when it started, the item on screen, and what you did with each. ‹ › and the swipe go anywhere, and going
-/// back never undoes (Cecília, decocms/chat#1618): a handled item keeps its stamp. Pure.
+/// back keeps what was done (Cecília, decocms/chat#1618): a handled item shows its stamp, and another action on it
+/// (TriageRules.allows) replaces the stamp. Pure.
 struct TriageSession: Equatable {
     let keys: [String]
     private(set) var at = 0
@@ -82,15 +83,20 @@ struct TriageSession: Equatable {
         return true
     }
 
-    /// `key` was handled. When it is the item on screen, on to the next one still open (wrapping around).
+    /// `key` was handled (again: the newer action's stamp replaces the older one). When it is the item on screen, on to
+    /// the next one still open (wrapping around); none left: it stays, and the triage is finished.
     mutating func settle(_ key: String, as stamp: TriageStamp) {
-        guard keys.contains(key), stamps[key] == nil else { return }
+        guard keys.contains(key) else { return }
         stamps[key] = stamp
         if self.key == key, let next = Self.nextOpen(keys, at: at, open: { stamps[$0] == nil }) { at = next }
     }
 
-    /// "Desfazer" after the exit: these items are open again.
-    mutating func reopen(_ keys: [String]) { for key in keys { stamps[key] = nil } }
+    /// The server refused an action: the item's stamp goes back to what it was before (nil: open again). The triage
+    /// stays where it is.
+    mutating func restore(_ key: String, to stamp: TriageStamp?) {
+        guard keys.contains(key) else { return }
+        stamps[key] = stamp
+    }
 
     /// The item after `at` that is still open, wrapping around (web brief.ts `nextOpen`); nil: none left.
     static func nextOpen(_ keys: [String], at: Int, open: (String) -> Bool) -> Int? {
@@ -105,11 +111,21 @@ struct TriageSession: Equatable {
 
 /// The focus mode's rules that are not state (web TriageFocus.svelte, brief.ts). Pure.
 enum TriageRules {
-    /// What you settle in the triage (Concluir, Adiar, Manter aberta) goes to the server this long after the exit, with
-    /// "Desfazer" meanwhile (web SmartBrief HOLD_MS). A reply goes at once.
-    static let hold: Double = 8
     /// After the last item, the triage closes by itself this long after its stamp shows.
     static let closeAfter: Double = 0.45
+
+    // MARK: what an item still takes
+
+    /// Whether `action` may be taken on an item whose stamp is `stamp` (nil: still open). Every action goes to the
+    /// server at once (Pamela, m7349: no "Desfazer"), so going back to a handled item offers what the routes can still
+    /// do: Manter aberta only on a "parece concluída" (`looksDone`); nothing reopens a concluded thread, so after
+    /// Concluir only a reply; the same action twice only for Adiar (another day) and Responder.
+    static func allows(_ action: TriageStamp, after stamp: TriageStamp?, looksDone: Bool) -> Bool {
+        if action == .kept, !looksDone { return false }
+        if stamp == .done { return action == .replied }
+        if action == stamp { return action == .snoozed || action == .replied }
+        return true
+    }
 
     // MARK: Adiar: Amanhã 9h, Segunda 9h, Escolher… (a day, at 9h)
 
@@ -162,14 +178,4 @@ enum TriageRules {
         return [String(localized: "Pode seguir."), String(localized: "Vou olhar e volto aqui."), String(localized: "Me explica melhor?")]
     }
 
-    /// What the exit's line says was done (web SmartBrief `exitTriage`): "Triagem: 1 concluída, 2 adiadas". Nil: nothing.
-    static func note(done: Int, snoozed: Int, replied: Int, kept: Int) -> String? {
-        let parts = [
-            done == 1 ? String(localized: "1 concluída") : done > 0 ? String(localized: "\(done) concluídas") : "",
-            snoozed == 1 ? String(localized: "1 adiada") : snoozed > 0 ? String(localized: "\(snoozed) adiadas") : "",
-            replied == 1 ? String(localized: "1 respondida") : replied > 0 ? String(localized: "\(replied) respondidas") : "",
-            kept == 1 ? String(localized: "1 mantida aberta") : kept > 0 ? String(localized: "\(kept) mantidas abertas") : "",
-        ].filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : String(localized: "Triagem: \(parts.joined(separator: ", "))")
-    }
 }
