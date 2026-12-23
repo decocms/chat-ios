@@ -93,6 +93,8 @@ final class RoomModel {
     /// What every message's acks mean now (ackStates), computed once a second at most and on each change.
     @ObservationIgnored private var ackStatesCache: (at: Double, value: [Int: [AckState]])?
     private(set) var receipts: [Receipt] = []
+    /// Per person and thread, what they saw (decocms/chat#1627); nil from an older server (then `receipts` alone).
+    private(set) var seen: [Seen]?
     private(set) var handles: [String: String] = [:] { didSet { ackStatesCache = nil } }
     /// email → users.uid (shared/room.ts `uids`): a person mention link (`/u/<uid>`) names the member with it.
     private(set) var uids: [String: String] = [:]
@@ -324,6 +326,7 @@ final class RoomModel {
             var snapshot = RoomSnapshot.sample
             snapshot.call = []  // calls on, nobody in one
             if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
+            if let mode = env["DECO_SAMPLE_RECEIPTS"] { snapshot = RoomSnapshot.receipts(snapshot, mode) }
             // Seconds "Thread deletada · Desfazer" stays, for the UI test: a slow CI runner takes longer than 5 to read it.
             if let seconds = env["DECO_SAMPLE_UNDO"].flatMap(Double.init) { undoWindow = seconds }
             // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
@@ -518,6 +521,7 @@ final class RoomModel {
         snapshot.polls = polls
         snapshot.acks = acks
         snapshot.receipts = receipts
+        snapshot.seen = seen
         snapshot.handles = handles
         snapshot.uids = uids
         snapshot.countsAt = countsAt
@@ -607,6 +611,7 @@ final class RoomModel {
                 acks = snapshot.acks ?? acks
             }
             receipts = snapshot.receipts ?? receipts
+            seen = snapshot.seen ?? seen
             handles = snapshot.handles ?? handles
             uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
@@ -705,8 +710,10 @@ final class RoomModel {
             } else {
                 acks = rows
             }
-        case let .receipts(rows):
+        case let .receipts(rows, seen):
             receipts = rows
+            // web replica reduce.ts: an event without `seen` keeps the room's.
+            if let seen { self.seen = seen }
         case let .typing(id, mode, note):
             typing[id] = note ?? mode.map(Self.thinking) ?? String(localized: "pensando…")
         case let .typer(by, thread, start):
@@ -2782,6 +2789,30 @@ extension RoomSnapshot {
 }
 
 extension RoomSnapshot {
+    /// "Lido" under your last message in main (DECO_SAMPLE_RECEIPTS, decocms/chat#1627): `agents`, read only by
+    /// Rafael's Claude; `person`, Rafael saw it in main; `elsewhere`, Rafael is in the room on another thread, where he
+    /// saw a newer message (his `p:` point passes yours, his `seen` in main does not).
+    static func receipts(_ base: RoomSnapshot, _ mode: String) -> RoomSnapshot {
+        var snapshot = base
+        let now = Date().timeIntervalSince1970 * 1000
+        let rafael = "rafael@deco.cx"
+        snapshot.messages += [Message(id: 6, author: "gui@deco.cx", ts: now - 60_000, text: "Subi o build 412 no TestFlight"),
+                              Message(id: 7, thread: "a5671a52", author: "gui@deco.cx", ts: now - 30_000, text: "login ok no build 412")]
+        let claude = Receipt(email: rafael, who: "Claude Opus 5.5", read: 6, delivered: 6, person: nil, name: "claude", kind: "claude")
+        switch mode {
+        case "agents":
+            snapshot.receipts = [claude]
+            snapshot.seen = []
+        case "person":
+            snapshot.receipts = [Receipt(email: rafael, who: "", read: 6, delivered: 6, person: true, name: nil)]
+            snapshot.seen = [Seen(email: rafael, thread: RoomModel.main, read: 6, ts: now - 50_000)]
+        default:
+            snapshot.receipts = [Receipt(email: rafael, who: "", read: 7, delivered: 7, person: true, name: nil)]
+            snapshot.seen = [Seen(email: rafael, thread: "a5671a52", read: 7, ts: now - 20_000)]
+        }
+        return snapshot
+    }
+
     func with(_ change: (inout RoomSnapshot) -> Void) -> RoomSnapshot {
         var copy = self
         change(&copy)

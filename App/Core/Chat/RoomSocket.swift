@@ -31,7 +31,8 @@ enum RoomEvent: Equatable {
     case accessLost(removed: Bool)
     case poll(Poll)
     case acks([Ack], merge: Bool)
-    case receipts([Receipt])
+    /// `seen`: per person and thread (decocms/chat#1627); nil from an older server.
+    case receipts([Receipt], seen: [Seen]? = nil)
     case typing(id: Int, mode: String?, note: String?)
     /// chat.typing-indicator: a person started or stopped typing in a thread.
     case typer(by: String, thread: String, start: Bool)
@@ -131,7 +132,7 @@ enum RoomEvent: Equatable {
         case "acks", "ackRows":
             return decode([Ack].self, params["acks"]).map { .acks($0, merge: method == "ackRows") }
         case "receipts":
-            return decode([Receipt].self, params["receipts"]).map(RoomEvent.receipts)
+            return decode([Receipt].self, params["receipts"]).map { .receipts($0, seen: decode([Seen].self, params["seen"])) }
         case "typing":
             guard let id = params["id"] as? Int else { return nil }
             return .typing(id: id, mode: params["mode"] as? String, note: params["note"] as? String)

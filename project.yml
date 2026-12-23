@@ -101,6 +101,8 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # Who read what under the thread on screen (UITests/ReceiptsTests.swift) calls it directly.
+      - path: App/Core/Receipts.swift
     dependencies:
       - target: Deco
 

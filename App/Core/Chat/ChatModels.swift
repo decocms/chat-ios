@@ -697,6 +697,8 @@ struct RoomSnapshot: Codable, Equatable {
     var polls: [String: Poll]?
     var acks: [Ack]?
     var receipts: [Receipt]?
+    /// Per person and thread, what they saw (shared/room.ts `seen`, decocms/chat#1627). Absent from an older server.
+    var seen: [Seen]?
     var handles: [String: String]?
     var uids: [String: String]?
     /// The newest message `counts` knows (shared/room.ts `countsAt`): `full` is checked against it on a resume.
@@ -895,19 +897,6 @@ struct Ack: Codable, Equatable {
     func at(_ ts: Double) -> Ack {
         Ack(msg_id: msg_id, email: email, who: who, status: status, ts: ts, note: note, name: name, kind: kind, agent_id: agent_id)
     }
-}
-
-/// How far someone has read (chat.receipts; server shared/room.ts ReceiptSchema): a person's read point, or an
-/// agent's (no `person`), and how far the room was delivered to them.
-struct Receipt: Codable, Equatable {
-    let email: String
-    let who: String
-    let read: Int
-    let delivered: Int
-    let person: Bool?
-    let name: String?
-    /// The agent's kind (its model), for its tile's colour; absent on a person's and older receipts.
-    var kind: String? = nil
 }
 
 /// One version of a message, for the room owner (chat.history).
