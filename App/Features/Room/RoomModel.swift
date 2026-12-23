@@ -93,6 +93,8 @@ final class RoomModel {
     /// What every message's acks mean now (ackStates), computed once a second at most and on each change.
     @ObservationIgnored private var ackStatesCache: (at: Double, value: [Int: [AckState]])?
     private(set) var receipts: [Receipt] = []
+    /// Per person and thread, what they saw (decocms/chat#1627); nil from an older server (then `receipts` alone).
+    private(set) var seen: [Seen]?
     private(set) var handles: [String: String] = [:] { didSet { ackStatesCache = nil } }
     /// email → users.uid (shared/room.ts `uids`): a person mention link (`/u/<uid>`) names the member with it.
     private(set) var uids: [String: String] = [:]
@@ -324,6 +326,7 @@ final class RoomModel {
             var snapshot = RoomSnapshot.sample
             snapshot.call = []  // calls on, nobody in one
             if env["DECO_SAMPLE_HEAVY"] != nil { snapshot = RoomSnapshot.heavy(snapshot) }
+            if let mode = env["DECO_SAMPLE_RECEIPTS"] { snapshot = RoomSnapshot.receipts(snapshot, mode) }
             // Seconds "Thread deletada · Desfazer" stays, for the UI test: a slow CI runner takes longer than 5 to read it.
             if let seconds = env["DECO_SAMPLE_UNDO"].flatMap(Double.init) { undoWindow = seconds }
             // Seconds any other notice stays ("Thread de volta"), for the same test: the runner can leave the app
@@ -391,7 +394,10 @@ final class RoomModel {
             apply(.state(cached))
             fromCache = true
         }
-        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: Self.main, token: auth.accessToken)
+        // The thread on screen at each connect, not main: the open reads it, and that is your "seen" there
+        // (decocms/chat#1627). A reconnect or the way back into the app on a thread opened main, and read it.
+        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: { [weak self] in self?.thread ?? Self.main },
+                                token: auth.accessToken)
         socket.onEvent = { [weak self] in self?.apply($0) }
         // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
@@ -480,7 +486,12 @@ final class RoomModel {
             MainActor.assumeIsolated { self?.endGrace() }
         }
         hiddenBeat = Task { [weak self] in
-            try? await api.roomHere(room, thread: thread, visible: false)
+            // At most 2 s: the open socket still reads the thread on screen (the person's "seen", decocms/chat#1627),
+            // so a slow answer must not keep it open for an app out of view. The beat below says it again.
+            let hidden = Task { try? await api.roomHere(room, thread: thread, visible: false) }
+            let deadline = Task { try? await Task.sleep(for: .seconds(2)); hidden.cancel() }
+            await hidden.value
+            deadline.cancel()
             if !Task.isCancelled, let self {
                 typingStopped()
                 socket?.stop()
@@ -518,6 +529,7 @@ final class RoomModel {
         snapshot.polls = polls
         snapshot.acks = acks
         snapshot.receipts = receipts
+        snapshot.seen = seen
         snapshot.handles = handles
         snapshot.uids = uids
         snapshot.countsAt = countsAt
@@ -607,6 +619,7 @@ final class RoomModel {
                 acks = snapshot.acks ?? acks
             }
             receipts = snapshot.receipts ?? receipts
+            seen = snapshot.seen ?? seen
             handles = snapshot.handles ?? handles
             uids = snapshot.uids ?? uids
             // A reconnect's snapshot is the newest page: keep older pages already loaded.
@@ -705,8 +718,10 @@ final class RoomModel {
             } else {
                 acks = rows
             }
-        case let .receipts(rows):
+        case let .receipts(rows, seen):
             receipts = rows
+            // web replica reduce.ts: an event without `seen` keeps the room's.
+            if let seen { self.seen = seen }
         case let .typing(id, mode, note):
             typing[id] = note ?? mode.map(Self.thinking) ?? String(localized: "pensando…")
         case let .typer(by, thread, start):
@@ -2381,9 +2396,15 @@ final class RoomModel {
         }
     }
 
-    /// People (not you, not the author) who read up to this message.
+    /// The receipts under `thread`'s messages (web `footerReceipts`): the agents', and each person's "seen" there
+    /// (decocms/chat#1627), not the room's `p:` point, which a look at another thread moves.
+    func receipts(on thread: String) -> [Receipt] {
+        Receipts.on(thread: thread, receipts: receipts, seen: seen)
+    }
+
+    /// People (not you, not the author) who saw this message in its thread.
     func readerEmails(of message: Message) -> [String] {
-        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }.map(\.email)
+        Receipts.people(read: message.id, author: message.author, me: me, in: receipts(on: message.thread))
     }
 
     /// One face of the row under a message (web chat/model.ts `footerFaces`): a person, or an agent of a person.
@@ -2424,7 +2445,7 @@ final class RoomModel {
         }
         // One read point per person or agent: the furthest it read, the furthest it got.
         var points: [String: Receipt] = [:]
-        for r in receipts {
+        for r in receipts(on: thread) {
             let key = r.person == true ? "|\(r.email)" : "\(r.name ?? r.who)|\(r.email)"
             if let p = points[key] {
                 points[key] = Receipt(email: r.email, who: r.who, read: max(p.read, r.read), delivered: max(p.delivered, r.delivered),
@@ -2479,8 +2500,7 @@ final class RoomModel {
     }
 
     func readers(of message: Message) -> [String] {
-        receipts.filter { $0.person == true && $0.read >= message.id && $0.email != message.author && $0.email != me }
-            .map { displayName($0.email) }
+        readerEmails(of: message).map { displayName($0) }
     }
 
     /// Agents working in the thread on screen (chat.thinking).
@@ -2782,6 +2802,30 @@ extension RoomSnapshot {
 }
 
 extension RoomSnapshot {
+    /// "Lido" under your last message in main (DECO_SAMPLE_RECEIPTS, decocms/chat#1627): `agents`, read only by
+    /// Rafael's Claude; `person`, Rafael saw it in main; `elsewhere`, Rafael is in the room on another thread, where he
+    /// saw a newer message (his `p:` point passes yours, his `seen` in main does not).
+    static func receipts(_ base: RoomSnapshot, _ mode: String) -> RoomSnapshot {
+        var snapshot = base
+        let now = Date().timeIntervalSince1970 * 1000
+        let rafael = "rafael@deco.cx"
+        snapshot.messages += [Message(id: 6, author: "gui@deco.cx", ts: now - 60_000, text: "Subi o build 412 no TestFlight"),
+                              Message(id: 7, thread: "a5671a52", author: "gui@deco.cx", ts: now - 30_000, text: "login ok no build 412")]
+        let claude = Receipt(email: rafael, who: "Claude Opus 5.5", read: 6, delivered: 6, person: nil, name: "claude", kind: "claude")
+        switch mode {
+        case "agents":
+            snapshot.receipts = [claude]
+            snapshot.seen = []
+        case "person":
+            snapshot.receipts = [Receipt(email: rafael, who: "", read: 6, delivered: 6, person: true, name: nil)]
+            snapshot.seen = [Seen(email: rafael, thread: RoomModel.main, read: 6, ts: now - 50_000)]
+        default:
+            snapshot.receipts = [Receipt(email: rafael, who: "", read: 7, delivered: 7, person: true, name: nil)]
+            snapshot.seen = [Seen(email: rafael, thread: "a5671a52", read: 7, ts: now - 20_000)]
+        }
+        return snapshot
+    }
+
     func with(_ change: (inout RoomSnapshot) -> Void) -> RoomSnapshot {
         var copy = self
         change(&copy)

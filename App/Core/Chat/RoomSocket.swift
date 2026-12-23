@@ -31,7 +31,8 @@ enum RoomEvent: Equatable {
     case accessLost(removed: Bool)
     case poll(Poll)
     case acks([Ack], merge: Bool)
-    case receipts([Receipt])
+    /// `seen`: per person and thread (decocms/chat#1627); nil from an older server.
+    case receipts([Receipt], seen: [Seen]? = nil)
     case typing(id: Int, mode: String?, note: String?)
     /// chat.typing-indicator: a person started or stopped typing in a thread.
     case typer(by: String, thread: String, start: Bool)
@@ -131,7 +132,7 @@ enum RoomEvent: Equatable {
         case "acks", "ackRows":
             return decode([Ack].self, params["acks"]).map { .acks($0, merge: method == "ackRows") }
         case "receipts":
-            return decode([Receipt].self, params["receipts"]).map(RoomEvent.receipts)
+            return decode([Receipt].self, params["receipts"]).map { .receipts($0, seen: decode([Seen].self, params["seen"])) }
         case "typing":
             guard let id = params["id"] as? Int else { return nil }
             return .typing(id: id, mode: params["mode"] as? String, note: params["note"] as? String)
@@ -197,6 +198,8 @@ enum RoomEvent: Equatable {
 @MainActor
 final class RoomSocket {
     private let url: URL
+    /// The thread on screen, read at each connect (SocketURL): a reconnect opens the room where you are.
+    private let thread: (() -> String?)?
     private let token: () async throws -> String
     private let session = URLSession(configuration: .ephemeral)
     private var task: URLSessionWebSocketTask?
@@ -214,16 +217,15 @@ final class RoomSocket {
     /// device), sent on each upgrade (since/at/eh/rev, chat shared/replica/sync.ts `resumeOf`); empty = read it whole.
     var resume: (() -> [(String, String)])?
 
-    /// `path`: `/ws/<room>` (with `thread`) or `/ws-me`.
+    /// `path`: `/ws/<room>` (with `thread`, the thread on screen at each connect) or `/ws-me`.
     /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
-    init(origin: URL, path: String, thread: String? = nil, call: Bool = false, token: @escaping () async throws -> String) {
+    init(origin: URL, path: String, thread: (() -> String?)? = nil, call: Bool = false,
+         token: @escaping () async throws -> String) {
         var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
         components.scheme = origin.scheme == "http" ? "ws" : "wss"
-        var query: [URLQueryItem] = []
-        if let thread { query.append(URLQueryItem(name: "t", value: thread)) }
-        if call { query.append(URLQueryItem(name: "call", value: "1")) }
-        if !query.isEmpty { components.queryItems = query }
+        if call { components.queryItems = [URLQueryItem(name: "call", value: "1")] }
         url = components.url!
+        self.thread = thread
         self.token = token
     }
 
@@ -298,8 +300,7 @@ final class RoomSocket {
         var backoff: UInt64 = 1
         while !Task.isCancelled {
             do {
-                var target = lastClose == 0 ? url : url.appendingQuery("rc", "\(lastClose)")
-                for (name, value) in resume?() ?? [] { target = target.appendingQuery(name, value) }
+                let target = SocketURL.connect(url, thread: thread?(), lastClose: lastClose, resume: resume?() ?? [])
                 var request = URLRequest(url: target)
                 request.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
                 let task = session.webSocketTask(with: request)
@@ -422,13 +423,5 @@ enum MessageRefusal {
         case "msg.delete" where missing, "msg.edit" where missing: return String(localized: "Essa mensagem não existe mais.")
         default: return nil
         }
-    }
-}
-
-private extension URL {
-    func appendingQuery(_ name: String, _ value: String) -> URL {
-        var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
-        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: name, value: value)]
-        return components.url!
     }
 }
