@@ -101,6 +101,8 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # The Inbox summary's rules (UITests/InboxBriefRulesTests.swift) call them directly.
+      - path: App/Core/InboxBriefRules.swift
     dependencies:
       - target: Deco
 

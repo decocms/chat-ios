@@ -560,33 +560,50 @@ enum A11y {
     enum Brief {
         static func root(_ id: Int) -> String { "brief.\(id)" }
         static let headline = "brief.headline"
+        /// "Feito aqui: …" under "Triar agora".
+        static let handled = "brief.handled"
         static func need(_ key: String) -> String { "brief.need.\(key)" }
-        static let needsMore = "brief.needs.more"
+        /// "voltou: …" on a need that came back.
+        static func backChip(_ key: String) -> String { "brief.need.back.\(key)" }
+        /// A box's "+N mais" (needs | done | stuck).
+        static func more(_ box: String) -> String { "brief.more.\(box)" }
         static let doneList = "brief.done.list"
         static let conclude = "brief.conclude"
         static func done(_ key: String) -> String { "brief.done.\(key)" }
-        static func doneConclude(_ key: String) -> String { "brief.done.conclude.\(key)" }
-        static func doneKeep(_ key: String) -> String { "brief.done.keep.\(key)" }
-        static func doneReceipt(_ key: String) -> String { "brief.done.receipt.\(key)" }
         static func stuck(_ key: String) -> String { "brief.stuck.\(key)" }
         static func remind(_ key: String) -> String { "brief.remind.\(key)" }
         static let remindCancel = "brief.remind.cancel"
         static let remindSend = "brief.remind.send"
+        /// A row's long-press menu.
+        static let menuOpen = "brief.menu.open"
+        static let menuConclude = "brief.menu.conclude"
+        static let menuSnooze = "brief.menu.snooze"
+        static let menuDismiss = "brief.menu.dismiss"
+        static let menuKeep = "brief.menu.keep"
+        /// "Dispensar N paradas…" and its list.
+        static let sweepOpen = "brief.sweep.open"
+        static let sweep = "brief.sweep"
+        static func sweepRow(_ key: String) -> String { "brief.sweep.row.\(key)" }
+        static let sweepCancel = "brief.sweep.cancel"
+        static let sweepConfirm = "brief.sweep.confirm"
         static let triage = "brief.triage"
         static func card(_ key: String) -> String { "brief.card.\(key)" }
         static let progress = "brief.progress"
-        static let receipts = "brief.receipts"
         static let actConclude = "brief.act.conclude"
         static let actSnooze = "brief.act.snooze"
         static let actReply = "brief.act.reply"
+        static let actDismiss = "brief.act.dismiss"
         static let actKeep = "brief.act.keep"
-        static let actOpen = "brief.act.open"
         static let actNext = "brief.act.next"
         static let actStop = "brief.act.stop"
+        /// The end: "Tudo em dia" (card), its one line once seen, or "X de Y · faltam N".
         static let end = "brief.end"
+        static let endLine = "brief.end.line"
+        static let counts = "brief.end.counts"
+        static let next = "brief.end.next"
+        static func rest(_ key: String) -> String { "brief.end.rest.\(key)" }
+        static let resume = "brief.end.resume"
         static let back = "brief.back"
-        static let undo = "brief.undo"
-        static let undoButton = "brief.undo.button"
         static let error = "brief.error"
     }
 
