@@ -210,9 +210,11 @@ struct WelcomeChatView: View {
     @ViewBuilder private var promptCard: some View {
         if live.online == nil {
             HStack(spacing: 8) {
-                Text(verbatim: prompt).font(.inter(.caption, design: .monospaced)).lineLimit(1)
+                // One line with an ellipsis, inside the card's width: the long prompt never widens the screen or
+                // scrolls sideways (decocms/chat#1671).
+                Text(verbatim: prompt).font(.inter(.caption, design: .monospaced)).lineLimit(1).truncationMode(.tail)
                     .padding(.horizontal, 10).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Theme.background))
                     .textSelection(.enabled)
                 Button {
@@ -222,6 +224,7 @@ struct WelcomeChatView: View {
                     Label(say(copied ? "copied" : "copyPrompt"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.deco).controlSize(.small)
+                .layoutPriority(1)
                 .accessibilityIdentifier(A11y.Onboarding.copyPrompt)
             }
         }
