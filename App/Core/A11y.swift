@@ -761,6 +761,8 @@ enum A11y {
         static func threadCardRename(_ epic: String) -> String { "room.threadCardRename.\(epic)" }
         static func threadCardRead(_ epic: String) -> String { "room.threadCardRead.\(epic)" }
         static let threadReadMenu = "room.threadReadMenu"
+        /// room-sidebar.thread-card-news: the card's "N novas" pill (web `data-thread-card-news`).
+        static func threadCardNews(_ epic: String) -> String { "room.threadCardNews.\(epic)" }
         /// A thread card's long press (web ThreadCards ThreadMenu): the link, "Não tenho interesse", "Deletar thread".
         static func threadCardCopyLink(_ epic: String) -> String { "room.threadCardCopyLink.\(epic)" }
         static func threadCardDismiss(_ epic: String) -> String { "room.threadCardDismiss.\(epic)" }

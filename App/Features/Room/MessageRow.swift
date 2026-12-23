@@ -74,6 +74,8 @@ struct MessageRow: View {
     /// An agent's or a bot's face or name: its own card (profile.agent-card, profile.bot-card).
     var onAgent: (Message) -> Void = { _ in }
     var onThread: (String) -> Void = { _ in }
+    /// room-sidebar.thread-card-news: the "N novas" of a thread's card (0: no pill). RoomView knows the read point.
+    var cardNews: (Epic) -> Int = { _ in 0 }
     var onFile: (Message.File) -> Void = { _ in }
     var onEmoji: () -> Void = {}
     var onForward: () -> Void = {}
@@ -381,8 +383,20 @@ struct MessageRow: View {
                     let face = epic.broadcast?.sender ?? epic.owner ?? message.author
                     Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(epic.title).font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
-                            .multilineTextAlignment(.leading)
+                        // room-sidebar.thread-card-news (web ThreadCards.svelte): "N novas" at the end of the title
+                        // line, only on a thread you follow; the DS badge (lime, sm) with lime text.
+                        let news = cardNews(epic)
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
+                            Text(epic.title).font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if news > 0 {
+                                DecoBadge(Text(verbatim: ThreadCardNews.label(news)).foregroundStyle(Theme.brandLimeText),
+                                          tone: .lime, size: .sm)
+                                    .fixedSize()
+                                    .accessibilityIdentifier(A11y.Room.threadCardNews(epic.id))
+                            }
+                        }
                         // A broadcast's thread (in a DM, this card is the way into it): its own line.
                         if let broadcast {
                             Text(Broadcast.threadCardLine(broadcast)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
