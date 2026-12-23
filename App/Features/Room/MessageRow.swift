@@ -89,6 +89,18 @@ struct MessageRow: View {
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
 
+    /// A follow-up of the same author within 5 minutes, on the same day, joins the row above (no face, no name). A reply
+    /// always starts its own group: its quote sits on top of its name (web model.ts). The room's timeline and the
+    /// triage's thread (TriageFocusView) group the same way.
+    static func joins(_ message: Message, after previous: Message?) -> Bool {
+        message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
+            && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
+            // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
+            && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
+                == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
+            && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false
+    }
+
     var body: some View {
         if message.tag == "call" {
             if let ring = callRinging { ringingLine(ring) } else { callLine }

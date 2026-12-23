@@ -573,21 +573,46 @@ enum A11y {
         static let remindCancel = "brief.remind.cancel"
         static let remindSend = "brief.remind.send"
         static let triage = "brief.triage"
-        static func card(_ key: String) -> String { "brief.card.\(key)" }
-        static let progress = "brief.progress"
         static let receipts = "brief.receipts"
-        static let actConclude = "brief.act.conclude"
-        static let actSnooze = "brief.act.snooze"
-        static let actReply = "brief.act.reply"
-        static let actKeep = "brief.act.keep"
-        static let actOpen = "brief.act.open"
-        static let actNext = "brief.act.next"
-        static let actStop = "brief.act.stop"
         static let end = "brief.end"
         static let back = "brief.back"
         static let undo = "brief.undo"
         static let undoButton = "brief.undo.button"
         static let error = "brief.error"
+    }
+
+    /// "Triar agora" as a focus mode (TriageFocusView; web TriageFocus.svelte `data-triage-*`).
+    enum Triage {
+        static let root = "triage.focus"
+        static let exit = "triage.exit"
+        static let open = "triage.open"
+        static let prev = "triage.prev"
+        static let next = "triage.next"
+        static func dot(_ index: Int) -> String { "triage.dot.\(index)" }
+        static let position = "triage.position"
+        static func item(_ key: String) -> String { "triage.item.\(key)" }
+        static let stamp = "triage.stamp"
+        /// "Não deu para salvar." on an item whose last action the server refused.
+        static let unsaved = "triage.unsaved"
+        static let title = "triage.title"
+        static let summary = "triage.summary"
+        static let files = "triage.files"
+        static let thread = "triage.thread"
+        /// "Mensagens anteriores estão na thread", at the top of what loaded.
+        static let older = "triage.older"
+        static let conclude = "triage.key.e"
+        static let snooze = "triage.key.s"
+        static func snoozeOption(_ n: Int) -> String { "triage.snooze.\(n)" }
+        static let snoozeDay = "triage.snooze.day"
+        static let snoozeConfirm = "triage.snooze.confirm"
+        static let reply = "triage.key.r"
+        static let replyField = "triage.reply.field"
+        static let replySend = "triage.reply.send"
+        static let replyCancel = "triage.reply.cancel"
+        static func suggestion(_ index: Int) -> String { "triage.suggestion.\(index)" }
+        static let keep = "triage.key.m"
+        static let nextButton = "triage.next.button"
+        static let error = "triage.error"
     }
 
     /// Inside one room.

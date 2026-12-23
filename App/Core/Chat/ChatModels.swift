@@ -657,6 +657,30 @@ struct Epic: Codable, Equatable, Identifiable {
 
 /// The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the
 /// fields this app draws so far.
+/// One triage row's thread (POST /api/smart-inbox/triage/thread, decocms/chat `shared/schemas.ts`
+/// TriageThreadResult): its newest messages as the room sends them, oldest first, the names of who wrote them (by
+/// email), you, and whether the thread has older messages than these.
+struct TriageThread: Decodable, Equatable {
+    var messages: [Message]
+    var names: [String: String] = [:]
+    var me: String = ""
+    var more = false
+
+    enum CodingKeys: String, CodingKey { case messages, names, me, more }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        messages = try c.decode([Message].self, forKey: .messages)
+        names = (try? c.decodeIfPresent([String: String].self, forKey: .names)) ?? nil ?? [:]
+        me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil ?? ""
+        more = (try? c.decodeIfPresent(Bool.self, forKey: .more)) ?? nil ?? false
+    }
+
+    init(messages: [Message], names: [String: String] = [:], me: String = "", more: Bool = false) {
+        self.messages = messages; self.names = names; self.me = me; self.more = more
+    }
+}
+
 struct RoomSnapshot: Codable, Equatable {
     struct BookInfo: Codable, Equatable { let title: String? }
     var me: String?
