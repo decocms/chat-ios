@@ -363,8 +363,9 @@ struct MermaidView: View {
 /// written into the marker (`|p`, `|m`, `|g`).
 struct DocApp: View {
     let marker: DocAppMarker
-    /// The doc it sits in: a new size rewrites its marker there.
-    let doc: String
+    /// The doc it sits in: a new size rewrites its marker there. nil in a message (chat.message-apps): no picker, the
+    /// size is the marker's.
+    var doc: String?
     let model: RoomModel
     let api: ChatAPI
     @State private var host: AppHost?
@@ -377,6 +378,7 @@ struct DocApp: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
+            if doc != nil {
             Picker("Tamanho", selection: Binding(get: { size }, set: { resize($0) })) {
                 Text("P").tag("p")
                 Text("M").tag("m")
@@ -384,6 +386,7 @@ struct DocApp: View {
             }
             .pickerStyle(.segmented).frame(width: 150)
             .accessibilityIdentifier(A11y.Doc.appSize)
+            }
             // documents.embedded-apps: on the MCP Apps bridge, as in the Apps pane.
             if let host {
                 AppFrame(host: host).id(size)
@@ -417,7 +420,7 @@ struct DocApp: View {
     private func resize(_ size: String) {
         picked = size
         // Only the doc as it is now (not an old version open beside it).
-        guard doc == model.docs[model.docKey], let next = marker.resized(in: doc, to: size), next != doc else { return }
+        guard let doc, doc == model.docs[model.docKey], let next = marker.resized(in: doc, to: size), next != doc else { return }
         Task { await model.saveDoc(next) }
     }
 }

@@ -287,6 +287,32 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(next.waitForExistence(timeout: 2), "welcome didn't close")
     }
 
+    /// chat.message-apps: a marker line in a message draws the room app in the bubble; only the three newest open live,
+    /// an older one waits for "Carregar app", light and dark.
+    func testMessageAppEmbeds() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            app.launchEnvironment["DECO_SAMPLE_APPS"] = "1"
+            _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f", pinTheme: false)
+            let newest = app.descendants(matching: .any)["interactive.app.904.0"]
+            XCTAssertTrue(newest.waitForExistence(timeout: 10), "no app in the newest message (\(theme))")
+            XCTAssertFalse(app.buttons["interactive.appLoad.904.0"].exists, "the newest app isn't live (\(theme))")
+            sleep(2)  // the page draws
+            captureScreen("message-app-\(theme)")
+            let timeline = app.scrollViews["room.timeline"]
+            let load = app.buttons["interactive.appLoad.901.0"]
+            func onScreen() -> Bool { load.exists && timeline.frame.insetBy(dx: 0, dy: 80).contains(load.frame) }
+            for _ in 0 ..< 8 where !onScreen() { timeline.swipeDown(velocity: .slow) }
+            XCTAssertTrue(load.exists, "the fourth newest app opened live (\(theme))")
+            XCTAssertFalse(app.buttons["interactive.appLoad.902.0"].exists, "the third newest app isn't live (\(theme))")
+            captureScreen("message-app-load-\(theme)")
+            load.tap()
+            XCTAssertTrue(load.waitForNonExistence(timeout: 3), "Carregar app didn't open it (\(theme))")
+            app.terminate()
+        }
+    }
+
     /// inbox.workspace: an Inbox item opens its thread with the thing it's about one tap away.
     func testMessageLinkOffersItsArtifact() {
         let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f#m4")

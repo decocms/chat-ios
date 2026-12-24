@@ -101,6 +101,9 @@ targets:
       # The warnings standard's reason → copy rules (UITests/SnackTests.swift) call it directly.
       - path: App/Core/Snack.swift
       - path: App/Core/ErrorText.swift
+      # A message's app embeds (UITests/MessageAppsTests.swift) call it, and the doc's marker parser, directly.
+      - path: App/Core/MessageApps.swift
+      - path: App/Core/Chat/AppArgs.swift
     dependencies:
       - target: Deco
 

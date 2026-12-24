@@ -331,6 +331,16 @@ final class RoomModel {
             if let seconds = env["DECO_SAMPLE_NOTICE"].flatMap(Double.init) { noticeLife = seconds }
             // A draft whose thread is gone, for the composer's "Rascunhos de conversas removidas".
             if env["DECO_SAMPLE_ORPHAN"] != nil { drafts["0rphan00"] = "O que eu ia dizer na thread que sumiu" }
+            // chat.message-apps: four messages with the room app's marker; the three newest open live.
+            if env["DECO_SAMPLE_APPS"] != nil {
+                let now = Date().timeIntervalSince1970 * 1000
+                snapshot.messages += [
+                    Message(id: 901, author: "rafael@deco.cx", ts: now - 4000, text: "o placar de ontem\n[[app:room/placar|p]]"),
+                    Message(id: 902, author: "gui@deco.cx", ts: now - 3000, text: "[[app:room/placar|p]]"),
+                    Message(id: 903, author: "rafael@deco.cx", ts: now - 2000, text: "[[app:room/placar|p]]"),
+                    Message(id: 904, author: "gui@deco.cx", ts: now - 1000, text: "olha o placar\n[[app:room/placar|m]]\nbora?"),
+                ]
+            }
             snapshot.book = .init(title: book.title)  // every sample room shares one snapshot; keep its own name
             // chat-ux has no threads yet, to show how a room starts.
             if book.id == "f94aedb83899" { snapshot.epics = []; snapshot.messages = [] }
