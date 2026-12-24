@@ -275,6 +275,9 @@ enum A11y {
         static func answerSending(_ id: Int) -> String { "interactive.answerSending.\(id)" }
         static func answerNotSent(_ id: Int) -> String { "interactive.answerNotSent.\(id)" }
         static let history = "interactive.history"
+        /// chat.message-apps: the n-th app marker of a message, and its "Carregar app" while it isn't live.
+        static func app(_ id: Int, _ n: Int) -> String { "interactive.app.\(id).\(n)" }
+        static func appLoad(_ id: Int, _ n: Int) -> String { "interactive.appLoad.\(id).\(n)" }
         static let pollQuestion = "interactive.pollQuestion"
         static let pollPost = "interactive.pollPost"
         static let pollCreate = "interactive.pollCreate"

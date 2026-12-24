@@ -14,6 +14,8 @@ enum AppSource: Hashable, Identifiable {
         }
     }
 
+    var isConnection: Bool { if case .connection = self { true } else { false } }
+
     var title: String {
         switch self {
         case let .room(name, _): name
@@ -107,6 +109,9 @@ final class AppHost {
             }
         } catch let failure as APIError where failure.status == 401 {
             error = String(localized: "Entre na conexão pra usar este app.")
+        } catch let failure as APIError where [403, 404].contains(failure.status) && source.isConnection {
+            // A connection the viewer can't reach (another person's "só minha", or gone): doc and message alike.
+            error = String(localized: "Você não tem acesso a esse app.")
         } catch {
             // The warnings standard: the failure over the frame, its origin (↻ loads it again): "Não deu para abrir o
             // app.", or "Muitas tentativas". The raw text goes to the log.

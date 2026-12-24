@@ -806,6 +806,7 @@ struct RoomView: View {
                         in: messages, started: started), ask: asks.line)
                     let dividerRow = divider.flatMap { id in messages.first { $0.id >= id }.map { system.head[$0.id] ?? $0.id } }
                     let mentionIDs = Set(unreadMentions(messages))
+                    let liveApps = MessageApps.liveKeys(messages.filter { !$0.deleted }.map { (id: $0.id, text: $0.text) })
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         // chat.notices: a run of the same reminder shows once, "rodou N×" (a person's reminders; chat's
@@ -838,6 +839,7 @@ struct RoomView: View {
                                 && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
+                            liveApps: liveApps,
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
                             onQuote: { id in withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) } },
                             onPerson: { person = $0 },
