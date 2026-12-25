@@ -5,12 +5,13 @@ import WebKit
 /// The room's side panes (room-shell.panes). On a phone each replaces the chat
 /// under the top bar, and ← goes back to it (room-shell.phone-sheet).
 enum RoomPane: String, Identifiable, CaseIterable {
-    case doc, tasks, people, agents, sandboxes, files, apps, pins, decisions, reminders, search
+    case doc, canvas, tasks, people, agents, sandboxes, files, apps, pins, decisions, reminders, search
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
         case .doc: "Doc"
+        case .canvas: "Canvas"
         case .tasks: "Tarefas"
         case .people: "Pessoas"
         case .agents: "Agents"
@@ -27,6 +28,7 @@ enum RoomPane: String, Identifiable, CaseIterable {
     var icon: String {
         switch self {
         case .doc: "doc.text"
+        case .canvas: "scribble.variable"
         case .tasks: "checklist"
         case .people: "person.2"
         case .agents: "sparkles"
@@ -47,12 +49,15 @@ struct RoomPaneView: View {
     let api: ChatAPI
     let auth: AuthModel
     var app: RoomLink.Target?
+    /// Puts another pane in this one's place (Doc's Canvas).
+    var switchTo: (RoomPane) -> Void = { _ in }
     let openThread: (String, Int?) -> Void
 
     var body: some View {
         Group {
             switch pane {
-            case .doc: DocPane(model: model, api: api, openThread: openThread)
+            case .doc: DocPane(model: model, api: api, openThread: openThread, openCanvas: { switchTo(.canvas) })
+            case .canvas: CanvasPane(model: model, api: api)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .agents: AgentsPane(model: model, api: api)
@@ -79,6 +84,8 @@ struct DocPane: View {
     let model: RoomModel
     let api: ChatAPI
     var openThread: (String, Int?) -> Void = { _, _ in }
+    /// chat.doc-canvas: the room's pane becomes the doc's Canvas (a tab beside Doc: the foot bar's Doc comes back).
+    var openCanvas: () -> Void = {}
     @State private var editing = false
     @State private var text = ""
     @State private var full = false
@@ -198,6 +205,10 @@ struct DocPane: View {
                     }
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
+                    // chat.doc-canvas: the doc's Canvas, the tab next to Doc (web panel Doc · Canvas · Equipe).
+                    Button { openCanvas() } label: { Image(systemName: RoomPane.canvas.icon) }
+                    .accessibilityLabel(Text("Canvas"))
+                    .accessibilityIdentifier(A11y.Doc.canvas)
                     // "Ao vivo" / "vN", only when the doc has versions (web DocumentVersions picker).
                     if !model.docVersions.isEmpty { DocVersionPill(model: model) }
                     // No hover on a phone: Copiar doc is always in sight, beside ⋮ (msg 831557c7).

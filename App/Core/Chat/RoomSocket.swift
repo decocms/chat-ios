@@ -20,6 +20,8 @@ enum RoomEvent: Equatable {
                  pending: [String], invited: [String], requests: [AccessRequest], uids: [String: String]?)
     case doc(text: String, epic: String?)
     case docStale(epic: String?)
+    /// An agent opened a doc for you (MCP open_doc, open_canvas): its thread ("main": the room's) and which tab.
+    case openDoc(thread: String, canvas: Bool)
     case files([Attachment])
     case fileAdd(Attachment)
     case pins([Pin])
@@ -112,6 +114,8 @@ enum RoomEvent: Equatable {
             let epic = params["epic"] as? String
             if params["stale"] as? Bool == true { return .docStale(epic: epic) }
             return .doc(text: params["text"] as? String ?? "", epic: epic)
+        case "openDoc":
+            return CanvasPage.openDoc(params).map { .openDoc(thread: $0.thread, canvas: $0.canvas) }
         case "files":
             return decode([Attachment].self, params["files"]).map(RoomEvent.files)
         case "fileAdd":

@@ -162,6 +162,9 @@ final class RoomModel {
     private(set) var madeThread: String?
     /// A message to scroll to and highlight (chat.scroll-anchor).
     var focus: Int?
+    /// The last doc an agent opened for you (open_doc / open_canvas); RoomView goes there. `n` makes each one new.
+    struct AgentOpen: Equatable { let thread: String; let canvas: Bool; let n: Int }
+    var agentOpen: AgentOpen?
     /// chat.optimistic-send (web composer/outbox.ts, chat-android Outbox.kt): your sends the room has not echoed
     /// yet, shown at once at the end of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de
     /// novo (the same client id: the room never stores it twice) and Apagar. Only on this device.
@@ -728,6 +731,8 @@ final class RoomModel {
         case let .docVersion(old):
             guard old.epic == docKey else { break }
             oldDoc = old
+        case let .openDoc(thread, canvas):
+            agentOpen = AgentOpen(thread: thread, canvas: canvas, n: (agentOpen?.n ?? 0) + 1)
         case .connections:
             connectionsVersion += 1
         case let .older(thread, messages, more):

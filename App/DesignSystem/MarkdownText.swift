@@ -211,7 +211,7 @@ enum MarkdownBlock: Equatable {
         guard url.host?.hasSuffix("chat.decocms.com") == true, let link = RoomLink(url) else { return nil }
         switch link.target {
         case .file, .app: return nil
-        case .doc, nil: return link
+        case .doc, .canvas, nil: return link
         }
     }
 
