@@ -18,6 +18,8 @@ struct RoomLink: Hashable {
     enum Target: Hashable {
         /// `#doc`, or a thread's doc: `#doc:<thread>`.
         case doc
+        /// chat.doc-canvas: the doc's Canvas tab (an agent's open_canvas).
+        case canvas
         /// `#f<id>`
         case file(String)
         /// `#app:room/<name>`, `#app:<connection>/<tool>?a=b` (its default args, web apps/model.ts appRouteTarget); no

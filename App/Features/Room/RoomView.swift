@@ -276,6 +276,13 @@ struct RoomView: View {
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
+            // An agent's open_doc / open_canvas (web room-scope openAgentDocument): its thread, then Doc or Canvas. The
+            // room's doc ("" on the web, beside the thread you're in) is main's here: the pane shows the open thread's.
+            .onChange(of: model.agentOpen) { _, open in
+                guard let open, !model.book.isChatChannel else { return }
+                showThreads = false
+                Task { await follow(RoomLink(roomID: model.book.id, thread: open.thread, target: open.canvas ? .canvas : .doc)) }
+            }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
@@ -494,8 +501,11 @@ struct RoomView: View {
                 if plain { callPlainItem }
                 Divider()
             }
-            // phoneMenuPanes: Arquivos, Apps and Lembretes (the chat channel has no apps and no reminders).
-            let panes: [RoomPane] = model.book.isChatChannel ? [.files] : [.files, .apps, .reminders]
+            // phoneMenuPanes: Canvas (the doc's, chat.doc-canvas; web phonePanes puts it after Doc, which is the top
+            // bar's; not in a DM, a group or the chat channel), Arquivos, Apps and Lembretes (the chat channel has no
+            // apps and no reminders).
+            let canvas: [RoomPane] = model.book.isConversation || model.book.isChatChannel ? [] : [.canvas]
+            let panes: [RoomPane] = canvas + (model.book.isChatChannel ? [.files] : [.files, .apps, .reminders])
             ForEach(panes) { item in
                 Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
@@ -536,10 +546,10 @@ struct RoomView: View {
     /// msg 3328); not the Inbox's main, a DM, a group or the chat channel. The top bar there is ← title · Busca · ⋮.
     private var footBar: Bool { threadBar || roomThreads }
 
-    /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Apps, Arquivos, Equipe (not in the
-    /// Inbox), Lembretes.
+    /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Canvas (the doc's, chat.doc-canvas;
+    /// Doc is the foot bar's), Apps, Arquivos, Equipe (not in the Inbox), Lembretes.
     private var barApps: [RoomPane] {
-        [.apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
+        [.canvas, .apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
     }
 
     /// The foot bar (web RoomHeader, PhoneBar): Doc · Threads · Chat · Link · Chamada, five direct actions, no menu,
@@ -1508,6 +1518,8 @@ struct RoomView: View {
         switch link.target {
         case .doc:
             if !model.book.isChatChannel { pane = .doc }
+        case .canvas:
+            if !model.book.isChatChannel && !model.book.isConversation { pane = .canvas }
         case .app: linkedApp = link.target; pane = .apps
         case let .file(id):
             if model.file(id) == nil { await model.fetchFiles() }

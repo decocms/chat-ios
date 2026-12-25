@@ -5,12 +5,13 @@ import WebKit
 /// The room's side panes (room-shell.panes). On a phone each replaces the chat
 /// under the top bar, and ← goes back to it (room-shell.phone-sheet).
 enum RoomPane: String, Identifiable, CaseIterable {
-    case doc, tasks, people, agents, sandboxes, files, apps, pins, decisions, reminders, search
+    case doc, canvas, tasks, people, agents, sandboxes, files, apps, pins, decisions, reminders, search
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
         case .doc: "Doc"
+        case .canvas: "Canvas"
         case .tasks: "Tarefas"
         case .people: "Pessoas"
         case .agents: "Agents"
@@ -27,6 +28,7 @@ enum RoomPane: String, Identifiable, CaseIterable {
     var icon: String {
         switch self {
         case .doc: "doc.text"
+        case .canvas: "scribble.variable"
         case .tasks: "checklist"
         case .people: "person.2"
         case .agents: "sparkles"
@@ -53,6 +55,7 @@ struct RoomPaneView: View {
         Group {
             switch pane {
             case .doc: DocPane(model: model, api: api, openThread: openThread)
+            case .canvas: CanvasPane(model: model, api: api)
             case .tasks: TasksPane(model: model)
             case .people: PeoplePane(model: model, api: api)
             case .agents: AgentsPane(model: model, api: api)

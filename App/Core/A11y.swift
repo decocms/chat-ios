@@ -403,6 +403,20 @@ enum A11y {
         static func pinned(_ id: String) -> String { "files.pinned.\(id)" }
     }
 
+    /// chat.doc-canvas: the Canvas tab's board (a web view) and its tools.
+    enum Canvas {
+        static let board = "canvas.board"
+        static let count = "canvas.count"
+        static let zoom = "canvas.zoom"
+        static let zoomIn = "canvas.zoomIn"
+        static let zoomOut = "canvas.zoomOut"
+        static let undo = "canvas.undo"
+        static let redo = "canvas.redo"
+        static let delete = "canvas.delete"
+        static let status = "canvas.status"
+        static func tool(_ id: String) -> String { "canvas.tool.\(id)" }
+    }
+
     enum Doc {
         static let editor = "doc.editor"
         static let liveEditor = "doc.liveEditor"

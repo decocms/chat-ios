@@ -2625,6 +2625,71 @@ final class DecoUITests: XCTestCase {
         exit.tap()
     }
 
+    /// chat.doc-canvas: ⋮ > Canvas opens the doc's canvas (Doc is the foot bar's), the web's board mounts in it (the
+    /// zoom reads the board's own state), and the tools draw a scene: a box, a circle, an arrow tied to both, a text.
+    /// Desfazer turns on with the first one; Apagar takes the selection. Light and dark.
+    func testCanvas() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            app.showMainChat()
+            app.buttons["pane.more"].tap()
+            let open = app.buttons["pane.open.canvas"]
+            XCTAssertTrue(open.waitForExistence(timeout: 3), "no Canvas in ⋮")
+            open.tap()
+            let board = app.webViews["canvas.board"]
+            XCTAssertTrue(board.waitForExistence(timeout: 5), "no board")
+
+            // Mounted: + goes through the board and its state comes back.
+            let zoom = app.buttons["canvas.zoom"]
+            XCTAssertTrue(zoom.wait(for: \.label, toEqual: "100%", timeout: 5), "the board never reported its zoom")
+            app.buttons["canvas.zoomIn"].tap()
+            XCTAssertTrue(zoom.wait(for: \.label, toEqual: "120%", timeout: 3), "+ didn't reach the board")
+            app.buttons["canvas.zoomOut"].tap()
+            XCTAssertTrue(zoom.wait(for: \.label, toEqual: "100%", timeout: 3), "- didn't reach the board")
+
+            let undo = app.buttons["canvas.undo"], delete = app.buttons["canvas.delete"]
+            XCTAssertFalse(undo.isEnabled, "Desfazer on an empty board")
+            func draw(_ tool: String, at x: CGFloat, _ y: CGFloat) {
+                let button = app.buttons["canvas.tool.\(tool)"]
+                button.tap()
+                XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 3), "\(tool) didn't take")
+                board.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            }
+            // The first one on an empty board fits the view to it (editor.ts sync → fit): the box ends up in the middle.
+            draw("rect", at: 0.3, 0.5)
+            XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: true, timeout: 3), "a tap with Caixa drew nothing")
+            XCTAssertTrue(app.buttons["canvas.tool.select"].wait(for: \.isSelected, toEqual: true, timeout: 3),
+                          "the tool didn't go back to Selecionar")
+            XCTAssertTrue(delete.isEnabled, "the new box isn't selected")
+            draw("ellipse", at: 0.75, 0.28)
+            app.buttons["canvas.tool.arrow"].tap()
+            board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.28)))
+            draw("text", at: 0.08, 0.14)
+            let text = app.webViews["canvas.board"].textViews.firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 3), "Texto opened no text box")
+            text.typeText("Canvas no iPhone")
+            board.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4)).tap()
+            sleep(1)
+            captureScreen("canvas-\(theme)")
+
+            // Select the box and delete it; Desfazer brings it back.
+            board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertTrue(delete.wait(for: \.isEnabled, toEqual: true, timeout: 3), "a tap on the box didn't select it")
+            delete.tap()
+            XCTAssertTrue(delete.wait(for: \.isEnabled, toEqual: false, timeout: 3), "Apagar left the selection")
+            XCTAssertTrue(app.buttons["canvas.redo"].isEnabled == false)
+            undo.tap()
+            XCTAssertTrue(app.buttons["canvas.redo"].wait(for: \.isEnabled, toEqual: true, timeout: 3), "Desfazer did nothing")
+            app.terminate()
+        }
+    }
+
     /// documents.versions (web DocumentVersions.svelte, chat-desktop #245): the pill says "Ao vivo", then "v1" once an
     /// old version is open above the live doc; Restaurar asks first and writes it back; "Ver na conversa" goes to the
     /// message of that moment. Light and dark.
