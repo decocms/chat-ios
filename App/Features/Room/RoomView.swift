@@ -194,7 +194,7 @@ struct RoomView: View {
             .background(Theme.background)
             .modifier(ThreadEdgeBack(back: goBack))
             .navigationDestination(item: $pane) { pane in
-                RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp) { thread, message in
+                RoomPaneView(pane: pane, model: model, api: api, auth: auth, app: linkedApp, switchTo: { self.pane = $0 }) { thread, message in
                     Task { await follow(RoomLink(roomID: model.book.id, thread: thread, message: message)) }
                 }
                 // The foot bar stays under the panes Busca, the bar and ⋮ open, with Doc open when it is its pane.
@@ -202,7 +202,9 @@ struct RoomView: View {
                     VStack(spacing: 0) {
                         // room-shell.focus-peek: Doc covers the chat; what came back since shows over the foot bar.
                         if pane == .doc { FocusPeekLine(model: model) { self.pane = nil } }
-                        if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                        if footBar, pane == .doc || pane == .canvas || pane == .search || barApps.contains(pane) {
+                            threadBarView(open: pane)
+                        }
                     }
                 }
             }
@@ -501,11 +503,8 @@ struct RoomView: View {
                 if plain { callPlainItem }
                 Divider()
             }
-            // phoneMenuPanes: Canvas (the doc's, chat.doc-canvas; web phonePanes puts it after Doc, which is the top
-            // bar's; not in a DM, a group or the chat channel), Arquivos, Apps and Lembretes (the chat channel has no
-            // apps and no reminders).
-            let canvas: [RoomPane] = model.book.isConversation || model.book.isChatChannel ? [] : [.canvas]
-            let panes: [RoomPane] = canvas + (model.book.isChatChannel ? [.files] : [.files, .apps, .reminders])
+            // phoneMenuPanes: Arquivos, Apps and Lembretes (the chat channel has no apps and no reminders).
+            let panes: [RoomPane] = model.book.isChatChannel ? [.files] : [.files, .apps, .reminders]
             ForEach(panes) { item in
                 Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
@@ -546,10 +545,10 @@ struct RoomView: View {
     /// msg 3328); not the Inbox's main, a DM, a group or the chat channel. The top bar there is ← title · Busca · ⋮.
     private var footBar: Bool { threadBar || roomThreads }
 
-    /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Canvas (the doc's, chat.doc-canvas;
-    /// Doc is the foot bar's), Apps, Arquivos, Equipe (not in the Inbox), Lembretes.
+    /// ⋮'s panes where the foot bar shows (web `MENU_ORDER`, deco.chat msg 3325): Apps, Arquivos, Equipe (not in the
+    /// Inbox), Lembretes.
     private var barApps: [RoomPane] {
-        [.canvas, .apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
+        [.apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
     }
 
     /// The foot bar (web RoomHeader, PhoneBar): Doc · Threads · Chat · Link · Chamada, five direct actions, no menu,
@@ -563,7 +562,7 @@ struct RoomView: View {
         let epic = model.epic
         let inMain = model.thread == RoomModel.main
         return PhoneBar {
-            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) {
+            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: (open == .doc || open == .canvas) && !showThreads) {
                 showThreads = false
                 pane = .doc
             }

@@ -418,6 +418,8 @@ enum A11y {
     }
 
     enum Doc {
+        /// chat.doc-canvas: the doc's bar's Canvas, the tab next to Doc.
+        static let canvas = "doc.canvas"
         static let editor = "doc.editor"
         static let liveEditor = "doc.liveEditor"
         static let liveStatus = "doc.liveStatus"

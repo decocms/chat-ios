@@ -2625,7 +2625,7 @@ final class DecoUITests: XCTestCase {
         exit.tap()
     }
 
-    /// chat.doc-canvas: ⋮ > Canvas opens the doc's canvas (Doc is the foot bar's), the web's board mounts in it (the
+    /// chat.doc-canvas: Doc's Canvas (the tab beside Doc) opens the doc's canvas, the web's board mounts in it (the
     /// zoom reads the board's own state), and the tools draw a scene: a box, a circle, an arrow tied to both, a text.
     /// Desfazer turns on with the first one; Apagar takes the selection. Light and dark.
     func testCanvas() {
@@ -2637,9 +2637,9 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 10))
             row.tap()
             app.showMainChat()
-            app.buttons["pane.more"].tap()
-            let open = app.buttons["pane.open.canvas"]
-            XCTAssertTrue(open.waitForExistence(timeout: 3), "no Canvas in ⋮")
+            app.buttons["pane.open.doc"].firstMatch.tap()
+            let open = app.buttons["doc.canvas"]
+            XCTAssertTrue(open.waitForExistence(timeout: 5), "no Canvas in the doc's bar")
             open.tap()
             let board = app.webViews["canvas.board"]
             XCTAssertTrue(board.waitForExistence(timeout: 5), "no board")
@@ -2686,6 +2686,9 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["canvas.redo"].isEnabled == false)
             undo.tap()
             XCTAssertTrue(app.buttons["canvas.redo"].wait(for: \.isEnabled, toEqual: true, timeout: 3), "Desfazer did nothing")
+            // A tab beside Doc: the foot bar's Doc, lit while the Canvas shows, goes back to the doc.
+            app.buttons["pane.open.doc"].firstMatch.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "Doc didn't come back")
             app.terminate()
         }
     }
