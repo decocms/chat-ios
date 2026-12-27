@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Screens reached from the home besides rooms.
-enum HomeScreen: Hashable { case archived, company }
+/// Pra você (the threads for you in every room) is a page of Salas now: the tab bar is Inbox · Salas · DMs · Você.
+enum HomeScreen: Hashable { case archived, company, forYou }
 
 struct HomeView: View {
     let auth: AuthModel
@@ -17,7 +18,7 @@ struct HomeView: View {
     /// The room whose "Arquivar" waits for its confirmation (web AppNavigationDialogs "archive").
     @State private var archiving: Book?
     @FocusState private var searching: Bool
-    /// The Threads tab's pill (web HomePanel `threadsPill`, not kept: it opens on Pra você).
+    /// Pra você's pill (web HomePanel `threadsPill`, not kept: it opens on Pra você).
     @State private var threadsPill: InboxPill = .all
     /// navigation.search-recent (web app-navigation/search.ts `recent`): your last places, as they were when the search
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
@@ -65,7 +66,7 @@ struct HomeView: View {
                 // Salas and Threads take the web's Untitled UI icons (grid-01, layers-two-01): an outline when the
                 // tab is not open, filled when it is (#1441). The system bar marks the open tab itself: no foot bar.
                 chats
-                    .tabItem { Label("Conversas", image: tab == .chats ? "TabRoomsFill" : "TabRooms") }
+                    .tabItem { Label("Salas", image: tab == .chats ? "TabRoomsFill" : "TabRooms") }
                     .tag(HomeTab.chats)
                     .badge(model.tabCounts.rooms)
                 // DMs: your DMs and groups, apart from the rooms (web #1489, Dex). A chat bubble, an outline when the tab
@@ -81,10 +82,6 @@ struct HomeView: View {
                     }
                     .tag(HomeTab.dms)
                     .badge(model.tabCounts.dms)
-                forYou
-                    .tabItem { Label("Pra você", image: tab == .forYou ? "TabThreadsFill" : "TabThreads") }
-                    .tag(HomeTab.forYou)
-                    .badge(model.tabCounts.threads)
                 you
                     .tabItem { Label("Você", image: "Icon-user-01") }
                     .tag(HomeTab.you)
@@ -106,13 +103,16 @@ struct HomeView: View {
                     // A room's state belongs to that room: another link is a new view.
                     .id(link)
                     .environment(\.roomSwitching, RoomSwitching(model: model,
-                                                                 open: { path = NavigationPath([RoomLink(roomID: $0)]) },
+                                                                 open: { path = NavigationPath([RoomLink(roomID: $0, from: String(localized: "Início"))]) },
                                                                  home: { path = NavigationPath() }))
             }
             .navigationDestination(for: HomeScreen.self) { screen in
                 switch screen {
-                case .archived: ArchivedView(api: model.api) { open(RoomLink(roomID: $0)) }
-                case .company: CompanyRoomsView(api: model.api) { open(RoomLink(roomID: $0)) }
+                case .archived: ArchivedView(api: model.api) { open(RoomLink(roomID: $0), from: String(localized: "Salas arquivadas")) }
+                case .company: CompanyRoomsView(api: model.api) { open(RoomLink(roomID: $0), from: String(localized: "Salas da empresa")) }
+                case .forYou:
+                    // The list loads while the filter is Pra você's; back home puts it back (onChange of path.count).
+                    forYou.onAppear { model.filter = .waiting }
                 }
             }
         }
@@ -185,7 +185,7 @@ struct HomeView: View {
             .animation(.snappy, value: model.snack?.id)
         }
         .task {
-            // A device that left the app on Pra você comes back to it, with its list.
+            // A device that left Pra você's list (a tab before) comes back to Salas, not to its filter.
             syncFilter()
             await model.load()
             model.goLive(auth: auth)
@@ -195,12 +195,21 @@ struct HomeView: View {
                let link = RoomLink(url) { path = NavigationPath([link]) }
         }
         // Back from a room or from the background: unread counts moved.
-        .onChange(of: path.count) { _, now in if now == 0 { Task { await model.load() } } }
+        .onChange(of: path.count) { _, now in
+            guard now == 0 else { return }
+            if model.filter == .waiting { model.filter = .all }
+            Task { await model.load() }
+        }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
         .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
     }
 
-    private func open(_ link: RoomLink) { path.append(link) }
+    /// A room or thread opened from the home: its bar's back slot names where it came from (Escada).
+    private func open(_ link: RoomLink, from: String? = nil) {
+        var link = link
+        link.from = from ?? tab.title
+        path.append(link)
+    }
 
     /// web AppNavigationDialogs "archive" title: a DM names the other person (home/copy.ts archiveDmTitle), anything
     /// else its title (archiveTitle).
@@ -231,11 +240,21 @@ struct HomeView: View {
 
     /// The tab bar's places (WhatsApp's, without Ligações: the app has calls in a room but no call log), after your
     /// Inbox. The raw values are the web's names (Threads, Salas), kept on this device as `home.tab`.
-    enum HomeTab: String, Hashable { case inbox, chats = "rooms", dms, forYou = "threads", you }
+    enum HomeTab: String, Hashable {
+        case inbox, chats = "rooms", dms, you
+        /// The tab's label, for a room's back slot.
+        var title: String {
+            switch self {
+            case .inbox: String(localized: "Inbox")
+            case .chats: String(localized: "Salas")
+            case .dms: String(localized: "DMs")
+            case .you: String(localized: "Você")
+            }
+        }
+    }
     @State private var tab = HomeTab(rawValue: UserDefaults.standard.string(forKey: "home.tab") ?? "")
         .flatMap { $0 == .inbox ? nil : $0 } ?? .chats
 
-    /// Pra você is the home's thread list: the tab and `model.filter` move together, so the model keeps loading it.
     /// Inbox is not a place on the bar: it opens your room and the bar stays where it was.
     private var tabSelection: Binding<HomeTab> {
         Binding(get: { tab }, set: { now in
@@ -247,7 +266,7 @@ struct HomeView: View {
     }
 
     private func syncFilter() {
-        model.filter = tab == .forYou ? .waiting : model.filter == .waiting ? .all : model.filter
+        if model.filter == .waiting { model.filter = .all }
         model.kind = tab == .dms ? .dms : .rooms
         // Folders are your rooms': none narrows the DMs.
         if tab == .dms { model.folder = nil }
@@ -347,7 +366,7 @@ struct HomeView: View {
                 .padding(.bottom, 8)
                 .accessibilityIdentifier(A11y.Inbox.pills)
             InboxList(model: model, pill: threadsPill) { item in
-                open(RoomLink(roomID: item.book_id, thread: item.thread))
+                open(RoomLink(roomID: item.book_id, thread: item.thread), from: String(localized: "Pra você"))
             } dismiss: { item, seen in
                 Task { await model.dismiss(item, seenID: seen, auth: auth) }
             } header: { waiting }
@@ -433,7 +452,7 @@ struct HomeView: View {
             .tourTarget("search")
             // No title on screen (web: an sr-only h1); VoiceOver still finds the page's heading.
             .background(alignment: .leading) {
-                Text(model.kind == .dms ? "DMs" : "Conversas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)
+                Text(model.kind == .dms ? "DMs" : "Salas").foregroundStyle(.clear).accessibilityAddTraits(.isHeader).allowsHitTesting(false)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -445,6 +464,12 @@ struct HomeView: View {
                         model.filter = .unread; model.folder = nil
                     }
                     .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.unread.rawValue))
+                    // Pra você was a tab: the threads for you in every room, a page of Salas, with the tab's count.
+                    if model.kind == .rooms {
+                        let threads = model.tabCounts.threads
+                        chip(Text("Pra você"), count: threads > 0 ? threads : nil, on: false) { path.append(HomeScreen.forYou) }
+                            .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.waiting.rawValue))
+                    }
                     // navigation.reorder: newest first, or your own order with folders. Your rooms only: the DMs have
                     // their own order (newest first) and no folders.
                     if model.kind == .rooms {
@@ -629,7 +654,7 @@ struct HomeView: View {
     private var showsRail: Bool { model.kind == .rooms && model.order == .mine && model.filter == .all && model.folder == nil && model.query.isEmpty }
 
     private func roomLink(_ book: Book, inFolder: Bool = false) -> some View {
-        NavigationLink(value: RoomLink(roomID: book.id)) {
+        NavigationLink(value: RoomLink(roomID: book.id, from: tab.title)) {
             RoomRow(book: book, model: model)
         }
         .hidesLinkIndicator()
