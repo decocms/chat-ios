@@ -1299,6 +1299,17 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["pane.view.tasks"].waitForExistence(timeout: 5), "Tarefas opened nothing")
             XCTAssertTrue(bar.buttons["threadBar.tasks"].firstMatch.isSelected, "Tarefas isn't open in its pane")
             bar.buttons["threadBar.chat"].firstMatch.tap()
+            // Mais in a thread: Threads first (as the web's), then the link and the call.
+            bar.buttons["threadBar.more"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["threadBar.threads"].firstMatch.waitForExistence(timeout: 3), "no Threads in a thread's Mais")
+            XCTAssertTrue(app.buttons["threadBar.link"].firstMatch.exists, "no Link in a thread's Mais")
+            app.buttons["threadBar.threads"].firstMatch.tap()
+            XCTAssertTrue(app.otherElements["room.threadsPanel"].waitForExistence(timeout: 5), "Mais › Threads didn't open the list")
+            // History: ‹ on that list names the thread it came from and goes back to it.
+            XCTAssertEqual(bar.buttons["threadBar.back"].firstMatch.label, "Voltar para Implementar o app iOS")
+            bar.buttons["threadBar.back"].firstMatch.tap()
+            XCTAssertTrue(bar.buttons["threadBar.tasks"].firstMatch.waitForExistence(timeout: 5), "‹ didn't go back to the thread")
+            XCTAssertEqual(bar.buttons["threadBar.back"].firstMatch.label, "Voltar para deco.chat iOS (Swift)")
 
             // Up: ‹ returns to the room's list, then home.
             bar.buttons["threadBar.back"].firstMatch.tap()

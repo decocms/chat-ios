@@ -598,7 +598,7 @@ struct RoomView: View {
                     }
                     .accessibilityIdentifier(A11y.ThreadBar.tasks)
                 }
-                barMore(inMain: inMain, epic: epic)
+                barMore(inMain: inMain, epic: epic, open: open)
             }
             .id(inMain)
             .transition(reduceMotion ? .opacity : .move(edge: inMain ? .leading : .trailing).combined(with: .opacity))
@@ -610,10 +610,16 @@ struct RoomView: View {
         .accessibilityIdentifier(A11y.ThreadBar.bar)
     }
 
-    /// The bar's Mais: the link (the room's on main), the call, then ⋮'s panes (Apps, Arquivos, Equipe, Lembretes).
-    private func barMore(inMain: Bool, epic: Epic?) -> some View {
-        let calls = model.callsOn, call = callLabel, panes = barApps
-        return StillMenu(key: [inMain, epic?.id, calls, call, panes.map(\.rawValue)]) {
+    /// The bar's Mais: in a room's thread its Threads first (as the web's), the link (the room's on main), the call,
+    /// then ⋮'s panes (Apps, Arquivos, Equipe, Lembretes). Marked while one of those panes is open.
+    private func barMore(inMain: Bool, epic: Epic?, open: RoomPane?) -> some View {
+        let calls = model.callsOn, call = callLabel, panes = barApps, threads = !inMain && roomThreads
+        return StillMenu(key: [inMain, epic?.id, calls, call, panes.map(\.rawValue), threads, open?.rawValue]) {
+            if threads {
+                Button { pane = nil; openRoomThreads() } label: { Label("Threads", image: "TabThreads") }
+                    .accessibilityIdentifier(A11y.ThreadBar.threads)
+                Divider()
+            }
             Button {
                 if inMain { copyRoomLink() } else if let epic { copyThreadLink(epic) }
             } label: { Label(inMain ? "Copiar link da sala" : "Copiar link da thread", image: "Icon-link-01") }
@@ -628,7 +634,7 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
             }
         } label: {
-            PhoneBarLabel(title: "Mais", image: "dots-horizontal")
+            PhoneBarLabel(title: "Mais", image: "dots-horizontal", active: open.map(panes.contains) ?? false)
         }
         .accessibilityIdentifier(A11y.ThreadBar.more)
     }
