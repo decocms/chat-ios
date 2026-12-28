@@ -206,9 +206,11 @@ struct DocPane: View {
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
                     // chat.doc-canvas: the doc's Canvas, the tab next to Doc (web panel Doc · Canvas · Equipe).
-                    Button { openCanvas() } label: { Image(systemName: RoomPane.canvas.icon) }
-                    .accessibilityLabel(Text("Canvas"))
-                    .accessibilityIdentifier(A11y.Doc.canvas)
+                    if !model.book.isConversation {
+                        Button { openCanvas() } label: { Image(systemName: RoomPane.canvas.icon) }
+                        .accessibilityLabel(Text("Canvas"))
+                        .accessibilityIdentifier(A11y.Doc.canvas)
+                    }
                     // "Ao vivo" / "vN", only when the doc has versions (web DocumentVersions picker).
                     if !model.docVersions.isEmpty { DocVersionPill(model: model) }
                     // No hover on a phone: Copiar doc is always in sight, beside ⋮ (msg 831557c7).

@@ -507,6 +507,15 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["pane.searchField"].waitForExistence(timeout: 5), "search didn't open")
     }
 
+    func testConversationDocLinkDoesNotOfferCanvas() {
+        for room in ["dm0123456789abcdef0123", "grp0123456789"] {
+            let app = launch(accessToken: "test-token", url: "https://chat.decocms.com/b/\(room)#doc")
+            XCTAssertTrue(app.buttons["doc.copy"].waitForExistence(timeout: 10), "Doc didn't open in \(room)")
+            XCTAssertFalse(app.buttons["doc.canvas"].exists, "Doc offers Canvas in \(room)")
+            app.terminate()
+        }
+    }
+
     /// account.signout-all: confirm, then you're out (samples skip the server call).
     func testSignOutOfAllDevices() {
         let app = launch(accessToken: "test-token")
