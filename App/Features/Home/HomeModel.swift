@@ -802,7 +802,9 @@ final class HomeModel {
     /// "Marcar como não lida" (POST /api/books/:id/threads/main/read, read false): the room's main is unread for you
     /// (a `umain` wait, its red 1 and bold) until you open it.
     func markUnread(_ book: Book) async {
-        if Self.usesSampleData, var current = me {
+        // Drawn at once with a real account too; a refusal puts the room back as it was.
+        let before = me
+        if var current = me {
             if current.counts != nil {
                 current.counts?[book.id, default: [:]][RoomModel.main] = 1
             } else {
@@ -815,6 +817,7 @@ final class HomeModel {
         await run(String(localized: "Não deu para marcar como não lida.")) {
             try await self.api.markThreadRead(book.id, thread: RoomModel.main, read: false)
         }
+        if error != nil { me = before }
     }
 
     /// "Favoritar sala" / "Tirar dos favoritos" (web app-navigation controller `favorite`): the star shows now; a

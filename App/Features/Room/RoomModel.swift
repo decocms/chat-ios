@@ -1936,11 +1936,14 @@ final class RoomModel {
     func setThreadRead(_ id: String, read: Bool) async {
         let wasCount = unreadCounts[id]
         let wasUnread = unreadThreads.contains(id)
+        // The @ waits a read takes away, so a refusal puts them back with the count.
+        let isMention: (Me.Wait) -> Bool = { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == id }
+        let removedWaits = read ? waits.filter(isMention) : []
         if !read, id == thread { open(Self.main, record: false) }
         if read {
             unreadCounts.removeValue(forKey: id)
             unreadThreads.remove(id)
-            waits.removeAll { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == id }
+            waits.removeAll(where: isMention)
         } else {
             unreadCounts[id] = max(1, wasCount ?? 0)
         }
@@ -1951,6 +1954,7 @@ final class RoomModel {
         } catch {
             unreadCounts[id] = wasCount
             if wasUnread { unreadThreads.insert(id) }
+            waits.append(contentsOf: removedWaits.filter { w in !waits.contains { $0.ref == w.ref } })
             warn(error, read ? String(localized: "Não deu para marcar como lida.") : String(localized: "Não deu para marcar como não lida."),
                  context: "thread.read") { [weak self] in Task { await self?.setThreadRead(id, read: read) } }
         }
