@@ -107,6 +107,8 @@ targets:
       - path: App/Core/Chat/AgentStatus.swift
       # A thread card's "N novas" rules (UITests/ThreadCardNewsTests.swift) call it directly.
       - path: App/Core/ThreadCardNews.swift
+      # "Pedido de ok"'s chip order and words (UITests/ReviewAskTests.swift) call them directly.
+      - path: App/Core/ReviewAsk.swift
     dependencies:
       - target: Deco
 

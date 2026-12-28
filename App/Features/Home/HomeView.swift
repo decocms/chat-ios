@@ -365,8 +365,8 @@ struct HomeView: View {
                 .contentMargins(.horizontal, 16, for: .scrollContent)
                 .padding(.bottom, 8)
                 .accessibilityIdentifier(A11y.Inbox.pills)
-            InboxList(model: model, pill: threadsPill) { item in
-                open(RoomLink(roomID: item.book_id, thread: item.thread), from: String(localized: "Pra você"))
+            InboxList(model: model, pill: threadsPill) { item, message in
+                open(RoomLink(roomID: item.book_id, thread: item.thread, message: message), from: String(localized: "Pra você"))
             } dismiss: { item, seen in
                 Task { await model.dismiss(item, seenID: seen, auth: auth) }
             } header: { waiting }
