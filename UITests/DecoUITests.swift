@@ -2766,12 +2766,17 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 10))
             row.tap()
             app.showMainChat()
-            app.buttons["pane.open.doc"].firstMatch.tap()
+            let bar = app.descendants(matching: .any)["threadBar"]
+            let doc = bar.buttons["pane.open.doc"].firstMatch
+            doc.tap()
             let open = app.buttons["doc.canvas"]
             XCTAssertTrue(open.waitForExistence(timeout: 5), "no Canvas in the doc's bar")
             open.tap()
             let board = app.webViews["canvas.board"]
             XCTAssertTrue(board.waitForExistence(timeout: 5), "no board")
+            XCTAssertTrue(doc.wait(for: \.isSelected, toEqual: true, timeout: 5), "Doc isn't selected over Canvas")
+            XCTAssertTrue(bar.buttons["threadBar.back"].exists, "Canvas lost Escada's back button")
+            XCTAssertTrue(bar.buttons["threadBar.more"].exists, "Canvas lost Escada's Mais menu")
 
             // Mounted: + goes through the board and its state comes back.
             let zoom = app.buttons["canvas.zoom"]
@@ -2815,8 +2820,8 @@ final class DecoUITests: XCTestCase {
             XCTAssertTrue(app.buttons["canvas.redo"].isEnabled == false)
             undo.tap()
             XCTAssertTrue(app.buttons["canvas.redo"].wait(for: \.isEnabled, toEqual: true, timeout: 3), "Desfazer did nothing")
-            // A tab beside Doc: the foot bar's Doc, lit while the Canvas shows, goes back to the doc.
-            app.buttons["pane.open.doc"].firstMatch.tap()
+            // A tab beside Doc: the foot bar's Doc goes back to the doc.
+            doc.tap()
             XCTAssertTrue(app.descendants(matching: .any)["pane.docText"].waitForExistence(timeout: 5), "Doc didn't come back")
             app.terminate()
         }
