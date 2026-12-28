@@ -105,7 +105,7 @@ struct AgentsPane: View {
         let on = row.on ?? false
         // A phone names the computer on every row (decocms/chat#1616: "or on a phone").
         let machine = row.machine_name ?? (AgentStatus.lang == .pt ? "computador" : "computer")
-        let label = AgentStatus.text(status.kind, agent: client, machine: machine)
+        let label = AgentStatus.text(AgentStatus.lang, status.kind, agent: client, machine: machine)
         let rest = status.tone == .on
             ? ([client] + (row.managed == false ? [AgentStatus.lang == .pt ? "sessão" : "session"] : []) + [machine]).joined(separator: " · ")
             : ""
@@ -141,7 +141,7 @@ struct AgentsPane: View {
                 }
             }
             if let action = status.action {
-                Button(copiedRow == row.id ? AgentStatus.copied() : AgentStatus.button(action)) {
+                Button(copiedRow == row.id ? AgentStatus.copied() : AgentStatus.button(AgentStatus.lang, action)) {
                     Task { await perform(action, row: row) }
                 }
                 .buttonStyle(.deco(.outline)).controlSize(.small)
@@ -172,7 +172,7 @@ struct AgentsPane: View {
     }
 
     /// The dot: green when it answers, amber while the app handles it, grey for nothing to do, red when it needs you.
-    private static func dot(_ tone: AgentStatus.Tone) -> Color {
+    private static func dot(_ tone: AgentStatus.Tone) -> SwiftUI.Color {
         switch tone {
         case .on: Theme.brandLime
         case .wait: Theme.warning
@@ -222,7 +222,7 @@ struct AgentsPane: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Seus agents aqui")
-                        if let summary = AgentStatus.header(statuses, agent: AgentStatus.kindName(statusRows.first?.kind ?? "claude")) {
+                        if let summary = AgentStatus.header(AgentStatus.lang, statuses, agent: AgentStatus.kindName(statusRows.first?.kind ?? "claude")) {
                             let needs = statuses.contains(where: \.needsYou)
                             HStack(spacing: 6) {
                                 if needs { Circle().fill(Theme.destructive).frame(width: 7, height: 7) }
