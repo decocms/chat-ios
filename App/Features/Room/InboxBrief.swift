@@ -59,18 +59,42 @@ struct BriefPort {
         if HomeModel.usesSampleData { return true }
         return (try? await api.post(row.book, text: text, thread: row.thread)) != nil
     }
+
+    /// The triage's focus mode: what it shows of each row (POST /api/smart-inbox/triage), in one request. Nil: it did
+    /// not come; the triage shows the brief's own line.
+    func peek(_ rows: [InboxBrief.Row]) async -> [TriagePeek]? {
+        if HomeModel.usesSampleData { return nil }
+        return try? await api.triagePeek(rows.map { (book: $0.book, thread: $0.thread) })
+    }
+
+    /// The triage's preview of one row's thread (POST /api/smart-inbox/triage/thread). Nil: it did not come; the
+    /// triage shows the brief's own line.
+    func thread(_ row: InboxBrief.Row) async -> TriageThread? {
+        if HomeModel.usesSampleData { return nil }
+        return try? await api.triageThread(row.book, thread: row.thread)
+    }
 }
 
 /// One summary's local state (web `SmartBrief.svelte` + `brief.ts`, v5): what left it here, the receipts, the triage
-/// and its end. Every action goes to the server at once, with no "Desfazer" (mock v5, Pamela m7690): a row leaves now
+/// (a focus mode over the screen, TriageFocusView: decocms/chat#1618, #1643, #1648) and its end. Every action goes to the server at once, with no "Desfazer" (mock v5, Pamela m7690): a row leaves now
 /// and comes back with its error if the server refuses. Kept per message for the app's life ([InboxBriefs]), so
 /// opening a thread from the triage and coming back finds it where it was.
 @MainActor
 @Observable
 final class InboxBriefModel {
-    struct Triage: Equatable {
-        let keys: [String]
-        var at: Int
+    /// One triage item: its row as it was when the triage started, and its stamp (nil: still open).
+    struct Item: Identifiable {
+        let row: InboxBrief.Row
+        let stamp: TriageStamp?
+        var id: String { row.key }
+    }
+
+    /// A row's thread drawn as the room draws it (MessageRow): a room model of its own, never connected, holding the
+    /// messages POST /api/smart-inbox/triage/thread sent.
+    struct Preview {
+        let room: RoomModel
+        /// The thread has older messages than these: "Mensagens anteriores estão na thread".
+        let more: Bool
     }
 
     /// The last triage: its keys (for "X de Y"), when it started and how long it took (minutes, at its exit).
@@ -80,12 +104,24 @@ final class InboxBriefModel {
         var took: Int? = nil
     }
 
-    enum Act { case conclude, snooze, reply, dismiss, keep, next }
+    /// The triage's buttons (web TriageFocus E / S / R / D / M).
+    enum Act { case conclude, snooze, reply, dismiss, keep }
 
     private(set) var brief: InboxBrief
     private(set) var gone: [String] = []
     private(set) var receipts: [Brief.Receipt] = []
-    private(set) var triage: Triage?
+    /// The triage on screen (TriageFocusView): its queue, the item on screen and each item's stamp. Nil: not triaging.
+    private(set) var triage: TriageSession?
+    /// The triage's rows by key, as they were when it started.
+    private(set) var triageRows: [String: InboxBrief.Row] = [:]
+    /// What the server sent of each row (POST /api/smart-inbox/triage), by key.
+    private(set) var peeks: [String: TriagePeek] = [:]
+    /// Each row's thread (POST /api/smart-inbox/triage/thread), by key, once it came.
+    private(set) var previews: [String: Preview] = [:]
+    /// The rows whose thread did not come: the brief's own line shows.
+    private(set) var missing: Set<String> = []
+    /// The threads asked for in this triage (the item on screen and the next one, each once).
+    @ObservationIgnored private var asked: Set<String> = []
     /// After a triage: the summary shows its end in place ("Tudo em dia", or "X de Y · faltam N") until "voltar ao
     /// resumo".
     private(set) var end = false
@@ -94,8 +130,9 @@ final class InboxBriefModel {
     private(set) var endSeen = false
     /// The triage's item whose action is on its way: no stamp yet, and its buttons wait for the answer.
     private(set) var saving: String?
-    /// What the server refused in the triage, on its item ("Não deu para salvar.").
-    private(set) var triageError: String?
+    /// The triage's items whose last action the server refused: "Não deu para salvar." on the item, until you act on it
+    /// again.
+    private(set) var unsaved: Set<String> = []
     /// "Dispensar N paradas…" is open, and the rows still checked in it.
     private(set) var sweeping = false
     var picked: Set<String> = []
@@ -144,21 +181,16 @@ final class InboxBriefModel {
         return (keys.count, keys.count - rows.count, rows)
     }
 
-    /// The triage's row on screen and its index, or nil (not triaging, or at its end).
-    var current: (row: InboxBrief.Row, index: Int)? {
-        guard let triage else { return nil }
-        for i in triage.at ..< max(triage.at, triage.keys.count) {
-            let key = triage.keys[i]
-            if gone.contains(key) { continue }
-            if let row = Brief.row(brief, key: key) { return (row, i) }
-        }
-        return nil
+    /// The triage's items in its order, each with its stamp.
+    var items: [Item] {
+        guard let triage else { return [] }
+        return triage.keys.compactMap { key in triageRows[key].map { Item(row: $0, stamp: triage.stamps[key]) } }
     }
 
-    /// Each item of the triage: settled here (its dot filled) or not.
-    var triageDone: [Bool] {
-        guard let triage else { return [] }
-        return triage.keys.map { gone.contains($0) }
+    /// The item on screen.
+    var current: Item? {
+        guard let triage, let key = triage.key, let row = triageRows[key] else { return nil }
+        return Item(row: row, stamp: triage.stamps[key])
     }
 
     /// The server edited the message (a later open the same day): keep what was done here, except a row that came
@@ -280,40 +312,52 @@ final class InboxBriefModel {
         guard ok else { failure = String(localized: "Não deu para lembrar."); failed = true; return }
         gone.append(row.key)
         receipts.append(.init(key: row.key, title: row.title, did: .reminded, who: who.name))
-        if var t = triage, let at = t.keys.firstIndex(of: row.key) {
-            t.at = at + 1
-            triage = t
-        }
     }
 
-    // MARK: the triage: one row at a time, in this message
+    // MARK: the triage: a focus mode over the screen, one item at a time (TriageFocusView)
 
-    /// "Triar agora", or "Continuar (N)" after a stop (`resume`: it keeps its first start).
+    /// "Triar agora", or "Continuar (N)" after a stop (`resume`: it keeps its first start): what needs you, then what
+    /// looks done, then what is stuck.
     func startTriage(resume: Bool = false) {
         let queue = queue
         guard !queue.isEmpty else { return }
         failed = false
-        triageError = nil
+        unsaved = []
         saving = nil
         sweeping = false
         end = false
         let keys = queue.map(\.key)
         if resume, var l = last { l.took = nil; last = l } else { last = Last(keys: keys, started: Date()) }
-        triage = Triage(keys: keys, at: 0)
+        triageRows = Dictionary(queue.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        triage = TriageSession(keys: keys)
         asking = nil
+        // Each triage reads its threads fresh; the summaries already read stay.
+        previews = [:]
+        missing = []
+        asked = []
+        let want = queue.filter { peeks[$0.key] == nil }
+        if !want.isEmpty {
+            let port = port
+            Task { [weak self] in
+                let got = await port.peek(want)
+                self?.took(got, for: want)
+            }
+        }
+        loadThreads()
     }
 
-    /// Back to the summary, which shows the end in place. Everything already went to the server: nothing to undo.
+    /// "Sair" (or the last item handled, or "Abrir a thread"): back to the summary, which shows the end in place.
+    /// Everything already went to the server: nothing to undo.
     func stopTriage() {
         guard let t = triage else { return }
         closeReply()
         triage = nil
-        triageError = nil
         if var l = last {
             l.took = max(1, Int((Date().timeIntervalSince(l.started) / 60).rounded()))
             last = l
         }
-        if receipts.contains(where: { t.keys.contains($0.key) }) { end = true }
+        let keys = Set(t.keys)
+        if receipts.contains(where: { keys.contains($0.key) }) || saving.map(keys.contains) == true { end = true }
     }
 
     /// "Voltar ao resumo".
@@ -326,55 +370,124 @@ final class InboxBriefModel {
     func endCardShown() { endShown = true }
     func endCardGone() { if endShown { endSeen = true } }
 
-    /// Every button of the triage takes every row, but M ("Manter") is for what looks done only (web TriageFocus act).
-    static func allows(_ row: InboxBrief.Row, _ act: Act) -> Bool { act != .keep || row.group == .done }
+    /// To another item (the dots, ‹ ›, the swipe): going back shows what was done, and offers what can still be done.
+    func go(_ index: Int) {
+        guard var t = triage, t.go(index) else { return }
+        triage = t
+        // The reply field belongs to the item it was opened on.
+        if reply?.key != t.key { closeReply() }
+        loadThreads()
+    }
 
-    /// A triage button (web TriageFocus E / S / R / D / M and J). E, S, D and M go to the server at once: the item moves
-    /// on once the server took it; a refusal keeps it on screen with "Não deu para salvar.". Responder returns the row
-    /// whose thread to open.
-    func act(_ act: Act) -> InboxBrief.Row? {
-        guard let (row, index) = current, saving == nil, Self.allows(row, act) else { return nil }
-        triageError = nil
-        let port = port
+    private static func stamp(_ act: Act) -> TriageStamp {
         switch act {
-        case .reply:
-            openReply(row)
-            return nil
-        case .next:
-            advance(from: index)
-            return nil
-        case .conclude, .snooze, .dismiss, .keep:
-            let did: Brief.Did = act == .conclude ? .done : act == .snooze ? .snoozed : act == .dismiss ? .dismissed : .kept
-            let until = Brief.tomorrowAt9(), refs = Self.refs(row)
-            saving = row.key
-            Task {
-                var ok = false
-                switch act {
-                case .conclude: ok = await port.done([row])
-                case .snooze: ok = await port.snooze(row, until: until)
-                case .dismiss: ok = await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "triage").isEmpty
-                default: ok = await port.keep(row)
-                }
-                saving = nil
-                guard ok else {
-                    if triage != nil { triageError = String(localized: "Não deu para salvar.") } else {
-                        failure = String(localized: "Não deu para salvar.")
-                        failed = true
-                    }
-                    return
-                }
-                gone.append(row.key)
-                receipts.append(.init(key: row.key, title: row.title, did: did))
-                // An answer after you left: the summary shows the end. Still here: on to the next one.
-                if let t = triage { if t.at == index { advance(from: index) } } else { end = true }
-            }
-            return nil
+        case .conclude: .done
+        case .snooze: .snoozed
+        case .reply: .replied
+        case .dismiss: .dismissed
+        case .keep: .kept
         }
+    }
+
+    /// Whether the item on screen takes `act` now (TriageRules.allows); nothing while its last action is on its way.
+    func allows(_ act: Act) -> Bool {
+        guard saving == nil, let item = current else { return false }
+        return TriageRules.allows(Self.stamp(act), after: item.stamp, looksDone: item.row.group == .done)
+    }
+
+    /// A triage button (web TriageFocus E / S / R / D / M). E, S (`until`, ms; Amanhã 9h when nil), D and M go to the
+    /// server at once: the item gets its stamp and the triage goes on once the server took it; a refusal keeps it as it
+    /// was, with "Não deu para salvar.". R opens the reply field (the room's composer) for the item.
+    func act(_ act: Act, until: Double? = nil) {
+        guard allows(act), let item = current, let keys = triage?.keys else { return }
+        let row = item.row
+        if act == .reply {
+            openReply(row)
+            return
+        }
+        let port = port
+        let stamp = Self.stamp(act)
+        let did: Brief.Did = act == .conclude ? .done : act == .snooze ? .snoozed : act == .dismiss ? .dismissed : .kept
+        let at = until ?? Brief.tomorrowAt9(), refs = Self.refs(row)
+        unsaved.remove(row.key)
+        saving = row.key
+        Task {
+            var ok = false
+            switch act {
+            case .conclude: ok = await port.done([row])
+            case .snooze: ok = await port.snooze(row, until: at)
+            case .dismiss: ok = await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "triage").isEmpty
+            default: ok = await port.keep(row)
+            }
+            saving = nil
+            guard ok else {
+                if triage != nil { unsaved.insert(row.key) } else {
+                    failure = String(localized: "Não deu para salvar.")
+                    failed = true
+                }
+                return
+            }
+            record(.init(key: row.key, title: row.title, did: did))
+            // An answer after you left: the summary shows the end. Still here: its stamp, and on to the next one open.
+            guard var t = triage, t.keys == keys else { end = true; return }
+            t.settle(row.key, as: stamp)
+            triage = t
+            moved(t)
+        }
+    }
+
+    /// An item's newest action: it leaves the summary, with one receipt (a newer action replaces the older one's).
+    private func record(_ receipt: Brief.Receipt) {
+        receipts.removeAll { $0.key == receipt.key }
+        receipts.append(receipt)
+        if !gone.contains(receipt.key) { gone.append(receipt.key) }
+    }
+
+    /// After a stamp: the reply field of another item goes; the last stamp closes the triage a moment later (its stamp
+    /// shows first); else the threads of the new item and the next one load.
+    private func moved(_ t: TriageSession) {
+        if let r = reply, r.key != t.key, !r.landed { closeReply() }
+        guard t.finished else { loadThreads(); return }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(TriageRules.closeAfter * 1_000_000_000))
+            guard let self, self.triage == t else { return }
+            self.stopTriage()
+        }
+    }
+
+    private func took(_ got: [TriagePeek]?, for rows: [InboxBrief.Row]) {
+        guard let got else { return }
+        for p in got {
+            for row in rows where row.book == p.bookID && row.thread == p.thread { peeks[row.key] = p }
+        }
+    }
+
+    /// The thread of the item on screen and of the next one, each asked once per triage.
+    private func loadThreads() {
+        guard let t = triage else { return }
+        for i in [t.at, t.at + 1] where t.keys.indices.contains(i) {
+            let key = t.keys[i]
+            guard let row = triageRows[key], !asked.contains(key) else { continue }
+            asked.insert(key)
+            let port = port
+            Task { [weak self] in
+                let got = await port.thread(row)
+                self?.took(got, for: row)
+            }
+        }
+    }
+
+    private func took(_ got: TriageThread?, for row: InboxBrief.Row) {
+        guard let got, !got.messages.isEmpty else { missing.insert(row.key); return }
+        let room = RoomModel(book: Book(id: row.book, title: row.room, updatedAt: 0), thread: row.thread)
+        room.apply(.state(RoomSnapshot(me: got.me, title: row.room, messages: got.messages, names: got.names,
+                                       full: got.more ? [] : [row.thread])))
+        previews[row.key] = Preview(room: room, more: got.more)
     }
 
     // MARK: "Responder": the room's composer, bound to the item's room and thread
 
-    /// Opens the reply field under the current item, with the room's draft for that thread (kept as the room keeps it).
+    /// Opens the reply field for the current item, with the room's draft for that thread (kept as the room keeps it).
     func openReply(_ row: InboxBrief.Row) {
         if reply?.key == row.key { return }
         closeReply()
@@ -387,27 +500,33 @@ final class InboxBriefModel {
     func closeReply() {
         replyWatch?.cancel()
         replyWatch = nil
-        // A reply that landed counts, even when you leave during its beat.
-        if let r = reply, r.landed, !gone.contains(r.key) {
-            gone.append(r.key)
-            receipts.append(.init(key: r.key, title: Brief.row(brief, key: r.key)?.title ?? "", did: .replied))
-        }
+        // A reply that landed counts, even when you leave during its beat: its receipt, and its stamp (which moves the
+        // triage on when it is the item on screen).
+        let landed = reply.flatMap { $0.landed ? $0.key : nil }
         reply?.room.stop()
         reply = nil
+        guard let key = landed else { return }
+        if !gone.contains(key) {
+            record(.init(key: key, title: triageRows[key]?.title ?? Brief.row(brief, key: key)?.title ?? "", did: .replied))
+        }
+        if var t = triage, t.keys.contains(key), t.stamps[key] == nil {
+            t.settle(key, as: .replied)
+            triage = t
+        }
     }
 
     /// Sends the field through the room's own send (chat.optimistic-send), then watches its outbox row.
     func sendReply() async {
         // A refused one on screen goes again only by Tentar de novo, or leaves by Apagar.
-        guard var r = reply, r.clientID == nil, saving == nil, let index = current?.index else { return }
+        guard var r = reply, r.clientID == nil, saving == nil else { return }
         let before = Set(r.room.outbox.map(\.clientID))
         await r.room.send()
         guard let item = r.room.outbox.first(where: { !before.contains($0.clientID) }) else { return }
         r.clientID = item.clientID
         reply = r
         saving = r.key
-        triageError = nil
-        watchReply(index: index)
+        unsaved.remove(r.key)
+        watchReply(key: r.key)
     }
 
     /// The reply's outbox row, while it is sending or was refused.
@@ -426,10 +545,10 @@ final class InboxBriefModel {
 
     /// "Tentar de novo" on a refused reply: the same client id, so the room keeps one if the first landed.
     func retryReply() async {
-        guard let r = reply, let item = failedReply, let index = current?.index else { return }
+        guard let r = reply, let item = failedReply else { return }
         saving = r.key
         await r.room.retry(item.clientID)
-        watchReply(index: index)
+        watchReply(key: r.key)
     }
 
     /// "Apagar" on a refused reply: it leaves the outbox, and the item's actions are free again.
@@ -443,13 +562,13 @@ final class InboxBriefModel {
     }
 
     /// Until the room answers: its copy (or a confirmed send that left the outbox) lands it; a refusal frees the item.
-    private func watchReply(index: Int) {
+    private func watchReply(key: String) {
         replyWatch?.cancel()
         replyWatch = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, let r = self.reply, r.clientID != nil else { return }
                 if self.replyLanded != nil || self.replyOutgoing == nil {
-                    await self.landReply(index: index)
+                    await self.landReply(key: key)
                     return
                 }
                 if self.failedReply != nil {
@@ -461,23 +580,16 @@ final class InboxBriefModel {
         }
     }
 
-    private func landReply(index: Int) async {
-        guard var r = reply else { return }
+    /// The reply landed: "respondida" under it for `replyBeat`, then its stamp, and the triage goes on.
+    private func landReply(key: String) async {
+        guard var r = reply, r.key == key else { return }
         r.landed = true
         reply = r
         saving = nil
         try? await Task.sleep(nanoseconds: UInt64(Self.replyBeat * 1_000_000_000))
-        guard !Task.isCancelled, reply?.key == r.key else { return }
-        if let t = triage, t.at == index { advance(from: index) } else { closeReply() }
-    }
-
-    /// On to the next item still open; none left, the triage ends by itself.
-    private func advance(from index: Int) {
-        guard var t = triage else { return }
+        guard !Task.isCancelled, reply?.key == key else { return }
         closeReply()
-        t.at = index + 1
-        triage = t
-        if current == nil { stopTriage() }
+        if let t = triage { moved(t) }
     }
 }
 
