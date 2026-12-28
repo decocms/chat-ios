@@ -23,32 +23,22 @@ struct BriefPort {
     /// "Dispensar até precisar de você" (decocms/chat#1673, deco.chat thread 732daf8a): a thread is dismissed for you
     /// only, with no line in the room (room command `thread.dismiss`, `private: true`); it comes back by itself when
     /// someone needs you there. A room's main has no dismissal: its waits are cleared (POST /api/waits/resolve-many),
-    /// and its next ask brings it back. `via`: row | triage | sweep. False: a part failed.
-    func dismiss(_ rows: [(book: String, thread: String, refs: [String])], via: String) async -> Bool {
-        if HomeModel.usesSampleData { return true }
-        let api = api
-        let threads = rows.filter { $0.thread != "main" }
-        let sent = await withTaskGroup(of: Bool.self) { group in
-            for row in threads {
-                group.addTask { @MainActor in
-                    let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-                    do {
-                        try await RoomSocket.once(origin: api.origin, roomID: row.book, token: api.token, "thread.dismiss",
-                                                  ["id": row.thread, "private": true, "via": via, "client_id": clientID])
-                        return true
-                    } catch { return false }
-                }
-            }
-            var all = true
-            for await ok in group where !ok { all = false }
-            return all
+    /// and its next ask brings it back. `via`: row | triage | sweep. The commands go one at a time over the content API
+    /// (`room.command`, as the web), not a room socket each. Returns the keys that did not go.
+    func dismiss(_ rows: [(key: String, book: String, thread: String, refs: [String])], via: String) async -> Set<String> {
+        if HomeModel.usesSampleData { return [] }
+        var failed = Set<String>()
+        for row in rows where row.thread != "main" {
+            let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            let command: [String: Any] = ["t": "thread.dismiss", "id": row.thread, "private": true, "via": via, "client_id": clientID]
+            do { try await api.roomCommand(row.book, command) } catch { failed.insert(row.key) }
         }
-        let refs = rows.filter { $0.thread == "main" }.flatMap { row in row.refs.map { (book: row.book, ref: $0, thread: String?.none) } }
-        var cleared = true
+        let mains = rows.filter { $0.thread == "main" }
+        let refs = mains.flatMap { row in row.refs.map { (book: row.book, ref: $0, thread: String?.none) } }
         if !refs.isEmpty {
-            do { try await api.resolveWaits(refs) } catch { cleared = false }
+            do { try await api.resolveWaits(refs) } catch { failed.formUnion(mains.map(\.key)) }
         }
-        return sent && cleared
+        return failed
     }
 
     /// "Adiar": hidden from the summary until then (POST /api/smart-inbox/snooze).
@@ -171,8 +161,17 @@ final class InboxBriefModel {
         return triage.keys.map { gone.contains($0) }
     }
 
-    /// The server edited the message (a later open the same day): keep what was done here.
-    func update(_ brief: InboxBrief) { if self.brief != brief { self.brief = brief } }
+    /// The server edited the message (a later open the same day): keep what was done here, except a row that came
+    /// back since (Brief.returned): it shows again, and its earlier receipt goes.
+    func update(_ brief: InboxBrief) {
+        guard self.brief != brief else { return }
+        let back = Set(Brief.returned(old: self.brief, new: brief, gone: gone))
+        if !back.isEmpty {
+            gone.removeAll { back.contains($0) }
+            receipts.removeAll { back.contains($0.key) }
+        }
+        self.brief = brief
+    }
 
     // MARK: actions on the rows: at once to the server, no undo. The row leaves now; a refusal brings it back
 
@@ -210,7 +209,7 @@ final class InboxBriefModel {
     func dismiss(_ row: InboxBrief.Row) {
         let port = port, refs = Self.refs(row)
         act([row.key], [.init(key: row.key, title: row.title, did: .dismissed)], failure: String(localized: "Não deu para dispensar.")) {
-            await port.dismiss([(book: row.book, thread: row.thread, refs: refs)], via: "row")
+            await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "row").isEmpty
         }
     }
 
@@ -246,10 +245,21 @@ final class InboxBriefModel {
         let rows = sweep.filter { picked.contains($0.key) }
         sweeping = false
         guard !rows.isEmpty else { return }
-        let port = port
-        act(rows.map(\.key), [.init(key: "sweep:\(rows.count):\(Date().timeIntervalSince1970)", title: "", did: .dismissed, n: rows.count)],
-            failure: String(localized: "Não deu para dispensar.")) {
-            await port.dismiss(rows.map { (book: $0.book, thread: $0.thread, refs: $0.refs) }, via: "sweep")
+        let port = port, keys = rows.map(\.key)
+        let receipt = Brief.Receipt(key: "sweep:\(rows.count):\(Date().timeIntervalSince1970)", title: "", did: .dismissed, n: rows.count)
+        failed = false
+        gone += keys
+        receipts.append(receipt)
+        Task {
+            let missed = await port.dismiss(rows.map { (key: $0.key, book: $0.book, thread: $0.thread, refs: $0.refs) }, via: "sweep")
+            guard !missed.isEmpty else { return }
+            // Only the rows that did not go come back; the receipt counts the rest.
+            gone.removeAll { missed.contains($0) }
+            receipts.removeAll { $0.key == receipt.key }
+            let went = rows.count - missed.count
+            if went > 0 { receipts.append(.init(key: receipt.key, title: "", did: .dismissed, n: went)) }
+            failure = String(localized: "Não deu para dispensar.")
+            failed = true
         }
     }
 
@@ -342,7 +352,7 @@ final class InboxBriefModel {
                 switch act {
                 case .conclude: ok = await port.done([row])
                 case .snooze: ok = await port.snooze(row, until: until)
-                case .dismiss: ok = await port.dismiss([(book: row.book, thread: row.thread, refs: refs)], via: "triage")
+                case .dismiss: ok = await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "triage").isEmpty
                 default: ok = await port.keep(row)
                 }
                 saving = nil

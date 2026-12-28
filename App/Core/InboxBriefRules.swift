@@ -237,6 +237,16 @@ enum Brief {
         brief.needs.first { $0.key == key } ?? brief.stuck.first { $0.key == key } ?? brief.done.first { $0.key == key }
     }
 
+    /// The rows that left this summary and came back in a newer copy of it (the server re-edits the day's brief when a
+    /// thread needs you again, with the same key): a new `back`, verb or group. They show again, "voltou: …".
+    static func returned(old: InboxBrief, new: InboxBrief, gone: [String]) -> [String] {
+        gone.filter { key in
+            guard let now = row(new, key: key) else { return false }
+            guard let before = row(old, key: key) else { return now.back != nil }
+            return now.back != before.back || now.verb != before.verb || now.group != before.group
+        }
+    }
+
     struct Counts: Equatable {
         var done = 0, snoozed = 0, replied = 0, dismissed = 0, kept = 0
     }
