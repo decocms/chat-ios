@@ -68,6 +68,8 @@ struct MessageRow: View {
     var attention: RowAttention? = nil
     /// chat.under-row: who saw up to here (RoomModel.seenFaces), drawn at the right of the row under the message.
     var seen: [RoomModel.SeenFace] = []
+    /// chat.message-apps: the feed's embeds that open live (MessageApps.liveKeys).
+    var liveApps: Set<String> = []
     let onReply: () -> Void
     let onQuote: (Int) -> Void
     let onPerson: (String) -> Void
@@ -315,7 +317,9 @@ struct MessageRow: View {
             HStack(spacing: 6) { Spinner().controlSize(.mini); Text(note) }
                 .font(.inter(.subheadline)).foregroundStyle(Theme.mutedForeground)
         } else {
-            MessageFold(enabled: model.editing?.id != message.id && !model.selecting && brief == nil) {
+            // chat.message-apps: an app keeps its P/M/G height, not cut at the fold's 420.
+            MessageFold(enabled: model.editing?.id != message.id && !model.selecting && brief == nil
+                        && !MessageApps.parts(message.text).contains { if case .app = $0 { true } else { false } }) {
             VStack(alignment: .leading, spacing: 4) {
                 if let id = message.poll, let poll = model.polls[id] {
                     PollView(poll: poll, model: model)
@@ -335,7 +339,14 @@ struct MessageRow: View {
                     CardView(message: message, model: model, api: api)
                 }
                 if !message.text.isEmpty, brief == nil {
-                    MarkdownText(text: message.text)
+                    ForEach(Array(MessageApps.parts(message.text).enumerated()), id: \.offset) { _, part in
+                        switch part {
+                        case let .text(text): MarkdownText(text: text)
+                        case let .app(marker):
+                            MessageApp(marker: marker, message: message.id, live: liveApps.contains(MessageApps.key(message.id, marker.occurrence)),
+                                       model: model, api: api)
+                        }
+                    }
                 }
                 if let choices = message.options {
                     ChoicesView(message: message, choices: choices, model: model)
@@ -1047,5 +1058,37 @@ struct Bubble: Shape {
         ear.closeSubpath()
         path.addPath(ear)
         return path
+    }
+}
+
+/// chat.message-apps: a marker line drawn as the doc's app (DocApp, its P/M/G height), live only when it is among the
+/// feed's most recent; otherwise "Carregar app" opens it.
+struct MessageApp: View {
+    let marker: DocAppMarker
+    let message: Int
+    let live: Bool
+    let model: RoomModel
+    let api: ChatAPI
+    @State private var loaded = false
+
+    var body: some View {
+        Group {
+            if live || loaded {
+                DocApp(marker: marker, model: model, api: api)
+            } else {
+                HStack {
+                    Text(marker.connection.lowercased() == "room" ? marker.tool : "\(marker.connection)/\(marker.tool)")
+                        .font(.inter(.subheadline).weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Button("Carregar app") { loaded = true }
+                        .buttonStyle(.deco(.outline)).controlSize(.small)
+                        .accessibilityIdentifier(A11y.Interactive.appLoad(message, marker.occurrence))
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.muted))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Interactive.app(message, marker.occurrence))
     }
 }
