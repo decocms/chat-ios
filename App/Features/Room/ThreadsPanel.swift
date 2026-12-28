@@ -382,7 +382,7 @@ private struct ThreadRow: View {
 
     @ViewBuilder private var face: some View {
         if room {
-            RoomIcon(book: model.book, size: 48)
+            RoomIcon(book: model.roomFace, size: 48)
         } else {
             // room-sidebar.thread-row: the face is who opened the thread, stable, never who spoke last (web inbox.ts
             // `creator`: the owner, else the first message's author; an agent's first message is its tile). A done

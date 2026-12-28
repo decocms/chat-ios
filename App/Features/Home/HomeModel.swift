@@ -449,6 +449,8 @@ final class HomeModel {
             // so the apps a deploy disconnected do not all read /api/me in the same second.
             let reconnect = meConnected
             meConnected = true
+            // The network is back: pictures that failed meanwhile ask again (a 403 or 404 stays).
+            if reconnect { RemoteImages.shared.retryFailed() }
             scheduleLoad(MeReads.connectDue(now: Date(), due: meDue, last: meReadAt, reconnect: reconnect))
         }
         live = socket

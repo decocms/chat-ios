@@ -223,6 +223,9 @@ struct EditRoomSheet: View {
     @State private var title = ""
     @State private var tint: String?
     @State private var photo: PhotosPickerItem?
+    /// The picked picture as it will be saved (a centred square PNG), drawn in the icon's place before "Salvar", as
+    /// Android's dialog does; nil until one is picked (deco.chat thread 13af137f, bug 10).
+    @State private var picked: (png: Data, image: UIImage)?
     @State private var error: String?
     @State private var busy = false
     @Environment(\.dismiss) private var dismiss
@@ -232,9 +235,17 @@ struct EditRoomSheet: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        RoomIcon(book: book, size: 56)
+                        if let picked {
+                            Image(uiImage: picked.image).resizable().scaledToFill()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 56 * 0.3))
+                                .accessibilityHidden(true)
+                        } else {
+                            RoomIcon(book: book, size: 56)
+                        }
                         PhotosPicker("Trocar ícone", selection: $photo, matching: .images)
                     }
+                    .onChange(of: photo) { _, item in Task { await pick(item) } }
                     TextField("Nome da sala", text: $title).accessibilityIdentifier(A11y.Home.editTitle)
                 }
                 Section("Cor") {
@@ -269,19 +280,38 @@ struct EditRoomSheet: View {
         .accessibilityLabel(value.map { Text($0.label) } ?? Text("Sem cor"))
     }
 
+    /// Reads the picked picture and makes the PNG that "Salvar" sends.
+    private func pick(_ item: PhotosPickerItem?) async {
+        guard let item else { picked = nil; return }
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let png = UIImage(data: data)?.squarePNG(side: 256, maxBytes: 250_000),
+              let image = UIImage(data: png) else {
+            picked = nil
+            error = String(localized: "Não deu para ler essa imagem.")
+            return
+        }
+        guard item == photo else { return }  // another picture was picked meanwhile
+        error = nil
+        picked = (png, image)
+    }
+
     private func save() async {
         busy = true
         defer { busy = false }
+        // "Salvar" before the picked picture was read: read it now.
+        if let photo, picked == nil { await pick(photo) }
+        var icon: Double?
         await model.run(String(localized: "Não deu para salvar.")) {
             let api = model.api
             if title != book.title, !title.isEmpty {
                 try await RoomSocket.once(origin: auth.origin, roomID: book.id, token: auth.accessToken, "title", ["title": title])
             }
             if tint != book.tint { try await api.setTint(book.id, tint) }
-            if let photo, let data = try await photo.loadTransferable(type: Data.self),
-               let png = UIImage(data: data)?.squarePNG(side: 256, maxBytes: 250_000) {
-                _ = try await api.setIcon(book.id, png: png)
-            }
+            if let picked { icon = try await api.setIcon(book.id, png: picked.png) }
+        }
+        // The new icon draws at once everywhere, before /api/me brings its version.
+        if let icon, let picked, let path = Book(id: book.id, title: book.title, updatedAt: 0, icon: icon).iconPath {
+            RemoteImages.shared.remember(path, picked.image)
         }
         if model.error == nil { dismiss() } else { error = model.error }
     }

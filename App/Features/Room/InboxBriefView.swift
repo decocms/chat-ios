@@ -19,6 +19,8 @@ struct InboxBriefView: View {
 
     @State private var model: InboxBriefModel?
     @State private var more: Set<String> = []
+    /// The home's lists (your rooms' icons).
+    @Environment(\.roomSwitching) private var roomSwitching
     private let brief: InboxBrief
 
     init(message: Message, brief: InboxBrief, room: String, api: ChatAPI, open: @escaping (_ book: String, _ thread: String) -> Void) {
@@ -799,9 +801,10 @@ struct InboxBriefView: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.border, lineWidth: 1))
     }
 
-    /// The row's room (web RoomAvatar size 2xs: 20).
+    /// The row's room (web RoomAvatar size 2xs: 20), with its icon from your rooms (/api/me), as InboxList draws it.
     private func roomIcon(_ row: InboxBrief.Row) -> some View {
-        RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
+        let mine = roomSwitching?.model.me?.books.first { $0.id == row.book }
+        return RoomIcon(book: mine ?? Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
     }
 
     /// "4 concluídas · 3 adiadas · 1 respondida · 3 dispensadas · 1 mantida aberta".

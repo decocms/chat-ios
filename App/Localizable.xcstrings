@@ -11197,6 +11197,16 @@
         }
       }
     },
+    "Não deu para ler essa imagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read that image."
+          }
+        }
+      }
+    },
     "Não deu para ler o lembrete.": {
       "localizations": {
         "en": {

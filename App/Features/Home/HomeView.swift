@@ -200,7 +200,12 @@ struct HomeView: View {
             if model.filter == .waiting { model.filter = .all }
             Task { await model.load() }
         }
-        .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
+        .onChange(of: phase) { _, now in
+            guard now == .active else { return }
+            // Pictures that failed while the app was away ask again (RemoteImages.retryFailed; a 403 or 404 stays).
+            RemoteImages.shared.retryFailed()
+            Task { await model.load() }
+        }
         .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
     }
 

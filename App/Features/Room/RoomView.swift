@@ -290,6 +290,10 @@ struct RoomView: View {
             // inbox.wait-badges: what waits on you here goes once it's answered or read
             // (the server resolves it); read it again on each thread and after you write.
             .task(id: "\(model.thread)-\(model.messages.last?.id ?? 0)") { await refreshWaits() }
+            // The room's icon and colour as the lists have them now (RoomIconVersion): a new icon shows at once, and a
+            // room opened by a link before /api/me came gets its icon when the list comes.
+            // A view of its own, so a new /api/me redraws it and not the room.
+            .background { RoomFaceSync(model: model) }
             // room-sidebar Pra você: the server's list for this room, read once per open (web RoomScene `roomInbox`).
             .task(id: "forYou-\(model.book.id)") { await model.readForYou(api) }
             // navigation.search-recent (web navigation/recent.ts `enter`): the thread on screen is your newest place,
@@ -742,13 +746,13 @@ struct RoomView: View {
                     .accessibilityIdentifier(A11y.Room.groupFace)
                 } else if roomLink {
                     // A 44 pt hit area around the 36 pt icon (web `after:-inset-1`).
-                    Button(action: openRoomThreads) { RoomIcon(book: model.book, size: 36) }
+                    Button(action: openRoomThreads) { RoomIcon(book: model.roomFace, size: 36) }
                         .buttonStyle(.plain)
                         .contentShape(Rectangle().inset(by: -4))
                         .accessibilityLabel(String(localized: "Abrir os threads de \(model.title)"))
                         .accessibilityIdentifier(A11y.Room.threadsLink)
                 } else {
-                    RoomIcon(book: model.book, size: 36)
+                    RoomIcon(book: model.roomFace, size: 36)
                 }
                 if showThreads {
                     // The panel's bar (web RoomHeader `sheetTitle`, msg 3364): "Threads", the room under it.
@@ -2404,5 +2408,32 @@ private struct UnsentBar: View {
         .padding(.horizontal, 14).padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.unsent)
+    }
+}
+
+/// Hands the room its icon and colour as the lists have them now (RoomModel.listed): from your rooms (/api/me), else
+/// the company's rooms (a room outside your list), else the ones it opened with (RoomIconVersion). Draws nothing.
+private struct RoomFaceSync: View {
+    let model: RoomModel
+    @Environment(\.roomSwitching) private var roomSwitching
+
+    private struct Listed: Equatable {
+        let icon: Double?
+        let tint: String?
+    }
+
+    private var listed: Listed {
+        let home = roomSwitching?.model
+        let mine = home?.me?.books.first { $0.id == model.book.id }
+        let company = home?.companyRooms.first { $0.id == model.book.id }
+        return Listed(icon: RoomIconVersion.pick(opened: model.book.icon, mine: mine.map(\.icon), company: company.map(\.icon)),
+                      tint: mine.map(\.tint) ?? model.book.tint)
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: listed, initial: true) { _, now in model.listed(icon: now.icon, tint: now.tint) }
     }
 }
