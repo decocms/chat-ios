@@ -1336,6 +1336,38 @@ final class DecoUITests: XCTestCase {
         }
     }
 
+    /// Pra você is a separate page. Back keeps the filter selected in Salas.
+    func testForYouBackKeepsRoomsFilter() {
+        let app = launch(accessToken: "test-token")
+        let unread = app.buttons["home.chip.unread"]
+        let forYou = app.buttons["home.chip.waiting"]
+        let item = app.buttons["inbox.item.5eb8262ac56f/a5671a52"]
+        let readRoom = app.buttons["home.row.f94aedb83899"]
+
+        XCTAssertTrue(readRoom.waitForExistence(timeout: 10))
+        unread.tap()
+        XCTAssertTrue(unread.isSelected)
+        forYou.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        app.goBack()
+        XCTAssertTrue(unread.waitForExistence(timeout: 5))
+        XCTAssertTrue(unread.isSelected, "Back from Pra você reset Não lidas")
+        XCTAssertFalse(readRoom.exists, "Back from Pra você showed read rooms")
+
+        let folder = app.buttons["home.chip.folder.fclients0001"]
+        if !folder.isHittable { app.buttons["home.order"].swipeLeft() }
+        folder.tap()
+        XCTAssertTrue(folder.isSelected)
+        if !forYou.isHittable { folder.swipeRight() }
+        forYou.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        app.goBack()
+        if !folder.isHittable { app.buttons["home.order"].swipeLeft() }
+        XCTAssertTrue(folder.waitForExistence(timeout: 5))
+        XCTAssertTrue(folder.isSelected, "Back from Pra você reset the folder")
+        XCTAssertFalse(readRoom.exists, "Back from Pra você showed rooms outside the folder")
+    }
+
     /// room-shell.top-bar (web RoomHeader, phone layout B): ← "Voltar para os threads da sala" in a thread and "Suas salas"
     /// in the main one; in a room's thread the title says the room over the thread, then only Busca and ⋮ (deco.chat
     /// msg 3279). The foot bar is the Escada's ‹ · Chat · Doc · Tarefas · Mais, Chat open: Doc opens its pane and becomes

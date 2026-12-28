@@ -111,8 +111,7 @@ struct HomeView: View {
                 case .archived: ArchivedView(api: model.api) { open(RoomLink(roomID: $0), from: String(localized: "Salas arquivadas")) }
                 case .company: CompanyRoomsView(api: model.api) { open(RoomLink(roomID: $0), from: String(localized: "Salas da empresa")) }
                 case .forYou:
-                    // The list loads while the filter is Pra você's; back home puts it back (onChange of path.count).
-                    forYou.onAppear { model.filter = .waiting }
+                    forYou.onAppear { model.showingForYou = true }
                 }
             }
         }
@@ -185,7 +184,6 @@ struct HomeView: View {
             .animation(.snappy, value: model.snack?.id)
         }
         .task {
-            // A device that left Pra você's list (a tab before) comes back to Salas, not to its filter.
             syncFilter()
             await model.load()
             model.goLive(auth: auth)
@@ -197,11 +195,11 @@ struct HomeView: View {
         // Back from a room or from the background: unread counts moved.
         .onChange(of: path.count) { _, now in
             guard now == 0 else { return }
-            if model.filter == .waiting { model.filter = .all }
+            model.showingForYou = false
             Task { await model.load() }
         }
         .onChange(of: phase) { _, now in if now == .active { Task { await model.load() } } }
-        .onChange(of: model.filter) { _, now in if now == .waiting { Task { await model.loadInbox() } } }
+        .onChange(of: model.showingForYou) { _, now in if now { Task { await model.loadInbox() } } }
     }
 
     /// A room or thread opened from the home: its bar's back slot names where it came from (Escada).
@@ -266,7 +264,6 @@ struct HomeView: View {
     }
 
     private func syncFilter() {
-        if model.filter == .waiting { model.filter = .all }
         model.kind = tab == .dms ? .dms : .rooms
         // Folders are your rooms': none narrows the DMs.
         if tab == .dms { model.folder = nil }
@@ -468,7 +465,7 @@ struct HomeView: View {
                     if model.kind == .rooms {
                         let threads = model.tabCounts.threads
                         chip(Text("Pra você"), count: threads > 0 ? threads : nil, on: false) { path.append(HomeScreen.forYou) }
-                            .accessibilityIdentifier(A11y.Home.chip(HomeModel.Filter.waiting.rawValue))
+                            .accessibilityIdentifier(A11y.Home.chip("waiting"))
                     }
                     // navigation.reorder: newest first, or your own order with folders. Your rooms only: the DMs have
                     // their own order (newest first) and no folders.

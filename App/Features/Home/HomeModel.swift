@@ -10,8 +10,8 @@ final class HomeModel {
         case failed(String)
     }
 
-    /// The home's chips: the list itself, rooms with news, and the threads that are for you (the Inbox).
-    enum Filter: String { case all, unread, waiting }
+    /// The room list's chips: all rooms or just rooms with news.
+    enum Filter: String { case all, unread }
     /// "Recentes" (newest first) or "Minha ordem" (your rail, with folders).
     enum Order: String { case recent, mine }
 
@@ -56,6 +56,8 @@ final class HomeModel {
     /// ones as cards, and "Salas da empresa · Ver todas (N)" opens the rest (web HomePanel `companyCards`).
     private(set) var companyRooms: [CompanyRooms.Room] = []
     var filter: Filter = .all
+    /// Keep Pra você fresh while it is in the stack, without changing the room list's filter.
+    var showingForYou = false
     /// The tab bar's two lists (web `chatListOf`, decocms/chat#1489): Conversas (your rooms) or DMs (your DMs and groups).
     enum Kind { case rooms, dms }
     var kind: Kind = .rooms
@@ -229,7 +231,7 @@ final class HomeModel {
                 singleAlert = nil
             }
             // Pra você reads its page right after (below): it keeps its order until the page comes.
-            if filter == .waiting { holdOrder() }
+            if showingForYou { holdOrder() }
             if meFromCopy, fresh.email.lowercased() != copy?.account {
                 // Another account than the saved one's: its copy and its threads go (web resetIdentity).
                 LocalCache.remove(Copy.file)
@@ -247,7 +249,7 @@ final class HomeModel {
             // Keep showing the last good list; say so only when there is none.
             if me == nil { state = .failed(ErrorText.say(error, String(localized: "Não deu para carregar suas salas."), context: "me")) }
         }
-        if filter == .waiting { await loadInbox() } else { heldOrder = nil }
+        if showingForYou { await loadInbox() } else { heldOrder = nil }
         if let connected = try? await api.agentsConnected() { agentConnected = connected }
         // Only a company email has company rooms (no domain: none to offer).
         if let company = try? await api.companyRooms() { companyRooms = company.domain == nil ? [] : Self.newFirst(company.rooms) }
