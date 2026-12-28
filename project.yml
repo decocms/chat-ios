@@ -105,6 +105,8 @@ targets:
       - path: App/Core/ErrorText.swift
       # The "Seus agents" status rules (UITests/AgentStatusTests.swift) call it directly.
       - path: App/Core/Chat/AgentStatus.swift
+      # A thread card's "N novas" rules (UITests/ThreadCardNewsTests.swift) call it directly.
+      - path: App/Core/ThreadCardNews.swift
     dependencies:
       - target: Deco
 
