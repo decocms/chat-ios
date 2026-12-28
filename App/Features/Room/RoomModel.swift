@@ -733,7 +733,7 @@ final class RoomModel {
             oldDoc = old
         case let .openDoc(thread, canvas):
             // Ignore an unavailable Canvas before the view changes its open pane or thread.
-            guard !canvas || !book.isConversation else { break }
+            guard !canvas || book.allowsCanvas else { break }
             agentOpen = AgentOpen(thread: thread, canvas: canvas, n: (agentOpen?.n ?? 0) + 1)
         case .connections:
             connectionsVersion += 1

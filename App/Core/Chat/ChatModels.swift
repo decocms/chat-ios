@@ -134,7 +134,7 @@ struct Me: Decodable, Equatable {
 
     /// A DM, a group or chat's old channel: a row of the DMs tab (web home/model.ts `isConversationRoom`).
     func isConversation(_ room: String) -> Bool {
-        room.wholeMatch(of: /dm[0-9a-f]{20}/) != nil || OfficialChat.isChannel(room)
+        Book.isDMID(room) || OfficialChat.isChannel(room)
             || books.contains { $0.id == room && $0.isConversation }
     }
 
@@ -294,6 +294,11 @@ struct Book: Decodable, Equatable, Identifiable, Hashable {
 
     /// Private conversations are listed together and stay off the room rail.
     var isConversation: Bool { isDM || isGroup || isChatChannel }
+
+    static func isDMID(_ id: String) -> Bool { id.wholeMatch(of: /dm[0-9a-f]{20}/) != nil }
+
+    /// RoomGate can open a DM from its link before the account's book metadata is available.
+    var allowsCanvas: Bool { !isConversation && !Self.isDMID(id) }
 
     var iconPath: String? { icon.map { "/api/books/\(id)/icon?v=\(Int($0))" } }
 

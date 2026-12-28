@@ -206,7 +206,7 @@ struct DocPane: View {
                     .accessibilityIdentifier(A11y.Doc.done)
                 } else {
                     // chat.doc-canvas: the doc's Canvas, the tab next to Doc (web panel Doc · Canvas · Equipe).
-                    if !model.book.isConversation {
+                    if model.book.allowsCanvas {
                         Button { openCanvas() } label: { Image(systemName: RoomPane.canvas.icon) }
                         .accessibilityLabel(Text("Canvas"))
                         .accessibilityIdentifier(A11y.Doc.canvas)

@@ -1576,7 +1576,7 @@ struct RoomView: View {
         case .doc:
             if !model.book.isChatChannel { pane = .doc }
         case .canvas:
-            if !model.book.isChatChannel && !model.book.isConversation { pane = .canvas }
+            if model.book.allowsCanvas { pane = .canvas }
         case .app: linkedApp = link.target; pane = .apps
         case let .file(id):
             if model.file(id) == nil { await model.fetchFiles() }
