@@ -179,6 +179,8 @@ enum A11y {
         static let welcome = "onboarding.welcome"
         static func agent(_ kind: String) -> String { "onboarding.agent.\(kind)" }
         static let skip = "onboarding.skip"
+        /// "Conectar depois" under the waiting card (web data-welcome-later).
+        static let later = "onboarding.later"
         static let copyPrompt = "onboarding.copyPrompt"
         static let waiting = "onboarding.waiting"
         static let notShown = "onboarding.notShown"
