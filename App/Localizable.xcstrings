@@ -6747,16 +6747,6 @@
         }
       }
     },
-    "Matar thread": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kill thread"
-          }
-        }
-      }
-    },
     "Call sem gravar": {
       "localizations": {
         "en": {

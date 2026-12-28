@@ -418,7 +418,7 @@ struct MessageRow: View {
         }
         .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
-        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
+        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Deletar thread" (via "card"), after a
         // divider. No status nor Webhooks on the card. Over the row's own menu.
         .contextMenu {
             Button {
@@ -434,7 +434,7 @@ struct MessageRow: View {
             if model.canKill(epic) {
                 Divider()
                 Button(role: .destructive) { Task { await model.killThread(epic.id, via: "card") } } label: {
-                    Label("Matar thread", image: "Icon-trash-01")
+                    Label("Deletar thread", image: "Icon-trash-01")
                 }
                 .accessibilityIdentifier(A11y.Room.threadCardKill(epic.id))
             }
