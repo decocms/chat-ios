@@ -12172,6 +12172,506 @@
           }
         }
       }
+    },
+    "Voltar ao resumo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the summary"
+          }
+        }
+      }
+    },
+    "As adiadas voltam amanhã às 9h, no próximo resumo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The snoozed ones come back tomorrow at 9am, in the next summary."
+          }
+        }
+      }
+    },
+    "%lld dispensadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dismissed"
+          }
+        }
+      }
+    },
+    "Parecem concluídas · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look done · %lld"
+          }
+        }
+      }
+    },
+    "Dispensar %lld paradas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss %lld stale"
+          }
+        }
+      }
+    },
+    "Saem do Inbox só para você e voltam quando alguém precisar de você. Desmarque o que quer manter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They leave your Inbox only for you and come back when someone needs you. Uncheck what you want to keep."
+          }
+        }
+      }
+    },
+    "lembrete para você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a reminder for you"
+          }
+        }
+      }
+    },
+    "Manter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep"
+          }
+        }
+      }
+    },
+    "Dispensar %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss %lld"
+          }
+        }
+      }
+    },
+    "1 mantida aberta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kept open"
+          }
+        }
+      }
+    },
+    "Lembrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind"
+          }
+        }
+      }
+    },
+    "O que vem agora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What comes next."
+          }
+        }
+      }
+    },
+    "As dispensadas voltam quando alguém precisar de você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dismissed ones come back when someone needs you."
+          }
+        }
+      }
+    },
+    "Dispensar 1 parada…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss 1 stale…"
+          }
+        }
+      }
+    },
+    "a conversa seguiu sem você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the conversation went on without you"
+          }
+        }
+      }
+    },
+    "tarefa sua em revisão": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your task is in review"
+          }
+        }
+      }
+    },
+    "Precisa de você · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs you · %lld"
+          }
+        }
+      }
+    },
+    "comunicado para você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an announcement for you"
+          }
+        }
+      }
+    },
+    "%lld de %lld triados em %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld triaged in %lld min"
+          }
+        }
+      }
+    },
+    "Paradas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuck"
+          }
+        }
+      }
+    },
+    "Manter só vale para o que parece concluída": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep is only for what looks done"
+          }
+        }
+      }
+    },
+    "%lld mantidas abertas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kept open"
+          }
+        }
+      }
+    },
+    "Adiar até amanhã 9h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze until tomorrow 9am"
+          }
+        }
+      }
+    },
+    "Feito aqui: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done here: %@"
+          }
+        }
+      }
+    },
+    "Não deu para dispensar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't dismiss it."
+          }
+        }
+      }
+    },
+    "Feito: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done: %@"
+          }
+        }
+      }
+    },
+    "Paradas · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuck · %lld"
+          }
+        }
+      }
+    },
+    "1 dispensada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 dismissed"
+          }
+        }
+      }
+    },
+    "Dispensar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "mencionaram você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you were mentioned"
+          }
+        }
+      }
+    },
+    "voltou": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "back"
+          }
+        }
+      }
+    },
+    "A adiada volta amanhã às 9h, no próximo resumo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The snoozed one comes back tomorrow at 9am, in the next summary."
+          }
+        }
+      }
+    },
+    "Dispensar até precisar de você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss until you're needed"
+          }
+        }
+      }
+    },
+    "você leu e seguiu em frente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you read it and moved on"
+          }
+        }
+      }
+    },
+    "%lld itens · uns %lld min · opcional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld items · about %lld min · optional"
+          }
+        }
+      }
+    },
+    "O próximo resumo chega amanhã às 9h.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next summary arrives tomorrow at 9am."
+          }
+        }
+      }
+    },
+    "Continuar (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue (%lld)"
+          }
+        }
+      }
+    },
+    "A dispensada volta quando alguém precisar de você.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dismissed one comes back when someone needs you."
+          }
+        }
+      }
+    },
+    "seu agent pede ok": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your agent needs an ok"
+          }
+        }
+      }
+    },
+    "1 item · uns %lld min · opcional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 item · about %lld min · optional"
+          }
+        }
+      }
+    },
+    "Abrir a thread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the thread"
+          }
+        }
+      }
+    },
+    "faltam %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld left"
+          }
+        }
+      }
+    },
+    "Dispensar %lld paradas…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss %lld stale…"
+          }
+        }
+      }
+    },
+    "quem pediu já resolveu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the asker already solved it"
+          }
+        }
+      }
+    },
+    "Concluir todas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete all"
+          }
+        }
+      }
+    },
+    "Dispensar 1 parada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss 1 stale"
+          }
+        }
+      }
+    },
+    "tarefa atribuída a você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a task was assigned to you"
+          }
+        }
+      }
+    },
+    "Responder…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply…"
+          }
+        }
+      }
+    },
+    "enviando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending…"
+          }
+        }
+      }
+    },
+    "respondida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "replied"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

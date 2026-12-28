@@ -144,6 +144,24 @@ struct ChatAPI {
         ])
     }
 
+    /// `room.command` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): one room command with no
+    /// room socket, as the web's `sendRoomCommandOnceHttp`. The room's refusal (a JSON-RPC `error`) throws.
+    func roomCommand(_ bookID: String, _ command: [String: Any]) async throws {
+        let answer: RPCAnswer = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.command", "params": ["room": bookID, "command": command],
+        ])
+        if let error = answer.error { throw APIError(status: error.code, message: error.message) }
+    }
+
+    private struct RPCAnswer: Decodable {
+        struct Failure: Decodable {
+            let code: Int
+            let message: String
+        }
+
+        let error: Failure?
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
     }

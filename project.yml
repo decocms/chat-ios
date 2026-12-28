@@ -111,6 +111,8 @@ targets:
       - path: App/Core/ReviewAsk.swift
       # The in-app connect prompt's unit test (UITests/WelcomePromptTests.swift) calls it directly.
       - path: App/Core/WelcomePrompt.swift
+      # The Inbox summary's rules (UITests/InboxBriefRulesTests.swift) call them directly.
+      - path: App/Core/InboxBriefRules.swift
     dependencies:
       - target: Deco
 
