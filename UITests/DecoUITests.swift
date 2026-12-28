@@ -1598,6 +1598,8 @@ final class DecoUITests: XCTestCase {
             cardRead.tap()
 
             app.buttons["threadBar.threads"].tap()
+            // The panel opens on Pra você (#250); the rows below include a read one, so Todas.
+            app.showAllThreads()
             // The card's Marcar como não lida: its row has the red 1 again.
             XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].waitForExistence(timeout: 5), "Marcar como não lida left it read")
 
@@ -1648,7 +1650,11 @@ final class DecoUITests: XCTestCase {
             XCTAssertEqual(menuRead.label, "Marcar como não lida")
             captureScreen("thread-more-read-\(theme)")
             menuRead.tap()
-            XCTAssertTrue(app.otherElements["room.threadsPanel"].waitForExistence(timeout: 5), "didn't go back to the list")
+            // It leaves the thread, for the room's list or its main (as ←); the list then shows its red 1.
+            XCTAssertTrue(more.waitForExistence(timeout: 5))
+            let threadsTab = app.buttons["threadBar.threads"].firstMatch
+            if threadsTab.waitForExistence(timeout: 3), !app.staticTexts["room.threadWaits.c2c2c2c2"].exists { threadsTab.tap() }
+            app.showAllThreads()
             XCTAssertTrue(app.staticTexts["room.threadWaits.c2c2c2c2"].waitForExistence(timeout: 3), "the thread stayed read")
             app.terminate()
         }
