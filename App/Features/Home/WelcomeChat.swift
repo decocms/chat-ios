@@ -143,8 +143,8 @@ struct WelcomeChatView: View {
                     .background(RoundedRectangle(cornerRadius: 16).fill(Theme.primary.opacity(0.15)))
             }
         case .connect: indented { connectCard }
-        case .prompt: indented { card { promptCard } }
-        case .machine: if live.machine != nil, progress.pick != nil { indented { card { machineCard } } }
+        case .prompt: indented { VStack(alignment: .leading, spacing: 12) { card { promptCard }; later } }
+        case .machine: if live.machine != nil, progress.pick != nil { indented { VStack(alignment: .leading, spacing: 12) { card { machineCard }; later } } }
         case .rooms: indented { roomsList }
         case .org: indented { orgList }
         case .how: indented { howList }
@@ -173,7 +173,8 @@ struct WelcomeChatView: View {
 
     // MARK: Cards
 
-    /// "Qual IA você usa?" (web ConnectCard): one button per AI with the tool it opens under its name, then "Pular".
+    /// "Qual IA você usa?" (web ConnectCard): one button per AI with the tool it opens under its name, then "Conectar
+    /// depois".
     private var connectCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(WelcomeAgent.allCases, id: \.self) { agent in
@@ -197,13 +198,32 @@ struct WelcomeChatView: View {
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 .accessibilityIdentifier(A11y.Onboarding.agent(agent.rawValue))
             }
-            if progress.pick == nil {
-                Button(say("skip")) { session.skip() }
-                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
-                    .disabled(progress.skipped)
+            // "Conectar depois" (Pamela, deco.chat thread 84a670d1): a secondary button of normal width under the AIs,
+            // weaker than them; its words wrap, never cut.
+            if progress.pick == nil, live.online == nil {
+                laterButton { session.skip() }
+                    .padding(.top, 4)
+                    .accessibilityAddTraits(progress.skipped ? .isSelected : [])
                     .accessibilityIdentifier(A11y.Onboarding.skip)
             }
         }
+    }
+
+    /// "Conectar depois" from the first second of the wait (Pamela, deco.chat thread 84a670d1), under the prompt card
+    /// and the one-tap Conectar card: the onboarding goes on and the AI you picked stays picked.
+    @ViewBuilder private var later: some View {
+        if live.online == nil, !progress.skipped {
+            laterButton { session.skip() }.accessibilityIdentifier(A11y.Onboarding.later)
+        }
+    }
+
+    /// web `<Button variant="secondary">` with "Conectar depois": its own width, the text wraps when it must.
+    private func laterButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: say("skip")).lineLimit(nil).multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.deco(.secondary))
     }
 
     /// The complete prompt for the AI you picked, with "Copiar prompt", and the wait for your agent (the mix).

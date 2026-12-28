@@ -2050,12 +2050,17 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent comes online 5 s after the pick: long enough to see the wait on a slow simulator.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "5000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
         app.launch()
         let claude = app.buttons["onboarding.agent.claude"]
         XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
-        XCTAssertTrue(app.buttons["onboarding.skip"].exists, "no Pular")
+        XCTAssertTrue(app.buttons["onboarding.skip"].exists, "no Conectar depois")
+        XCTAssertTrue(app.buttons["Conectar depois"].exists, "skip is not Conectar depois")
         claude.tap()
         XCTAssertTrue(app.buttons["onboarding.copyPrompt"].waitForExistence(timeout: 10), "no Copiar prompt")
+        XCTAssertTrue(app.buttons["onboarding.later"].exists, "no Conectar depois while waiting")
         app.buttons["onboarding.copyPrompt"].tap()
         XCTAssertTrue(app.staticTexts["Online"].waitForExistence(timeout: 15), "agent never online")
         captureScreen("welcome-online")
@@ -2069,6 +2074,30 @@ final class DecoUITests: XCTestCase {
         app.buttons["onboarding.create"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 15), "first room didn't open")
         XCTAssertTrue(app.descendants(matching: .any)["onboarding.landing"].waitForExistence(timeout: 5), "no landing card")
+    }
+
+    /// onboarding.welcome-chat, "Conectar depois" while waiting (deco.chat thread 84a670d1): after a pick, the button
+    /// under the waiting card lets you go on without your agent, and the AI you picked stays picked.
+    func testOnboardingConnectLater() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "NO"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent stays away for a minute: the wait lasts while the test looks at it.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "60000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
+        app.launch()
+        let claude = app.buttons["onboarding.agent.claude"]
+        XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
+        claude.tap()
+        let later = app.buttons["onboarding.later"]
+        // From the first second of the wait.
+        XCTAssertTrue(later.waitForExistence(timeout: 10), "no Conectar depois while waiting")
+        later.tap()
+        XCTAssertFalse(later.waitForExistence(timeout: 2), "Conectar depois stays after a tap")
+        XCTAssertTrue(app.textFields["onboarding.idea"].waitForExistence(timeout: 20), "the guide did not go on")
+        XCTAssertTrue(claude.isSelected, "the AI you picked is no longer picked")
     }
 
     // MARK: Epic 3 — room shell, threads, people
