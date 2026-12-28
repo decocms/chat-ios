@@ -2050,6 +2050,9 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent comes online 5 s after the pick: long enough to see the wait on a slow simulator.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "5000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
         app.launch()
         let claude = app.buttons["onboarding.agent.claude"]
         XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
@@ -2081,13 +2084,16 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent stays away for a minute: the wait lasts while the test looks at it.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "60000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
         app.launch()
         let claude = app.buttons["onboarding.agent.claude"]
         XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
         claude.tap()
         let later = app.buttons["onboarding.later"]
-        // At once: the sample agent comes online about 3 s after the pick, and then the wait is over.
-        XCTAssertTrue(later.waitForExistence(timeout: 2), "no Conectar depois while waiting")
+        // From the first second of the wait.
+        XCTAssertTrue(later.waitForExistence(timeout: 10), "no Conectar depois while waiting")
         later.tap()
         XCTAssertFalse(later.waitForExistence(timeout: 2), "Conectar depois stays after a tap")
         XCTAssertTrue(app.textFields["onboarding.idea"].waitForExistence(timeout: 20), "the guide did not go on")

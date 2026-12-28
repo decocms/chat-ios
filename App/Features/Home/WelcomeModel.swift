@@ -422,7 +422,10 @@ final class WelcomeSession {
     init(email: String, api: ChatAPI) {
         self.email = email
         self.api = api
-        progress = WelcomeProgress.read(UserDefaults.standard.data(forKey: WelcomeProgress.key(email)))
+        // The UI tests start each welcome from the beginning (DECO_WELCOME_FRESH): what an earlier test picked on this
+        // simulator does not carry over.
+        let fresh = HomeModel.usesSampleData && ProcessInfo.processInfo.environment["DECO_WELCOME_FRESH"] == "1"
+        progress = fresh ? WelcomeProgress.read(nil) : WelcomeProgress.read(UserDefaults.standard.data(forKey: WelcomeProgress.key(email)))
         // Kept at once: the welcome stays open while it runs, even once the first room or the Inbox exists.
         save(progress)
     }
@@ -455,8 +458,10 @@ final class WelcomeSession {
 
     private func read() async throws {
         if HomeModel.usesSampleData {
-            // The UI tests' agent: online a moment after you pick it.
-            if let pick = progress.pick, Date().timeIntervalSince1970 * 1000 - progress.pickedAt > 800 {
+            // The UI tests' agent: online a moment after you pick it (DECO_SAMPLE_ONLINE_MS, 800 by default; a test that
+            // looks at the wait gives it longer, so a slow simulator still sees it).
+            let after = Double(ProcessInfo.processInfo.environment["DECO_SAMPLE_ONLINE_MS"] ?? "") ?? 800
+            if let pick = progress.pick, Date().timeIntervalSince1970 * 1000 - progress.pickedAt > after {
                 agents = InboxAgents(mine: [.init(id: "a_sample", name: pick.rawValue, kind: pick.rawValue, online: true,
                                                   on: true, listening: true)])
             }
