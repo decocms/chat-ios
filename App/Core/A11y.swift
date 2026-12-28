@@ -474,6 +474,10 @@ enum A11y {
         static let chat = "threadBar.chat"
         static let link = "threadBar.link"
         static let call = "threadBar.call"
+        /// Escada: the back slot (‹ where you came from), the thread's Tarefas and Mais.
+        static let back = "threadBar.back"
+        static let tasks = "threadBar.tasks"
+        static let more = "threadBar.more"
     }
 
     enum Pane {

@@ -14,6 +14,9 @@ struct RoomLink: Hashable {
     /// `?threads=1`, decocms/chat#1522); a link naming a thread, a message or a pane goes there. A URL opens the list
     /// only when it says `?threads=1`, as the web's router reads it.
     var threads = true
+    /// The home's place it was opened from (a tab, Salas arquivadas): the bar's back slot names it, and a thread opened
+    /// from there goes back there. nil: a link or a URL (a thread then goes back to its room).
+    var from: String?
 
     enum Target: Hashable {
         /// `#doc`, or a thread's doc: `#doc:<thread>`.
@@ -27,11 +30,12 @@ struct RoomLink: Hashable {
         case app(connection: String, tool: String?, args: [String: String] = [:])
     }
 
-    init(roomID: String, thread: String? = nil, message: Int? = nil, target: Target? = nil) {
+    init(roomID: String, thread: String? = nil, message: Int? = nil, target: Target? = nil, from: String? = nil) {
         self.roomID = roomID
         self.thread = thread
         self.message = message
         self.target = target
+        self.from = from
     }
 
     init?(_ url: URL) {
