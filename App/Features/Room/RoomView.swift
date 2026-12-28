@@ -202,7 +202,7 @@ struct RoomView: View {
                     VStack(spacing: 0) {
                         // room-shell.focus-peek: Doc covers the chat; what came back since shows over the foot bar.
                         if pane == .doc { FocusPeekLine(model: model) { self.pane = nil } }
-                        if footBar, pane == .doc || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
+                        if footBar, pane == .doc || pane == .tasks || pane == .search || barApps.contains(pane) { threadBarView(open: pane) }
                     }
                 }
             }
@@ -420,6 +420,7 @@ struct RoomView: View {
         // The threads list on main is the room's page: ← leaves it as Back leaves a page (web `threadsPage`).
         let label = showThreads && inThread ? String(localized: "Voltar para o chat")
             : toThread ? String(localized: "Voltar à thread anterior")
+            : cameFromHome ? String(localized: "Voltar para \(backTitle)")
             : !inThread ? String(localized: "Suas salas")
             : roomThreads ? String(localized: "Voltar para os threads da sala") : String(localized: "Voltar pra sala principal")
         return Button(action: goBack) {
@@ -451,7 +452,23 @@ struct RoomView: View {
         // else a thread goes to the room's threads list (its main, where it has none) and main leaves the room.
         let toList = model.threadHistory.toList
         if model.back() { showThreads = toList; return }
-        if model.thread == RoomModel.main { dismiss() } else { model.open(RoomModel.main, record: false); showThreads = roomThreads }
+        if model.thread == RoomModel.main || cameFromHome { dismiss() } else { model.open(RoomModel.main, record: false); showThreads = roomThreads }
+    }
+
+    /// Escada: a thread opened from the home (Pra você) goes back there, not to its room; a link's thread goes to its room.
+    private var cameFromHome: Bool { link.from != nil && link.thread == model.thread && link.thread != RoomModel.main }
+
+    /// The room as a place to go back to: the Inbox's threads go back to the Inbox.
+    private var roomName: String { SmartInbox.isID(model.book.id) ? String(localized: "Inbox") : model.title }
+
+    /// The bar's back slot names where ← goes (goBack): the thread before, the room, or the home's place you came from.
+    private var backTitle: String {
+        if showThreads, model.thread != RoomModel.main { return model.threadTitle }
+        if let previous = model.threadHistory.previous {
+            return previous == RoomModel.main ? roomName : model.epics.first { $0.id == previous }?.title ?? roomName
+        }
+        if model.thread == RoomModel.main || cameFromHome { return link.from ?? String(localized: "Voltar") }
+        return roomName
     }
 
     /// A room's thread: the room's icon opens the room on its threads list, as a tap on a room does (web
@@ -542,43 +559,84 @@ struct RoomView: View {
         [.apps, .files] + (SmartInbox.isID(model.book.id) ? [] : [RoomPane.people]) + [.reminders]
     }
 
-    /// The foot bar (web RoomHeader, PhoneBar): Doc · Threads · Chat · Link · Chamada, five direct actions, no menu,
-    /// one order in a room's threads and main, Chat in the middle and the main item (deco.chat msgs 3268, 3272, 3279,
-    /// 3325, 3328). `open` is the pane on screen (nil: the conversation). Doc opens its pane and becomes the open item;
-    /// Threads opens the room's thread list and is open while it shows (in the Inbox, whose thread list is the Inbox
-    /// itself, it goes back to the Inbox's list, the home); Chat goes back to the conversation; Link copies the
-    /// thread's link (the main's: the room's) and is never open; Chamada starts the call, dimmed (not gone) where the
-    /// room has no calls. Busca and ⋮ are in the top bar.
+    /// The foot bar, the Escada (Gui, 27/12, whatsapp-proposal demo-navegacao.html): `[‹ where you came from] [the
+    /// views of this place] [Mais]`. A room: ‹ · Threads · Chat · Doc · Mais, the list before the chat (one level
+    /// deeper). A thread: ‹ · Chat · Doc · Tarefas · Mais. ‹ is goBack (the system's ← and edge swipe do the same).
+    /// Mais holds what lost its slot: the link, the call, Apps, Arquivos, Equipe, Lembretes. `open` is the pane on screen
+    /// (nil: the conversation). Going down a level the items come in from the trailing edge, going up from the leading.
     private func threadBarView(open: RoomPane?) -> some View {
         let epic = model.epic
         let inMain = model.thread == RoomModel.main
         return PhoneBar {
-            PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) {
-                showThreads = false
-                pane = .doc
-            }
-                .accessibilityIdentifier(A11y.Pane.doc)
-            // A second tap goes back to the chat, as Doc's (msg 3364: a panel like the others).
-            PhoneBarItem(title: "Threads", image: "TabThreads", active: showThreads) {
-                if showThreads { showThreads = false } else if roomThreads { showThreads = true } else { dismiss() }
-            }
-            .accessibilityIdentifier(A11y.ThreadBar.threads)
-            PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil && !showThreads) {
-                pane = nil
-                showThreads = false
-            }
+            HStack(spacing: 0) {
+                PhoneBarBack(title: backTitle) {
+                    pane = nil
+                    goBack()
+                }
+                .accessibilityIdentifier(A11y.ThreadBar.back)
+                if inMain {
+                    PhoneBarItem(title: "Threads", image: "TabThreads", active: showThreads) {
+                        pane = nil
+                        showThreads = true
+                    }
+                    .accessibilityIdentifier(A11y.ThreadBar.threads)
+                }
+                PhoneBarItem(title: "Chat", image: "ThreadChat", active: open == nil && !showThreads) {
+                    pane = nil
+                    showThreads = false
+                }
                 .accessibilityIdentifier(A11y.ThreadBar.chat)
-            PhoneBarItem(title: "Link", image: "ThreadLink", disabled: !inMain && epic == nil,
-                         spokenLabel: inMain ? "Copiar link da sala" : "Copiar link da thread") {
-                if inMain { copyRoomLink() } else if let epic { copyThreadLink(epic) }
+                PhoneBarItem(title: "Doc", image: "ThreadDoc", active: open == .doc && !showThreads) {
+                    showThreads = false
+                    pane = .doc
+                }
+                .accessibilityIdentifier(A11y.Pane.doc)
+                if !inMain, epic != nil {
+                    PhoneBarItem(title: "Tarefas", image: "check-circle", active: open == .tasks) {
+                        showThreads = false
+                        pane = .tasks
+                    }
+                    .accessibilityIdentifier(A11y.ThreadBar.tasks)
+                }
+                barMore(inMain: inMain, epic: epic, open: open)
             }
-            .accessibilityIdentifier(A11y.ThreadBar.link)
-            PhoneBarItem(title: "Chamada", image: "ThreadCall", disabled: !model.callsOn, action: startCall)
-                .accessibilityIdentifier(A11y.ThreadBar.call)
+            .id(inMain)
+            .transition(reduceMotion ? .opacity : .move(edge: inMain ? .leading : .trailing).combined(with: .opacity))
         }
+        .clipped()
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: inMain)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Barra da thread")
         .accessibilityIdentifier(A11y.ThreadBar.bar)
+    }
+
+    /// The bar's Mais: in a room's thread its Threads first (as the web's), the link (the room's on main), the call,
+    /// then ⋮'s panes (Apps, Arquivos, Equipe, Lembretes). Marked while one of those panes is open.
+    private func barMore(inMain: Bool, epic: Epic?, open: RoomPane?) -> some View {
+        let calls = model.callsOn, call = callLabel, panes = barApps, threads = !inMain && roomThreads
+        return StillMenu(key: [inMain, epic?.id, calls, call, panes.map(\.rawValue), threads, open?.rawValue]) {
+            if threads {
+                Button { pane = nil; openRoomThreads() } label: { Label("Threads", image: "TabThreads") }
+                    .accessibilityIdentifier(A11y.ThreadBar.threads)
+                Divider()
+            }
+            Button {
+                if inMain { copyRoomLink() } else if let epic { copyThreadLink(epic) }
+            } label: { Label(inMain ? "Copiar link da sala" : "Copiar link da thread", image: "Icon-link-01") }
+                .disabled(!inMain && epic == nil)
+                .accessibilityIdentifier(A11y.ThreadBar.link)
+            Button(action: startCall) { Label(call, systemImage: "phone") }
+                .disabled(!calls)
+                .accessibilityIdentifier(A11y.ThreadBar.call)
+            Divider()
+            ForEach(panes) { item in
+                Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
+                    .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
+            }
+        } label: {
+            PhoneBarLabel(title: "Mais", image: "dots-horizontal", active: open.map(panes.contains) ?? false)
+        }
+        .accessibilityIdentifier(A11y.ThreadBar.more)
     }
 
     /// web searchPlaceholder: a DM's and a group's "Buscar na conversa", else "Buscar em <sala>".

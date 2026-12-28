@@ -8,7 +8,7 @@ final class LiveLoginProbe: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DECO_LIVE_LOGIN"] == "1", "live login is opt-in")
         let app = XCUIApplication()
         app.launch()
-        if app.staticTexts["Conversas"].waitForExistence(timeout: 3) {
+        if app.staticTexts["Salas"].waitForExistence(timeout: 3) {
             app.tabBars.firstMatch.buttons["Você"].tap()
             app.scrollTo(app.buttons["home.signOut"])
             app.buttons["home.signOut"].tap()
@@ -23,7 +23,7 @@ final class LiveLoginProbe: XCTestCase {
 
         let deadline = Date().addingTimeInterval(90)
         var step = 0
-        while Date() < deadline, !app.staticTexts["Conversas"].exists {
+        while Date() < deadline, !app.staticTexts["Salas"].exists {
             step += 1
             captureScreen("login-\(step)")
             for label in ["Permitir", "Allow", "Entrar com a deco", "Continuar", "Continue with Google", "Continuar com o Google"] {
@@ -35,6 +35,6 @@ final class LiveLoginProbe: XCTestCase {
             sleep(4)
         }
         captureScreen("login-end")
-        XCTAssertTrue(app.staticTexts["Conversas"].exists, "did not reach Salas")
+        XCTAssertTrue(app.staticTexts["Salas"].exists, "did not reach Salas")
     }
 }
