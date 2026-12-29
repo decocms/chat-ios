@@ -38,4 +38,29 @@ final class SocketURLTests: XCTestCase {
         XCTAssertEqual(SocketURL.connect(base, thread: nil, lastClose: 0, resume: []).absoluteString,
                        "wss://chat.decocms.com/ws/e557920a4fe6")
     }
+    /// The Inbox triage's "Responder" (SocketURL.triageReply): a peek, so the server's open neither reads the item's
+    /// thread nor counts you as looking at it (chat src/book.ts, `peek=1` without `reads=1`). It still opens on that
+    /// thread, for its window of messages.
+    func testTheTriageReplyIsAPeekThatReadsNothing() {
+        let origin = URL(string: "https://chat.decocms.com")!
+        let base = SocketURL.base(origin: origin, path: "/ws/e557920a4fe6", open: SocketURL.triageReply)
+        let url = SocketURL.connect(base, thread: "a5671a52", lastClose: 1006, resume: [("since", "42")])
+        let q = query(url)
+        XCTAssertEqual(url.scheme, "wss")
+        XCTAssertEqual(q["peek"], "1")
+        XCTAssertNil(q["reads"])
+        XCTAssertEqual(q["t"], "a5671a52")
+        XCTAssertEqual(q["rc"], "1006")
+        XCTAssertEqual(q["since"], "42")
+    }
+
+    /// A room's own socket is not a peek: the open reads the thread on screen (your "seen" there).
+    func testARoomSocketIsNotAPeek() {
+        let origin = URL(string: "https://chat.decocms.com")!
+        XCTAssertEqual(SocketURL.base(origin: origin, path: "/ws/e557920a4fe6").absoluteString,
+                       "wss://chat.decocms.com/ws/e557920a4fe6")
+        XCTAssertEqual(SocketURL.base(origin: origin, path: "/ws/e557920a4fe6", call: true).absoluteString,
+                       "wss://chat.decocms.com/ws/e557920a4fe6?call=1")
+        XCTAssertEqual(SocketURL.base(origin: URL(string: "http://localhost:8787")!, path: "/ws/x").scheme, "ws")
+    }
 }

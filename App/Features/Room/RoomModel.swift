@@ -323,8 +323,9 @@ final class RoomModel {
     func start(auth: AuthModel) { start(origin: auth.origin, token: auth.accessToken) }
 
     /// The room's socket and reads with a Bearer (`token`), as `start(auth:)`; the Inbox triage's reply binds a room
-    /// with the summary's own ChatAPI (InboxBriefModel.reply).
-    func start(origin: URL, token: @escaping () async throws -> String) {
+    /// with the summary's own ChatAPI (InboxBriefModel.reply). `open`: `.peek` opens the room without reading it
+    /// (SocketURL.triageReply).
+    func start(origin: URL, token: @escaping () async throws -> String, open: SocketURL.Open = .room) {
         readAPI = ChatAPI(origin: origin, token: token)
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
@@ -402,7 +403,7 @@ final class RoomModel {
         // The thread on screen at each connect, not main: the open reads it, and that is your "seen" there
         // (decocms/chat#1627). A reconnect or the way back into the app on a thread opened main, and read it.
         let socket = RoomSocket(origin: origin, path: "/ws/\(book.id)", thread: { [weak self] in self?.thread ?? Self.main },
-                                token: token)
+                                open: open, token: token)
         socket.onEvent = { [weak self] in self?.apply($0) }
         // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }

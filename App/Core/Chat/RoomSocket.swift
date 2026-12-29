@@ -219,12 +219,10 @@ final class RoomSocket {
 
     /// `path`: `/ws/<room>` (with `thread`, the thread on screen at each connect) or `/ws-me`.
     /// `call`: the call-only socket (`?call=1`), held while you're in a call, wherever you are in the app.
-    init(origin: URL, path: String, thread: (() -> String?)? = nil, call: Bool = false,
+    /// `open`: `.peek` for a look that reads nothing (SocketURL.Open).
+    init(origin: URL, path: String, thread: (() -> String?)? = nil, call: Bool = false, open: SocketURL.Open = .room,
          token: @escaping () async throws -> String) {
-        var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
-        components.scheme = origin.scheme == "http" ? "ws" : "wss"
-        if call { components.queryItems = [URLQueryItem(name: "call", value: "1")] }
-        url = components.url!
+        url = SocketURL.base(origin: origin, path: path, call: call, open: open)
         self.thread = thread
         self.token = token
     }
