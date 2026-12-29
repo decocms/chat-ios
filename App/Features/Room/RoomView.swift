@@ -15,9 +15,10 @@ struct RoomView: View {
     @State private var askAway = false
     /// composer.wait-done: the thread's wait is opened from its pill (web Composer.svelte `opened`).
     @State private var waitOpen = false
-    @State private var waitBusy = false
     /// ✓ Feito waiting 5 s for Desfazer before it reaches the server (web Composer.svelte `undo`).
     @State private var waitUndo: WaitUndo?
+    /// The ask the review chip goes to next (web Composer.svelte `jumpAt`), round the end; a new set starts over.
+    @State private var reviewAt = 0
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
     /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
@@ -40,6 +41,11 @@ struct RoomView: View {
     @State private var glides = 0
     /// The content's height at the last measure: a change is the chat growing, not a scroll.
     @State private var lastContentHeight: CGFloat?
+    /// chat.day-pill: the chat's visible top in the window, the time the pill speaks for, whether it shows, its fade.
+    @State private var timelineTop: CGFloat = 0
+    @State private var dayPillTS: Double?
+    @State private var dayPillShown = false
+    @State private var dayPillHide: Task<Void, Never>?
     @State private var olderArmed = true
     @State private var enteredAt = Date()
     /// inbox.workspace: what the Inbox item that opened this room is about.
@@ -157,6 +163,7 @@ struct RoomView: View {
                             }
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
+                        .onChange(of: reviewJumps.map(\.msg)) { _, _ in reviewAt = 0 }
                         .onChange(of: model.thread) { _, _ in
                             // Leaving the thread sends what Desfazer still held (web onDestroy(settleUndo)).
                             settleWaitUndo()
@@ -220,6 +227,12 @@ struct RoomView: View {
             }
             .modifier(RoomNotice(model: model))
             .modifier(RenameThreadDialog(model: model, renaming: $renaming, draft: $renameDraft))
+            // A row's or a card's "Renomear thread" (ThreadMenuItems) opens the same dialog on its thread.
+            .onChange(of: model.renameAsked) { _, id in
+                guard let id else { return }
+                model.renameAsked = nil
+                startRenaming(id)
+            }
             .navigationBarTitleDisplayMode(.inline)
             // room-shell.top-bar: the web's phone bar (RoomHeader.svelte, layout B). Its own ← in the main thread too,
             // with the count of what waits for you; the edge swipe goes back as the system's did (ThreadEdgeBack).
@@ -261,7 +274,8 @@ struct RoomView: View {
                     let call = model.callsOn && !model.book.isChatChannel && !footBar ? callLabel : nil
                     let renamable = model.canRenameThread, killable = epic.map(model.canKill) ?? false
                     let plain = callPlain
-                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain]) {
+                    let bold = epic.map { model.isBold($0.id) }
+                    StillMenu(key: [roomSwitching != nil, call, epic?.id, epic?.isDone, renamable, killable, footBar, plain, bold]) {
                         moreItems(epic: epic, call: call, renamable: renamable, killable: killable, plain: plain)
                     } label: {
                         DecoIcon("dots-horizontal", size: 20).rotationEffect(.degrees(90))
@@ -314,7 +328,8 @@ struct RoomView: View {
                                          beenHere: !HomeModel.usesSampleData && model.wroteHere) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
-                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {
+                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id,
+                             origin: api.origin, me: model.me) {
                     welcoming = false
                 }
             }
@@ -484,7 +499,7 @@ struct RoomView: View {
 
     /// ⋮'s items (the web's phone ⋮, RoomHeader `phoneMoreItems`), in its order. Where the foot bar shows (a room's
     /// threads and main, the Inbox's threads; deco.chat msgs 3325, 3328): the panes first, Apps, Arquivos, Equipe (not
-    /// in the Inbox), Lembretes, then the thread's Renomear and Matar thread; Threads, the link and the call are the
+    /// in the Inbox), Lembretes, then the thread's Renomear and Deletar thread; Threads, the link and the call are the
     /// foot bar's. Elsewhere: the open thread's link, rename and kill; the call; Arquivos, Apps and Lembretes. Then the
     /// iOS-only items.
     @ViewBuilder
@@ -494,14 +509,14 @@ struct RoomView: View {
                 Button { pane = item } label: { Label(item == .people ? "Equipe" : item.title, systemImage: item.icon) }
                     .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
             }
-            if (epic != nil && renamable) || plain { Divider() }
-            if let epic, renamable { renameAndKill(epic.id, killable: killable) }
+            if epic != nil || plain { Divider() }
+            if let epic { renameAndKill(epic.id, renamable: renamable, killable: killable) }
             if plain { callPlainItem }
         } else {
             if let epic {
                 Button { copyThreadLink(epic) } label: { Label("Copiar link da thread", image: "Icon-link-01") }
                     .accessibilityIdentifier(A11y.Room.copyThreadLink)
-                if renamable { renameAndKill(epic.id, killable: killable) }
+                renameAndKill(epic.id, renamable: renamable, killable: killable)
                 Divider()
             }
             if let call {
@@ -887,13 +902,7 @@ struct RoomView: View {
                         } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
-                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
-                                && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
-                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
-                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
-                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
-                                && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
+                            grouped: MessageRow.joins(message, after: previous),
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
@@ -901,6 +910,7 @@ struct RoomView: View {
                             onPerson: { person = $0 },
                             onAgent: { agentCard = AgentCardTarget($0, room: model.book.id) },
                             onThread: { model.open($0) },
+                            cardNews: cardNews,
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
@@ -913,6 +923,7 @@ struct RoomView: View {
                         if let outgoing, outgoing.failed { UnsentBar(model: model, clientID: outgoing.clientID) }
                         }
                         }
+                        .background(DayPillRowReader(ts: message.ts))
                         .id(message.id)
                         // The @ button stops counting a mention that came on screen (web controller.ts passMentions).
                         .onAppear { if watching, mentionIDs.contains(message.id) { passed.insert(message.id) } }
@@ -958,6 +969,23 @@ struct RoomView: View {
             .scrollDismissesKeyboard(.interactively)
             .olderOnReachingTop { loadOlder(proxy) }
             .onReaderScroll { landing = nil }
+            // chat.day-pill: the day of the topmost message in view while you scroll, over the list (web DayPill).
+            .onPreferenceChange(DayPillRows.self) { rows in
+                let ts = DayPill.at(rows, top: timelineTop)
+                if ts != dayPillTS { dayPillTS = ts }
+            }
+            .onDayPillScroll { yours in
+                dayPillHide?.cancel()
+                if yours {
+                    if (lastContentHeight ?? 0) > viewport + 1 { dayPillShown = true }
+                } else if dayPillShown {
+                    dayPillHide = Task { @MainActor in
+                        try? await Task.sleep(for: DayPill.hold)
+                        if !Task.isCancelled { dayPillShown = false }
+                    }
+                }
+            }
+            .overlay(alignment: .top) { FloatingDayPill(ts: dayPillTS, shown: dayPillShown) }
             .accessibilityIdentifier(A11y.Room.timeline)
             // chat.new-messages-pill: ↓ while you are away from the newest message, @ over it while a mention of you
             // is unread (web JumpToLatest.svelte), bottom right over the composer.
@@ -1067,21 +1095,39 @@ struct RoomView: View {
             }
         } else if let wait = waitHere, waitOpen, model.editing == nil {
             // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
-            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
+            WaitCard(wait: wait, busy: false, run: { action in runWait(wait, action) }, close: { waitOpen = false })
         } else {
             VStack(spacing: 0) {
                 if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitingAsks.isEmpty, !reviewJumps.isEmpty {
+                    ReviewChip(jumps: reviewJumps, at: reviewAt) { jumpToReview() }
+                }
                 if waitUndo != nil { WaitUndoRow { undoWait() } }
                 composerBody
             }
         }
     }
 
-    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m › t), with no question of
-    /// your Claude waiting (web Composer.svelte `waitHere`).
+    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m), with no question of your
+    /// Claude waiting (web Composer.svelte `waitHere`). A task in review is the review chip's (reviewJumps).
     private var waitHere: Me.Wait? {
         guard waitingAsks.isEmpty else { return nil }
         return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    /// "Pedido de ok" (web Composer.svelte `jumps`, decocms/chat#1660): this thread's tasks of yours in review with an
+    /// ask to go to, the oldest ask first.
+    private var reviewJumps: [ReviewJumps.Jump<Me.Wait>] {
+        ReviewJumps.of(model.waits, room: model.book.id, thread: model.thread)
+    }
+
+    /// The review chip: to the next ask, scrolled to and lit as a link to a message is (chat.scroll-anchor, `follow`).
+    private func jumpToReview() {
+        let jumps = reviewJumps
+        guard !jumps.isEmpty else { return }
+        let next = jumps[reviewAt % jumps.count]
+        reviewAt = (reviewAt + 1) % jumps.count
+        Task { await follow(RoomLink(roomID: model.book.id, thread: model.thread, message: next.msg)) }
     }
 
     struct WaitUndo {
@@ -1111,16 +1157,6 @@ struct RoomView: View {
                 if !Task.isCancelled { settleWaitUndo() }
             }
             waitUndo = WaitUndo(wait: wait, hidden: hidden, timer: timer)
-        case let .task(status):
-            waitBusy = true
-            Task {
-                await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": status])
-                waitBusy = false
-                if model.notice == nil {
-                    model.hideWaits { $0.id == wait.id }
-                    waitOpen = false
-                }
-            }
         }
     }
 
@@ -1466,6 +1502,17 @@ struct RoomView: View {
         return true
     }
 
+    /// room-sidebar.thread-card-news (web controller.ts `unreadIn`): a thread card's "N novas", the number its "N
+    /// mensagens não lidas" line would show if it opened now (same read point, same messages, same "not yours"). Only
+    /// while the room says the thread is new for you (`unreadThreads`) and you follow it; 0 with no read point.
+    private func cardNews(_ epic: Epic) -> Int {
+        guard model.unreadThreads.contains(epic.id), model.follows(epic, origin: auth.origin) else { return 0 }
+        let lines = model.messages(in: epic.id).filter { !model.isHidden($0) }
+            .map { ThreadCardNews.Line(id: $0.id, author: $0.author, agent: $0.isAgent) }
+        return ThreadCardNews.count(lines, after: NewMessages.readPoint(room: readFrom, seen: seenIn[epic.id]),
+                                    me: model.me, unread: true)
+    }
+
     /// The @ button's count: your mentions in the thread after the read point that you have not seen.
     private func unreadMentions(_ shown: [Message]) -> [Int] {
         guard let me = model.me else { return [] }
@@ -1486,6 +1533,7 @@ struct RoomView: View {
         guard let content = value.content, let top = value.top, let bottom = value.bottom else { return }
         let height = bottom - top
         if abs(height - viewport) > 0.5 { viewport = height }
+        if abs(top - timelineTop) > 0.5 { timelineTop = top }
         let grew = abs(content.height - (lastContentHeight ?? content.height)) > 0.5
         if grew || lastContentHeight == nil { lastContentHeight = content.height }
         let now = content.maxY - bottom
@@ -1738,36 +1786,95 @@ private struct Person: Identifiable {
 }
 
 /// "Hoje", "Ontem", else the date (chat.messages).
-private struct DaySeparator: View {
+struct DaySeparator: View {
     let date: Date
 
     var body: some View {
         // WhatsApp's day pill, in the middle of the timeline.
-        Text(label).font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.mutedForeground)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+        DayCapsule(text: DayPill.day(date))
             .frame(maxWidth: .infinity)
             .padding(.top, 14).padding(.bottom, 6)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(A11y.Room.dayPill)
+            // chat.day-pill: the floating pill hides while a divider is under it.
+            .background(DayPillRowReader(ts: nil))
     }
+}
 
-    private var label: String {
-        if Calendar.current.isDateInToday(date) { return String(localized: "Hoje") }
-        if Calendar.current.isDateInYesterday(date) { return String(localized: "Ontem") }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+/// The day divider's capsule; the floating day pill (chat.day-pill) wears the same.
+private struct DayCapsule: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.inter(.caption).weight(.medium)).foregroundStyle(Theme.mutedForeground)
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(Theme.bubble).shadow(color: .black.opacity(0.06), radius: 0.5, y: 0.5))
+    }
+}
+
+/// chat.day-pill: the timeline's rows in view (messages and day dividers), in the window, for `DayPill.at`.
+private struct DayPillRows: PreferenceKey {
+    static let defaultValue: [DayPill.Row] = []
+    static func reduce(value: inout [DayPill.Row], nextValue: () -> [DayPill.Row]) { value.append(contentsOf: nextValue()) }
+}
+
+/// One row's frame for DayPillRows: a message's time, or nil for a day divider.
+private struct DayPillRowReader: View {
+    let ts: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let frame = geometry.frame(in: .global)
+            Color.clear.preference(key: DayPillRows.self, value: [DayPill.Row(ts: ts, minY: frame.minY, maxY: frame.maxY)])
+        }
+    }
+}
+
+/// chat.day-pill (web DayPill.svelte): the day of the topmost message in view, floating at the top of the chat while
+/// you scroll. It sits in the chat's overlay, under the top bar (the safe area), and does not move the rows.
+private struct FloatingDayPill: View {
+    let ts: Double?
+    let shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var said = ""
+
+    var body: some View {
+        let visible = shown && ts != nil && !said.isEmpty
+        DayCapsule(text: said)
+            .padding(.top, 8).padding(.horizontal, 16)
+            .opacity(visible ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: visible ? DayPill.fadeIn : DayPill.fadeOut), value: visible)
+            .allowsHitTesting(false)
+            .accessibilityHidden(!visible)
+            .accessibilityIdentifier(A11y.Room.dayPillFloating)
+            // The last day it said stays on it while it fades over a divider.
+            .onAppear { if let ts { said = DayPill.label(Date(timeIntervalSince1970: ts / 1000)) } }
+            .onChange(of: ts) { _, ts in if let ts { said = DayPill.label(Date(timeIntervalSince1970: ts / 1000)) } }
     }
 }
 
 extension RoomView {
     /// room-shell.rename-thread, room-sidebar.kill-thread: in the open thread's ⋮ after "Copiar link da thread", as the
-    /// web's ⋮ on a phone (RoomHeader.svelte); "Matar thread" only where you can also rename.
-    @ViewBuilder private func renameAndKill(_ id: String, killable: Bool) -> some View {
-        Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
-            .accessibilityIdentifier(A11y.Room.renameThread)
-        if killable {
+    /// web's ⋮ on a phone (RoomHeader.svelte); "Deletar thread" only where you can also rename. Between them the read
+    /// item (ThreadMenuItems): the open thread has nothing new, so "Marcar como não lida", which goes back to the
+    /// room's list (or main) first, as ← does, since the open view would read it again.
+    @ViewBuilder private func renameAndKill(_ id: String, renamable: Bool, killable: Bool) -> some View {
+        if renamable {
+            Button { startRenaming(id) } label: { Label("Renomear thread", image: "Icon-pencil-01") }
+                .accessibilityIdentifier(A11y.Room.renameThread)
+        }
+        let unread = model.isBold(id)
+        Button {
+            if !unread, model.thread == id { model.open(RoomModel.main, record: false); showThreads = roomThreads }
+            Task { await model.setThreadRead(id, read: unread) }
+        } label: {
+            if unread { Label("Marcar como lida", image: "Icon-check") } else { Label("Marcar como não lida", image: "Icon-mail-01") }
+        }
+        .accessibilityIdentifier(A11y.Room.threadReadMenu)
+        if renamable, killable {
             Button(role: .destructive) { Task { await model.killThread(id, via: "header") } } label: {
-                Label("Matar thread", image: "Icon-trash-01")
+                Label("Deletar thread", image: "Icon-trash-01")
             }
             .accessibilityIdentifier(A11y.Room.killThreadMenu)
         }
@@ -2128,6 +2235,19 @@ extension View {
         }
     }
 
+    /// chat.day-pill (iOS 18+): `true` when your finger moves the chat, `false` when its scroll comes to rest after one
+    /// of yours (a fling's end too). A scroll you did not make (a jump, a new line, the room opening) says nothing.
+    @ViewBuilder func onDayPillScroll(_ action: @escaping (_ yours: Bool) -> Void) -> some View {
+        if #available(iOS 18, *) {
+            onScrollPhaseChange { previous, current in
+                if current == .interacting { action(true) }
+                if current == .idle, previous == .interacting || previous == .decelerating { action(false) }
+            }
+        } else {
+            self
+        }
+    }
+
     /// Only a user scroll can request history. Initial layout and programmatic
     /// jumps can also put the viewport near the top on a slow device.
     @ViewBuilder func olderOnReachingTop(_ action: @escaping () -> Void) -> some View {
@@ -2219,7 +2339,7 @@ private struct RenameThreadDialog: ViewModifier {
                     .accessibilityIdentifier(A11y.Room.renameField)
                 Button("Cancelar", role: .cancel) { renaming = nil }
                 Button("Salvar", action: save)
-                    .disabled(RoomModel.renamedTitle(draft, shown: model.threadTitle) == nil)
+                    .disabled(RoomModel.renamedTitle(draft, shown: shownTitle) == nil)
                     .accessibilityIdentifier(A11y.Room.renameSave)
             }
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
@@ -2229,6 +2349,9 @@ private struct RenameThreadDialog: ViewModifier {
             .onChange(of: model.thread) { _, _ in renaming = nil }
             .onChange(of: model.canRenameThread) { _, can in if !can { renaming = nil } }
     }
+
+    /// The title of the thread being renamed (a row's may not be the open one).
+    private var shownTitle: String { model.epics.first { $0.id == renaming }?.title ?? model.threadTitle }
 
     private func save() {
         guard let id = renaming else { return }

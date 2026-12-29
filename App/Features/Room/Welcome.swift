@@ -45,11 +45,13 @@ struct WelcomeSheet: View {
     let inviter: String
     let room: String
     let roomID: String
+    /// For the prompt: the server it connects to and who signs in (web SetupInstructions, decocms/chat#1657).
+    let origin: URL
+    let me: String?
     let close: () -> Void
     @State private var step = 0
-    @State private var copied = false
 
-    private var prompt: String { AgentsPane.prompt(room: roomID) }
+    private var prompt: String { WelcomePrompt.inApp(origin: origin, email: me ?? "", room: roomID) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -61,14 +63,8 @@ struct WelcomeSheet: View {
             Text(text).font(.inter(.body)).foregroundStyle(Theme.mutedForeground)
                 .fixedSize(horizontal: false, vertical: true)
             if step == 3 {
-                Text(prompt).font(.inter(.footnote, design: .monospaced))
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.muted))
-                    .textSelection(.enabled)
-                Button { UIPasteboard.general.string = prompt; copied = true } label: {
-                    Label(copied ? "Copiado" : "Copiar", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .accessibilityIdentifier(A11y.Room.welcomeCopy)
+                // The onboarding's prompt line, in its in-app form (web AgentBanners → SetupInstructions).
+                PromptLine(prompt: prompt, copyID: A11y.Room.welcomeCopy)
             }
             Spacer(minLength: 0)
             HStack {

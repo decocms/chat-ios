@@ -320,7 +320,12 @@ final class RoomModel {
 
     // MARK: Socket
 
-    func start(auth: AuthModel) {
+    func start(auth: AuthModel) { start(origin: auth.origin, token: auth.accessToken) }
+
+    /// The room's socket and reads with a Bearer (`token`), as `start(auth:)`; the Inbox triage's reply binds a room
+    /// with the summary's own ChatAPI (InboxBriefModel.reply).
+    func start(origin: URL, token: @escaping () async throws -> String) {
+        readAPI = ChatAPI(origin: origin, token: token)
         if HomeModel.usesSampleData {
             let env = ProcessInfo.processInfo.environment
             var snapshot = RoomSnapshot.sample
@@ -396,8 +401,8 @@ final class RoomModel {
         }
         // The thread on screen at each connect, not main: the open reads it, and that is your "seen" there
         // (decocms/chat#1627). A reconnect or the way back into the app on a thread opened main, and read it.
-        let socket = RoomSocket(origin: auth.origin, path: "/ws/\(book.id)", thread: { [weak self] in self?.thread ?? Self.main },
-                                token: auth.accessToken)
+        let socket = RoomSocket(origin: origin, path: "/ws/\(book.id)", thread: { [weak self] in self?.thread ?? Self.main },
+                                token: token)
         socket.onEvent = { [weak self] in self?.apply($0) }
         // A socket that already has the room (a copy from the device, a reconnect) asks only for what changed.
         socket.resume = { [weak self] in self?.resumeQuery() ?? [] }
@@ -413,7 +418,7 @@ final class RoomModel {
         self.socket = socket
         socket.start()
         // One read per open (the way back from a pane reuses it): only agents with a version get their picture fetched.
-        let api = ChatAPI(origin: auth.origin, token: auth.accessToken)
+        let api = ChatAPI(origin: origin, token: token)
         agentsReads.fetch = { try await api.roomAgentsBody($0) }
         Task { [agentsReads] in _ = try? await agentsReads.open() }
     }
@@ -1891,6 +1896,23 @@ final class RoomModel {
 
     /// "Não tenho interesse" is in a thread's menu (web Sidebar.svelte ThreadMenu `ondismiss`): an open thread, you a
     /// member, not dismissed already.
+    /// room-sidebar.thread-card-news (web room-sidebar/inbox.ts `followsThread`): you follow the thread, so its card
+    /// shows "N novas" (ThreadCardNews.follows). Its first line, the message it came from, counts too.
+    func follows(_ epic: Epic, origin: URL?) -> Bool {
+        guard let me else { return false }
+        var lines = messages(in: epic.id)
+        if let from = epic.fromMsg, let first = byID[from], first.thread != epic.id { lines.insert(first, at: 0) }
+        let handle = handles[me], uid = uids[me]
+        return ThreadCardNews.follows(
+            me: me, done: epic.isDone, dismissed: dismissedThreads.contains(epic.id), owner: epic.owner,
+            listed: serverThreadsForYou?[epic.id]?.isEmpty == false,
+            lines: lines.map { line in
+                ThreadCardNews.Line(id: line.id, author: line.author, agent: line.isAgent,
+                                    mentionsYou: RowAttention.mentions(line, reader: me, handle: handle, uid: uid, origin: origin),
+                                    deleted: line.deleted)
+            })
+    }
+
     func canDismiss(_ epic: Epic) -> Bool {
         !epic.isDone && members.contains(me ?? "") && !dismissedThreads.contains(epic.id)
     }
@@ -1933,6 +1955,45 @@ final class RoomModel {
     private func undismiss(_ id: String) {
         dismissing.remove(id)
         dismissedThreads.remove(id)
+    }
+
+    /// Who sees "Renomear thread" in a thread's long press (a row, a card): as the ⋮ (`canRenameThread`), for that thread.
+    func canRename(_ epic: Epic) -> Bool { Self.canRename(thread: epic.id, me: me, members: members, epics: epics) }
+
+    /// A thread's menus ask the room's view to open "Renomear thread" on this thread (the dialog lives there).
+    var renameAsked: String?
+
+    /// The REST client for the read routes; set when the room starts.
+    @ObservationIgnored private var readAPI: ChatAPI?
+
+    /// "Marcar como lida" / "Marcar como não lida" (POST /api/books/:id/threads/:thread/read): drawn at once, the
+    /// red 1 and the bold of an unread one (its `u<thread>` wait) or neither; a refusal rolls back and says so. Marking
+    /// the open thread unread goes back to the room's main first: the open view would read it again.
+    func setThreadRead(_ id: String, read: Bool) async {
+        let wasCount = unreadCounts[id]
+        let wasUnread = unreadThreads.contains(id)
+        // The @ waits a read takes away, so a refusal puts them back with the count.
+        let isMention: (Me.Wait) -> Bool = { $0.ref.hasPrefix("m") && ($0.thread ?? Self.main) == id }
+        let removedWaits = read ? waits.filter(isMention) : []
+        if !read, id == thread { open(Self.main, record: false) }
+        if read {
+            unreadCounts.removeValue(forKey: id)
+            unreadThreads.remove(id)
+            waits.removeAll(where: isMention)
+        } else {
+            unreadCounts[id] = max(1, wasCount ?? 0)
+        }
+        SentActivity.shared.readLocally()
+        guard !HomeModel.usesSampleData, let api = readAPI else { return }
+        do {
+            try await api.markThreadRead(book.id, thread: id, read: read)
+        } catch {
+            unreadCounts[id] = wasCount
+            if wasUnread { unreadThreads.insert(id) }
+            waits.append(contentsOf: removedWaits.filter { w in !waits.contains { $0.ref == w.ref } })
+            warn(error, read ? String(localized: "Não deu para marcar como lida.") : String(localized: "Não deu para marcar como não lida."),
+                 context: "thread.read") { [weak self] in Task { await self?.setThreadRead(id, read: read) } }
+        }
     }
 
     /// "Renomear thread" (web threadActions.ts `renameThread`): the new title is drawn at once, in the bar and the

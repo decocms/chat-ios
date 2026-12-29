@@ -1490,12 +1490,12 @@ final class DecoUITests: XCTestCase {
             // .firstMatch: iOS 26 may draw a menu twice while it opens; one is enough to read.
             let rename = app.buttons["room.renameThread"].firstMatch, kill = app.buttons["room.killThreadMenu"].firstMatch
             XCTAssertTrue(rename.waitForExistence(timeout: 3), "no Renomear thread in a thread's ⋮")
-            XCTAssertTrue(kill.exists, "no Matar thread in your thread's ⋮")
-            XCTAssertEqual(kill.label, "Matar thread")
-            // A thread's ⋮ (deco.chat msg 3325): Apps, Arquivos, Equipe, Lembretes, then Renomear thread, Matar thread,
+            XCTAssertTrue(kill.exists, "no Deletar thread in your thread's ⋮")
+            XCTAssertEqual(kill.label, "Deletar thread")
+            // A thread's ⋮ (deco.chat msg 3325): Apps, Arquivos, Equipe, Lembretes, then Renomear thread, Deletar thread,
             // then the rest. Threads, the link and the call are the foot bar's. Every item at least 44pt tall (msg 3266).
             let order = ["pane.open.apps", "pane.open.files", "pane.open.people", "pane.open.reminders", "room.renameThread",
-                         "room.killThreadMenu", "room.threadDoneMenu"].map { app.buttons[$0].firstMatch }
+                         "room.threadReadMenu", "room.killThreadMenu", "room.threadDoneMenu"].map { app.buttons[$0].firstMatch }
             for (a, b) in zip(order, order.dropFirst()) {
                 XCTAssertTrue(a.exists && b.exists, "\(a.identifier) or \(b.identifier) missing from a thread's ⋮")
                 XCTAssertLessThan(a.frame.minY, b.frame.minY, "\(a.identifier) isn't before \(b.identifier)")
@@ -1567,14 +1567,177 @@ final class DecoUITests: XCTestCase {
         }
     }
 
+    /// deco.chat thread 04b8d09e msgs 6263/6266, in light and dark: a thread's menus (a card's and a row's long press, the
+    /// open thread's ⋮) have "Renomear thread", which opens the rename dialog on that thread, and one read item, never
+    /// disabled: "Marcar como lida" on a thread with something new for you, else "Marcar como não lida", which brings
+    /// back its red 1; from the open thread it goes back to the room's list.
+    func testThreadMenuRenameAndRead() {
+        for theme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments += ["-prefs.theme", theme]
+            _ = launch(app, accessToken: "test-token", pinTheme: false)
+            let room = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(room.waitForExistence(timeout: 10))
+            room.tap()
+            app.showMainChat()
+
+            // A card (unread in the samples): Marcar como lida, then Marcar como não lida.
+            let card = app.buttons["room.threadCard.a5671a52"]
+            XCTAssertTrue(card.waitForExistence(timeout: 10), "no thread card")
+            card.press(forDuration: 1.2)
+            let cardRead = app.buttons["room.threadCardRead.a5671a52"].firstMatch
+            XCTAssertTrue(cardRead.waitForExistence(timeout: 3), "no read item in a card's long press")
+            XCTAssertEqual(cardRead.label, "Marcar como lida")
+            XCTAssertTrue(app.buttons["room.threadCardRename.a5671a52"].firstMatch.exists, "no Renomear thread in a card's long press")
+            XCTAssertTrue(cardRead.isEnabled)
+            captureScreen("card-menu-\(theme)")
+            cardRead.tap()
+            card.press(forDuration: 1.2)
+            XCTAssertTrue(cardRead.waitForExistence(timeout: 3))
+            XCTAssertEqual(cardRead.label, "Marcar como não lida", "a read card still offers Marcar como lida")
+            cardRead.tap()
+
+            app.buttons["threadBar.threads"].tap()
+            // The panel opens on Pra você (#250); the rows below include a read one, so Todas.
+            app.showAllThreads()
+            // The card's Marcar como não lida: its row has the red 1 again.
+            XCTAssertTrue(app.staticTexts["room.threadWaits.a5671a52"].waitForExistence(timeout: 5), "Marcar como não lida left it read")
+
+            // A row with something new: Marcar como lida takes its number; then Marcar como não lida brings a 1 back.
+            let row = app.buttons["room.thread.b1b1b1b1"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.press(forDuration: 1.2)
+            let read = app.buttons["room.threadRead.b1b1b1b1"].firstMatch
+            XCTAssertTrue(read.waitForExistence(timeout: 3), "no read item in a row's long press")
+            XCTAssertEqual(read.label, "Marcar como lida")
+            let rename = app.buttons["room.threadRename.b1b1b1b1"].firstMatch
+            XCTAssertTrue(rename.exists, "no Renomear thread in a row's long press")
+            XCTAssertLessThan(rename.frame.minY, read.frame.minY, "Renomear thread isn't before the read item")
+            captureScreen("row-menu-unread-\(theme)")
+            read.tap()
+            row.press(forDuration: 1.2)
+            XCTAssertTrue(read.waitForExistence(timeout: 3))
+            XCTAssertEqual(read.label, "Marcar como não lida", "a read row still offers Marcar como lida")
+            captureScreen("row-menu-read-\(theme)")
+            read.tap()
+            XCTAssertTrue(app.staticTexts["room.threadWaits.b1b1b1b1"].waitForExistence(timeout: 3), "no red 1 after Marcar como não lida")
+
+            // A row's Renomear thread: the ⋮'s dialog, on that thread (not the open one), saving only a new title.
+            let mine = app.buttons["room.thread.c2c2c2c2"].firstMatch
+            XCTAssertTrue(mine.waitForExistence(timeout: 3))
+            mine.press(forDuration: 1.2)
+            let renameMine = app.buttons["room.threadRename.c2c2c2c2"].firstMatch
+            XCTAssertTrue(renameMine.waitForExistence(timeout: 3))
+            renameMine.tap()
+            let alert = app.alerts["Renomear thread"].firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 3), "a row's Renomear thread opened no dialog")
+            let field = alert.textFields.firstMatch, save = alert.buttons["Salvar"].firstMatch
+            XCTAssertEqual(field.value as? String, "Testes do login", "the field isn't filled with the row's title")
+            XCTAssertFalse(save.isEnabled, "Salvar enabled with nothing to save")
+            field.typeText("Login no iPhone")
+            save.tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+            let renamed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Login no iPhone'"), object: mine)
+            XCTAssertEqual(XCTWaiter().wait(for: [renamed], timeout: 3), .completed, "the row doesn't show the new title: \(mine.label)")
+
+            // The open thread's ⋮: Marcar como não lida goes back to the list, its row with a red 1.
+            mine.tap()
+            let more = app.buttons["pane.more"]
+            XCTAssertTrue(more.waitForExistence(timeout: 5))
+            more.tap()
+            let menuRead = app.buttons["room.threadReadMenu"].firstMatch
+            XCTAssertTrue(menuRead.waitForExistence(timeout: 3), "no read item in the thread's ⋮")
+            XCTAssertEqual(menuRead.label, "Marcar como não lida")
+            captureScreen("thread-more-read-\(theme)")
+            menuRead.tap()
+            // It leaves the thread, for the room's list or its main (as ←); the list then shows its red 1.
+            XCTAssertTrue(more.waitForExistence(timeout: 5))
+            let threadsTab = app.buttons["threadBar.threads"].firstMatch
+            if threadsTab.waitForExistence(timeout: 3), !app.staticTexts["room.threadWaits.c2c2c2c2"].exists { threadsTab.tap() }
+            app.showAllThreads()
+            XCTAssertTrue(app.staticTexts["room.threadWaits.c2c2c2c2"].waitForExistence(timeout: 3), "the thread stayed read")
+            app.terminate()
+        }
+    }
+
+    /// deco.chat thread 04b8d09e msg 6983: the same menus in a DM. Its row's long press has the read item (a read DM:
+    /// "Marcar como não lida"); a thread card under a message has "Renomear thread" and the read item; the open thread's
+    /// ⋮ too, and its "Marcar como não lida" goes back to the DM's chat. A DM has no threads list.
+    func testDMThreadMenus() {
+        let pre = XCUIApplication()
+        pre.launchArguments += ["-home.tab", "dms"]
+        let app = launch(pre, accessToken: "test-token")
+        let row = app.buttons["home.row.dm0123456789abcdef0123"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no Rafael DM")
+        row.press(forDuration: 1.2)
+        let unread = app.buttons["home.markUnread"].firstMatch
+        XCTAssertTrue(unread.waitForExistence(timeout: 3), "no Marcar como não lida on a read DM")
+        XCTAssertEqual(unread.label, "Marcar como não lida")
+        captureScreen("dm-row-menu")
+        unread.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.waits.dm0123456789abcdef0123"].waitForExistence(timeout: 3),
+                      "Marcar como não lida left the DM read")
+        row.press(forDuration: 1.2)
+        let read = app.buttons["home.markRead"].firstMatch
+        XCTAssertTrue(read.waitForExistence(timeout: 3), "no Marcar como lida on an unread DM")
+        XCTAssertEqual(read.label, "Marcar como lida")
+        read.tap()
+
+        row.tap()
+        let card = app.buttons["room.threadCard.a5671a52"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "no thread card in the DM")
+        card.press(forDuration: 1.2)
+        let cardRead = app.buttons["room.threadCardRead.a5671a52"].firstMatch
+        XCTAssertTrue(cardRead.waitForExistence(timeout: 3), "no read item in a DM card's long press")
+        XCTAssertEqual(cardRead.label, "Marcar como lida")
+        let cardRename = app.buttons["room.threadCardRename.a5671a52"].firstMatch
+        XCTAssertTrue(cardRename.exists, "no Renomear thread in a DM card's long press")
+        captureScreen("dm-card-menu")
+        cardRename.tap()
+        let alert = app.alerts["Renomear thread"].firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "a DM card's Renomear thread opened no dialog")
+        alert.buttons["Cancelar"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        card.tap()
+        let more = app.buttons["pane.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        more.tap()
+        XCTAssertTrue(app.buttons["room.renameThread"].firstMatch.waitForExistence(timeout: 3), "no Renomear thread in a DM thread's ⋮")
+        let menuRead = app.buttons["room.threadReadMenu"].firstMatch
+        XCTAssertTrue(menuRead.exists, "no read item in a DM thread's ⋮")
+        XCTAssertEqual(menuRead.label, "Marcar como não lida")
+        captureScreen("dm-thread-more")
+        menuRead.tap()
+        // Back on the DM's chat, the card's thread unread again.
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Marcar como não lida didn't go back to the DM's chat")
+        card.press(forDuration: 1.2)
+        XCTAssertTrue(cardRead.waitForExistence(timeout: 3))
+        XCTAssertEqual(cardRead.label, "Marcar como lida", "the DM's thread stayed read")
+    }
+
     /// navigation.room-menu + inbox.mark-read + leave-archive.
     func testRoomMenu() {
         let app = launch(accessToken: "test-token")
         let row = app.buttons["home.row.5eb8262ac56f"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.press(forDuration: 1.2)
+        XCTAssertFalse(app.buttons["home.markUnread"].exists, "Marcar como não lida on an unread room")
         app.buttons["home.markRead"].tap()
         XCTAssertFalse(app.staticTexts["home.unread.5eb8262ac56f"].waitForExistence(timeout: 2), "still unread")
+        XCTAssertFalse(app.descendants(matching: .any)["home.waits.5eb8262ac56f"].exists, "a red number on a read room")
+        // A read room's menu has "Marcar como não lida" in its place, never a disabled item (deco.chat 04b8d09e msg 6266).
+        row.press(forDuration: 1.2)
+        let unread = app.buttons["home.markUnread"].firstMatch
+        XCTAssertTrue(unread.waitForExistence(timeout: 3), "no Marcar como não lida on a read room")
+        XCTAssertEqual(unread.label, "Marcar como não lida")
+        XCTAssertFalse(app.buttons["home.markRead"].exists, "Marcar como lida on a read room")
+        unread.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["home.waits.5eb8262ac56f"].waitForExistence(timeout: 3),
+                      "Marcar como não lida left the room read")
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["home.markRead"].firstMatch.waitForExistence(timeout: 3), "the unread room has no Marcar como lida")
+        app.buttons["home.markRead"].firstMatch.tap()
 
         row.press(forDuration: 1.2)
         app.buttons["home.archive"].tap()
@@ -1887,12 +2050,17 @@ final class DecoUITests: XCTestCase {
         app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
         app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
         app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent comes online 5 s after the pick: long enough to see the wait on a slow simulator.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "5000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
         app.launch()
         let claude = app.buttons["onboarding.agent.claude"]
         XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
-        XCTAssertTrue(app.buttons["onboarding.skip"].exists, "no Pular")
+        XCTAssertTrue(app.buttons["onboarding.skip"].exists, "no Conectar depois")
+        XCTAssertTrue(app.buttons["Conectar depois"].exists, "skip is not Conectar depois")
         claude.tap()
         XCTAssertTrue(app.buttons["onboarding.copyPrompt"].waitForExistence(timeout: 10), "no Copiar prompt")
+        XCTAssertTrue(app.buttons["onboarding.later"].exists, "no Conectar depois while waiting")
         app.buttons["onboarding.copyPrompt"].tap()
         XCTAssertTrue(app.staticTexts["Online"].waitForExistence(timeout: 15), "agent never online")
         captureScreen("welcome-online")
@@ -1906,6 +2074,30 @@ final class DecoUITests: XCTestCase {
         app.buttons["onboarding.create"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["room.timeline"].waitForExistence(timeout: 15), "first room didn't open")
         XCTAssertTrue(app.descendants(matching: .any)["onboarding.landing"].waitForExistence(timeout: 5), "no landing card")
+    }
+
+    /// onboarding.welcome-chat, "Conectar depois" while waiting (deco.chat thread 84a670d1): after a pick, the button
+    /// under the waiting card lets you go on without your agent, and the AI you picked stays picked.
+    func testOnboardingConnectLater() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-onboarding.done", "NO"]
+        app.launchEnvironment["DECO_ACCESS_TOKEN"] = "test-token"
+        app.launchEnvironment["DECO_SAMPLE_DATA"] = "1"
+        app.launchEnvironment["DECO_SAMPLE_EMPTY"] = "1"
+        // The sample agent stays away for a minute: the wait lasts while the test looks at it.
+        app.launchEnvironment["DECO_SAMPLE_ONLINE_MS"] = "60000"
+        app.launchEnvironment["DECO_WELCOME_FRESH"] = "1"
+        app.launch()
+        let claude = app.buttons["onboarding.agent.claude"]
+        XCTAssertTrue(claude.waitForExistence(timeout: 15), "no Qual IA você usa?")
+        claude.tap()
+        let later = app.buttons["onboarding.later"]
+        // From the first second of the wait.
+        XCTAssertTrue(later.waitForExistence(timeout: 10), "no Conectar depois while waiting")
+        later.tap()
+        XCTAssertFalse(later.waitForExistence(timeout: 2), "Conectar depois stays after a tap")
+        XCTAssertTrue(app.textFields["onboarding.idea"].waitForExistence(timeout: 20), "the guide did not go on")
+        XCTAssertTrue(claude.isSelected, "the AI you picked is no longer picked")
     }
 
     // MARK: Epic 3 — room shell, threads, people

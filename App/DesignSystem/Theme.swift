@@ -127,6 +127,9 @@ enum Theme {
     /// #a595ff in both themes).
     static let brandPurpleChip = Color(hex: 0xA595FF).opacity(0.15)
     static let brandPurpleText = dynamic(0x6A58D6, 0xA595FF)
+    /// Web --vb-brand-lime-text (ds.color `brand-lime-text`): lime as text, a thread card's "N novas"
+    /// (room-sidebar.thread-card-news). A dark green on light (#4a6b00, 6.19:1 on white), the brand lime on dark.
+    static let brandLimeText = dynamic(0x4A6B00, 0xD0EC1A)
 
     /// News: unread counts, their time, "@" (web `--vb-brand-purple-text`).
     static let unread = dynamic(0x6A58D6, 0xA595FF)

@@ -134,6 +134,19 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
     }
 
+    /// The triage's focus mode (decocms/chat#1643): the **Agora:** summary, the pull requests and the files of each row,
+    /// in one request (POST /api/smart-inbox/triage). Only rooms you are in answer; at most TriagePeek.limit rows.
+    func triagePeek(_ items: [(book: String, thread: String)]) async throws -> [TriagePeek] {
+        let list: [[String: Any]] = items.prefix(TriagePeek.limit).map { ["book_id": $0.book, "thread": $0.thread] }
+        return try await (send("POST", "/api/smart-inbox/triage", json: ["items": list]) as TriagePeek.Result).items
+    }
+
+    /// The triage's preview of one row's thread (decocms/chat#1648): its newest messages as the room sends them, oldest
+    /// first, at least the last 30 or all of the last 2 days, up to 80 (POST /api/smart-inbox/triage/thread).
+    func triageThread(_ bookID: String, thread: String) async throws -> TriageThread {
+        try await send("POST", "/api/smart-inbox/triage/thread", json: ["book_id": bookID, "thread": thread])
+    }
+
     /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
     /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
     /// 75 s, but the room reads nothing for you.
@@ -144,8 +157,32 @@ struct ChatAPI {
         ])
     }
 
+    /// `room.command` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): one room command with no
+    /// room socket, as the web's `sendRoomCommandOnceHttp`. The room's refusal (a JSON-RPC `error`) throws.
+    func roomCommand(_ bookID: String, _ command: [String: Any]) async throws {
+        let answer: RPCAnswer = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.command", "params": ["room": bookID, "command": command],
+        ])
+        if let error = answer.error { throw APIError(status: error.code, message: error.message) }
+    }
+
+    private struct RPCAnswer: Decodable {
+        struct Failure: Decodable {
+            let code: Int
+            let message: String
+        }
+
+        let error: Failure?
+    }
+
     func markRead(_ bookID: String) async throws {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/read", json: [:])
+    }
+
+    /// "Marcar como lida" / "Marcar como não lida" on one conversation of a room (`main` is the room's own): read
+    /// reads it for you; unread makes it unread for you (a `u<thread>` wait) until you open it.
+    func markThreadRead(_ bookID: String, thread: String, read: Bool) async throws {
+        let _: Ignored = try await send("POST", "/api/books/\(bookID)/threads/\(thread)/read", json: ["read": read])
     }
 
     /// `scope` as the web's home/api.ts `archive`: "room" archives for everyone, "me" only for you (shared/roomArchive.ts);
@@ -1081,17 +1118,34 @@ struct AgentsRoom: Decodable, Equatable {
         /// Why the server turned its switch off (shared/agentStage.ts AgentStageReason), and what its terminal showed.
         var off_reason: String? = nil
         var off_detail: String? = nil
+        /// Its opening stages (shared/agentStage.ts StageInput); the times are the server's (ms), server_now its clock.
+        var online: Bool? = nil
+        var bound: Bool? = nil
+        var cli_old: Bool? = nil
+        var ran: Bool? = nil
+        var ended: Bool? = nil
+        var down_at: Double? = nil
+        var switched_at: Double? = nil
+        var runner_at: Double? = nil
+        var started_at: Double? = nil
+        var server_now: Double? = nil
+        /// A runner's agent that is on and failed since it last listened (decocms/chat#1616): how many times the server
+        /// opened it again, why its last start failed, and with `missing` its machine's platform.
+        var retries: Int? = nil
+        var fail_reason: String? = nil
+        var fail_detail: String? = nil
 
-        /// agents.off-reason (web AgentRows.svelte agentStatus): "desligou: <why>" and the fix, when the server
-        /// turned it off with a reason.
-        var offReason: (label: String, fix: String, offline: Bool)? {
-            guard on != true, let reason = off_reason else { return nil }
-            let lang = AgentStageText.lang
-            let machine = machine_name ?? (lang == .pt ? "computador" : "computer")
-            guard let why = AgentStageText.of(lang, reason: reason,
-                                              vars: .init(machine: machine, kind: kind ?? "claude", managed: managed ?? true,
-                                                          detail: off_detail)) else { return nil }
-            return (AgentStageText.rowLabel(lang, why.message), why.fix, reason == "offline")
+        /// What "Seus agents" needs to say its status (AgentStatus.of).
+        var statusInput: AgentStatus.Input {
+            .init(on: on ?? false, online: online ?? true, listening: listening ?? false, working: working ?? false,
+                  managed: managed ?? true, bound: bound ?? false, cli_old: cli_old ?? false, ran: ran ?? false,
+                  ended: ended ?? false, down_at: down_at, switched_at: switched_at, runner_at: runner_at,
+                  started_at: started_at, server_now: server_now, retries: retries, fail_reason: fail_reason)
+        }
+
+        /// Its status at `now` (ms, the app's clock).
+        func status(now: Double = Date().timeIntervalSince1970 * 1000) -> AgentStatus.Status {
+            AgentStatus.of(statusInput, now: now)
         }
     }
     var mine: [Reading]? = nil

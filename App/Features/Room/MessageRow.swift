@@ -74,6 +74,8 @@ struct MessageRow: View {
     /// An agent's or a bot's face or name: its own card (profile.agent-card, profile.bot-card).
     var onAgent: (Message) -> Void = { _ in }
     var onThread: (String) -> Void = { _ in }
+    /// room-sidebar.thread-card-news: the "N novas" of a thread's card (0: no pill). RoomView knows the read point.
+    var cardNews: (Epic) -> Int = { _ in 0 }
     var onFile: (Message.File) -> Void = { _ in }
     var onEmoji: () -> Void = {}
     var onForward: () -> Void = {}
@@ -88,6 +90,18 @@ struct MessageRow: View {
     @Environment(\.openURL) private var openURL
 
     static let quickReactions = ["👍", "❤️", "😂", "🎉", "👀", "✅"]
+
+    /// A follow-up of the same author within 5 minutes, on the same day, joins the row above (no face, no name). A reply
+    /// always starts its own group: its quote sits on top of its name (web model.ts). The room's timeline and the
+    /// triage's thread (TriageFocusView) group the same way.
+    static func joins(_ message: Message, after previous: Message?) -> Bool {
+        message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
+            && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
+            // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
+            && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
+                == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
+            && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false
+    }
 
     var body: some View {
         if message.tag == "call" {
@@ -381,8 +395,20 @@ struct MessageRow: View {
                     let face = epic.broadcast?.sender ?? epic.owner ?? message.author
                     Avatar(email: face, name: model.displayName(face), photoVersion: model.avatars[face], size: 32)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(epic.title).font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
-                            .multilineTextAlignment(.leading)
+                        // room-sidebar.thread-card-news (web ThreadCards.svelte): "N novas" at the end of the title
+                        // line, only on a thread you follow; the DS badge (lime, sm) with lime text.
+                        let news = cardNews(epic)
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
+                            Text(epic.title).font(.inter(size: 14, weight: .medium)).foregroundStyle(Theme.foreground)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if news > 0 {
+                                DecoBadge(Text(verbatim: ThreadCardNews.label(news)).foregroundStyle(Theme.brandLimeText),
+                                          tone: .lime, size: .sm)
+                                    .fixedSize()
+                                    .accessibilityIdentifier(A11y.Room.threadCardNews(epic.id))
+                            }
+                        }
                         // A broadcast's thread (in a DM, this card is the way into it): its own line.
                         if let broadcast {
                             Text(Broadcast.threadCardLine(broadcast)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
@@ -418,13 +444,15 @@ struct MessageRow: View {
         }
         .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.card))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
-        // web ThreadCards.svelte ThreadMenu: the link; "Não tenho interesse"; "Matar thread" (via "card"), after a
+        // web ThreadCards.svelte ThreadMenu: the link; "Renomear thread" and the read item; "Não tenho interesse"; "Deletar thread" (via "card"), after a
         // divider. No status nor Webhooks on the card. Over the row's own menu.
         .contextMenu {
             Button {
                 UIPasteboard.general.string = "https://chat.decocms.com/b/\(model.book.id)?t=\(epic.id)"
             } label: { Label("Copiar link da thread", image: "Icon-link-01") }
             .accessibilityIdentifier(A11y.Room.threadCardCopyLink(epic.id))
+            ThreadMenuItems(model: model, id: epic.id, renamable: model.canRename(epic),
+                            renameID: A11y.Room.threadCardRename(epic.id), readID: A11y.Room.threadCardRead(epic.id))
             if model.canDismiss(epic) {
                 Button { Task { await model.dismissThread(epic.id) } } label: {
                     Label("Não tenho interesse", image: "Icon-bell-off-01")
@@ -434,7 +462,7 @@ struct MessageRow: View {
             if model.canKill(epic) {
                 Divider()
                 Button(role: .destructive) { Task { await model.killThread(epic.id, via: "card") } } label: {
-                    Label("Matar thread", image: "Icon-trash-01")
+                    Label("Deletar thread", image: "Icon-trash-01")
                 }
                 .accessibilityIdentifier(A11y.Room.threadCardKill(epic.id))
             }
