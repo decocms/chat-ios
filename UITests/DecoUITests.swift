@@ -3281,16 +3281,28 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["agents.dismiss.1"].waitForExistence(timeout: 2), "still queued")
         app.scrollTo(app.buttons["agents.add"])
         app.buttons["agents.add"].tap()
-        XCTAssertTrue(app.segmentedControls["agents.place"].waitForExistence(timeout: 3) || app.buttons["Computador"].exists, "no where-it-runs choice")
-        // agents.add-wizard: step 1 has a card per computer; the offline one can't be picked.
+        // agents.add-wizard as 1B (thread 0d4fa0f9): one box with the computer that is on and Trazer.
+        let bring = app.buttons["agents.pick.m1.claude"]
+        XCTAssertTrue(bring.waitForExistence(timeout: 3), "no Trazer for the computer that is on")
+        captureScreen("agents-1b")
+        // Outras formas › Em outro computador: the prompt in its box, then back.
+        app.buttons["agents.way.computer"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["agents.promptLine"].waitForExistence(timeout: 3), "no prompt box")
+        captureScreen("agents-1b-sheet")
+        app.buttons["agents.wizardBack"].tap()
+        // Outro computador: the off one folded under "1 desligado".
+        app.buttons["agents.wizardOther"].tap()
+        XCTAssertTrue(app.buttons["agents.wizardOff"].waitForExistence(timeout: 3), "the off computer is not folded")
+        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].exists, "an offline computer can be brought")
+        app.buttons["agents.wizardBack"].tap()
+        // Usar o Codex swaps the agent; Trazer adds it with the next free name and says it is on its way.
+        app.buttons["agents.wizardSwap"].tap()
         let codex = app.buttons["agents.pick.m1.codex"]
-        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no computer card with its agents")
-        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].isEnabled, "an offline computer can be picked")
-        captureScreen("agents")
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "Usar o Codex did not swap")
         codex.tap()
-        let name = app.textFields["agents.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 3), "no step 2")
-        XCTAssertEqual(name.value as? String, "codex", "no free name suggested")
+        XCTAssertTrue(app.buttons["agents.wizardWhere"].waitForExistence(timeout: 3), "no \"está chegando\"")
+        XCTAssertTrue(app.staticTexts["@codex está chegando"].exists, "no free name")
+        captureScreen("agents-1b-arrived")
     }
 
     /// sandboxes.power/cost/terminal + log.

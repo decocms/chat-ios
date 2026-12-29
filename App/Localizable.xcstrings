@@ -12152,6 +12152,366 @@
           }
         }
       }
+    },
+    "%@ · em %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · on %2$@"
+          }
+        }
+      }
+    },
+    "%@ · em %@ · online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · on %2$@ · online"
+          }
+        }
+      }
+    },
+    "@%@ está chegando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ is on its way"
+          }
+        }
+      }
+    },
+    "Abra o Claude Code ou o Codex no outro computador.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Claude Code or Codex on the other computer."
+          }
+        }
+      }
+    },
+    "Cole este prompt na IA do outro computador: ela instala, entra nesta sala e fica ouvindo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste this prompt in the other computer's AI: it installs, joins this room and listens."
+          }
+        }
+      }
+    },
+    "Cole o prompt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the prompt."
+          }
+        }
+      }
+    },
+    "Conectar seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect your agent"
+          }
+        }
+      }
+    },
+    "Configurar a nuvem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the cloud"
+          }
+        }
+      }
+    },
+    "Continuar no computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue on your computer"
+          }
+        }
+      }
+    },
+    "Copiar prompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy prompt"
+          }
+        }
+      }
+    },
+    "Copie um prompt e cole na IA de lá": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy a prompt and paste it in its AI"
+          }
+        }
+      }
+    },
+    "Ele está abrindo no computador e começa ouvindo esta sala. Chame com @%@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is opening on the computer and starts listening to this room. Call it with @%@."
+          }
+        }
+      }
+    },
+    "Ele ouve esta sala e responde quando alguém chama.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It listens to this room and answers when someone calls it."
+          }
+        }
+      }
+    },
+    "Em outro computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On another computer"
+          }
+        }
+      }
+    },
+    "Escolha o computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the computer"
+          }
+        }
+      }
+    },
+    "Esperando seu agent… pode fechar, eu aviso quando ele chegar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for your agent… you can close this, I'll tell you when it arrives."
+          }
+        }
+      }
+    },
+    "Ligando em %@. Leva uns segundos; pode fechar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting on %@. It takes a few seconds; you can close this."
+          }
+        }
+      }
+    },
+    "Mandar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "Mande o link desta sala pra você": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send yourself this room's link"
+          }
+        }
+      }
+    },
+    "O agent roda no computador, não aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent runs on the computer, not here."
+          }
+        }
+      }
+    },
+    "O app deco.chat abriu o agent num terminal em %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The deco.chat app opened the agent in a terminal on %@."
+          }
+        }
+      }
+    },
+    "Outras formas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other ways"
+          }
+        }
+      }
+    },
+    "Outro computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another computer"
+          }
+        }
+      }
+    },
+    "Pago por hora: cerca de US$0,13, na sua conta do freestyle.sh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid by the hour: about US$0.13, on your freestyle.sh account."
+          }
+        }
+      }
+    },
+    "Pede a chave do freestyle.sh e o login do Claude uma vez.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It asks for the freestyle.sh key and the Claude login once."
+          }
+        }
+      }
+    },
+    "Quando o deco.chat abrir no navegador, clique em Permitir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When deco.chat opens in the browser, click Allow."
+          }
+        }
+      }
+    },
+    "Se você abrir o app no computador, o Trazer aparece aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you open the app on your computer, Bring shows up here."
+          }
+        }
+      }
+    },
+    "Sem computador ligado · ~US$0,13/h": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer on · ~US$0.13/h"
+          }
+        }
+      }
+    },
+    "Trazendo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bringing"
+          }
+        }
+      }
+    },
+    "Trazer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring"
+          }
+        }
+      }
+    },
+    "Trazer seu agent pra esta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring your agent to this room"
+          }
+        }
+      }
+    },
+    "Uma máquina só pra esta sala. Roda com o seu computador desligado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A machine just for this room. It runs with your computer off."
+          }
+        }
+      }
+    },
+    "Usar o %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@"
+          }
+        }
+      }
+    },
+    "Ver onde ele roda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See where it runs"
+          }
+        }
+      }
+    },
+    "^[%lld desligado](inflect: true)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld offline"
+          }
+        }
+      }
+    },
+    "sem agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no agent"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

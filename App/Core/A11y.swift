@@ -333,6 +333,19 @@ enum A11y {
         static let place = "agents.place"
         static let name = "agents.name"
         static let create = "agents.create"
+        /// agents.add-wizard as 1B (web data-agent-wizard*, chat-android A11y.Agents.WIZARD*).
+        static let wizard = "agents.wizard"
+        static let wizardBack = "agents.wizardBack"
+        static let wizardClose = "agents.wizardClose"
+        static let wizardHero = "agents.wizardHero"
+        static let wizardSwap = "agents.wizardSwap"
+        static let wizardOther = "agents.wizardOther"
+        static let wizardOff = "agents.wizardOff"
+        static let wizardSend = "agents.wizardSend"
+        static let wizardWhere = "agents.wizardWhere"
+        static let promptLine = "agents.promptLine"
+        static func wizardMachine(_ id: String) -> String { "agents.wizardMachine.\(id)" }
+        static func way(_ key: String) -> String { "agents.way.\(key)" }
         static let grants = "agents.grants"
         static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
         static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
