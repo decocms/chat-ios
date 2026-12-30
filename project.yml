@@ -118,6 +118,8 @@ targets:
       # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
       # answers in UITests/room_icon_ideas.json) call them directly.
       - path: App/Core/RoomIconIdeas.swift
+      # A thread row's 50/50 icon (UITests/ThreadIconTests.swift) calls its rules directly.
+      - path: App/Core/ThreadIcon.swift
     dependencies:
       - target: Deco
 

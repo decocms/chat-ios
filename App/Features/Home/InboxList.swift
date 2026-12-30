@@ -233,7 +233,7 @@ extension InboxList {
     }
 }
 
-/// A thread in Pra você, the size of a room's row: who spoke last with the room's tile on the corner, the title and the
+/// A thread in Pra você, the size of a room's row: the room and who opened the thread (ThreadRowIcon), the title and the
 /// time, then "room · Name: preview" and the red number.
 private struct InboxRow: View {
     let item: InboxThread
@@ -246,13 +246,7 @@ private struct InboxRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            face.overlay(alignment: .bottomTrailing) {
-                RoomIcon(book: model.me?.books.first { $0.id == item.book_id }
-                    ?? Book(id: item.book_id, title: item.room, updatedAt: 0), size: 20)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Theme.background))
-                    .padding(2).background(RoundedRectangle(cornerRadius: 7).fill(Theme.background))
-                    .offset(x: 5, y: 5)
-            }
+            face
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.inter(.body).weight(strong ? .semibold : .regular)).lineLimit(1)
@@ -306,16 +300,24 @@ private struct InboxRow: View {
         return last.author_name ?? last.author.split(separator: "@").first.map(String.init) ?? last.author
     }
 
-    /// Who spoke last (an agent: its tile), else whoever opened the thread.
+    /// The room and the person who opened the thread; a DM's row, or a message in a room's main: who spoke last, whole
+    /// (an agent: its tile).
     @ViewBuilder private var face: some View {
-        let agent = item.last.map { $0.kind == "agent" } ?? (item.creator_agent != nil)
-        if agent {
-            AgentTile(via: item.last?.via ?? item.creator_agent?.via, size: 48)
+        let book = model.me?.books.first { $0.id == item.book_id }
+        if ThreadIcon.isSplit(thread: item.thread, isDM: book?.isDM ?? item.room.isEmpty) {
+            ThreadRowIcon(room: book ?? Book(id: item.book_id, title: item.room, updatedAt: 0),
+                          opener: ThreadIcon.opener(owner: item.creator).map {
+                              .init(email: $0, name: $0, photoVersion: photo($0))
+                          })
+        } else if let last = item.last, last.kind == "agent" {
+            AgentTile(via: last.via, size: 48)
         } else {
             let email = item.last?.author ?? item.creator ?? ""
-            Avatar(email: email, name: item.last?.author_name ?? email,
-                   photoVersion: email == model.me?.email ? model.me?.avatar : model.me?.people?.first { $0.email == email }?.avatar,
-                   size: 48)
+            Avatar(email: email, name: item.last?.author_name ?? email, photoVersion: photo(email), size: 48)
         }
+    }
+
+    private func photo(_ email: String) -> Double? {
+        email == model.me?.email ? model.me?.avatar : model.me?.people?.first { $0.email == email }?.avatar
     }
 }

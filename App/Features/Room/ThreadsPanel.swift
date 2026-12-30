@@ -313,8 +313,8 @@ private struct RoomNewThread: View {
     }
 }
 
-/// A thread in the panel, the home's Pra você row (InboxList `InboxRow`): who spoke last (an agent: its tile; the room's
-/// main: the room's icon), the title in bold while unread and the time, then "Name: text" and the number.
+/// A thread in the panel, the home's Pra você row (InboxList `InboxRow`): the room and who opened the thread
+/// (ThreadRowIcon; the room's main: the room's icon), the title in bold while unread and the time, then "Name: text" and the number.
 private struct ThreadRow: View {
     let model: RoomModel
     let title: String
@@ -329,8 +329,7 @@ private struct ThreadRow: View {
     let room: Bool
     let id: String
     var owner: String? = nil
-    /// The thread's first message (web inbox.ts `origin ?? messages[0]`): its author when there is no owner, and an
-    /// agent's tile when an agent opened it.
+    /// The thread's first message (web inbox.ts `origin ?? messages[0]`): its author when there is no owner.
     var first: Message? = nil
 
     var body: some View {
@@ -384,17 +383,12 @@ private struct ThreadRow: View {
         if room {
             RoomIcon(book: model.book, size: 48)
         } else {
-            // room-sidebar.thread-row: the face is who opened the thread, stable, never who spoke last (web inbox.ts
-            // `creator`: the owner, else the first message's author; an agent's first message is its tile). A done
-            // thread shows it at 45% (web InboxRow.svelte `done`, opacity-45).
-            Group {
-                if let first, first.isAgent {
-                    AgentTile(via: first.via, size: 48)
-                } else {
-                    let email = owner.flatMap { $0.isEmpty ? nil : $0 } ?? first?.author ?? ""
-                    Avatar(email: email, name: model.displayName(email), photoVersion: model.avatars[email], size: 48)
-                }
-            }
+            // room-sidebar.thread-row: the person who opened the thread, stable, never who spoke last (web inbox.ts
+            // `creator`), beside the room (a DM has no threads list). A done thread shows it at 45% (web InboxRow.svelte
+            // `done`, opacity-45).
+            ThreadRowIcon(room: model.book, opener: ThreadIcon.opener(owner: owner, first: first?.author).map {
+                .init(email: $0, name: model.displayName($0), photoVersion: model.avatars[$0])
+            }, ring: model.thread == id ? Theme.muted : Theme.background)
             .opacity(muted ? 0.45 : 1)
         }
     }
