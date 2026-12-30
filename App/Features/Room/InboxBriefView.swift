@@ -7,7 +7,9 @@ import SwiftUI
 /// since"; a tap opens its thread, a long press opens its actions (Abrir a thread, Concluir, Adiar até amanhã 9h,
 /// Dispensar até precisar de você; on what looks done, Não fechar). "voltou: …" marks a dismissed thread that came
 /// back. "Dispensar N paradas…" opens a list to review. Every action goes to the server at once, with no "Desfazer".
-/// "Triar agora" goes one row at a time in this message (Concluir, Adiar, Responder, Dispensar, Manter); its end is
+/// "Triar agora" opens the triage as a focus mode over the screen, one item at a time with its summary and its thread
+/// (TriageFocusView: Concluir, Adiar, Responder, Dispensar, Manter; decocms/chat#1618, #1643, #1648, chat-ux
+/// inbox.triage-focus, as on the web, the desktop and Android). Back from it, its end shows here in place:
 /// "Tudo em dia" (Dex, the counts, what comes next; one line once seen) or, stopped midway, "X de Y · faltam N" with the
 /// rest and "Continuar".
 struct InboxBriefView: View {
@@ -21,6 +23,8 @@ struct InboxBriefView: View {
     @State private var more: Set<String> = []
     /// The home's lists (your rooms' icons).
     @Environment(\.roomSwitching) private var roomSwitching
+    /// "Abrir a thread" in the triage: the row whose thread opens once the triage has closed.
+    @State private var opening: InboxBrief.Row?
     private let brief: InboxBrief
 
     init(message: Message, brief: InboxBrief, room: String, api: ChatAPI, open: @escaping (_ book: String, _ thread: String) -> Void) {
@@ -36,9 +40,7 @@ struct InboxBriefView: View {
         let rest = model.rest
         VStack(alignment: .leading, spacing: 10) {
             headline(model)
-            if model.triage != nil {
-                triage(model)
-            } else if model.end && rest.rows.isEmpty && model.endSeen {
+            if model.end && rest.rows.isEmpty && model.endSeen {
                 endLine(model)
             } else if model.end && rest.rows.isEmpty {
                 endCard(model, rest: rest)
@@ -58,6 +60,18 @@ struct InboxBriefView: View {
         .accessibilityIdentifier(A11y.Brief.root(message.id))
         .onAppear { if self.model == nil { self.model = model } }
         .onChange(of: brief) { _, brief in model.update(brief) }
+        // The triage over the screen while it lasts; "Sair", the last item or "Abrir a thread" end it.
+        .fullScreenCover(isPresented: Binding(get: { model.triage != nil }, set: { if !$0 { model.stopTriage() } }),
+                         onDismiss: {
+                             guard let row = opening else { return }
+                             opening = nil
+                             open(row.book, row.thread)
+                         }) {
+            TriageFocusView(model: model, api: api) { row in
+                opening = row
+                model.stopTriage()
+            }
+        }
     }
 
     // MARK: the greeting
@@ -248,7 +262,7 @@ struct InboxBriefView: View {
                     if let back = n.back {
                         // The reason when it fits; on a narrow screen, "voltou" alone (web: the reason only on a computer).
                         ViewThatFits(in: .horizontal) {
-                            needLine(n, late: late, back: "\(String(localized: "voltou")): \(backText(back))")
+                            needLine(n, late: late, back: "\(String(localized: "voltou")): \(Self.backText(back))")
                             needLine(n, late: late, back: String(localized: "voltou"))
                         }
                     } else {
@@ -268,7 +282,7 @@ struct InboxBriefView: View {
 
     private func needLine(_ n: InboxBrief.Row, late: Bool, back: String?) -> some View {
         HStack(spacing: Spacing.xs) {
-            Text(verbatim: "\(verb(n.verb)) · \(String(localized: "há \(RoomRow.ago(n.since))"))")
+            Text(verbatim: "\(Self.verb(n.verb)) · \(String(localized: "há \(RoomRow.ago(n.since))"))")
                 .foregroundStyle(late ? Theme.destructive : Theme.mutedForeground)
                 .lineLimit(1)
             if let back {
@@ -294,7 +308,7 @@ struct InboxBriefView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: d.title).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: proofText(d)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                    Text(verbatim: Self.proofText(d)).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -328,11 +342,11 @@ struct InboxBriefView: View {
     /// The menu's head (the mock's sheet title): the room, the title and "sala · o que fazer".
     private func menuHead(_ row: InboxBrief.Row) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 24)
+            RoomIcon(book: listed(row.book, row.room), size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: row.title).font(.inter(size: 16, weight: .semibold)).foregroundStyle(Theme.foreground)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: "\(row.room) · \(row.group == .needs ? verb(row.verb) : String(localized: "parece concluída"))")
+                Text(verbatim: "\(row.room) · \(row.group == .needs ? Self.verb(row.verb) : String(localized: "parece concluída"))")
                     .font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
         }
@@ -424,11 +438,11 @@ struct InboxBriefView: View {
                 Button { if on { model.picked.remove(s.key) } else { model.picked.insert(s.key) } } label: {
                     HStack(spacing: 10) {
                         CheckboxMark(checked: on)
-                        RoomIcon(book: Book(id: s.book, title: s.room, updatedAt: 0), size: 20)
+                        RoomIcon(book: listed(s.book, s.room), size: 20)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: s.title).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            Text(verbatim: "\(verb(s.verb)) · \(whyText(s.why))")
+                            Text(verbatim: "\(Self.verb(s.verb)) · \(Self.whyText(s.why))")
                                 .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -455,221 +469,6 @@ struct InboxBriefView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Brief.sweep)
-    }
-
-    // MARK: the triage: one row at a time, in this message
-
-    @ViewBuilder private func triage(_ model: InboxBriefModel) -> some View {
-        if let (row, index) = model.current {
-            let of = model.triage?.keys.count ?? 0
-            let saving = model.saving == row.key
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: Spacing.sm) {
-                    HStack(spacing: Spacing.md) {
-                        dots(model.triageDone, at: index)
-                        Text(String(localized: "\(index + 1) de \(of)")).monospacedDigit().fixedSize()
-                            .accessibilityIdentifier(A11y.Brief.progress)
-                    }
-                    HStack(spacing: Spacing.md) {
-                        roomIcon(row)
-                        Text(verbatim: "\(row.room) · " + (row.group == .needs ? verb(row.verb)
-                            : row.group == .done ? String(localized: "parece concluída")
-                            : String(localized: "parada há \(RoomRow.ago(row.since))")))
-                            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                .padding(.horizontal, Spacing.xl).padding(.top, Spacing.lg)
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text(verbatim: row.title).font(.inter(size: 15, weight: .semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let back = row.back, row.group == .needs {
-                        HStack(spacing: 3) {
-                            DecoIcon("reverse-left", size: 11)
-                            Text(verbatim: "\(String(localized: "voltou")): \(backText(back))").lineLimit(1)
-                        }
-                        .font(.inter(size: 11)).foregroundStyle(Theme.link)
-                        .padding(.horizontal, Spacing.sm).frame(height: 16)
-                        .background(Capsule().fill(Theme.link.opacity(0.15)))
-                    }
-                    switch row.group {
-                    case .needs:
-                        if let line = row.line {
-                            Text(verbatim: (row.asker.map { "\($0): " } ?? "") + line)
-                                .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    case .stuck:
-                        let line = [row.waitsOn.map { String(localized: "espera \($0.name)") },
-                                    row.line.map { "\(String(localized: "você")): \($0)" }].compactMap { $0 }.joined(separator: " · ")
-                        if !line.isEmpty {
-                            Text(verbatim: line).font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    case .done:
-                        // Why it looks done (web data-brief-proof: a success badge with a check).
-                        HStack(spacing: Spacing.xs) {
-                            DecoIcon("check", size: 12).foregroundStyle(Theme.success)
-                            Text(verbatim: proofText(row)).lineLimit(1)
-                        }
-                        .font(.inter(size: 11, weight: .medium))
-                        .padding(.horizontal, Spacing.sm).frame(height: 18)
-                        .background(Capsule().fill(Theme.card))
-                        .decoShadow(.edge, in: Capsule())
-                        .accessibilityElement(children: .combine)
-                    }
-                    if let error = model.triageError {
-                        Text(verbatim: error).font(.inter(size: 13)).foregroundStyle(Theme.destructive)
-                            .accessibilityIdentifier(A11y.Brief.error)
-                    }
-                }
-                .padding(.horizontal, Spacing.xl).padding(.top, Spacing.md).padding(.bottom, Spacing.lg)
-                if let reply = model.reply, reply.key == row.key {
-                    Separator()
-                    replyArea(model, reply.room)
-                }
-                Separator()
-                // The web phone's bar: Concluir, Adiar, Responder, Dispensar, Manter, side by side. Manter is for what
-                // looks done only: elsewhere it shows, off.
-                HStack(spacing: 2) {
-                    barButton(model, row, "Concluir", "check", .conclude, id: A11y.Brief.actConclude)
-                    barButton(model, row, "Adiar", "clock", .snooze, id: A11y.Brief.actSnooze)
-                    barButton(model, row, "Responder", "corner-down-right", .reply, id: A11y.Brief.actReply)
-                    barButton(model, row, "Dispensar", "bell-off-01", .dismiss, id: A11y.Brief.actDismiss)
-                    barButton(model, row, "Manter", "x", .keep, id: A11y.Brief.actKeep)
-                }
-                .disabled(saving)
-                .padding(.horizontal, Spacing.xs).padding(.vertical, Spacing.xs)
-                Separator()
-                HStack(spacing: Spacing.md) {
-                    Button { _ = model.act(.next) } label: {
-                        HStack(spacing: Spacing.xs) { Text("Próxima"); DecoIcon("chevron-right", size: 14) }
-                    }
-                    .buttonStyle(.deco(.ghost)).controlSize(.mini).foregroundStyle(Theme.mutedForeground)
-                    .disabled(saving)
-                    .accessibilityIdentifier(A11y.Brief.actNext)
-                    Spacer(minLength: 0)
-                    Button("Parar") { model.stopTriage() }
-                        .buttonStyle(.deco(.ghost)).controlSize(.mini).foregroundStyle(Theme.mutedForeground)
-                        .accessibilityIdentifier(A11y.Brief.actStop)
-                }
-                .padding(.horizontal, Spacing.md).padding(.vertical, Spacing.xs)
-                .background(Theme.muted.opacity(0.4))
-            }
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.border, lineWidth: 1))
-            .decoShadow(.edge, in: RoundedRectangle(cornerRadius: Radius.surface))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: row.title))
-            .accessibilityIdentifier(A11y.Brief.card(row.key))
-        }
-    }
-
-    /// "Responder" (decocms/chat#1677): the room's composer pipeline bound to the item's room and thread, under the
-    /// item (the iOS triage is inline, so there is no thread view: the reply shows here). The room's @ list
-    /// (MentionSuggestions) over the field; the reply at once, dimmed with "enviando…"; the room's copy in its place
-    /// with "respondida"; a refusal as "Não enviada" with Tentar de novo and Apagar.
-    @ViewBuilder private func replyArea(_ model: InboxBriefModel, _ room: RoomModel) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            if let landed = model.replyLanded {
-                replyLine(landed.text, dim: false)
-                Label { Text("respondida") } icon: { DecoIcon("corner-down-right", size: 12) }
-                    .font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.success)
-                    .accessibilityIdentifier(A11y.Brief.replyStamp)
-            } else if let out = model.replyOutgoing {
-                replyLine(out.text, dim: true)
-                if out.failed {
-                    HStack(spacing: Spacing.md) {
-                        Text("Não enviada").foregroundStyle(Theme.destructive)
-                        Button("Tentar de novo") { Task { await model.retryReply() } }
-                            .buttonStyle(.deco(.ghost)).controlSize(.mini)
-                            .accessibilityIdentifier(A11y.Brief.replyRetry)
-                        Button("Apagar") { model.discardReply() }
-                            .buttonStyle(.deco(.ghost)).controlSize(.mini)
-                            .accessibilityIdentifier(A11y.Brief.replyDiscard)
-                    }
-                    .font(.inter(size: 12))
-                } else {
-                    Text("enviando…").font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
-                        .accessibilityIdentifier(A11y.Brief.replySending)
-                }
-            } else if model.reply?.landed == true {
-                Label { Text("respondida") } icon: { DecoIcon("corner-down-right", size: 12) }
-                    .font(.inter(size: 12, weight: .medium)).foregroundStyle(Theme.success)
-                    .accessibilityIdentifier(A11y.Brief.replyStamp)
-            } else {
-                MentionSuggestions(model: room)
-                HStack(alignment: .bottom, spacing: Spacing.sm) {
-                    TextField(String(localized: "Responder…"), text: Binding(get: { room.draft }, set: { room.draft = $0 }), axis: .vertical)
-                        .font(.inter(size: 15))
-                        .lineLimit(1 ... 5)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .frame(minHeight: 34)
-                        .background(RoundedRectangle(cornerRadius: 17).fill(Theme.muted))
-                        .accessibilityIdentifier(A11y.Brief.replyField)
-                    let empty = room.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Button { Task { await model.sendReply() } } label: {
-                        Image(systemName: "arrow.up").font(.inter(size: 15, weight: .bold))
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(empty ? Theme.muted : Theme.unread))
-                            .foregroundStyle(empty ? Theme.mutedForeground : Theme.background)
-                    }
-                    .disabled(empty)
-                    .accessibilityLabel(Text("Enviar"))
-                    .accessibilityIdentifier(A11y.Brief.replySend)
-                }
-            }
-        }
-        .padding(.horizontal, Spacing.xl).padding(.vertical, Spacing.md)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Brief.reply)
-    }
-
-    /// Your reply as the thread will show it: dimmed while it is sending or was refused.
-    private func replyLine(_ text: String, dim: Bool) -> some View {
-        HStack(alignment: .top, spacing: Spacing.sm) {
-            DecoIcon("corner-down-right", size: 14).foregroundStyle(Theme.mutedForeground).padding(.top, 2)
-            Text(verbatim: text).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .opacity(dim ? 0.55 : 1)
-    }
-
-    /// The progress, one colour (mock v5): done and current filled, the current one wider. The dots shrink to fit.
-    private func dots(_ done: [Bool], at: Int) -> some View {
-        HStack(spacing: 3) {
-            ForEach(Array(done.enumerated()), id: \.offset) { i, settled in
-                Capsule()
-                    .fill(i == at || settled ? Theme.foreground : Theme.accent)
-                    .frame(minWidth: 2, maxWidth: i == at ? 20 : 10)
-                    .frame(height: 4)
-                    .layoutPriority(i == at ? 1 : 0)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
-    private func barButton(_ model: InboxBriefModel, _ row: InboxBrief.Row, _ label: LocalizedStringKey, _ icon: String,
-                           _ act: InboxBriefModel.Act, id: String) -> some View {
-        Button {
-            if let row = model.act(act) { open(row.book, row.thread) }
-        } label: {
-            VStack(spacing: 2) {
-                DecoIcon(icon, size: 20)
-                Text(label).font(.inter(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(act == .conclude ? Theme.foreground : Theme.mutedForeground)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!InboxBriefModel.allows(row, act))
-        .opacity(InboxBriefModel.allows(row, act) ? 1 : 0.4)
-        .accessibilityHint(act == .keep && row.group != .done ? Text("Manter só vale para o que parece concluída") : Text(verbatim: ""))
-        .accessibilityIdentifier(id)
     }
 
     // MARK: the end
@@ -758,7 +557,7 @@ struct InboxBriefView: View {
                     roomIcon(r)
                     Text(verbatim: r.title).foregroundStyle(Theme.foreground).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: r.group == .needs ? verb(r.verb)
+                    Text(verbatim: r.group == .needs ? Self.verb(r.verb)
                          : r.group == .done ? String(localized: "parece concluída")
                          : r.waitsOn.map { String(localized: "espera \($0.name)") } ?? String(localized: "parada há \(RoomRow.ago(r.since))"))
                         .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
@@ -801,10 +600,14 @@ struct InboxBriefView: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.border, lineWidth: 1))
     }
 
-    /// The row's room (web RoomAvatar size 2xs: 20), with its icon from your rooms (/api/me), as InboxList draws it.
+    /// A summary row's room with its icon from your rooms (/api/me), as InboxList draws it.
+    private func listed(_ id: String, _ title: String) -> Book {
+        roomSwitching?.model.me?.books.first { $0.id == id } ?? Book(id: id, title: title, updatedAt: 0)
+    }
+
+    /// The row's room (web RoomAvatar size 2xs: 20).
     private func roomIcon(_ row: InboxBrief.Row) -> some View {
-        let mine = roomSwitching?.model.me?.books.first { $0.id == row.book }
-        return RoomIcon(book: mine ?? Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
+        RoomIcon(book: listed(row.book, row.room), size: 20)
     }
 
     /// "4 concluídas · 3 adiadas · 1 respondida · 3 dispensadas · 1 mantida aberta".
@@ -829,7 +632,7 @@ struct InboxBriefView: View {
         return line.isEmpty ? String(localized: "O próximo resumo chega amanhã às 9h.") : line
     }
 
-    private func verb(_ verb: String) -> String {
+    static func verb(_ verb: String) -> String {
         switch verb {
         case "decide": String(localized: "decidir")
         case "approve": String(localized: "aprovar")
@@ -842,7 +645,7 @@ struct InboxBriefView: View {
     }
 
     /// Why a dismissed thread came back ("voltou: seu agent pede ok"), decocms/chat#1673 `BriefNeed.back`.
-    private func backText(_ back: String) -> String {
+    static func backText(_ back: String) -> String {
         switch back {
         case "agent": String(localized: "seu agent pede ok")
         case "mention": String(localized: "mencionaram você")
@@ -854,7 +657,7 @@ struct InboxBriefView: View {
     }
 
     /// Why "Dispensar N paradas…" offers a row.
-    private func whyText(_ why: String) -> String {
+    static func whyText(_ why: String) -> String {
         switch why {
         case "resolved": String(localized: "quem pediu já resolveu")
         case "moved": String(localized: "a conversa seguiu sem você")
@@ -863,7 +666,7 @@ struct InboxBriefView: View {
     }
 
     /// Why a row looks done, in a few words (web SmartBrief proofText).
-    private func proofText(_ d: InboxBrief.Row) -> String {
+    static func proofText(_ d: InboxBrief.Row) -> String {
         switch d.proof {
         case "said": "“\(d.quote ?? "")”"
         case "tasks": String(localized: "tarefas feitas")

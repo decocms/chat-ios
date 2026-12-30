@@ -3,7 +3,7 @@ import Observation
 
 // The welcome conversation (onboarding.welcome-chat): a port of decocms/chat web/features/welcome (model.ts, copy.ts,
 // prompt.ts, session.ts, landing.ts). After the sign-in, a guide in the chat (@chat) asks which AI you use (Claude,
-// ChatGPT, or skip), gives the complete prompt for it, waits for your agent, then shows your rooms, the company's, how
+// ChatGPT, or "Conectar depois"), gives the complete prompt for it, waits for your agent, then shows your rooms, the company's, how
 // the chat works and makes (or picks) a first room, where your agent is called with your request. The guide is a
 // script, not a model: its lines follow from what you did (`WelcomeProgress`) and what the server says (`WelcomeLive`).
 
@@ -97,7 +97,13 @@ enum WelcomeModel {
                 lines += [.guide("webCopy"), .prompt]
             }
             // @chat says your agent is in; it does not write a line in your agent's name.
-            if live.online != nil { lines += [.guide("agentIn"), .guide("showChat")] }
+            if live.online != nil {
+                lines += [.guide("agentIn"), .guide("showChat")]
+            } else if progress.skipped {
+                // "Conectar depois" while waiting for the agent (Pamela, deco.chat thread 84a670d1): the AI you picked
+                // stays picked, and the guide goes on as on a skip.
+                lines += [.you(skipLabel), .guide("skipped")]
+            }
         } else if progress.skipped {
             lines += [.you(skipLabel), .guide("skipped")]
         }
@@ -182,7 +188,7 @@ enum WelcomeCopy {
         "connectTitle": "Qual IA você usa?",
         "viaClaude": "Claude Code ou app do Claude",
         "viaCodex": "Codex ou app do ChatGPT",
-        "skip": "Nenhuma / pular por agora",
+        "skip": "Conectar depois",
         "skipped": "Sem problema: o deco.chat funciona só com o seu time. Quando quiser, conecte o Claude ou o ChatGPT aqui mesmo.",
         "webCopy": "Boa. Copie o prompt e cole numa conversa nova do {client}. Ele faz tudo por você e explica cada passo, sem terminal:",
         "copyPrompt": "Copiar prompt",
@@ -273,7 +279,7 @@ enum WelcomeCopy {
         "connectTitle": "Which AI do you use?",
         "viaClaude": "Claude Code or the Claude app",
         "viaCodex": "Codex or the ChatGPT app",
-        "skip": "None / skip for now",
+        "skip": "Connect later",
         "skipped": "No problem: deco.chat works with just your team. Whenever you want, connect Claude or ChatGPT right here.",
         "webCopy": "Good. Copy the prompt and paste it into a new {client} conversation. It does everything for you and explains each step, no terminal:",
         "copyPrompt": "Copy prompt",
@@ -416,7 +422,10 @@ final class WelcomeSession {
     init(email: String, api: ChatAPI) {
         self.email = email
         self.api = api
-        progress = WelcomeProgress.read(UserDefaults.standard.data(forKey: WelcomeProgress.key(email)))
+        // The UI tests start each welcome from the beginning (DECO_WELCOME_FRESH): what an earlier test picked on this
+        // simulator does not carry over.
+        let fresh = HomeModel.usesSampleData && ProcessInfo.processInfo.environment["DECO_WELCOME_FRESH"] == "1"
+        progress = fresh ? WelcomeProgress.read(nil) : WelcomeProgress.read(UserDefaults.standard.data(forKey: WelcomeProgress.key(email)))
         // Kept at once: the welcome stays open while it runs, even once the first room or the Inbox exists.
         save(progress)
     }
@@ -449,8 +458,10 @@ final class WelcomeSession {
 
     private func read() async throws {
         if HomeModel.usesSampleData {
-            // The UI tests' agent: online a moment after you pick it.
-            if let pick = progress.pick, Date().timeIntervalSince1970 * 1000 - progress.pickedAt > 800 {
+            // The UI tests' agent: online a moment after you pick it (DECO_SAMPLE_ONLINE_MS, 800 by default; a test that
+            // looks at the wait gives it longer, so a slow simulator still sees it).
+            let after = Double(ProcessInfo.processInfo.environment["DECO_SAMPLE_ONLINE_MS"] ?? "") ?? 800
+            if let pick = progress.pick, Date().timeIntervalSince1970 * 1000 - progress.pickedAt > after {
                 agents = InboxAgents(mine: [.init(id: "a_sample", name: pick.rawValue, kind: pick.rawValue, online: true,
                                                   on: true, listening: true)])
             }
@@ -474,7 +485,8 @@ final class WelcomeSession {
         save(next)
     }
 
-    /// Pular: the guide goes on to the rooms and the last step; the first run is over when you land in a room.
+    /// "Conectar depois", on the picker or while waiting (the AI you picked stays picked, so the later connect opens on
+    /// it): the guide goes on to the rooms and the last step; the first run is over when you land in a room.
     func skip() {
         var next = progress
         next.skipped = true

@@ -116,6 +116,11 @@ targets:
       # Room icons' failure and version rules (UITests/RoomIconTests.swift) call them directly.
       - path: App/Core/ImageFailures.swift
       - path: App/Core/RoomIconVersion.swift
+      # The triage's queue, swipe, snooze days and words (UITests/TriageRulesTests.swift) call it directly.
+      - path: App/Core/TriageRules.swift
+      # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
+      # answers in UITests/room_icon_ideas.json) call them directly.
+      - path: App/Core/RoomIconIdeas.swift
     dependencies:
       - target: Deco
 

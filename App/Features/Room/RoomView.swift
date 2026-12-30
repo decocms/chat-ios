@@ -82,6 +82,10 @@ struct RoomView: View {
     /// room-shell.rename-thread: the thread whose "Renomear thread" dialog is open, and what is typed in it.
     @State private var renaming: String?
     @State private var renameDraft = ""
+    /// navigation.room-icon-picker: "Ícone da sala" from the banner (room-shell.icon-hint).
+    @State private var iconPicker = false
+    /// The banner's ✕ in this visit, before the store is read again.
+    @State private var iconHintClosed = false
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
@@ -147,6 +151,12 @@ struct RoomView: View {
                             statusBar
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
+                            if showsIconHint {
+                                RoomIconHint(title: model.title, tint: liveBook.tint, open: { iconPicker = true }) {
+                                    iconHintClosed = true
+                                    if let me = meEmail { RoomIconIdeas.HintStore().hide(email: me, room: model.book.id) }
+                                }
+                            }
                         }
                     }
                     .safeAreaInset(edge: .bottom) {
@@ -242,9 +252,9 @@ struct RoomView: View {
                 ToolbarItem(placement: .topBarLeading) { backButton }
                 // Leading, after ←: centered, a long name runs under ← and the buttons (iOS 26 glass).
                 if #available(iOS 26, *) {
-                    ToolbarItem(placement: .topBarLeading) { header }.sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarLeading) { header.modifier(titleMenu) }.sharedBackgroundVisibility(.hidden)
                 } else {
-                    ToolbarItem(placement: .principal) { header }
+                    ToolbarItem(placement: .principal) { header.modifier(titleMenu) }
                 }
                 // Doc and Equipe, search, then ⋮. One item, so the bar can't fold a button into its overflow. Where
                 // the foot bar shows (a room's threads and main), only Busca and ⋮ (deco.chat msgs 3279, 3328): Doc is
@@ -383,6 +393,18 @@ struct RoomView: View {
                 }
             }
             .sheet(isPresented: $showPoll) { PollCreateSheet(model: model) }
+            // The screenshots' test data (DECO_SAMPLE_DATA only): the room opens with "Ícone da sala" up.
+            .task {
+                if HomeModel.usesSampleData, ProcessInfo.processInfo.environment["DECO_SAMPLE_ROOM_ICON"] == "sheet" {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    iconPicker = true
+                }
+            }
+            .sheet(isPresented: $iconPicker) {
+                if let home = roomSwitching?.model {
+                    RoomIconSheet.forRoom(liveBook, model: home) { model.notice = String(localized: "Pedido enviado ao seu agent") }
+                }
+            }
             .sheet(isPresented: Binding(get: { model.history != nil }, set: { if !$0 { model.history = nil } })) {
                 HistorySheet(versions: model.history?.versions ?? [], model: model)
             }
@@ -556,6 +578,32 @@ struct RoomView: View {
             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
         }
+    }
+
+    /// The room as the home's /api/me has it now (the room keeps the row it opened with): a new icon shows at once.
+    private var liveBook: Book { roomSwitching?.model.me?.books.first { $0.id == model.book.id } ?? model.book }
+
+    private var meEmail: String? { roomSwitching?.model.me?.email ?? model.me }
+
+    /// room-shell.icon-hint: over the main conversation of a room you made in the last 7 days that has no icon, until
+    /// its ✕ (web RoomIconHint, iconIdeas.ts showsIconHint).
+    private var showsIconHint: Bool {
+        guard roomSwitching != nil, model.thread == RoomModel.main, !showThreads, !SmartInbox.isID(model.book.id) else { return false }
+        let book = liveBook, me = meEmail
+        let hidden = iconHintClosed || me.map { RoomIconIdeas.HintStore().hidden(email: $0, room: book.id) } ?? true
+        return RoomIconIdeas.showsHint(owner: book.owner, isDM: book.isDM || book.isChatChannel, isGroup: book.isGroup,
+                                       icon: book.icon, createdAt: book.createdAt, me: me,
+                                       now: Date().timeIntervalSince1970 * 1000, hidden: hidden)
+    }
+
+    /// room-shell.title-menu (web RoomHeader `roomMenu`, Pamela msg 10221): a long press on the room's name in the top
+    /// bar opens the list's room menu; ⋮ does not change. Not in a DM, a group, the chat channel, the smart Inbox or
+    /// the threads panel's bar; and, as on Android, not on a thread's title (its room icon is the button to the room's
+    /// threads there, and a menu over the whole title would take that tap).
+    private var titleMenu: RoomTitleMenu {
+        let on = roomSwitching != nil && !model.book.isConversation && !SmartInbox.isID(model.book.id) && !showThreads
+            && model.thread == RoomModel.main
+        return RoomTitleMenu(book: on ? liveBook : nil, home: roomSwitching?.model)
     }
 
     /// The room's thread list (web `roomThreads`, ThreadsPanel): a room's; not the smart Inbox, whose thread list is
@@ -906,13 +954,7 @@ struct RoomView: View {
                         } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
-                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
-                                && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
-                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
-                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
-                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
-                                && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
+                            grouped: MessageRow.joins(message, after: previous),
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
@@ -1796,7 +1838,7 @@ private struct Person: Identifiable {
 }
 
 /// "Hoje", "Ontem", else the date (chat.messages).
-private struct DaySeparator: View {
+struct DaySeparator: View {
     let date: Date
 
     var body: some View {
@@ -2435,5 +2477,29 @@ private struct RoomFaceSync: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onChange(of: listed, initial: true) { _, now in model.listed(icon: now.icon, tint: now.tint) }
+    }
+}
+
+/// room-shell.title-menu: the room menu (RoomMenuItems) as the room name's long-press menu; what needs a sheet or a
+/// confirmation is the home's (HomeModel.menuAsk), presented over the room.
+struct RoomTitleMenu: ViewModifier {
+    let book: Book?
+    let home: HomeModel?
+
+    func body(content: Content) -> some View {
+        if let book, let home {
+            // A menu with a primary action opens on a long press (with the system's haptic) and does nothing on a tap,
+            // as the title did. A `.contextMenu` never fires on an iOS 26 toolbar item.
+            Menu {
+                RoomMenuItems(book: book, model: home) { home.menuAsk = $0 }
+            } label: {
+                content
+            } primaryAction: {}
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Toque longo abre o menu da sala"))
+        } else {
+            content
+        }
     }
 }

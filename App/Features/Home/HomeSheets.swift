@@ -5,10 +5,16 @@ import SwiftUI
 /// invites who it names, and opens it.
 struct NewRoomSheet: View {
     let api: ChatAPI
+    /// The home: who you are (the banner of the new room) and its snackbar, when the icon does not go up.
+    var home: HomeModel?
     let opened: (String) -> Void
     @State private var text = ""
     @State private var busy = false
     @State private var error: String?
+    /// home.new-room-icon: the picture picked in "Ícone da sala" ("Escolher ícone · opcional"), uploaded once the room
+    /// is made.
+    @State private var icon: (png: Data, image: UIImage)?
+    @State private var picking = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,6 +29,8 @@ struct NewRoomSheet: View {
                 } footer: {
                     Text("A sala ganha um título, convida quem você citar e já liga o seu Claude.")
                 }
+                // "Escolher ícone · opcional" (mock 4): one low row; it opens "Ícone da sala" with no room yet.
+                Section { NewRoomIconRow(image: icon?.image) { picking = true } }
                 if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
             }
             .navigationTitle("Nova sala")
@@ -36,6 +44,17 @@ struct NewRoomSheet: View {
                 }
             }
         }
+        .onAppear {
+            // The screenshots' test data (DECO_SAMPLE_DATA only): a sentence typed, and the icon sheet up ("draft").
+            guard HomeModel.usesSampleData, let shot = ProcessInfo.processInfo.environment["DECO_SAMPLE_ROOM_ICON"] else { return }
+            if shot == "newroom" || shot == "draft" { text = "Lançamento da loja com a ana@x.com" }
+            if shot == "draft" { picking = true }
+        }
+        .sheet(isPresented: $picking) {
+            RoomIconSheet(api: api, title: RoomIconIdeas.draftTitle(text), draftImage: icon?.image) { png in
+                if let image = UIImage(data: png) { icon = (png, image) }
+            }
+        }
     }
 
     private func create() async {
@@ -43,8 +62,26 @@ struct NewRoomSheet: View {
         defer { busy = false }
         do {
             let id = HomeModel.usesSampleData ? "5eb8262ac56f" : try await api.startRoom(text).id
+            if let png = icon?.png { uploadIcon(png, room: id) }
             opened(id)
         } catch { self.error = ErrorText.say(error, String(localized: "Não deu para criar a sala."), context: "room.start") }
+    }
+
+    /// Right after the room is made, its picked icon goes up (the same upload as "Ícone da sala"), and the banner of
+    /// the new room does not show. A failure leaves the room without an icon and says so.
+    private func uploadIcon(_ png: Data, room: String) {
+        if let me = home?.me?.email { RoomIconIdeas.HintStore().hide(email: me, room: room) }
+        guard !HomeModel.usesSampleData else { return }
+        let home = home, api = api
+        Task {
+            do {
+                _ = try await api.setIcon(room, png: png)
+                await home?.load()
+            } catch {
+                Snack.log.error("room.start.icon failed: \(String(describing: error), privacy: .public)")
+                home?.warn(.refused(String(localized: "A sala foi criada sem ícone. Escolha um em Editar sala.")))
+            }
+        }
     }
 }
 
@@ -222,30 +259,36 @@ struct EditRoomSheet: View {
     let auth: AuthModel
     @State private var title = ""
     @State private var tint: String?
-    @State private var photo: PhotosPickerItem?
-    /// The picked picture as it will be saved (a centred square PNG), drawn in the icon's place before "Salvar", as
-    /// Android's dialog does; nil until one is picked (deco.chat thread 13af137f, bug 10).
-    @State private var picked: (png: Data, image: UIImage)?
     @State private var error: String?
     @State private var busy = false
+    /// "Ícone da sala" over this sheet (navigation.room-icon-picker): "Trocar ícone" / "Escolher ícone".
+    @State private var picking = false
     @Environment(\.dismiss) private var dismiss
+
+    /// The room as /api/me has it now: a new icon shows here once it is saved.
+    private var live: Book { model.me?.books.first { $0.id == book.id } ?? book }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        if let picked {
-                            Image(uiImage: picked.image).resizable().scaledToFill()
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 56 * 0.3))
-                                .accessibilityHidden(true)
-                        } else {
-                            RoomIcon(book: book, size: 56)
+                        RoomIcon(book: live, size: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ícone").font(.inter(size: 14, weight: .medium))
+                            Text((live.icon ?? 0) != 0 ? "Todos da sala veem este ícone" : "Sem ícone por enquanto")
+                                .font(.inter(size: 12)).foregroundStyle(Theme.mutedForeground)
                         }
-                        PhotosPicker("Trocar ícone", selection: $photo, matching: .images)
+                        Spacer(minLength: 0)
+                        Button { picking = true } label: {
+                            HStack(spacing: 6) {
+                                DecoIcon("image-01", size: 16)
+                                Text((live.icon ?? 0) != 0 ? "Trocar ícone" : "Escolher ícone")
+                            }
+                        }
+                        .buttonStyle(.deco(.outline)).controlSize(.small)
+                        .accessibilityIdentifier(A11y.RoomIcon.editRow)
                     }
-                    .onChange(of: photo) { _, item in Task { await pick(item) } }
                     TextField("Nome da sala", text: $title).accessibilityIdentifier(A11y.Home.editTitle)
                 }
                 Section("Cor") {
@@ -267,6 +310,9 @@ struct EditRoomSheet: View {
             }
         }
         .onAppear { title = book.title; tint = book.tint }
+        .sheet(isPresented: $picking) {
+            RoomIconSheet.forRoom(live, model: model, tint: tint) { model.say(String(localized: "Pedido enviado ao seu agent")) }
+        }
     }
 
     private func swatch(_ value: Tint?) -> some View {
@@ -280,38 +326,15 @@ struct EditRoomSheet: View {
         .accessibilityLabel(value.map { Text($0.label) } ?? Text("Sem cor"))
     }
 
-    /// Reads the picked picture and makes the PNG that "Salvar" sends.
-    private func pick(_ item: PhotosPickerItem?) async {
-        guard let item else { picked = nil; return }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let png = UIImage(data: data)?.squarePNG(side: 256, maxBytes: 250_000),
-              let image = UIImage(data: png) else {
-            picked = nil
-            error = String(localized: "Não deu para ler essa imagem.")
-            return
-        }
-        guard item == photo else { return }  // another picture was picked meanwhile
-        error = nil
-        picked = (png, image)
-    }
-
     private func save() async {
         busy = true
         defer { busy = false }
-        // "Salvar" before the picked picture was read: read it now.
-        if let photo, picked == nil { await pick(photo) }
-        var icon: Double?
         await model.run(String(localized: "Não deu para salvar.")) {
             let api = model.api
             if title != book.title, !title.isEmpty {
                 try await RoomSocket.once(origin: auth.origin, roomID: book.id, token: auth.accessToken, "title", ["title": title])
             }
             if tint != book.tint { try await api.setTint(book.id, tint) }
-            if let picked { icon = try await api.setIcon(book.id, png: picked.png) }
-        }
-        // The new icon draws at once everywhere, before /api/me brings its version.
-        if let icon, let picked, let path = Book(id: book.id, title: book.title, updatedAt: 0, icon: icon).iconPath {
-            RemoteImages.shared.remember(path, picked.image)
         }
         if model.error == nil { dismiss() } else { error = model.error }
     }
