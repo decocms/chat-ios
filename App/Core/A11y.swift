@@ -63,6 +63,8 @@ enum A11y {
         static let newRoom = "home.newRoom"
         static let newRoomText = "home.newRoomText"
         static let newRoomCreate = "home.newRoomCreate"
+        /// The home's notice (HomeModel.say), e.g. "Pedido enviado ao seu agent".
+        static let notice = "home.notice"
         static let newMessage = "home.newMessage"
         /// "Novo comunicado" on the floating +, and its sheet (web broadcasts/BroadcastComposer).
         static let newBroadcast = "home.newBroadcast"
@@ -660,6 +662,29 @@ enum A11y {
     enum Failure {
         static let line = "failure.line"
         static let retry = "failure.retry"
+    }
+
+    /// "Ícone da sala" (navigation.room-icon-picker), its banner (room-shell.icon-hint) and Nova sala's row
+    /// (home.new-room-icon).
+    enum RoomIcon {
+        static let sheet = "roomIcon.sheet"
+        static let title = "roomIcon.title"
+        static let state = "roomIcon.state"
+        static let agent = "roomIcon.agent"
+        static let agentAsk = "roomIcon.agentAsk"
+        static let agentOn = "roomIcon.agentOn"
+        static func idea(_ at: Int) -> String { "roomIcon.idea.\(at)" }
+        static let more = "roomIcon.more"
+        static let upload = "roomIcon.upload"
+        static let remove = "roomIcon.remove"
+        static let issue = "roomIcon.issue"
+        static let save = "roomIcon.save"
+        static let cancel = "roomIcon.cancel"
+        static let hint = "roomIcon.hint"
+        static let hintOpen = "roomIcon.hintOpen"
+        static let hintClose = "roomIcon.hintClose"
+        static let newRoomRow = "roomIcon.newRoomRow"
+        static let editRow = "roomIcon.editRow"
     }
 
     enum Room {
