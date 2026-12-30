@@ -113,6 +113,8 @@ targets:
       - path: App/Core/WelcomePrompt.swift
       # The Inbox summary's rules (UITests/InboxBriefRulesTests.swift) call them directly.
       - path: App/Core/InboxBriefRules.swift
+      # What you did with the summary: what comes back, "Desfazer", "Feito hoje" (UITests/TriageContinuousTests.swift).
+      - path: App/Core/BriefLocal.swift
       # The triage's queue, swipe, snooze days and words (UITests/TriageRulesTests.swift) call it directly.
       - path: App/Core/TriageRules.swift
       # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's

@@ -58,12 +58,12 @@ enum TriageStamp: Equatable {
     case done, snoozed, kept, replied, dismissed
 }
 
-/// The triage's queue as the focus mode walks it (web SmartBrief `local.triage` + brief.ts `nextOpen`): the keys in
-/// order when it started, the item on screen, and what you did with each. ‹ › and the swipe go anywhere, and going
-/// back keeps what was done (Cecília, decocms/chat#1618): a handled item shows its stamp, and another action on it
-/// (TriageRules.allows) replaces the stamp. Pure.
+/// The triage's queue as the focus mode walks it (web SmartBrief `local.triage` + brief.ts `nextOpen`, `growQueue`): the
+/// keys in order, the item on screen, and what you did with each. The swipe goes anywhere, and going back keeps what was
+/// done (Cecília, decocms/chat#1618): a handled item shows its stamp, and another action on it (TriageRules.allows)
+/// replaces the stamp. It is a continuous queue (decocms/chat#1763): while it is open, `grow` adds what is new, next. Pure.
 struct TriageSession: Equatable {
-    let keys: [String]
+    private(set) var keys: [String]
     private(set) var at = 0
     private(set) var stamps: [String: TriageStamp] = [:]
 
@@ -72,10 +72,10 @@ struct TriageSession: Equatable {
     /// The item on screen.
     var key: String? { keys.indices.contains(at) ? keys[at] : nil }
     var stamp: TriageStamp? { key.flatMap { stamps[$0] } }
-    /// Every item has its stamp: the triage ends by itself.
+    /// Every item has its stamp: nothing waits in this queue.
     var finished: Bool { !keys.isEmpty && keys.allSatisfy { stamps[$0] != nil } }
 
-    /// To another item (the dots, ‹ ›, the swipe). False: out of the queue, or already there.
+    /// To another item (the swipe). False: out of the queue, or already there.
     @discardableResult
     mutating func go(_ index: Int) -> Bool {
         guard keys.indices.contains(index), index != at else { return false }
@@ -83,12 +83,36 @@ struct TriageSession: Equatable {
         return true
     }
 
-    /// `key` was handled (again: the newer action's stamp replaces the older one). When it is the item on screen, on to
-    /// the next one still open (wrapping around); none left: it stays, and the triage is finished.
+    /// `key` was handled (again: the newer action's stamp replaces the older one). The item on screen stays.
+    mutating func mark(_ key: String, as stamp: TriageStamp) {
+        if keys.contains(key) { stamps[key] = stamp }
+    }
+
+    /// On from the item on screen to the next one still open (wrapping around); none left: it stays.
+    mutating func advance() {
+        if let next = Self.nextOpen(keys, at: at, open: { stamps[$0] == nil }) { at = next }
+    }
+
+    /// `mark`, then `advance` when it is the item on screen.
     mutating func settle(_ key: String, as stamp: TriageStamp) {
-        guard keys.contains(key) else { return }
-        stamps[key] = stamp
-        if self.key == key, let next = Self.nextOpen(keys, at: at, open: { stamps[$0] == nil }) { at = next }
+        mark(key, as: stamp)
+        if self.key == key { advance() }
+    }
+
+    /// `key` is open again (it came back, or "Desfazer").
+    mutating func reopen(_ key: String) { stamps[key] = nil }
+
+    /// `fresh` keys (new rows of the summary, and those that came back) go right after the item on screen, so they are
+    /// next (web growQueue). One already in the queue moves there; the item on screen stays where it is.
+    mutating func grow(_ fresh: [String]) {
+        let current = key
+        var moving = Set<String>()
+        let move = fresh.filter { $0 != current && moving.insert($0).inserted }
+        guard !move.isEmpty else { return }
+        let rest = keys.filter { !moving.contains($0) }
+        let i = current.flatMap { rest.firstIndex(of: $0) } ?? -1
+        keys = Array(rest.prefix(i + 1)) + move + Array(rest.dropFirst(i + 1))
+        at = max(0, i)
     }
 
     /// The item after `at` that is still open, wrapping around (web brief.ts `nextOpen`); nil: none left.
@@ -107,19 +131,31 @@ enum TriageRules {
     /// After the last item, the triage closes by itself this long after its stamp shows.
     static let closeAfter: Double = 0.45
 
+    /// While the triage is open the summary is built again this often, and this long after each action (web REFRESH_MS,
+    /// SETTLED_REFRESH_MS), in seconds.
+    static let refreshEvery: Double = 60
+    static let refreshAfterAction: Double = 1.5
+
     // MARK: what an item still takes
 
     /// Whether `action` may be taken on an item whose stamp is `stamp` (nil: still open). Every action goes to the
-    /// server at once (Pamela, m7349: no "Desfazer"), so going back to a handled item offers what the routes can still
-    /// do (web brief.ts `canSettle`): Manter aberta only on a "parece concluída" (`looksDone`); nothing reopens a
-    /// concluded thread here, so after Concluir only a reply; a dismissed thread comes back only by itself, so after
-    /// Dispensar only Concluir; the same action twice only for Adiar (another day) and Responder.
+    /// server at once, so a change is one more request (`before`; web brief.ts `canSettle`): Manter aberta only on a
+    /// "parece concluída" (`looksDone`); after Dispensar only Concluir; the same action twice only for Adiar (another
+    /// day) and Responder.
     static func allows(_ action: TriageStamp, after stamp: TriageStamp?, looksDone: Bool) -> Bool {
         if action == .kept, !looksDone { return false }
-        if stamp == .done { return action == .replied }
         if stamp == .dismissed { return action == .done }
         if action == stamp { return action == .snoozed || action == .replied }
         return true
+    }
+
+    /// What is taken back before another action on a handled item (web settleSteps): a concluded thread opens again; a
+    /// snooze ends before anything but another Adiar. A kept, replied or dismissed one has nothing to take back, and a
+    /// room's main is never done.
+    static func before(_ action: TriageStamp, after stamp: TriageStamp?, thread: String) -> Brief.UndoStep? {
+        if stamp == .done, action != .replied, thread != "main" { return .reopen }
+        if stamp == .snoozed, action != .snoozed, action != .replied { return .unsnooze }
+        return nil
     }
 
     // MARK: Adiar: Amanhã 9h, Segunda 9h, Escolher… (a day, at 9h)
@@ -162,8 +198,11 @@ enum TriageRules {
 
     // MARK: words
 
-    /// "k de n" over the item (web `{i} de {n}`).
-    static func position(_ at: Int, of count: Int) -> String { String(localized: "\(at + 1) de \(count)") }
+    /// "Feito hoje: N" and "N esperando" over the item: the queue has no size (decocms/chat#1763).
+    static func doneToday(_ n: Int) -> String { String(localized: "Feito hoje: \(n)") }
+    static func waiting(_ n: Int) -> String { String(localized: "\(n) esperando") }
+    /// Beside "Continuar triagem".
+    static func progress(done: Int, waiting: Int) -> String { String(localized: "Feito hoje: \(done) · \(waiting) esperando") }
 
     /// The 2–3 short answers shown only while you reply (web TriageFocus `suggestions`): to what needs you, to what
     /// looks done, to what is stuck (the reminder first, when it has who to remind).

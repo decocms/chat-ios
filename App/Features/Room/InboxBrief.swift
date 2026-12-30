@@ -8,7 +8,7 @@ struct BriefPort {
     /// "Concluir": each thread is marked done (its own route; a thread done already elsewhere counts) and its waits
     /// are cleared (POST /api/waits/resolve-many). False: a part failed.
     func done(_ rows: [InboxBrief.Row]) async -> Bool {
-        if HomeModel.usesSampleData { return true }
+        if HomeModel.usesSampleData { return await BriefSample.answer("done") }
         var ok = true
         for row in rows where row.thread != "main" {
             do { try await api.threadDone(row.book, row.thread) } catch let e as APIError where e.status == 404 {} catch { ok = false }
@@ -26,7 +26,7 @@ struct BriefPort {
     /// and its next ask brings it back. `via`: row | triage | sweep. The commands go one at a time over the content API
     /// (`room.command`, as the web), not a room socket each. Returns the keys that did not go.
     func dismiss(_ rows: [(key: String, book: String, thread: String, refs: [String])], via: String) async -> Set<String> {
-        if HomeModel.usesSampleData { return [] }
+        if HomeModel.usesSampleData { return await BriefSample.answer("dismiss") ? [] : Set(rows.map(\.key)) }
         var failed = Set<String>()
         for row in rows where row.thread != "main" {
             let clientID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -41,17 +41,48 @@ struct BriefPort {
         return failed
     }
 
-    /// "Adiar": hidden from the summary until then (POST /api/smart-inbox/snooze).
-    func snooze(_ row: InboxBrief.Row, until: Double) async -> Bool {
-        if HomeModel.usesSampleData { return true }
-        return (try? await api.snoozeBrief(row.book, thread: row.thread, until: until)) != nil
+    /// "Adiar": hidden from the summary until then (POST /api/smart-inbox/snooze). `undo`: its "Desfazer" (until = now).
+    func snooze(_ row: InboxBrief.Row, until: Double, undo: Bool = false) async -> Bool {
+        if HomeModel.usesSampleData { return await BriefSample.answer(undo ? "undo" : "snooze") }
+        return (try? await api.snoozeBrief(row.book, thread: row.thread, until: until, undo: undo)) != nil
     }
 
     /// "Não fechar" / "Manter aberta": not offered as done again until the thread has a newer line (POST
-    /// /api/smart-inbox/keep).
-    func keep(_ row: InboxBrief.Row) async -> Bool {
-        if HomeModel.usesSampleData { return true }
-        return (try? await api.keepBrief(row.book, thread: row.thread)) != nil
+    /// /api/smart-inbox/keep). `undo`: its "Desfazer", it can be offered as done again.
+    func keep(_ row: InboxBrief.Row, undo: Bool = false) async -> Bool {
+        if HomeModel.usesSampleData { return await BriefSample.answer(undo ? "undo" : "keep") }
+        return (try? await api.keepBrief(row.book, thread: row.thread, undo: undo)) != nil
+    }
+
+    /// A concluded thread opens again (room command `epic.status` `doing`, as "Reabrir thread"; web `briefPort.reopen`).
+    /// The waits its done cleared do not come back: no route for that.
+    func reopen(_ row: InboxBrief.Row) async -> Bool {
+        if HomeModel.usesSampleData { return await BriefSample.answer("undo") }
+        return (try? await api.roomCommand(row.book, ["t": "epic.status", "id": row.thread, "status": "doing"])) != nil
+    }
+
+    /// The way back of a private "Dispensar" (room command `thread.undismiss`, decocms/chat#1763). `via`: "undo" is the
+    /// 5 s "Desfazer"; "list" is "Trazer de volta", whose row then says "voltou: você trouxe de volta".
+    func undismiss(_ row: InboxBrief.Row, via: String) async -> Bool {
+        if HomeModel.usesSampleData { return await BriefSample.answer(via == "undo" ? "undo" : "bring") }
+        return (try? await api.roomCommand(row.book, ["t": "thread.undismiss", "id": row.thread, "via": via])) != nil
+    }
+
+    /// Takes back what was done to `row` (Brief.undoStep): the 5 s "Desfazer", and another action on a handled item.
+    func undo(_ step: Brief.UndoStep, _ row: InboxBrief.Row) async -> Bool {
+        switch step {
+        case .reopen: await reopen(row)
+        case .undismiss: await undismiss(row, via: "undo")
+        case .unsnooze: await snooze(row, until: Date().timeIntervalSince1970 * 1000, undo: true)
+        case .unkeep: await keep(row, undo: true)
+        }
+    }
+
+    /// The continuous triage: the summary of the day built again now (POST /api/smart-inbox/brief). Its card changes in
+    /// place, through the room; a failure leaves the one on screen, and the next minute tries again.
+    func refresh() async {
+        if HomeModel.usesSampleData { return }
+        _ = try? await api.refreshBrief()
     }
 
     /// "Lembrar": your short line in the thread, after your confirm.
@@ -70,23 +101,43 @@ struct BriefPort {
     /// The triage's preview of one row's thread (POST /api/smart-inbox/triage/thread). Nil: it did not come; the
     /// triage shows the brief's own line.
     func thread(_ row: InboxBrief.Row) async -> TriageThread? {
-        if HomeModel.usesSampleData { return nil }
+        if HomeModel.usesSampleData { return BriefSample.thread(row) }
         return try? await api.triageThread(row.book, thread: row.thread)
     }
 }
 
-/// One summary's local state (web `SmartBrief.svelte` + `brief.ts`, v5): what left it here, the receipts, the triage
-/// (a focus mode over the screen, TriageFocusView: decocms/chat#1618, #1643, #1648) and its end. Every action goes to the server at once, with no "Desfazer" (mock v5, Pamela m7690): a row leaves now
-/// and comes back with its error if the server refuses. Kept per message for the app's life ([InboxBriefs]), so
-/// opening a thread from the triage and coming back finds it where it was.
+/// One summary's state (web `SmartBrief.svelte`, v5 and decocms/chat#1763): what you did with it (BriefLocal), what is on
+/// its way to the server, and the triage (a focus mode over the screen, TriageFocusView: decocms/chat#1618, #1643,
+/// #1648). Every action goes to the server at once: a row leaves now and comes back with its error if the server refuses.
+/// One row's Concluir, Adiar, Dispensar or Manter aberta has 5 s of "Desfazer" (`undo`), which sends the way back.
+///
+/// The triage is a continuous queue: while it is open the summary is built again (on open; each minute, from
+/// TriageFocusView; and 1.5 s after each action), its card changes in place, and `update` merges it: a thread that came
+/// back is open again, next, with "voltou: nova resposta", and new rows join next too.
+///
+/// Kept per message for the app's life ([InboxBriefs]), so opening a thread from the triage and coming back finds it where
+/// it was; what you did today is also kept on this phone (BriefSaved), so "Feito hoje" survives a restart.
 @MainActor
 @Observable
 final class InboxBriefModel {
-    /// One triage item: its row as it was when the triage started, and its stamp (nil: still open).
+    /// One triage item: its row, its stamp (nil: still open), and whether it came back with a new answer.
     struct Item: Identifiable {
         let row: InboxBrief.Row
         let stamp: TriageStamp?
+        let answered: Bool
         var id: String { row.key }
+    }
+
+    /// The last action's "Desfazer": what was done to which row, and the way back.
+    struct Undo: Equatable, Identifiable {
+        enum Phase { case ready, sending, failed }
+        let id: Int
+        let row: InboxBrief.Row
+        let did: Brief.Did
+        let step: Brief.UndoStep
+        var phase = Phase.ready
+        /// When its time ends. A date, so the time the app spends in the background counts.
+        var until: Date
     }
 
     /// A row's thread drawn as the room draws it (MessageRow): a room model of its own, never connected, holding the
@@ -97,23 +148,21 @@ final class InboxBriefModel {
         let more: Bool
     }
 
-    /// The last triage: its keys (for "X de Y"), when it started and how long it took (minutes, at its exit).
-    struct Last: Equatable {
-        let keys: [String]
-        let started: Date
-        var took: Int? = nil
-    }
-
     /// The triage's buttons (web TriageFocus E / S / R / D / M).
     enum Act { case conclude, snooze, reply, dismiss, keep }
 
-    private(set) var brief: InboxBrief
-    private(set) var gone: [String] = []
-    private(set) var receipts: [Brief.Receipt] = []
+    /// What you did with the summary, and the triage's queue. Every change is kept on this phone.
+    private(set) var local: BriefLocal { didSet { save() } }
+    var brief: InboxBrief { local.brief }
+    var gone: [String] { local.gone }
+    var receipts: [Brief.Receipt] { local.receipts }
     /// The triage on screen (TriageFocusView): its queue, the item on screen and each item's stamp. Nil: not triaging.
-    private(set) var triage: TriageSession?
-    /// The triage's rows by key, as they were when it started.
-    private(set) var triageRows: [String: InboxBrief.Row] = [:]
+    var triage: TriageSession? { local.triage }
+    /// The bar of the last action, for 5 s (10 s once its way back failed).
+    private(set) var undo: Undo?
+    /// "Dispensadas hoje" is open in place, and the rows whose "Trazer de volta" is on its way.
+    private(set) var showDismissed = false
+    private(set) var bringing: Set<String> = []
     /// What the server sent of each row (POST /api/smart-inbox/triage), by key.
     private(set) var peeks: [String: TriagePeek] = [:]
     /// Each row's thread (POST /api/smart-inbox/triage/thread), by key, once it came.
@@ -122,12 +171,6 @@ final class InboxBriefModel {
     private(set) var missing: Set<String> = []
     /// The threads asked for in this triage (the item on screen and the next one, each once).
     @ObservationIgnored private var asked: Set<String> = []
-    /// After a triage: the summary shows its end in place ("Tudo em dia", or "X de Y · faltam N") until "voltar ao
-    /// resumo".
-    private(set) var end = false
-    private(set) var last: Last?
-    /// "Tudo em dia" was on screen once: from then on it is one line (mock v5, note 6).
-    private(set) var endSeen = false
     /// The triage's item whose action is on its way: no stamp yet, and its buttons wait for the answer.
     private(set) var saving: String?
     /// The triage's items whose last action the server refused: "Não deu para salvar." on the item, until you act on it
@@ -142,7 +185,12 @@ final class InboxBriefModel {
     private(set) var failed = false
     /// What did not go, when `failed`: "Não deu para <ação>." (the warnings standard: every failure names its action).
     private(set) var failure = ""
+    /// room:message.
+    let id: String
     @ObservationIgnored private let port: BriefPort
+    @ObservationIgnored private var undoTimer: Task<Void, Never>?
+    @ObservationIgnored private var refreshTimer: Task<Void, Never>?
+    @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var endShown = false
 
     /// "Responder" in the triage (decocms/chat#1677; Pamela, thread 2ab5c1c0, m7815 and m7825): the room's own composer
@@ -164,83 +212,123 @@ final class InboxBriefModel {
     /// How long the item stays after its reply landed, before the triage goes on (web REPLY_BEAT_MS).
     static let replyBeat: Double = 0.9
 
-    init(brief: InboxBrief, port: BriefPort) {
-        self.brief = brief
+    init(id: String, brief: InboxBrief, port: BriefPort) {
+        self.id = id
         self.port = port
+        // The UI tests start clean.
+        local = BriefLocal(brief: brief, saved: HomeModel.usesSampleData ? nil : BriefSaved.read(LocalCache.read(BriefSaved.file), id: id))
     }
+
+    private func save() {
+        guard !HomeModel.usesSampleData else { return }
+        let saved = local.saved(id: id)
+        guard saved != lastSaved, saved.replaces(LocalCache.read(BriefSaved.file)), let data = try? JSONEncoder().encode(saved) else { return }
+        lastSaved = saved
+        LocalCache.write(BriefSaved.file, data)
+    }
+
+    @ObservationIgnored private var lastSaved: BriefSaved?
 
     var groups: Brief.Groups { Brief.groups(brief, gone: gone) }
-    var queue: [InboxBrief.Row] { Brief.triageRows(brief, gone: gone) }
+    var queue: [InboxBrief.Row] { local.queue }
     var sweep: [InboxBrief.Sweep] { Brief.sweep(brief, gone: gone) }
     var counts: Brief.Counts { Brief.counts(receipts) }
+    /// "Feito hoje: N".
+    var doneToday: Int { local.doneToday }
+    /// "N dispensadas · ver".
+    var dismissed: [InboxBrief.Row] { local.dismissed }
 
-    /// The last triage: how many there were, how many were settled, and the rows still here.
-    var rest: (total: Int, done: Int, rows: [InboxBrief.Row]) {
-        let keys = last?.keys ?? []
-        let rows = keys.compactMap { gone.contains($0) ? nil : Brief.row(brief, key: $0) }
-        return (keys.count, keys.count - rows.count, rows)
-    }
+    /// "Tudo em dia" in the summary's place: nothing waits after a triage. A row that arrives later takes it back.
+    var end: Bool { local.end && queue.isEmpty }
+    /// It was on screen once: one line from then on.
+    var endSeen: Bool { local.endSeen }
 
     /// The triage's items in its order, each with its stamp.
-    var items: [Item] {
-        guard let triage else { return [] }
-        return triage.keys.compactMap { key in triageRows[key].map { Item(row: $0, stamp: triage.stamps[key]) } }
-    }
+    var items: [Item] { (triage?.keys ?? []).compactMap(item) }
 
     /// The item on screen.
-    var current: Item? {
-        guard let triage, let key = triage.key, let row = triageRows[key] else { return nil }
-        return Item(row: row, stamp: triage.stamps[key])
+    var current: Item? { triage?.key.flatMap(item) }
+
+    private func item(_ key: String) -> Item? {
+        guard let triage, let row = local.row(key) else { return nil }
+        return Item(row: row, stamp: triage.stamps[key], answered: local.answered.contains(key))
     }
 
-    /// The server edited the message (a later open the same day): keep what was done here, except a row that came
-    /// back since (Brief.returned): it shows again, and its earlier receipt goes.
+    /// The server edited the message (built again, or a later open the same day): keep what was done here, and merge.
     func update(_ brief: InboxBrief) {
-        guard self.brief != brief else { return }
-        let back = Set(Brief.returned(old: self.brief, new: brief, gone: gone))
-        if !back.isEmpty {
-            gone.removeAll { back.contains($0) }
-            receipts.removeAll { back.contains($0.key) }
-        }
-        self.brief = brief
+        var next = local
+        let merged = next.update(brief)
+        guard next != local else { return }
+        local = next
+        joined(merged)
     }
 
-    // MARK: actions on the rows: at once to the server, no undo. The row leaves now; a refusal brings it back
+    /// What came back is read again (its thread and its summary are from before the new answer), and what is new.
+    private func joined(_ merged: BriefLocal.Merged) {
+        asked.subtract(merged.back)
+        missing.subtract(merged.back)
+        guard triage != nil, !merged.fresh.isEmpty else { return }
+        loadPeeks(merged.fresh, again: merged.back)
+        loadThreads()
+    }
 
-    private func act(_ keys: [String], _ receipts: [Brief.Receipt], failure: String, _ run: @escaping () async -> Bool) {
-        failed = false
-        gone += keys
-        self.receipts += receipts
-        Task {
-            if await run() { return }
-            let out = Set(keys), left = Set(receipts.map(\.key))
-            gone.removeAll { out.contains($0) }
-            self.receipts.removeAll { left.contains($0.key) }
-            self.failure = failure
-            failed = true
+    /// The summary built again now; its card comes back through the room (`update`).
+    func refresh() {
+        refreshTimer?.cancel()
+        let port = port
+        Task { await port.refresh() }
+        BriefSample.refreshed(self)
+    }
+
+    private func refreshSoon() {
+        refreshTimer?.cancel()
+        refreshTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(TriageRules.refreshAfterAction))
+            guard !Task.isCancelled else { return }
+            self?.refresh()
         }
+    }
+
+    private static var now: Double { Date().timeIntervalSince1970 * 1000 }
+
+    // MARK: actions on the rows: at once to the server. The row leaves now; a refusal brings it back
+
+    private func act(_ keys: [String], _ receipt: Brief.Receipt, failure: String, row: InboxBrief.Row? = nil, _ run: @escaping () async -> Set<String>) {
+        failed = false
+        let before = local.leave(keys, receipt)
+        Task {
+            let missed = await run()
+            if !missed.isEmpty {
+                // Only the rows that did not go come back; a batch's receipt counts the rest.
+                local.putBack(missed, before: before)
+                self.failure = failure
+                failed = true
+            } else if let row {
+                offerUndo(row, receipt.did)
+            }
+        }
+    }
+
+    private func act(_ row: InboxBrief.Row, _ did: Brief.Did, failure: String, _ run: @escaping () async -> Bool) {
+        act([row.key], Brief.receipt(row, did, at: Self.now), failure: failure, row: row) { await run() ? [] : [row.key] }
     }
 
     private static func refs(_ row: InboxBrief.Row) -> [String] { row.group == .needs ? row.refs : [] }
 
     func conclude(_ row: InboxBrief.Row) {
         let port = port
-        act([row.key], [.init(key: row.key, title: row.title, did: .done)], failure: String(localized: "Não deu para concluir.")) {
-            await port.done([row])
-        }
+        act(row, .done, failure: String(localized: "Não deu para concluir.")) { await port.done([row]) }
     }
 
     func snooze(_ row: InboxBrief.Row) {
         let port = port, until = Brief.tomorrowAt9()
-        act([row.key], [.init(key: row.key, title: row.title, did: .snoozed)], failure: String(localized: "Não deu para adiar.")) {
-            await port.snooze(row, until: until)
-        }
+        act(row, .snoozed, failure: String(localized: "Não deu para adiar.")) { await port.snooze(row, until: until) }
     }
 
     /// "Dispensar até precisar de você": only for you, it comes back by itself; on a room's main, its waits clear.
     func dismiss(_ row: InboxBrief.Row) {
         let port = port, refs = Self.refs(row)
-        act([row.key], [.init(key: row.key, title: row.title, did: .dismissed)], failure: String(localized: "Não deu para dispensar.")) {
+        act(row, .dismissed, failure: String(localized: "Não deu para dispensar.")) {
             await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "row").isEmpty
         }
     }
@@ -248,18 +336,114 @@ final class InboxBriefModel {
     /// "Não fechar": this thread is not offered as done again until a newer line.
     func keep(_ row: InboxBrief.Row) {
         let port = port
-        act([row.key], [.init(key: row.key, title: row.title, did: .kept)], failure: String(localized: "Não deu para manter aberta.")) {
-            await port.keep(row)
-        }
+        act(row, .kept, failure: String(localized: "Não deu para manter aberta.")) { await port.keep(row) }
     }
 
     func concludeAll() {
         let rows = groups.done
         guard !rows.isEmpty else { return }
         let port = port
-        act(rows.map(\.key), [.init(key: "batch:\(rows.count):\(Date().timeIntervalSince1970)", title: "", did: .done, n: rows.count)],
-            failure: String(localized: "Não deu para concluir.")) {
-            await port.done(rows)
+        act(rows.map(\.key), Brief.batch(rows, .done, at: Self.now), failure: String(localized: "Não deu para concluir.")) {
+            await port.done(rows) ? [] : Set(rows.map(\.key))
+        }
+    }
+
+    // MARK: "Desfazer" (inbox.brief-undo): the last action of one row, on the server already, sent back
+
+    private func offerUndo(_ row: InboxBrief.Row, _ did: Brief.Did) {
+        guard let step = Brief.undoStep(did, thread: row.thread) else { return closeUndo() }
+        InboxBriefs.undoIDs += 1
+        undo = Undo(id: InboxBriefs.undoIDs, row: row, did: did, step: step, until: Date().addingTimeInterval(BriefSample.undoLife ?? Brief.undoLife))
+        InboxBriefs.bar.model = self
+        timeUndo()
+    }
+
+    /// The bar goes when its time ends; a way back on its way waits for its answer.
+    private func timeUndo() {
+        undoTimer?.cancel()
+        guard let undo else { return }
+        undoTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, undo.until.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            self?.expireUndo()
+        }
+    }
+
+    /// Its time ended (also while the app was in the background: called again when it is back).
+    func expireUndo(now: Date = Date()) {
+        guard let undo, undo.phase != .sending, undo.until <= now else { return }
+        closeUndo()
+    }
+
+    /// The ✕, its time, or a reply (it has no "Desfazer").
+    func closeUndo() {
+        undoTimer?.cancel()
+        undo = nil
+    }
+
+    /// "Desfazer", or its "Tentar de novo". Done, the row is open again and, in the triage, on screen. Refused: what you
+    /// did stays, and the bar says so.
+    func runUndo() {
+        guard var u = undo, u.phase != .sending else { return }
+        undoTimer?.cancel()
+        u.phase = .sending
+        undo = u
+        let port = port
+        Task {
+            let ok = await port.undo(u.step, u.row)
+            let latest = undo?.id == u.id
+            guard ok else {
+                guard latest else { return }
+                u.phase = .failed
+                u.until = Date().addingTimeInterval(BriefSample.undoLife ?? Brief.undoFailedLife)
+                undo = u
+                timeUndo()
+                return
+            }
+            if latest { closeUndo() }
+            closing?.cancel()
+            let key = u.row.key
+            unsaved.remove(key)
+            var next = local
+            next.reopen(key, keep: u.step == .reopen)
+            if next.triage == nil { next.end = false }
+            // A reply on its way, or that just landed, keeps its item on screen.
+            let replying = reply.map { $0.clientID != nil || $0.landed } == true
+            if !replying { next.show(key) }
+            local = next
+            if !replying, let r = reply, r.key != triage?.key { closeReply() }
+            if triage != nil { loadThreads() }
+            // The summary may have been built without the row, or with it among the dismissed. Not for a reopened thread:
+            // its waits are gone, so a new summary would not have it (BriefLocal keeps it).
+            if u.step != .reopen { refresh() }
+        }
+    }
+
+    // MARK: "N dispensadas · ver" (inbox.brief-dismissed): what you dismissed today; "Trazer de volta"
+
+    func openDismissed(_ on: Bool) {
+        showDismissed = on
+        if on { sweeping = false }
+    }
+
+    func bringBack(_ row: InboxBrief.Row) {
+        guard !bringing.contains(row.key) else { return }
+        failed = false
+        bringing.insert(row.key)
+        let port = port
+        Task {
+            let ok = await port.undismiss(row, via: "list")
+            bringing.remove(row.key)
+            guard ok else {
+                failure = String(localized: "Não deu para trazer de volta.")
+                failed = true
+                return
+            }
+            // Its "Desfazer", if it still shows, has nothing left to take back.
+            if undo?.row.key == row.key { closeUndo() }
+            local.bringBack(row.key)
+            if dismissed.isEmpty { showDismissed = false }
+            refresh()
         }
     }
 
@@ -268,6 +452,7 @@ final class InboxBriefModel {
     func openSweep() {
         picked = Set(sweep.map(\.key))
         sweeping = true
+        showDismissed = false
         failed = false
     }
 
@@ -277,21 +462,9 @@ final class InboxBriefModel {
         let rows = sweep.filter { picked.contains($0.key) }
         sweeping = false
         guard !rows.isEmpty else { return }
-        let port = port, keys = rows.map(\.key)
-        let receipt = Brief.Receipt(key: "sweep:\(rows.count):\(Date().timeIntervalSince1970)", title: "", did: .dismissed, n: rows.count)
-        failed = false
-        gone += keys
-        receipts.append(receipt)
-        Task {
-            let missed = await port.dismiss(rows.map { (key: $0.key, book: $0.book, thread: $0.thread, refs: $0.refs) }, via: "sweep")
-            guard !missed.isEmpty else { return }
-            // Only the rows that did not go come back; the receipt counts the rest.
-            gone.removeAll { missed.contains($0) }
-            receipts.removeAll { $0.key == receipt.key }
-            let went = rows.count - missed.count
-            if went > 0 { receipts.append(.init(key: receipt.key, title: "", did: .dismissed, n: went)) }
-            failure = String(localized: "Não deu para dispensar.")
-            failed = true
+        let port = port
+        act(rows.map(\.key), Brief.batch(rows, at: Self.now), failure: String(localized: "Não deu para dispensar.")) {
+            await port.dismiss(rows.map { (key: $0.key, book: $0.book, thread: $0.thread, refs: $0.refs) }, via: "sweep")
         }
     }
 
@@ -310,74 +483,71 @@ final class InboxBriefModel {
         sending = false
         asking = nil
         guard ok else { failure = String(localized: "Não deu para lembrar."); failed = true; return }
-        gone.append(row.key)
-        receipts.append(.init(key: row.key, title: row.title, did: .reminded, who: who.name))
+        local.leave([row.key], Brief.receipt(row, .reminded, at: Self.now, who: who.name))
+        // A reminder has no "Desfazer": the one of the action before it goes.
+        closeUndo()
     }
 
     // MARK: the triage: a focus mode over the screen, one item at a time (TriageFocusView)
 
-    /// "Triar agora", or "Continuar (N)" after a stop (`resume`: it keeps its first start): what needs you, then what
-    /// looks done, then what is stuck.
-    func startTriage(resume: Bool = false) {
-        let queue = queue
-        guard !queue.isEmpty else { return }
+    /// "Triar agora", or "Continuar triagem": the rows still here, most urgent first. The queue then grows as the summary
+    /// does.
+    func startTriage() {
+        guard local.startTriage() else { return }
         failed = false
         unsaved = []
         saving = nil
         sweeping = false
-        end = false
-        let keys = queue.map(\.key)
-        if resume, var l = last { l.took = nil; last = l } else { last = Last(keys: keys, started: Date()) }
-        triageRows = Dictionary(queue.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        triage = TriageSession(keys: keys)
+        showDismissed = false
         asking = nil
         // Each triage reads its threads fresh; the summaries already read stay.
         previews = [:]
         missing = []
         asked = []
-        let want = queue.filter { peeks[$0.key] == nil }
-        if !want.isEmpty {
-            let port = port
-            Task { [weak self] in
-                let got = await port.peek(want)
-                self?.took(got, for: want)
-            }
-        }
+        loadPeeks(queue)
         loadThreads()
+        refresh()
     }
 
-    /// "Sair" (or the last item handled, or "Abrir a thread"): back to the summary, which shows the end in place.
-    /// Everything already went to the server: nothing to undo.
+    /// "Sair" (or nothing waiting, or "Abrir a thread"): back to the summary, or to "Tudo em dia" when nothing waits.
+    /// Everything already went to the server; the last action's "Desfazer" keeps its 5 s.
     func stopTriage() {
-        guard let t = triage else { return }
+        guard triage != nil else { return }
         closeReply()
-        triage = nil
-        if var l = last {
-            l.took = max(1, Int((Date().timeIntervalSince(l.started) / 60).rounded()))
-            last = l
+        closing?.cancel()
+        local.stopTriage(saving: saving)
+        // An item whose last action was refused is back in the summary: its line says so there.
+        if !unsaved.isEmpty {
+            failure = String(localized: "Não deu para salvar.")
+            failed = true
         }
-        let keys = Set(t.keys)
-        if receipts.contains(where: { keys.contains($0.key) }) || saving.map(keys.contains) == true { end = true }
     }
 
     /// "Voltar ao resumo".
     func backToSummary() {
-        end = false
-        endSeen = true
+        local.end = false
+        local.endSeen = true
     }
 
     /// "Tudo em dia" was drawn; once it leaves the screen it is one line from then on (web SmartBrief endShown).
     func endCardShown() { endShown = true }
-    func endCardGone() { if endShown { endSeen = true } }
+    func endCardGone() { if endShown { local.endSeen = true } }
 
-    /// To another item (the dots, ‹ ›, the swipe): going back shows what was done, and offers what can still be done.
+    /// To another item (the swipe): going back shows what was done, and offers what can still be done.
     func go(_ index: Int) {
-        guard var t = triage, t.go(index) else { return }
-        triage = t
+        var next = local
+        guard next.go(index) else { return }
+        closing?.cancel()
+        local = next
         // The reply field belongs to the item it was opened on.
-        if reply?.key != t.key { closeReply() }
+        if reply?.key != triage?.key { closeReply() }
         loadThreads()
     }
+
+    /// VoiceOver takes the swipe for itself: the same move, as an action.
+    var canGoBack: Bool { (triage?.at ?? 0) > 0 }
+    var canGoOn: Bool { triage.map { $0.at < $0.keys.count - 1 } ?? false }
+    func step(_ by: Int) { go((triage?.at ?? 0) + by) }
 
     private static func stamp(_ act: Act) -> TriageStamp {
         switch act {
@@ -399,7 +569,7 @@ final class InboxBriefModel {
     /// server at once: the item gets its stamp and the triage goes on once the server took it; a refusal keeps it as it
     /// was, with "Não deu para salvar.". R opens the reply field (the room's composer) for the item.
     func act(_ act: Act, until: Double? = nil) {
-        guard allows(act), let item = current, let keys = triage?.keys else { return }
+        guard allows(act), let item = current else { return }
         let row = item.row
         if act == .reply {
             openReply(row)
@@ -409,49 +579,75 @@ final class InboxBriefModel {
         let stamp = Self.stamp(act)
         let did: Brief.Did = act == .conclude ? .done : act == .snooze ? .snoozed : act == .dismiss ? .dismissed : .kept
         let at = until ?? Brief.tomorrowAt9(), refs = Self.refs(row)
+        let receipt = Brief.receipt(row, did, at: Self.now)
+        let first = TriageRules.before(stamp, after: item.stamp, thread: row.thread)
         unsaved.remove(row.key)
         saving = row.key
         Task {
-            var ok = false
-            switch act {
-            case .conclude: ok = await port.done([row])
-            case .snooze: ok = await port.snooze(row, until: at)
-            case .dismiss: ok = await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "triage").isEmpty
-            default: ok = await port.keep(row)
+            var ok = true
+            if let first { ok = await port.undo(first, row) }
+            let took = ok && first != nil
+            if ok {
+                switch act {
+                case .conclude: ok = await port.done([row])
+                case .snooze: ok = await port.snooze(row, until: at)
+                case .dismiss: ok = await port.dismiss([(key: row.key, book: row.book, thread: row.thread, refs: refs)], via: "triage").isEmpty
+                default: ok = await port.keep(row)
+                }
             }
-            saving = nil
+            if saving == row.key { saving = nil }
             guard ok else {
+                // What it had was taken back and the rest did not go: it is open again.
+                if took { local.reopen(row.key, keep: first == .reopen) }
                 if triage != nil { unsaved.insert(row.key) } else {
                     failure = String(localized: "Não deu para salvar.")
                     failed = true
                 }
                 return
             }
-            record(.init(key: row.key, title: row.title, did: did))
-            // An answer after you left: the summary shows the end. Still here: its stamp, and on to the next one open.
-            guard var t = triage, t.keys == keys else { end = true; return }
-            t.settle(row.key, as: stamp)
-            triage = t
-            moved(t)
+            settled(receipt, as: stamp)
+            offerUndo(row, did)
         }
     }
 
-    /// An item's newest action: it leaves the summary, with one receipt (a newer action replaces the older one's).
-    private func record(_ receipt: Brief.Receipt) {
-        receipts.removeAll { $0.key == receipt.key }
-        receipts.append(receipt)
-        if !gone.contains(receipt.key) { gone.append(receipt.key) }
+    /// The server took an action of the triage: its stamp, what is new in the summary, and on to the next one open. The
+    /// summary is built again soon.
+    private func settled(_ receipt: Brief.Receipt, as stamp: TriageStamp) {
+        var next = local
+        let merged = next.settle(receipt, as: stamp)
+        local = next
+        refreshSoon()
+        joined(merged)
+        moved()
     }
 
-    /// After a stamp: the reply field of another item goes; the last stamp closes the triage a moment later (its stamp
-    /// shows first); else the threads of the new item and the next one load.
-    private func moved(_ t: TriageSession) {
-        if let r = reply, r.key != t.key, !r.landed { closeReply() }
+    /// After a stamp: the reply field of another item goes, and the threads of the item on screen and the next one load.
+    /// Nothing left: the triage closes a moment later (its stamp shows first), or goes on to what came meanwhile.
+    private func moved() {
+        guard let t = triage else { return }
+        if let r = reply, r.key != t.key, r.clientID == nil, !r.landed { closeReply() }
         guard t.finished else { loadThreads(); return }
+        closing?.cancel()
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(TriageRules.closeAfter))
+            guard !Task.isCancelled, let self, self.triage != nil else { return }
+            var next = self.local
+            let over = next.finishOrAdvance()
+            if over { self.stopTriage() } else {
+                self.local = next
+                self.loadThreads()
+            }
+        }
+    }
+
+    /// What the server knows of each row (Resumo da thread, files); `again`: read already, but from before a new answer.
+    private func loadPeeks(_ rows: [InboxBrief.Row], again: Set<String> = []) {
+        let want = rows.filter { peeks[$0.key] == nil || again.contains($0.key) }
+        guard !want.isEmpty else { return }
+        let port = port
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(TriageRules.closeAfter * 1_000_000_000))
-            guard let self, self.triage == t else { return }
-            self.stopTriage()
+            let got = await port.peek(want)
+            self?.took(got, for: want)
         }
     }
 
@@ -467,7 +663,7 @@ final class InboxBriefModel {
         guard let t = triage else { return }
         for i in [t.at, t.at + 1] where t.keys.indices.contains(i) {
             let key = t.keys[i]
-            guard let row = triageRows[key], !asked.contains(key) else { continue }
+            guard let row = local.row(key), !asked.contains(key) else { continue }
             asked.insert(key)
             let port = port
             Task { [weak self] in
@@ -505,14 +701,8 @@ final class InboxBriefModel {
         let landed = reply.flatMap { $0.landed ? $0.key : nil }
         reply?.room.stop()
         reply = nil
-        guard let key = landed else { return }
-        if !gone.contains(key) {
-            record(.init(key: key, title: triageRows[key]?.title ?? Brief.row(brief, key: key)?.title ?? "", did: .replied))
-        }
-        if var t = triage, t.keys.contains(key), t.stamps[key] == nil {
-            t.settle(key, as: .replied)
-            triage = t
-        }
+        guard let key = landed, let row = local.row(key) else { return }
+        settled(Brief.receipt(row, .replied, at: Self.now), as: .replied)
     }
 
     /// Sends the field through the room's own send (chat.optimistic-send), then watches its outbox row.
@@ -586,16 +776,32 @@ final class InboxBriefModel {
         r.landed = true
         reply = r
         saving = nil
+        // A reply has no "Desfazer": it is in the thread. The one of the action before it goes.
+        closeUndo()
         try? await Task.sleep(nanoseconds: UInt64(Self.replyBeat * 1_000_000_000))
         guard !Task.isCancelled, reply?.key == key else { return }
         closeReply()
-        if let t = triage { moved(t) }
     }
 }
 
 /// The summaries' models for the app's life, by room and message (the web keeps them per tab).
 @MainActor
 enum InboxBriefs {
+    /// The summary whose "Desfazer" shows: the summary is a message in the timeline, so the room draws the bar at its
+    /// foot (RoomView), and the triage over its buttons.
+    @Observable
+    final class Bar {
+        fileprivate(set) var model: InboxBriefModel?
+
+        /// The bar of a room's summary, while no triage covers it.
+        func shown(in room: String) -> InboxBriefModel? {
+            guard let model, model.id.hasPrefix("\(room):"), model.undo != nil, model.triage == nil else { return nil }
+            return model
+        }
+    }
+
+    static let bar = Bar()
+    fileprivate static var undoIDs = 0
     private static var models: [String: InboxBriefModel] = [:]
 
     static func model(room: String, message: Int, brief: InboxBrief, api: ChatAPI) -> InboxBriefModel {
@@ -604,11 +810,15 @@ enum InboxBriefs {
             model.update(brief)
             return model
         }
-        let model = InboxBriefModel(brief: brief, port: BriefPort(api: api))
+        let model = InboxBriefModel(id: key, brief: brief, port: BriefPort(api: api))
         models[key] = model
         return model
     }
 
     /// Sign-out: nothing of the last account stays.
-    static func clear() { models.removeAll() }
+    static func clear() {
+        bar.model?.closeUndo()
+        bar.model = nil
+        models.removeAll()
+    }
 }

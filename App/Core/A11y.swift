@@ -605,15 +605,25 @@ enum A11y {
         static let sweepCancel = "brief.sweep.cancel"
         static let sweepConfirm = "brief.sweep.confirm"
         static let triage = "brief.triage"
-        /// After a triage stopped midway: "X de Y · faltam N".
-        static let progress = "brief.progress"
-        /// The end: "Tudo em dia" (card), its one line once seen, or "X de Y · faltam N".
+        /// "Feito hoje: N · N esperando" beside "Continuar triagem", and "Feito hoje: N" in "Tudo em dia".
+        static let doneToday = "brief.doneToday"
+        /// "Desfazer" for 5 s (BriefUndoBar), over the summary and over the triage.
+        static let undoBar = "brief.undo.bar"
+        static let undoText = "brief.undo.text"
+        static let undo = "brief.undo"
+        static let undoClose = "brief.undo.close"
+        /// "N dispensadas · ver", "Dispensadas hoje" and "Ver as dispensadas" in "Tudo em dia".
+        static let dismissedOpen = "brief.dismissed.open"
+        static let dismissed = "brief.dismissed"
+        static let dismissedClose = "brief.dismissed.close"
+        static let dismissedLink = "brief.dismissed.link"
+        static func dismissedRow(_ key: String) -> String { "brief.dismissed.row.\(key)" }
+        static func bringBack(_ key: String) -> String { "brief.bringBack.\(key)" }
+        /// The end: "Tudo em dia" (card), or its one line once seen.
         static let end = "brief.end"
         static let endLine = "brief.end.line"
         static let counts = "brief.end.counts"
         static let next = "brief.end.next"
-        static func rest(_ key: String) -> String { "brief.end.rest.\(key)" }
-        static let resume = "brief.end.resume"
         static let back = "brief.back"
         static let error = "brief.error"
     }
@@ -623,12 +633,13 @@ enum A11y {
         static let root = "triage.focus"
         static let exit = "triage.exit"
         static let open = "triage.open"
-        static let prev = "triage.prev"
-        static let next = "triage.next"
-        static func dot(_ index: Int) -> String { "triage.dot.\(index)" }
+        /// "Feito hoje: N · N esperando".
         static let position = "triage.position"
         static func item(_ key: String) -> String { "triage.item.\(key)" }
         static let stamp = "triage.stamp"
+        /// "voltou: nova resposta" (it came back after you acted on it), or why a dismissed thread came back.
+        static let answered = "triage.answered"
+        static let back = "triage.back"
         /// "Não deu para salvar." on an item whose last action the server refused.
         static let unsaved = "triage.unsaved"
         static let title = "triage.title"
