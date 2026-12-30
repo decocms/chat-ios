@@ -666,6 +666,11 @@ struct ChatAPI {
         let _: Ignored = try await send("DELETE", "/api/personas/\(id)", json: [:])
     }
 
+    /// The newest app release and its notes (home.update-notes: "O que há de novo", opened by Novidades).
+    func appRelease() async throws -> AppRelease {
+        try await get("/api/tray/latest")
+    }
+
     /// Your connected Claudes, one per grant (agents.connections).
     func grants() async throws -> [Grant] {
         struct Result: Decodable { let agents: [Grant] }

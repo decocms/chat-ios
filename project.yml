@@ -115,6 +115,8 @@ targets:
       - path: App/Core/InboxBriefRules.swift
       # The triage's queue, swipe, snooze days and words (UITests/TriageRulesTests.swift) call it directly.
       - path: App/Core/TriageRules.swift
+      # "O que há de novo"'s item rules (UITests/WhatsNewTests.swift) call them directly.
+      - path: App/Core/WhatsNew.swift
       # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
       # answers in UITests/room_icon_ideas.json) call them directly.
       - path: App/Core/RoomIconIdeas.swift
