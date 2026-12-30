@@ -115,6 +115,8 @@ targets:
       - path: App/Core/InboxBriefRules.swift
       # The triage's queue, swipe, snooze days and words (UITests/TriageRulesTests.swift) call it directly.
       - path: App/Core/TriageRules.swift
+      # RowAttention.mentions' text fallback (UITests/MentionTextTests.swift) calls it directly.
+      - path: App/Core/MentionText.swift
       # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
       # answers in UITests/room_icon_ideas.json) call them directly.
       - path: App/Core/RoomIconIdeas.swift
