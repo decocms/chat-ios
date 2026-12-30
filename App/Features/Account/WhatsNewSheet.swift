@@ -10,18 +10,24 @@ struct WhatsNewSheet: View {
     @Environment(\.locale) private var locale
     @State private var content: WhatsNew.Content?
     @State private var loaded = false
+    /// The middle's own height (the list, the empty line or the spinner), measured: a line can wrap and the type can grow.
+    @State private var middle: CGFloat = 100
+
+    private static let art: CGFloat = 144
+    /// The line over the button, the button (40) and its space.
+    private static let foot: CGFloat = 1 + 12 + 40 + 16
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Group {
                 if !loaded {
-                    Spinner().frame(maxWidth: .infinity).padding(.vertical, 32)
+                    Spinner().frame(maxWidth: .infinity).padding(.vertical, 32).measured($middle)
                 } else if let content {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(content.items.enumerated()), id: \.element.id) { i, item in
-                                if i > 0 { Divider().overlay(Theme.border) }
+                                if i > 0 { Separator() }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title).font(.inter(size: 14, weight: .semibold)).foregroundStyle(Theme.foreground)
                                     if !item.desc.isEmpty {
@@ -34,18 +40,21 @@ struct WhatsNewSheet: View {
                             }
                         }
                         .padding(.horizontal, 24).padding(.vertical, 4)
+                        .measured($middle)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                     .accessibilityIdentifier(A11y.WhatsNew.list)
                 } else {
                     Text("Sem novidades por enquanto.")
                         .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 24).padding(.vertical, 20)
+                        .measured($middle)
                         .accessibilityIdentifier(A11y.WhatsNew.empty)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            Divider().overlay(Theme.border)
+            Separator()
             Button { dismiss() } label: { Text("Fechar").frame(maxWidth: .infinity) }
                 .buttonStyle(.deco(.secondary))
                 .controlSize(.large)
@@ -55,16 +64,16 @@ struct WhatsNewSheet: View {
         // The art flush at the top (Pam, 10454: no white band above it); the system's handle sits over it.
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(16)
+        .presentationCornerRadius(Radius.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.WhatsNew.sheet)
         .task { await load() }
     }
 
-    /// Few items: as tall as they need; many: 85% of the screen (the approved mock), the list scrolls inside.
+    /// As tall as it needs, up to 85% of the screen (the approved mock); past that the list scrolls inside.
     private var detents: Set<PresentationDetent> {
-        let rows = content?.items.count ?? 1
-        return rows > 4 ? [.fraction(0.85)] : [.height(144 + 72 + CGFloat(rows) * 76 + 12)]
+        let needed = Self.art + middle.rounded(.up) + Self.foot
+        return needed > UIScreen.main.bounds.height * 0.85 ? [.fraction(0.85)] : [.height(needed)]
     }
 
     private var header: some View {
@@ -85,7 +94,7 @@ struct WhatsNewSheet: View {
             }
             .padding(.horizontal, 24)
         }
-        .frame(height: 144)
+        .frame(height: Self.art)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)) }
@@ -99,7 +108,7 @@ struct WhatsNewSheet: View {
     }
 
     private func load() async {
-        let english = (locale.language.languageCode?.identifier ?? Locale.preferredLanguages.first ?? "pt").hasPrefix("en")
+        let english = locale.language.languageCode?.identifier == "en"
         let release: AppRelease?
         if HomeModel.usesSampleData {
             release = WhatsNew.sample(ProcessInfo.processInfo.environment["DECO_WHATS_NEW"])
@@ -108,5 +117,11 @@ struct WhatsNewSheet: View {
         }
         content = WhatsNew.content(release, english: english)
         loaded = true
+    }
+}
+
+private extension View {
+    func measured(_ height: Binding<CGFloat>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.wrappedValue = $0 }
     }
 }
