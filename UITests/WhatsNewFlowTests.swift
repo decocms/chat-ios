@@ -32,11 +32,29 @@ final class WhatsNewFlowTests: XCTestCase {
                     XCTAssertEqual(app.staticTexts["Busca acha arquivos"].exists, mode == "many", "item count (\(mode))")
                 }
                 captureScreen("whats-new-\(mode)-\(theme)")
-                app.buttons["Fechar"].firstMatch.tap()
+                app.buttons["whatsNew.done"].tap()
                 XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Fechar did not close the window")
                 app.terminate()
             }
         }
+    }
+
+    /// A failed read says so and can be repeated; it never says there is nothing new.
+    func testAFailedReadCanBeRepeated() {
+        let app = launch(theme: "light", mode: "failed")
+        let you = app.tabBars.firstMatch.buttons["Você"]
+        XCTAssertTrue(you.waitForExistence(timeout: 15), "no Você tab")
+        you.tap()
+        let item = app.buttons["home.whatsNew"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "no Novidades on Você")
+        item.tap()
+        XCTAssertTrue(app.staticTexts["Não deu para carregar as novidades."].waitForExistence(timeout: 5), "no failure line")
+        XCTAssertFalse(app.staticTexts["Sem novidades por enquanto."].exists, "a failure read as no notes")
+        captureScreen("whats-new-failed-light")
+        app.buttons["failure.retry"].tap()
+        XCTAssertTrue(app.staticTexts["Links de sala abrem no app"].waitForExistence(timeout: 5), "the retry did not load")
+        app.buttons["whatsNew.done"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["whatsNew.sheet"].waitForNonExistence(timeout: 5), "Fechar did not close the window")
     }
 
     private func launch(theme: String, mode: String) -> XCUIApplication {

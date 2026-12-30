@@ -17,6 +17,9 @@ enum A11y {
         static let list = "whatsNew.list"
         static let close = "whatsNew.close"
         static let empty = "whatsNew.empty"
+        static let failed = "whatsNew.failed"
+        /// "Fechar", at the foot.
+        static let done = "whatsNew.done"
     }
 
     /// Home: your rooms.

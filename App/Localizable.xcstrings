@@ -13233,6 +13233,16 @@
         }
       }
     },
+    "Não deu para carregar as novidades.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load what's new."
+          }
+        }
+      }
+    },
     "Sem novidades por enquanto.": {
       "localizations": {
         "en": {

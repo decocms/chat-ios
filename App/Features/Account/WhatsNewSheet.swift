@@ -10,6 +10,9 @@ struct WhatsNewSheet: View {
     @Environment(\.locale) private var locale
     @State private var content: WhatsNew.Content?
     @State private var loaded = false
+    /// The notes could not be read: not the same as no notes ("Não deu para…" with "Tentar de novo").
+    @State private var failure: String?
+    @State private var attempt = 0
     /// The middle's own height (the list, the empty line or the spinner), measured: a line can wrap and the type can grow.
     @State private var middle: CGFloat = 100
 
@@ -23,6 +26,11 @@ struct WhatsNewSheet: View {
             Group {
                 if !loaded {
                     Spinner().frame(maxWidth: .infinity).padding(.vertical, 32).measured($middle)
+                } else if let failure {
+                    FailureLine(text: failure, id: A11y.WhatsNew.failed) { attempt += 1 }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24).padding(.vertical, 20)
+                        .measured($middle)
                 } else if let content {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
@@ -58,6 +66,7 @@ struct WhatsNewSheet: View {
             Button { dismiss() } label: { Text("Fechar").frame(maxWidth: .infinity) }
                 .buttonStyle(.deco(.secondary))
                 .controlSize(.large)
+                .accessibilityIdentifier(A11y.WhatsNew.done)
                 .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 16)
         }
         .background(Theme.card)
@@ -67,7 +76,7 @@ struct WhatsNewSheet: View {
         .presentationCornerRadius(Radius.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.WhatsNew.sheet)
-        .task { await load() }
+        .task(id: attempt) { await load() }
     }
 
     /// As tall as it needs, up to 85% of the screen (the approved mock); past that the list scrolls inside.
@@ -109,13 +118,22 @@ struct WhatsNewSheet: View {
 
     private func load() async {
         let english = locale.language.languageCode?.identifier == "en"
-        let release: AppRelease?
-        if HomeModel.usesSampleData {
-            release = WhatsNew.sample(ProcessInfo.processInfo.environment["DECO_WHATS_NEW"])
-        } else {
-            release = try? await api.appRelease()
+        loaded = false
+        do {
+            let release: AppRelease
+            if HomeModel.usesSampleData {
+                let mode = ProcessInfo.processInfo.environment["DECO_WHATS_NEW"]
+                if mode == "failed", attempt == 0 { throw URLError(.notConnectedToInternet) }
+                release = WhatsNew.sample(mode)
+            } else {
+                release = try await api.appRelease()
+            }
+            content = WhatsNew.content(release, english: english)
+            failure = nil
+        } catch {
+            if Task.isCancelled { return }
+            failure = ErrorText.say(error, String(localized: "Não deu para carregar as novidades."), context: "whatsNew")
         }
-        content = WhatsNew.content(release, english: english)
         loaded = true
     }
 }

@@ -63,7 +63,8 @@ enum WhatsNew {
         return 0
     }
 
-    /// The made-up notes `DECO_SAMPLE_DATA=1` shows (`DECO_WHATS_NEW=many|none` for the long list or none).
+    /// The made-up notes `DECO_SAMPLE_DATA=1` shows (`DECO_WHATS_NEW=many|none|failed` for the long list, none, or a first read that
+    /// fails).
     static func sample(_ mode: String?) -> AppRelease {
         let all: [(String, String)] = [
             ("Links de sala abrem no app", "Clicou num link de sala no navegador? Ele abre direto no deco.chat do computador."),
