@@ -11,6 +11,8 @@ extension Me {
         var ios = Book(id: "5eb8262ac56f", title: "deco.chat iOS (Swift)", updatedAt: now - 60000,
                        lastHumanID: 62, lastAgentID: 60, readID: 58)
         ios.owner = "gui@deco.cx"
+        // room-shell.icon-hint's test data: you made this room an hour ago and it has no icon, so its banner shows.
+        if ProcessInfo.processInfo.environment["DECO_SAMPLE_NEW_ROOM"] != nil { ios.createdAt = now - 3_600_000 }
         ios.lastBy = "rafael@deco.cx"; ios.lastByName = "Rafael Valls"; ios.lastText = "faz mais **simétrico** aí"
         var desktop = Book(id: "e557920a4fe6", title: "deco.chat desktop (Rust)", updatedAt: now - 3_600_000,
                            lastHumanID: 10, lastAgentID: 14, readID: 10, busyUntil: now + 600_000)

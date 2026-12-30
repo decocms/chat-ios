@@ -12892,6 +12892,316 @@
           }
         }
       }
+    },
+    "Ícone da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room icon"
+          }
+        }
+      }
+    },
+    "Usar este ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this icon"
+          }
+        }
+      }
+    },
+    "Prévia · salve para usar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview · save to use it"
+          }
+        }
+      }
+    },
+    "Todos da sala veem este ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone in the room sees this icon"
+          }
+        }
+      }
+    },
+    "Sem ícone por enquanto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No icon yet"
+          }
+        }
+      }
+    },
+    "Criar com o seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create with your agent"
+          }
+        }
+      }
+    },
+    "Nenhum agent seu está conectado. Conecte em Seus agents.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None of your agents is connected. Connect one in Your agents."
+          }
+        }
+      }
+    },
+    "Seu agent está desligado nesta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent is off in this room."
+          }
+        }
+      }
+    },
+    "Ele desenha 3 opções na sua máquina e posta aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It draws 3 options on your machine and posts them here."
+          }
+        }
+      }
+    },
+    "Pedir opções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask for options"
+          }
+        }
+      }
+    },
+    "Ideias pra esta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideas for this room"
+          }
+        }
+      }
+    },
+    "Iniciais": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initials"
+          }
+        }
+      }
+    },
+    "Emoji %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emoji %@"
+          }
+        }
+      }
+    },
+    "Iniciais %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initials %@"
+          }
+        }
+      }
+    },
+    "Gerar outras": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More ideas"
+          }
+        }
+      }
+    },
+    "Enviar imagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload image"
+          }
+        }
+      }
+    },
+    "Tirar ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove icon"
+          }
+        }
+      }
+    },
+    "Não deu para usar essa imagem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't use that image."
+          }
+        }
+      }
+    },
+    "Não deu para trocar o ícone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the icon."
+          }
+        }
+      }
+    },
+    "Seu agent não está ligado nesta sala. Ligue e tente de novo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your agent is not on in this room. Turn it on and try again."
+          }
+        }
+      }
+    },
+    "Não deu para mandar o pedido ao seu agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the request to your agent."
+          }
+        }
+      }
+    },
+    "Dê uma cara pra esta sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give this room a face"
+          }
+        }
+      }
+    },
+    "Escolha um ícone. Todos da sala veem.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick an icon. Everyone in the room sees it."
+          }
+        }
+      }
+    },
+    "Ver opções": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See options"
+          }
+        }
+      }
+    },
+    "Escolher ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose icon"
+          }
+        }
+      }
+    },
+    "Trocar ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change icon"
+          }
+        }
+      }
+    },
+    "· opcional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· optional"
+          }
+        }
+      }
+    },
+    "Ícone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon"
+          }
+        }
+      }
+    },
+    "Pedido enviado ao seu agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request sent to your agent"
+          }
+        }
+      }
+    },
+    "A sala foi criada sem ícone. Escolha um em Editar sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room was created without an icon. Choose one in Edit room."
+          }
+        }
+      }
+    },
+    "Toque longo abre o menu da sala": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long press opens the room menu"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
