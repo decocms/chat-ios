@@ -119,6 +119,9 @@ targets:
       - path: App/Core/Receipts.swift
       # The room socket's URL per connect (UITests/SocketURLTests.swift) calls it directly.
       - path: App/Core/SocketURL.swift
+      # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
+      # answers in UITests/room_icon_ideas.json) call them directly.
+      - path: App/Core/RoomIconIdeas.swift
     dependencies:
       - target: Deco
 

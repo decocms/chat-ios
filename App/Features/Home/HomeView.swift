@@ -24,6 +24,8 @@ struct HomeView: View {
     /// field took focus; listed while nothing is typed. No room is on screen under the home, so none is left out.
     @State private var recent: [RecentPlaces.Place] = []
     @State private var deleting: Book?
+    /// The room menu's ask came from the room's top bar (room-shell.title-menu).
+    @State private var leaveRoomAfter = false
     @Environment(\.scenePhase) private var phase
 
     enum Sheet: Identifiable {
@@ -126,7 +128,7 @@ struct HomeView: View {
                 InboxAgentsSheet(api: model.api, roomID: room)
             case .newRoom:
                 // A new room has no threads yet: it opens on its main chat, where you write first (web session.ts).
-                NewRoomSheet(api: model.api) { id in self.sheet = nil; open(RoomLink(roomID: id, thread: RoomModel.main)) }
+                NewRoomSheet(api: model.api, home: model) { id in self.sheet = nil; open(RoomLink(roomID: id, thread: RoomModel.main)) }
             case let .newBroadcast(room):
                 BroadcastComposerSheet(model: model, room: room) { link in self.sheet = nil; open(link) }
             case .newMessage:
@@ -152,7 +154,7 @@ struct HomeView: View {
         .confirmationDialog(archiving.map(archiveTitle) ?? "", isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }),
                             titleVisibility: .visible, presenting: archiving) { book in
             Button(book.archiveScope == .room ? String(localized: "Arquivar sala") : String(localized: "Arquivar"), role: .destructive) {
-                Task { await model.archive(book) }
+                Task { await model.archive(book); if model.error == nil { closeRoomIfAsked() } }
             }
             .accessibilityIdentifier(A11y.Home.confirmArchive)
         } message: { book in
@@ -160,7 +162,7 @@ struct HomeView: View {
         }
         .confirmationDialog("Sair da sala?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible, presenting: leaving) { book in
-            Button("Sair da sala", role: .destructive) { Task { await model.leave(book) } }
+            Button("Sair da sala", role: .destructive) { Task { await model.leave(book); if model.error == nil { closeRoomIfAsked() } } }
                 .accessibilityIdentifier(A11y.Home.confirmLeave)
         } message: { book in
             Text("Você deixa de ver \(book.title) até alguém te chamar de novo.")
@@ -169,7 +171,7 @@ struct HomeView: View {
         .confirmationDialog(Text("Apagar “\(deleting?.title ?? "")” pra todos?"),
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { book in
-            Button("Apagar sala", role: .destructive) { Task { await model.delete(book) } }
+            Button("Apagar sala", role: .destructive) { Task { if await model.delete(book) { closeRoomIfAsked() } } }
                 .accessibilityIdentifier(A11y.Home.confirmDelete)
         } message: { _ in
             Text("Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.")
@@ -178,11 +180,22 @@ struct HomeView: View {
         // open) is the home's snackbar, the room's own (RoomSnackbar).
         .overlay(alignment: .bottom) {
             ZStack {
-                if let snack = model.snack {
+                if let notice = model.notice {
+                    NoticePill(text: notice, undo: nil, id: A11y.Home.notice, undoID: "") { model.dismissNotice() }
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let snack = model.snack {
                     RoomSnackbar(snack: snack) { model.dismissSnack() }.transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.snappy, value: model.snack?.id)
+            .animation(.snappy, value: model.notice)
+        }
+        // room-shell.title-menu: the room menu on a room's name asks here, over the room.
+        .onChange(of: model.menuAsk) { _, ask in
+            guard let ask else { return }
+            model.menuAsk = nil
+            menuAsk(ask, fromRoom: true)
         }
         .task {
             // A device that left Pra você's list (a tab before) comes back to Salas, not to its filter.
@@ -190,6 +203,9 @@ struct HomeView: View {
             await model.load()
             model.goLive(auth: auth)
             await AppBadge.askPermission()
+            // The screenshots' test data (DECO_SAMPLE_DATA only): Nova sala open, with its icon sheet ("draft").
+            if HomeModel.usesSampleData, let shot = ProcessInfo.processInfo.environment["DECO_SAMPLE_ROOM_ICON"],
+               shot == "newroom" || shot == "draft" { sheet = .newRoom }
             // The UI tests open a link the way iOS would hand one to the app.
             if let raw = ProcessInfo.processInfo.environment["DECO_OPEN_URL"], let url = URL(string: raw),
                let link = RoomLink(url) { path = NavigationPath([link]) }
@@ -809,60 +825,33 @@ struct HomeView: View {
     }
 
     @ViewBuilder private func roomMenu(_ book: Book) -> some View {
-        // "Mover para pasta" on every room (not DMs nor group conversations), in any list, folders or not yet.
-        if !book.isConversation {
-            Button { sheet = .move(book) } label: {
-                Label {
-                    Text("Mover para pasta")
-                    if model.me?.folders?.isEmpty ?? true { Text("Você ainda não tem pastas") }
-                } icon: { Image(systemName: "folder") }
-            }
-            .accessibilityIdentifier(A11y.Home.move)
-        }
-        if showsRail, !book.isConversation { reorder(book.id) }
-        // One read item, never hidden (deco.chat thread 04b8d09e msg 6266): a read room offers "Marcar como não lida".
-        if model.roomUnread(book) {
-            Button { Task { await model.markRead(book) } } label: { Label("Marcar como lida", image: "Icon-check-circle") }
-                .accessibilityIdentifier(A11y.Home.markRead)
-        } else {
-            Button { Task { await model.markUnread(book) } } label: { Label("Marcar como não lida", image: "Icon-mail-01") }
-                .accessibilityIdentifier(A11y.Home.markUnread)
-        }
-        // web RoomMenu: the star of the room's top bar, on every room that is not a DM.
-        if !book.isConversation {
-            let on = book.isFavorite
-            Button { Task { await model.favorite(book, !on) } } label: {
-                Label(on ? "Tirar dos favoritos" : "Favoritar sala", systemImage: on ? "star.slash" : "star")
-            }
-            .accessibilityIdentifier(A11y.Home.favorite)
-        }
-        Button { UIPasteboard.general.string = "https://chat.decocms.com/b/\(book.id)" } label: {
-            Label("Copiar link", image: "Icon-link-01")
-        }
-        if !book.isConversation {
-            Button { sheet = .edit(book) } label: { Label("Editar sala…", image: "Icon-pencil-01") }
-                .accessibilityIdentifier(A11y.Home.edit)
-        }
-        // web RoomMenu: "Novo comunicado" with this room's members, in any room that is not a DM, a smart Inbox or a
-        // chat channel.
-        if !book.isDM, !book.isOfficialChat {
-            Button {
-                let name = book.title.trimmingCharacters(in: .whitespaces)
-                sheet = .newBroadcast(.init(id: book.id, title: name.isEmpty ? book.id : name))
-            } label: { Label("Comunicado para a sala", image: "Icon-bell-01") }
-                .accessibilityIdentifier(A11y.Home.roomBroadcast)
-        }
-        Button { archiving = book } label: { Label("Arquivar", image: "Icon-archive") }
-            .accessibilityIdentifier(A11y.Home.archive)
-        if !book.isDM, !book.isChatChannel {
-            Button(role: .destructive) { leaving = book } label: { Label("Sair da sala", image: "Icon-log-out-01") }
-                .accessibilityIdentifier(A11y.Home.leave)
-        }
-        if book.deletable(by: model.me?.email) {
-            Button(role: .destructive) { deleting = book } label: { Label("Apagar sala", image: "Icon-trash-01") }
-                .accessibilityIdentifier(A11y.Home.delete)
+        RoomMenuItems(book: book, model: model, ask: { menuAsk($0, fromRoom: false) }) {
+            if showsRail { reorder(book.id) }
         }
     }
+
+    /// A room menu's ask (RoomMenuItems), from the list or from a room's top bar (model.menuAsk): its sheet or its
+    /// confirmation. `fromRoom`: once the room is archived, left or deleted, the home comes back.
+    private func menuAsk(_ ask: RoomMenuAsk, fromRoom: Bool) {
+        leaveRoomAfter = fromRoom
+        switch ask {
+        case let .move(book): sheet = .move(book)
+        case let .edit(book): sheet = .edit(book)
+        case let .broadcast(book):
+            let name = book.title.trimmingCharacters(in: .whitespaces)
+            sheet = .newBroadcast(.init(id: book.id, title: name.isEmpty ? book.id : name))
+        case let .archive(book): archiving = book
+        case let .leave(book): leaving = book
+        case let .delete(book): deleting = book
+        }
+    }
+
+    /// After "Arquivar", "Sair da sala" or "Apagar sala" asked from inside the room: back to the home.
+    private func closeRoomIfAsked() {
+        if leaveRoomAfter { path = NavigationPath() }
+        leaveRoomAfter = false
+    }
+
 }
 
 extension View {
