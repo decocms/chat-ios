@@ -689,7 +689,8 @@ final class InboxBriefModel {
         if reply?.key == row.key { return }
         closeReply()
         let room = RoomModel(book: Book(id: row.book, title: row.room, updatedAt: 0), thread: row.thread)
-        room.start(origin: port.api.origin, token: port.api.token)
+        // A peek: the item on screen is not read and your "seen" there does not move; only your reply reads it.
+        room.start(origin: port.api.origin, token: port.api.token, open: SocketURL.triageReply)
         reply = Reply(key: row.key, room: room)
     }
 

@@ -449,7 +449,8 @@ struct CardSpec {
 
 /// chat.receipts on the row under the message (chat.under-row, web MessageFooter.svelte + ReaderFace.svelte): up to
 /// three faces of who saw it or got it, "+N" for the rest, at the right. A person's own face; an agent's tile in its
-/// model's colour with its person's face on the corner. ✓✓ once anyone read it, ✓ when it was only delivered.
+/// model's colour with its person's face on the corner. ✓✓ once a person saw it, ✓ when only agents read it or it was
+/// only delivered (web MessageFooter `personRead`, decocms/chat#1627).
 struct SeenFaces: View {
     let faces: [RoomModel.SeenFace]
     let model: RoomModel
@@ -479,9 +480,10 @@ struct SeenFaces: View {
             if faces.count > 3 {
                 Text(verbatim: "+\(faces.count - 3)").font(.inter(.caption2).weight(.medium)).foregroundStyle(Theme.mutedForeground)
             }
-            // web MessageFooter `check`: after the faces, ✓✓ once someone read it, ✓ when it only got there.
+            // web MessageFooter `check`: after the faces, ✓✓ once a person saw it (an agent's read is its own face), ✓
+            // otherwise.
             if !readers.isEmpty {
-                Text(verbatim: read.isEmpty ? "✓" : "✓✓").font(.inter(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
+                Text(verbatim: read.contains(where: \.person) ? "✓✓" : "✓").font(.inter(size: 7, weight: .bold)).foregroundStyle(Theme.mutedForeground)
                     .frame(minWidth: 12, minHeight: 12).padding(.horizontal, 2)
                     .background(Capsule().fill(Theme.muted))
             }
