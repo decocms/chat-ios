@@ -17,8 +17,7 @@ final class TriageRulesTests: XCTestCase {
         XCTAssertTrue(t.finished, "every item has its stamp: the triage ends")
     }
 
-    /// ‹ or a swipe right goes back keeping what was done (Cecília, decocms/chat#1618); another action replaces the
-    /// stamp (Pamela, m7349: every action goes at once, no "Desfazer").
+    /// A swipe right goes back keeping what was done (Cecília, decocms/chat#1618); another action replaces the stamp.
     func testGoingBackKeepsTheStampAndAnotherActionReplacesIt() {
         var t = TriageSession(keys: ["a", "b"])
         t.settle("a", as: .snoozed)
@@ -30,18 +29,18 @@ final class TriageRulesTests: XCTestCase {
         XCTAssertEqual(t.key, "b", "and on to the one still open")
     }
 
-    /// What a handled item still takes, as far as the routes go: nothing reopens a concluded thread.
+    /// What a handled item still takes: another action takes the first one back (testWhatIsTakenBackFirst).
     func testWhatAnItemStillTakes() {
         for action in [TriageStamp.done, .snoozed, .replied, .dismissed] {
             XCTAssertTrue(TriageRules.allows(action, after: nil, looksDone: false), "\(action) on an open item")
         }
         XCTAssertFalse(TriageRules.allows(.kept, after: nil, looksDone: false), "Manter aberta only on a parece concluída")
         XCTAssertTrue(TriageRules.allows(.kept, after: nil, looksDone: true))
-        // After Concluir: only a reply.
-        XCTAssertTrue(TriageRules.allows(.replied, after: .done, looksDone: true))
-        for action in [TriageStamp.done, .snoozed, .kept] {
-            XCTAssertFalse(TriageRules.allows(action, after: .done, looksDone: true), "\(action) after Concluir")
+        // After Concluir: anything but Concluir again (the thread opens first; web canSettle).
+        for action in [TriageStamp.replied, .snoozed, .kept, .dismissed] {
+            XCTAssertTrue(TriageRules.allows(action, after: .done, looksDone: true), "\(action) after Concluir")
         }
+        XCTAssertFalse(TriageRules.allows(.done, after: .done, looksDone: true))
         // After Adiar: another day, or anything else.
         XCTAssertTrue(TriageRules.allows(.snoozed, after: .snoozed, looksDone: false))
         XCTAssertTrue(TriageRules.allows(.done, after: .snoozed, looksDone: false))
@@ -57,6 +56,35 @@ final class TriageRulesTests: XCTestCase {
             XCTAssertFalse(TriageRules.allows(action, after: .dismissed, looksDone: true), "\(action) after Dispensar")
         }
         XCTAssertTrue(TriageRules.allows(.dismissed, after: .snoozed, looksDone: false))
+    }
+
+    /// Web settleSteps: a concluded thread opens again and a snooze ends before the next action.
+    func testWhatIsTakenBackFirst() {
+        XCTAssertEqual(TriageRules.before(.snoozed, after: .done, thread: "e1"), .reopen)
+        XCTAssertNil(TriageRules.before(.snoozed, after: .done, thread: "main"), "a room's main is never done")
+        XCTAssertNil(TriageRules.before(.replied, after: .done, thread: "e1"), "a reply does not open it")
+        XCTAssertEqual(TriageRules.before(.done, after: .snoozed, thread: "e1"), .unsnooze)
+        XCTAssertNil(TriageRules.before(.snoozed, after: .snoozed, thread: "e1"), "another day replaces the first")
+        for stamp in [TriageStamp.kept, .replied, .dismissed] {
+            XCTAssertNil(TriageRules.before(.done, after: stamp, thread: "e1"), "\(stamp)")
+        }
+        XCTAssertNil(TriageRules.before(.done, after: nil, thread: "e1"))
+    }
+
+    /// Web growQueue: what is new goes right after the item on screen, which stays.
+    func testTheQueueGrowsRightAfterTheItemOnScreen() {
+        func grown(_ keys: [String], at: Int, _ fresh: [String]) -> TriageSession {
+            var t = TriageSession(keys: keys)
+            t.go(at)
+            t.grow(fresh)
+            return t
+        }
+        XCTAssertEqual(grown(["a", "b", "c"], at: 1, ["x"]).keys, ["a", "b", "x", "c"])
+        XCTAssertEqual(grown(["a", "b", "c", "d"], at: 1, ["d"]).keys, ["a", "b", "d", "c"], "one already there moves next")
+        XCTAssertEqual(grown(["a", "b", "c"], at: 1, ["b"]).keys, ["a", "b", "c"], "the item on screen stays")
+        let moved = grown(["a", "b", "c"], at: 1, ["a"])
+        XCTAssertEqual(moved.keys, ["b", "a", "c"])
+        XCTAssertEqual(moved.key, "b", "moving one from before keeps the item on screen")
     }
 
     func testGoStaysInsideTheQueue() {
@@ -130,8 +158,10 @@ final class TriageRulesTests: XCTestCase {
 
     // MARK: words
 
-    func testPosition() {
-        XCTAssertEqual(TriageRules.position(0, of: 3), "1 de 3")
+    func testTheCountHasNoQueueSize() {
+        XCTAssertEqual(TriageRules.doneToday(3), "Feito hoje: 3")
+        XCTAssertEqual(TriageRules.waiting(5), "5 esperando")
+        XCTAssertEqual(TriageRules.progress(done: 3, waiting: 5), "Feito hoje: 3 · 5 esperando")
     }
 
     func testSuggestionsByWhatTheItemAsks() {

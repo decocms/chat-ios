@@ -371,6 +371,11 @@ final class RoomModel {
                 track.card = #"{"root":"r","elements":{"r":{"type":"Text","props":{"text":"Comunicado"}}},"state":{"broadcast_track":{"v":1,"id":"bsample","title":"Atualizar o cadastro","mode":"done","due":null,"total":3,"created_at":\#(Int(now - 2_000_000)),"sent_at":null,"closed_at":null,"nudged_at":null,"counts":{"queued":0,"failed":0,"pending":2,"done":1,"read":2,"replied":1,"dismissed":0},"pending":[{"email":"rafael@deco.cx","name":"Rafael","avatar":null}],"rev":1}}}"#
                 snapshot.messages = [notice, Message(id: 2, author: OfficialChat.author, ts: now - 3_000_000,
                                                      text: "Bom dia! 2 threads esperam você hoje."), track]
+                if let card = BriefSample.card(now: now) {
+                    var summary = Message(id: 4, author: OfficialChat.author, ts: now - 600_000, text: "Resumo do dia")
+                    summary.card = card
+                    snapshot.messages = [summary]
+                }
             }
             if book.isChatChannel {
                 let file = Message.File(id: "f2", name: "apps/placar.html", type: "text/html")
