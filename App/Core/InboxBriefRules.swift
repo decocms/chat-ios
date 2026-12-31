@@ -25,8 +25,8 @@ struct InboxBrief: Decodable, Equatable {
         var line: String? = nil
         /// The waits it clears when you conclude it (and, on a room's main, when you dismiss it).
         var refs: [String] = []
-        /// needs: you dismissed it and it came back, and why (mention | agent | review | task | reminder | broadcast):
-        /// the row's "voltou: …" (decocms/chat#1673 `BriefNeed.back`).
+        /// needs: you dismissed it and it came back, and why (mention | agent | review | task | reminder | broadcast |
+        /// restored, "Trazer de volta"): the row's "voltou: …" (decocms/chat#1673, #1763 `BriefNeed.back`).
         var back: String? = nil
         var msg: Int? = nil
         // done
@@ -140,8 +140,11 @@ struct InboxBrief: Decodable, Equatable {
     /// "Dispensar N paradas…": the needs the server offers to dismiss (also past the card's 12), oldest first. Empty
     /// on a brief from before it.
     var sweep: [Sweep] = []
+    /// "N dispensadas · ver" (decocms/chat#1763 `BriefDismissed`): what you dismissed privately today and is still out,
+    /// newest first; `since` is when you dismissed it. Empty on a brief from before it.
+    var dismissed: [Row] = []
 
-    enum CodingKeys: String, CodingKey { case v, day, at, name, needs, done, stuck, total, sweep }
+    enum CodingKeys: String, CodingKey { case v, day, at, name, needs, done, stuck, total, sweep, dismissed }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -154,10 +157,12 @@ struct InboxBrief: Decodable, Equatable {
         stuck = ((try? c.decodeIfPresent([Row].self, forKey: .stuck)) ?? nil ?? []).map { var r = $0; r.group = .stuck; r.asker = nil; return r }
         total = (try? c.decodeIfPresent(Total.self, forKey: .total)) ?? nil
         sweep = (try? c.decodeIfPresent([Sweep].self, forKey: .sweep)) ?? nil ?? []
+        dismissed = (try? c.decodeIfPresent([Row].self, forKey: .dismissed)) ?? nil ?? []
     }
 
-    init(name: String?, needs: [Row], done: [Row], stuck: [Row], sweep: [Sweep] = []) {
+    init(name: String?, needs: [Row], done: [Row], stuck: [Row], sweep: [Sweep] = [], dismissed: [Row] = []) {
         v = 1; self.name = name; self.needs = needs; self.done = done; self.stuck = stuck; self.sweep = sweep
+        self.dismissed = dismissed
     }
 
     /// The key of the brief in its message's card state.
@@ -177,10 +182,17 @@ struct InboxBrief: Decodable, Equatable {
 
 /// What the summary does with its rows, as pure functions (web `web/features/smart-inbox/brief.ts`).
 enum Brief {
-    enum Did { case done, snoozed, replied, reminded, kept, dismissed }
+    enum Did: String, Codable { case done, snoozed, replied, reminded, kept, dismissed }
 
-    /// A row that left the summary: what you did, for the end's counts.
-    struct Receipt: Equatable, Identifiable {
+    /// A row that left the summary: what you did, for the end's counts and "Feito hoje".
+    struct Receipt: Equatable, Identifiable, Codable {
+        /// One row of a batch: what needed you in it then.
+        struct Part: Equatable, Codable {
+            let key: String
+            var refs: [String]? = nil
+            var back: String? = nil
+        }
+
         let key: String
         let title: String
         let did: Did
@@ -188,8 +200,60 @@ enum Brief {
         var n: Int? = nil
         /// Who "Lembrar" called.
         var who: String? = nil
+        /// When you did it (ms): a later line brings the row back (cameBack). Nil never brings one back.
+        var at: Double? = nil
+        /// What needed you then (the need's refs and back): a new ask, or a new "voltou", brings the row back.
+        var refs: [String]? = nil
+        var back: String? = nil
+        /// A batch: what each of its `n` rows needed then, so each comes back on its own (decocms/chat#1798).
+        var rows: [Part]? = nil
         var id: String { key }
     }
+
+    /// The receipt of one row, now (web SmartBrief `one`).
+    static func receipt(_ row: InboxBrief.Row, _ did: Did, at: Double, who: String? = nil) -> Receipt {
+        let needs = row.group == .needs
+        return Receipt(key: row.key, title: row.title, did: did, who: who, at: at,
+                       refs: needs ? row.refs : nil, back: needs ? row.back : nil)
+    }
+
+    /// One receipt for a batch ("Concluir todas"): it counts each row, and each can come back on its own (batchReceipt).
+    static func batch(_ rows: [InboxBrief.Row], _ did: Did, at: Double) -> Receipt {
+        Receipt(key: "batch:\(rows.count):\(Int64(at))", title: "", did: did, n: rows.count, at: at,
+                rows: rows.map { .init(key: $0.key, refs: $0.group == .needs ? $0.refs : nil, back: $0.group == .needs ? $0.back : nil) })
+    }
+
+    /// The same for "Dispensar N paradas…".
+    static func batch(_ rows: [InboxBrief.Sweep], at: Double) -> Receipt {
+        Receipt(key: "sweep:\(rows.count):\(Int64(at))", title: "", did: .dismissed, n: rows.count, at: at,
+                rows: rows.map { .init(key: $0.key, refs: $0.refs) })
+    }
+
+    /// What you did with each of `keys`, one receipt a thread (a batch's row as its own; receiptsOf).
+    static func receipts(_ receipts: [Receipt], of keys: Set<String>) -> [Receipt] {
+        receipts.flatMap { r -> [Receipt] in
+            guard let rows = r.rows else { return keys.contains(r.key) ? [r] : [] }
+            return rows.filter { keys.contains($0.key) }
+                .map { Receipt(key: $0.key, title: "", did: r.did, at: r.at, refs: $0.refs, back: $0.back) }
+        }
+    }
+
+    /// `receipts` without what you did with `keys`: a batch keeps, and counts, its other rows (withoutReceipts).
+    static func receipts(_ receipts: [Receipt], without keys: Set<String>) -> [Receipt] {
+        receipts.compactMap { r in
+            guard let rows = r.rows else { return keys.contains(r.key) ? nil : r }
+            let left = rows.filter { !keys.contains($0.key) }
+            if left.count == rows.count { return r }
+            if left.isEmpty { return nil }
+            var part = r
+            part.n = left.count
+            part.rows = left
+            return part
+        }
+    }
+
+    /// "Feito hoje": what you did with this summary; a batch counts each row (doneToday).
+    static func doneToday(_ receipts: [Receipt]) -> Int { receipts.reduce(0) { $0 + ($1.n ?? 1) } }
 
     /// How many rows each box shows before its "+N mais" (mock v5: every box at once, each one short).
     static let boxRows = (needs: 3, done: 2, stuck: 2)
@@ -237,13 +301,65 @@ enum Brief {
         brief.needs.first { $0.key == key } ?? brief.stuck.first { $0.key == key } ?? brief.done.first { $0.key == key }
     }
 
-    /// The rows that left this summary and came back in a newer copy of it (the server re-edits the day's brief when a
-    /// thread needs you again, with the same key): a new `back`, verb or group. They show again, "voltou: …".
-    static func returned(old: InboxBrief, new: InboxBrief, gone: [String]) -> [String] {
-        gone.filter { key in
-            guard let now = row(new, key: key) else { return false }
-            guard let before = row(old, key: key) else { return now.back != nil }
-            return now.back != before.back || now.verb != before.verb || now.group != before.group
+    /// A row of the summary as it is now came back after what you did with it (web cameBack): what needs you has a new
+    /// ask (a wait you did not have then) or a new "voltou"; what looks done or is stuck has a newer line.
+    static func cameBack(_ row: InboxBrief.Row, after receipt: Receipt) -> Bool {
+        guard let at = receipt.at else { return false }
+        guard row.group == .needs else { return row.since > at }
+        let had = Set(receipt.refs ?? [])
+        return row.refs.contains { !had.contains($0) } || (row.back != nil && row.back != receipt.back)
+    }
+
+    /// The keys you acted on here (`gone`) that the summary, built again, has back (web returnedKeys).
+    static func returned(_ brief: InboxBrief, gone: [String], receipts all: [Receipt]) -> [String] {
+        let out = Set(gone)
+        let last = Dictionary(receipts(all, of: out).map { ($0.key, $0) }, uniquingKeysWith: { $1 })
+        return triageRows(brief, gone: []).compactMap { row in
+            guard let r = last[row.key], cameBack(row, after: r) else { return nil }
+            return row.key
+        }
+    }
+
+    // MARK: "Desfazer" (inbox.brief-undo)
+
+    /// The way back of an action (web undoStep).
+    enum UndoStep { case reopen, undismiss, unsnooze, unkeep }
+
+    /// How long "Desfazer" stays, and a failed one with "Tentar de novo" (web UNDO_MS, UNDO_FAILED_MS), in seconds.
+    static let undoLife: Double = 5
+    static let undoFailedLife: Double = 10
+
+    /// A concluded thread opens again (the waits the done cleared do not come back: no route for that), a private
+    /// dismissal ends, a snooze ends now, "Manter aberta" is forgotten. Nil: a room's main is never done nor dismissed
+    /// (its waits are cleared), and a reply or a reminder stays in the thread.
+    static func undoStep(_ did: Did, thread: String) -> UndoStep? {
+        switch did {
+        case .snoozed: .unsnooze
+        case .kept: .unkeep
+        case .done: thread == "main" ? nil : .reopen
+        case .dismissed: thread == "main" ? nil : .undismiss
+        case .replied, .reminded: nil
+        }
+    }
+
+    // MARK: "N dispensadas · ver" (inbox.brief-dismissed)
+
+    /// What you dismissed privately today, newest first (web dismissedList): what you dismissed here (one row, not a
+    /// batch) and the summary's own list, minus what you brought back (`restored`) or what is in the summary again.
+    /// `rows`: the rows as you dismissed them (the summary built again no longer has them). `since`: when it left.
+    static func dismissed(_ brief: InboxBrief, receipts: [Receipt], gone: [String], restored: Set<String>,
+                          rows: [String: InboxBrief.Row]) -> [InboxBrief.Row] {
+        let shown = Set(triageRows(brief, gone: gone).map(\.key))
+        let here = receipts.filter { $0.did == .dismissed && $0.n == nil }
+            .sorted { ($0.at ?? 0) > ($1.at ?? 0) }
+            .compactMap { r -> InboxBrief.Row? in
+                guard let row = rows[r.key] ?? Brief.row(brief, key: r.key) else { return nil }
+                return .init(key: row.key, book: row.book, room: row.room, thread: row.thread, title: row.title,
+                             since: r.at ?? 0, group: .needs)
+            }
+        var seen = Set<String>()
+        return (here + brief.dismissed).filter {
+            $0.thread != "main" && !restored.contains($0.key) && !shown.contains($0.key) && seen.insert($0.key).inserted
         }
     }
 

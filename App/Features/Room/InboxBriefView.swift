@@ -6,12 +6,14 @@ import SwiftUI
 /// você" 3 rows, "Parecem concluídas" and "Paradas" 2, each with its own "+N mais"). Each row is its title and "what ·
 /// since"; a tap opens its thread, a long press opens its actions (Abrir a thread, Concluir, Adiar até amanhã 9h,
 /// Dispensar até precisar de você; on what looks done, Não fechar). "voltou: …" marks a dismissed thread that came
-/// back. "Dispensar N paradas…" opens a list to review. Every action goes to the server at once, with no "Desfazer".
+/// back. "Dispensar N paradas…" opens a list to review. Every action goes to the server at once; one row's has 5 s of
+/// "Desfazer" (BriefUndoBar, drawn by the room at its foot). "N dispensadas · ver" at the foot of "Precisa de você" opens
+/// "Dispensadas hoje" with "Trazer de volta" (decocms/chat#1763).
 /// "Triar agora" opens the triage as a focus mode over the screen, one item at a time with its summary and its thread
 /// (TriageFocusView: Concluir, Adiar, Responder, Dispensar, Manter; decocms/chat#1618, #1643, #1648, chat-ux
-/// inbox.triage-focus, as on the web, the desktop and Android). Back from it, its end shows here in place:
-/// "Tudo em dia" (Dex, the counts, what comes next; one line once seen) or, stopped midway, "X de Y · faltam N" with the
-/// rest and "Continuar".
+/// inbox.triage-focus, as on the web, the desktop and Android), a continuous queue (inbox.triage-continuous). Back from
+/// it, the button says "Continuar triagem" with "Feito hoje: N · N esperando"; "Tudo em dia" (Dex, the counts, what comes
+/// next; one line once seen) only when nothing waits.
 struct InboxBriefView: View {
     let message: Message
     let room: String
@@ -19,6 +21,7 @@ struct InboxBriefView: View {
     /// Opens a row's thread, at what you last read (web SmartBrief `open`).
     let open: (_ book: String, _ thread: String) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: InboxBriefModel?
     @State private var more: Set<String> = []
     /// "Abrir a thread" in the triage: the row whose thread opens once the triage has closed.
@@ -35,15 +38,12 @@ struct InboxBriefView: View {
 
     var body: some View {
         let model = model ?? InboxBriefs.model(room: room, message: message.id, brief: brief, api: api)
-        let rest = model.rest
         VStack(alignment: .leading, spacing: 10) {
             headline(model)
-            if model.end && rest.rows.isEmpty && model.endSeen {
+            if model.end && model.endSeen {
                 endLine(model)
-            } else if model.end && rest.rows.isEmpty {
-                endCard(model, rest: rest)
             } else if model.end {
-                partial(model, rest: rest)
+                endCard(model)
             } else {
                 summary(model)
             }
@@ -55,6 +55,8 @@ struct InboxBriefView: View {
             }
         }
         .frame(maxWidth: 640, alignment: .leading)
+        // Without it the identifier takes the place of "Triar agora"'s and the headline's.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Brief.root(message.id))
         .onAppear { if self.model == nil { self.model = model } }
         .onChange(of: brief) { _, brief in model.update(brief) }
@@ -110,8 +112,8 @@ struct InboxBriefView: View {
         let queue = model.queue
         if !queue.isEmpty {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Spacing.lg) { triageButton(model); triageHint(queue.count) }
-                VStack(alignment: .leading, spacing: Spacing.md) { triageButton(model); triageHint(queue.count) }
+                HStack(spacing: Spacing.lg) { triageButton(model); triageHint(model, queue.count) }
+                VStack(alignment: .leading, spacing: Spacing.md) { triageButton(model); triageHint(model, queue.count) }
             }
             .padding(Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,6 +132,7 @@ struct InboxBriefView: View {
             .accessibilityIdentifier(A11y.Brief.handled)
         }
 
+        let dismissed = model.dismissed
         if !groups.needs.isEmpty {
             box {
                 head("alert-circle", String(localized: "Precisa de você · \(groups.total.needs)"))
@@ -155,12 +158,20 @@ struct InboxBriefView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier(A11y.Brief.sweepOpen)
                 }
+                if !dismissed.isEmpty && !model.showDismissed {
+                    Separator()
+                    dismissedOpen(model, dismissed.count)
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Precisa de você"))
+        } else if !dismissed.isEmpty && !model.showDismissed {
+            // Nothing needs you: the line stands alone, with no box.
+            dismissedOpen(model, dismissed.count)
         }
 
         if model.sweeping && !model.sweep.isEmpty { sweepList(model) }
+        if model.showDismissed && !dismissed.isEmpty { dismissedList(model, dismissed) }
 
         if !groups.done.isEmpty {
             box {
@@ -197,17 +208,20 @@ struct InboxBriefView: View {
 
     private func triageButton(_ model: InboxBriefModel) -> some View {
         Button { model.startTriage() } label: {
-            HStack(spacing: Spacing.sm) { DecoIcon("list", size: 14); Text("Triar agora") }
+            HStack(spacing: Spacing.sm) { DecoIcon("list", size: 14); Text(model.doneToday > 0 ? "Continuar triagem" : "Triar agora") }
         }
         .buttonStyle(.deco).controlSize(.large)
         .accessibilityIdentifier(A11y.Brief.triage)
     }
 
-    private func triageHint(_ n: Int) -> some View {
-        Text(n == 1 ? String(localized: "1 item · uns \(Brief.triageMinutes(1)) min · opcional")
+    /// "Feito hoje: N · N esperando" once something was done today; before it, how long the triage takes.
+    private func triageHint(_ model: InboxBriefModel, _ n: Int) -> some View {
+        Text(model.doneToday > 0 ? TriageRules.progress(done: model.doneToday, waiting: n)
+            : n == 1 ? String(localized: "1 item · uns \(Brief.triageMinutes(1)) min · opcional")
                     : String(localized: "\(n) itens · uns \(Brief.triageMinutes(n)) min · opcional"))
             .font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(A11y.Brief.doneToday)
     }
 
     /// A box's head (web `HEAD`): its icon, its name and its count.
@@ -285,14 +299,8 @@ struct InboxBriefView: View {
                 .lineLimit(1)
             if let back {
                 Text(verbatim: "·").foregroundStyle(Theme.mutedForeground)
-                HStack(spacing: 3) {
-                    DecoIcon("reverse-left", size: 11)
-                    Text(verbatim: back).lineLimit(1)
-                }
-                .font(.inter(size: 11)).foregroundStyle(Theme.link)
-                .padding(.horizontal, Spacing.sm).frame(height: 16)
-                .background(Capsule().fill(Theme.link.opacity(0.15)))
-                .accessibilityIdentifier(A11y.Brief.backChip(n.key))
+                BackPill(text: back)
+                    .accessibilityIdentifier(A11y.Brief.backChip(n.key))
             }
         }
         .font(.inter(.caption))
@@ -469,15 +477,92 @@ struct InboxBriefView: View {
         .accessibilityIdentifier(A11y.Brief.sweep)
     }
 
+    // MARK: "N dispensadas · ver" and "Dispensadas hoje" (inbox.brief-dismissed)
+
+    private func dismissedOpen(_ model: InboxBriefModel, _ n: Int) -> some View {
+        Button { model.openDismissed(true) } label: {
+            HStack(spacing: Spacing.md) {
+                DecoIcon("eye-off", size: 14)
+                Text(n == 1 ? String(localized: "1 dispensada · ver") : String(localized: "\(n) dispensadas · ver"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground)
+            .padding(.horizontal, Spacing.lg).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(A11y.Brief.dismissedOpen)
+    }
+
+    /// What you dismissed privately today and is still out, each with "Trazer de volta" (`thread.undismiss` via list: its
+    /// row then says "voltou: você trouxe de volta").
+    private func dismissedList(_ model: InboxBriefModel, _ rows: [InboxBrief.Row]) -> some View {
+        box {
+            HStack(alignment: .top, spacing: Spacing.md) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Dispensadas hoje").font(.inter(size: 14, weight: .semibold)).foregroundStyle(Theme.foreground)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Saíram do Inbox só para você. Voltam sozinhas quando alguém precisar de você, ou agora, se trouxer de volta.")
+                        .font(.inter(size: 12.5)).foregroundStyle(Theme.mutedForeground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button { model.openDismissed(false) } label: { DecoIcon("x", size: 16) }
+                    .buttonStyle(.decoIcon).foregroundStyle(Theme.mutedForeground)
+                    .accessibilityLabel(Text("Fechar"))
+                    .accessibilityIdentifier(A11y.Brief.dismissedClose)
+            }
+            .padding(.leading, Spacing.lg).padding(.trailing, Spacing.sm).padding(.vertical, 10)
+            ForEach(rows) { d in
+                Separator()
+                // Side by side, as the web; with large text the button goes under the title.
+                let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Spacing.sm))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                stack { dismissedRow(d); bringBack(model, d) }
+                .padding(.leading, Spacing.lg).padding(.trailing, Spacing.md).padding(.vertical, Spacing.sm)
+                .frame(minHeight: 48)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(A11y.Brief.dismissedRow(d.key))
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.Brief.dismissed)
+    }
+
+    private func dismissedRow(_ d: InboxBrief.Row) -> some View {
+        let recent = Date().timeIntervalSince1970 * 1000 - d.since < 60_000
+        return HStack(spacing: 10) {
+            roomIcon(d)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: d.title).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(recent ? String(localized: "dispensada agora") : String(localized: "dispensada há \(RoomRow.ago(d.since))"))
+                    .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: "\(d.title), \(d.room)"))
+    }
+
+    private func bringBack(_ model: InboxBriefModel, _ d: InboxBrief.Row) -> some View {
+        Button(String(localized: "Trazer de volta")) { model.bringBack(d) }
+            .buttonStyle(.deco(.outline)).controlSize(.small)
+            .fixedSize()
+            .disabled(model.bringing.contains(d.key))
+            .accessibilityIdentifier(A11y.Brief.bringBack(d.key))
+    }
+
     // MARK: the end
 
     /// "Tudo em dia" (mock v5, note 6): Dex with no background, the counts and what comes next. No confetti.
-    private func endCard(_ model: InboxBriefModel, rest: (total: Int, done: Int, rows: [InboxBrief.Row])) -> some View {
+    private func endCard(_ model: InboxBriefModel) -> some View {
         let tally = countLine(model.counts)
         return box {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) { dex(132); endHead(model, rest: rest, tally: tally) }
-                VStack(alignment: .leading, spacing: Spacing.sm) { dex(116); endHead(model, rest: rest, tally: tally) }
+                HStack(spacing: 14) { dex(132); endHead(model, tally: tally) }
+                VStack(alignment: .leading, spacing: Spacing.sm) { dex(116); endHead(model, tally: tally) }
             }
             .padding(.horizontal, Spacing.xl).padding(.vertical, 14)
             Separator()
@@ -490,6 +575,16 @@ struct InboxBriefView: View {
                 }
                 .font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground)
                 .accessibilityIdentifier(A11y.Brief.next)
+                if !model.dismissed.isEmpty {
+                    // Back to the summary, with "Dispensadas hoje" open.
+                    Button {
+                        model.backToSummary()
+                        model.openDismissed(true)
+                    } label: { Text("Ver as dispensadas").underline() }
+                        .buttonStyle(.plain).font(.inter(size: 13)).foregroundStyle(Theme.mutedForeground)
+                        .padding(.leading, 26)
+                        .accessibilityIdentifier(A11y.Brief.dismissedLink)
+                }
                 Button("Voltar ao resumo") { model.backToSummary() }
                     .buttonStyle(.deco(.outline)).controlSize(.small)
                     .accessibilityIdentifier(A11y.Brief.back)
@@ -506,13 +601,11 @@ struct InboxBriefView: View {
         Image("DexRelax").resizable().scaledToFit().frame(width: width).accessibilityHidden(true)
     }
 
-    private func endHead(_ model: InboxBriefModel, rest: (total: Int, done: Int, rows: [InboxBrief.Row]), tally: String) -> some View {
+    private func endHead(_ model: InboxBriefModel, tally: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Tudo em dia").font(.inter(size: 16, weight: .semibold)).foregroundStyle(Theme.foreground)
-            if rest.total > 0 {
-                Text(String(localized: "\(rest.done) de \(rest.total) triados em \(model.last?.took ?? 1) min"))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(verbatim: TriageRules.doneToday(model.doneToday))
+                .accessibilityIdentifier(A11y.Brief.doneToday)
             if !tally.isEmpty {
                 Text(verbatim: tally).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(A11y.Brief.counts)
@@ -538,53 +631,6 @@ struct InboxBriefView: View {
         }
         .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
         .accessibilityIdentifier(A11y.Brief.endLine)
-    }
-
-    /// Stopped midway (mock v5, note 8): the count, what is left (one line each), what was done, and "Continuar".
-    private func partial(_ model: InboxBriefModel, rest: (total: Int, done: Int, rows: [InboxBrief.Row])) -> some View {
-        let tally = countLine(model.counts)
-        return box {
-            (Text(String(localized: "\(rest.done) de \(rest.total)")).fontWeight(.semibold).foregroundStyle(Theme.foreground)
-             + Text(verbatim: " · " + String(localized: "faltam \(rest.rows.count)")))
-                .font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
-                .padding(.horizontal, 14).padding(.top, Spacing.lg).padding(.bottom, 10)
-                .accessibilityIdentifier(A11y.Brief.progress)
-            ForEach(rest.rows) { r in
-                Separator()
-                HStack(spacing: Spacing.md) {
-                    roomIcon(r)
-                    Text(verbatim: r.title).foregroundStyle(Theme.foreground).lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: r.group == .needs ? Self.verb(r.verb)
-                         : r.group == .done ? String(localized: "parece concluída")
-                         : r.waitsOn.map { String(localized: "espera \($0.name)") } ?? String(localized: "parada há \(RoomRow.ago(r.since))"))
-                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
-                        .layoutPriority(1)
-                }
-                .font(.inter(size: 13))
-                .padding(.horizontal, 14).padding(.vertical, Spacing.sm).frame(minHeight: 36)
-                .accessibilityIdentifier(A11y.Brief.rest(r.key))
-            }
-            Separator()
-            if !tally.isEmpty {
-                Text(String(localized: "Feito: \(tally)"))
-                    .font(.inter(size: 12.5)).foregroundStyle(Theme.mutedForeground)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.top, 10)
-                    .accessibilityIdentifier(A11y.Brief.counts)
-            }
-            HStack(spacing: 14) {
-                Button(String(localized: "Continuar (\(rest.rows.count))")) { model.startTriage(resume: true) }
-                    .buttonStyle(.deco)
-                    .accessibilityIdentifier(A11y.Brief.resume)
-                Button { model.backToSummary() } label: { Text("voltar ao resumo").underline() }
-                    .buttonStyle(.plain).font(.inter(size: 14)).foregroundStyle(Theme.mutedForeground)
-                    .accessibilityIdentifier(A11y.Brief.back)
-            }
-            .padding(.horizontal, 14).padding(.vertical, Spacing.lg)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(A11y.Brief.end)
     }
 
     // MARK: parts
@@ -645,6 +691,7 @@ struct InboxBriefView: View {
         case "review": String(localized: "tarefa sua em revisão")
         case "task": String(localized: "tarefa atribuída a você")
         case "reminder": String(localized: "lembrete para você")
+        case "restored": String(localized: "você trouxe de volta")
         default: String(localized: "comunicado para você")
         }
     }
@@ -665,6 +712,22 @@ struct InboxBriefView: View {
         case "tasks": String(localized: "tarefas feitas")
         default: String(localized: "entregue pelo agent")
         }
+    }
+}
+
+/// "↩ voltou: mencionaram você", on a row that came back (also in the triage, with "nova resposta").
+struct BackPill: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            DecoIcon("reverse-left", size: 11)
+            Text(verbatim: text).lineLimit(1)
+        }
+        .font(.inter(size: 11)).foregroundStyle(Theme.link)
+        .padding(.horizontal, Spacing.sm).frame(height: 16)
+        .background(Capsule().fill(Theme.link.opacity(0.15)))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -124,14 +124,26 @@ struct ChatAPI {
     }
 
     /// "Adiar" in chat's summary of the smart Inbox: the row is hidden until `until` (ms) (POST /api/smart-inbox/snooze).
-    func snoozeBrief(_ bookID: String, thread: String, until: Double) async throws {
-        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: ["book_id": bookID, "thread": thread, "until": Int64(until)])
+    /// `undo`: the 5 s "Desfazer" of a snooze (until = now), counted apart (decocms/chat#1763).
+    func snoozeBrief(_ bookID: String, thread: String, until: Double, undo: Bool = false) async throws {
+        var body: [String: Any] = ["book_id": bookID, "thread": thread, "until": Int64(until)]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: body)
     }
 
     /// "Não fechar" on a "parece concluída" row of the summary (decocms/chat#1379): the thread is not offered as done
     /// again until it has a newer line (POST /api/smart-inbox/keep).
-    func keepBrief(_ bookID: String, thread: String) async throws {
-        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
+    /// `undo`: its 5 s "Desfazer", the thread can be offered as done again (decocms/chat#1763).
+    func keepBrief(_ bookID: String, thread: String, undo: Bool = false) async throws {
+        var body: [String: Any] = ["book_id": bookID, "thread": thread]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: body)
+    }
+
+    /// The continuous triage (decocms/chat#1763, `Book.briefRefresh`): your summary of the day built again now. The card
+    /// changes in place, through the room; the answer only says how (posted | updated | same | skip).
+    func refreshBrief() async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/brief", json: [:])
     }
 
     /// The triage's focus mode (decocms/chat#1643): the **Agora:** summary, the pull requests and the files of each row,
