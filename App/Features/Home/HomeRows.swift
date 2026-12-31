@@ -167,7 +167,8 @@ struct RoomIcon: View {
         .clipShape(RoundedRectangle(cornerRadius: radius))
         // The colour picked for the room (the web paints it behind the rail's tile).
         .overlay { if let tint = Tint.color(book.tint) { RoundedRectangle(cornerRadius: radius).strokeBorder(tint, lineWidth: 2) } }
-        .task(id: book.icon) {
+        // Again when the app is back and the failures are forgotten (RemoteImages.retryFailed).
+        .task(id: "\(book.iconPath ?? "")|\(RemoteImages.shared.generation)") {
             guard let path = book.iconPath else { image = nil; return }
             image = RemoteImages.shared.cached(path)
             if image == nil { image = await RemoteImages.shared.load(path) }

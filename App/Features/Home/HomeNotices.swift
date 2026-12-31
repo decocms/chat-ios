@@ -45,7 +45,7 @@ struct HomeNotices: View {
                                  if ok || HomeModel.usesSampleData { open(invite.book_id) }
                              }
                          }) {
-                        RoomIcon(book: Book(id: invite.book_id, title: invite.title, updatedAt: 0), size: 36)
+                        RoomIcon(book: Book(id: invite.book_id, title: invite.title, updatedAt: 0, icon: invite.icon), size: 36)
                     }
                 }
                 ForEach(requests.prefix(plan.requests)) { request in

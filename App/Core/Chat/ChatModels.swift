@@ -146,6 +146,9 @@ struct Me: Decodable, Equatable {
         let title: String
         let inviter: String
         let inviter_name: String?
+        /// The room's icon version (nil = none, or an older server): `/api/books/<id>/icon?v=<icon>`, which a person
+        /// with a pending invite may load (decocms/chat, deco.chat thread 13af137f).
+        var icon: Double? = nil
         var id: String { book_id }
     }
 }

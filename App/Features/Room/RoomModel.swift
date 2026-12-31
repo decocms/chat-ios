@@ -8,6 +8,18 @@ final class RoomModel {
     nonisolated static let main = "main"
 
     let book: Book
+    /// The room's icon version and colour as the lists have them now (RoomIconVersion; RoomView passes them in on each
+    /// /api/me): `book` is the row the room opened with, so a new icon would wait for the next open, and a room opened
+    /// by a link before /api/me came would have none (deco.chat thread 13af137f).
+    private(set) var listedIcon: Double?
+    private(set) var listedTint: String?
+    /// The room's face (RoomIcon in the header and the threads panel): `book` with the icon and colour of now.
+    var roomFace: Book {
+        var face = book
+        face.icon = listedIcon
+        face.tint = listedTint
+        return face
+    }
     let appShares = RoomAppShares()
     private(set) var title: String
     private(set) var me: String?
@@ -238,8 +250,16 @@ final class RoomModel {
     /// The moment iOS lends to say `visible:false` and close the socket before it suspends the app.
     private var grace = UIBackgroundTaskIdentifier.invalid
 
+    /// The lists' icon and colour for this room (RoomView, on each /api/me and company list).
+    func listed(icon: Double?, tint: String?) {
+        if icon != listedIcon { listedIcon = icon }
+        if tint != listedTint { listedTint = tint }
+    }
+
     init(book: Book, thread: String = RoomModel.main) {
         self.book = book
+        listedIcon = book.icon
+        listedTint = book.tint
         title = book.title
         self.thread = thread
         if !HomeModel.usesSampleData {

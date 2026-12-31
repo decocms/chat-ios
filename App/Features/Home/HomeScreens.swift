@@ -57,6 +57,10 @@ struct ArchivedView: View {
 
     private func rowLine(_ room: ArchivedRoom) -> some View {
         HStack {
+            // A room's own icon, else its marble, as in the list (RoomIcon); DMs and groups keep their plain row.
+            if !room.isConversation {
+                RoomIcon(book: Book(id: room.id, title: room.title, updatedAt: 0, icon: room.icon), size: 36)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(room.title).font(.inter(.body))
                 if let at = room.archived_at {
