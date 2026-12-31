@@ -24,6 +24,8 @@ struct InboxBriefView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: InboxBriefModel?
     @State private var more: Set<String> = []
+    /// The home's lists (your rooms' icons).
+    @Environment(\.roomSwitching) private var roomSwitching
     /// "Abrir a thread" in the triage: the row whose thread opens once the triage has closed.
     @State private var opening: InboxBrief.Row?
     private let brief: InboxBrief
@@ -348,7 +350,7 @@ struct InboxBriefView: View {
     /// The menu's head (the mock's sheet title): the room, the title and "sala · o que fazer".
     private func menuHead(_ row: InboxBrief.Row) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 24)
+            RoomIcon(book: listed(row.book, row.room), size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: row.title).font(.inter(size: 16, weight: .semibold)).foregroundStyle(Theme.foreground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -444,7 +446,7 @@ struct InboxBriefView: View {
                 Button { if on { model.picked.remove(s.key) } else { model.picked.insert(s.key) } } label: {
                     HStack(spacing: 10) {
                         CheckboxMark(checked: on)
-                        RoomIcon(book: Book(id: s.book, title: s.room, updatedAt: 0), size: 20)
+                        RoomIcon(book: listed(s.book, s.room), size: 20)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: s.title).font(.inter(size: 14)).foregroundStyle(Theme.foreground)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -644,9 +646,14 @@ struct InboxBriefView: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.border, lineWidth: 1))
     }
 
+    /// A summary row's room with its icon from your rooms (/api/me), as InboxList draws it.
+    private func listed(_ id: String, _ title: String) -> Book {
+        roomSwitching?.model.me?.books.first { $0.id == id } ?? Book(id: id, title: title, updatedAt: 0)
+    }
+
     /// The row's room (web RoomAvatar size 2xs: 20).
     private func roomIcon(_ row: InboxBrief.Row) -> some View {
-        RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
+        RoomIcon(book: listed(row.book, row.room), size: 20)
     }
 
     /// "4 concluídas · 3 adiadas · 1 respondida · 3 dispensadas · 1 mantida aberta".

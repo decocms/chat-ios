@@ -946,19 +946,23 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
     /// A DM, or a group conversation (dms.group): archived under "Conversas", not with the rooms.
     var dm = false
     var group = false
+    /// The room's icon version (nil = none; absent on older servers): `/api/books/<id>/icon?v=<icon>`.
+    var icon: Double? = nil
 
     var isConversation: Bool { dm || group }
 
-    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false) {
+    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false,
+         icon: Double? = nil) {
         self.id = id
         self.title = title
         self.archived_at = archived_at
         self.summary = summary
         self.dm = dm
         self.group = group
+        self.icon = icon
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group }
+    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group, icon }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -973,6 +977,7 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
         }
         dm = flag(.dm)
         group = flag(.group)
+        icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
     }
 
     /// The archive's two lists, as the web's ArchivedPanel: rooms, then DMs and groups ("Conversas").

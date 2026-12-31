@@ -37,6 +37,7 @@ struct TriageFocusView: View {
     @FocusState private var fieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.roomSwitching) private var roomSwitching
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -138,9 +139,11 @@ struct TriageFocusView: View {
 
     private func card(_ item: InboxBriefModel.Item) -> some View {
         let row = item.row
+        // Its icon from your rooms (/api/me), as the summary's rows draw it.
+        let book = roomSwitching?.model.me?.books.first { $0.id == row.book } ?? Book(id: row.book, title: row.room, updatedAt: 0)
         return VStack(alignment: .leading, spacing: Spacing.md) {
             HStack(spacing: Spacing.sm) {
-                RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
+                RoomIcon(book: book, size: 20)
                 Text(verbatim: "\(row.room) · \(place(row))").lineLimit(1)
                 if let stamp = item.stamp { stampBadge(stamp) }
                 Spacer(minLength: 0)
