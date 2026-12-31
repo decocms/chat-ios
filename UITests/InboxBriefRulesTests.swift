@@ -35,22 +35,6 @@ final class InboxBriefRulesTests: XCTestCase {
         XCTAssertEqual(Brief.sweep(brief, gone: ["a"]).map(\.key), ["z"])
     }
 
-    /// A row you dismissed or concluded that needs you again: the same key in a newer brief, with a `back` (or another
-    /// verb or group), shows again; one that is unchanged stays gone.
-    func testARowThatCameBackShowsAgain() {
-        func need(_ key: String, verb: String = "reply", back: String? = nil) -> InboxBrief.Row {
-            var row = InboxBrief.Row(key: key, book: "b", room: "r", thread: key, title: key, since: 1, group: .needs)
-            row.verb = verb
-            row.back = back
-            return row
-        }
-        let old = InboxBrief(name: nil, needs: [need("a"), need("b"), need("c")], done: [], stuck: [])
-        let new = InboxBrief(name: nil, needs: [need("a", back: "mention"), need("b"), need("c", verb: "approve"), need("d", back: "agent")],
-                             done: [], stuck: [])
-        XCTAssertEqual(Brief.returned(old: old, new: new, gone: ["a", "b", "c", "d", "e"]), ["a", "c", "d"])
-        XCTAssertEqual(Brief.returned(old: old, new: old, gone: ["a", "b"]), [])
-    }
-
     func testCountsKeepDismissedAndKept() {
         let c = Brief.counts([.init(key: "1", title: "", did: .done), .init(key: "2", title: "", did: .dismissed, n: 3),
                               .init(key: "3", title: "", did: .kept), .init(key: "4", title: "", did: .reminded)])

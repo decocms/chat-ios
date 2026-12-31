@@ -864,7 +864,12 @@ struct RoomView: View {
     /// under it, the connection's chip (8 above).
     private var snackbar: some View {
         VStack(spacing: 0) {
-            if let notice = model.notice, !(showThreads && model.noticeOfKill) {
+            if let brief = InboxBriefs.bar.shown(in: model.book.id), let undo = brief.undo {
+                // The Inbox's summary: "Desfazer" for 5 s after an action on one row (inbox.brief-undo).
+                BriefUndoBar(model: brief, undo: undo)
+                    .padding(.bottom, model.link == nil ? 16 : 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let notice = model.notice, !(showThreads && model.noticeOfKill) {
                 NoticePill(text: notice, undo: model.noticeUndo == nil ? nil : { Task { await model.undoKill() } },
                            id: A11y.Room.notice, undoID: A11y.Room.noticeUndo) { model.notice = nil }
                     .padding(.bottom, model.link == nil ? 16 : 8)
@@ -881,6 +886,7 @@ struct RoomView: View {
             }
         }
         .animation(.snappy, value: model.snack?.id)
+        .animation(.snappy, value: InboxBriefs.bar.shown(in: model.book.id)?.undo?.id)
         .animation(.snappy, value: model.notice)
         .animation(.easeOut(duration: 0.2), value: model.link)
     }
