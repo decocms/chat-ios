@@ -161,7 +161,7 @@ final class TriageContinuousFlowTests: XCTestCase {
         app = launch(theme: "dark", env: ["DECO_SAMPLE_BRIEF": "full"], size: size)
         let open = app.buttons["brief.dismissed.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 15))
-        for _ in 0 ..< 6 where !open.isHittable { app.swipeDown(velocity: .slow) }
+        for _ in 0 ..< 4 where !open.isHittable { app.swipeUp(velocity: .slow) }
         open.tap()
         let back = app.buttons["brief.bringBack.f94aedb83899/t6"]
         for _ in 0 ..< 4 where !back.isHittable { app.swipeUp(velocity: .slow) }
