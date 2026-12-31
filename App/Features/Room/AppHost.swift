@@ -81,6 +81,7 @@ final class AppHost {
     private var firstResult: Any = [:]
     /// The opening call's input: the default args the tool takes (apps.default-args).
     private var toolInput: [String: Any] = [:]
+    private var toolInfo: [String: Any]?
     @ObservationIgnored private var audioTail: Task<Void, Never>?
     private var page = UUID()
 
@@ -98,11 +99,12 @@ final class AppHost {
             case let .room(name, fileID):
                 html = HomeModel.usesSampleData ? Self.sampleApp(name) : String(decoding: try await api.file(model.book.id, fileID), as: UTF8.self)
                 firstResult = Self.textResult(roomRead())
-            case let .connection(id, tool, _, args):
+            case let .connection(id, tool, title, args):
                 let ui = try await api.appUI(model.book.id, connection: id, tool: tool)
-                html = ui.html
+                toolInfo = AppToolInfo.connection(name: tool, title: title, descriptor: ui.tool)
                 // Default args: only the keys the tool's inputSchema declares (all when it declares none), web AppFrame.
-                toolInput = AppArgs.input(args, schema: ui.inputSchema)
+                toolInput = AppArgs.input(args, schema: ui.tool?["inputSchema"])
+                html = ui.html
                 firstResult = (try? await api.callTool(model.book.id, connection: id, name: tool, arguments: toolInput)) ?? [:]
             }
         } catch let failure as APIError where failure.status == 401 {
@@ -165,24 +167,25 @@ final class AppHost {
     private func handle(_ method: String, _ params: [String: Any]) async throws -> Any {
         switch method {
         case "ui/initialize":
+            var context: [String: Any] = [
+                "theme": UITraitCollection.current.userInterfaceStyle == .dark ? "dark" : "light",
+                "displayMode": fullscreen ? "fullscreen" : "inline",
+                "availableDisplayModes": ["inline", "fullscreen"],
+                "containerDimensions": ["height": height, "width": UIScreen.main.bounds.width - 32],
+                "locale": Locale.current.language.languageCode?.identifier == "en" ? "en-US" : "pt-BR",
+                "timeZone": TimeZone.current.identifier,
+                "platform": "mobile",
+                "user": ["email": model.me ?? "", "name": model.displayName(model.me ?? "")],
+                "room": ["id": model.book.id, "title": model.title],
+                "deco-chat/compose": !model.book.isChatChannel,
+            ]
+            if let toolInfo { context["toolInfo"] = toolInfo }
             return [
                 "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                 "hostInfo": ["name": "deco.chat iOS", "version": "1"],
                 "hostCapabilities": ["openLinks": [:], "serverTools": [:], "logging": [:], "message": ["text": [:]],
                                      "updateModelContext": ["text": [:], "structuredContent": [:]]],
-                "hostContext": [
-                    "theme": UITraitCollection.current.userInterfaceStyle == .dark ? "dark" : "light",
-                    "displayMode": fullscreen ? "fullscreen" : "inline",
-                    "availableDisplayModes": ["inline", "fullscreen"],
-                    "containerDimensions": ["height": height, "width": UIScreen.main.bounds.width - 32],
-                    "locale": Locale.current.language.languageCode?.identifier == "en" ? "en-US" : "pt-BR",
-                    "timeZone": TimeZone.current.identifier,
-                    "platform": "mobile",
-                    "user": ["email": model.me ?? "", "name": model.displayName(model.me ?? "")],
-                    "room": ["id": model.book.id, "title": model.title],
-                    "toolInfo": ["tool": source.title],
-                    "deco-chat/compose": !model.book.isChatChannel,
-                ] as [String: Any],
+                "hostContext": context,
             ]
         case "ping":
             return [String: Any]()

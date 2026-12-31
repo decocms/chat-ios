@@ -59,6 +59,20 @@ enum AppArgs {
     }
 }
 
+/// MCP Apps expects an object in `hostContext.toolInfo.tool`. Older servers can omit the descriptor.
+enum AppToolInfo {
+    static func connection(name: String, title: String, descriptor: [String: Any]?) -> [String: Any] {
+        if let descriptor,
+           let toolName = descriptor["name"] as? String, !toolName.isEmpty,
+           let schema = descriptor["inputSchema"] as? [String: Any], schema["type"] as? String == "object",
+           schema["properties"] == nil || schema["properties"] is [String: [String: Any]],
+           schema["required"] == nil || schema["required"] is [String] {
+            return ["tool": descriptor]
+        }
+        return ["tool": ["name": name, "title": title.isEmpty ? name : title, "inputSchema": ["type": "object"]]]
+    }
+}
+
 /// A doc's app marker (web documents/appMarkers.ts): `[[app:<connection>/<tool>?a=b|m]]` alone in its paragraph, with
 /// optional default args and a size P, M or G (M when absent).
 struct DocAppMarker: Equatable {

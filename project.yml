@@ -118,6 +118,7 @@ targets:
       # "Ícone da sala"'s ideas, banner and agent request (UITests/RoomIconIdeasTests.swift, against the web's
       # answers in UITests/room_icon_ideas.json) call them directly.
       - path: App/Core/RoomIconIdeas.swift
+      - path: App/Core/Chat/AppArgs.swift
     dependencies:
       - target: Deco
 
