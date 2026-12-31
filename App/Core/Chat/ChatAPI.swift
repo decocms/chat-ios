@@ -134,6 +134,19 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
     }
 
+    /// The triage's focus mode (decocms/chat#1643): the **Agora:** summary, the pull requests and the files of each row,
+    /// in one request (POST /api/smart-inbox/triage). Only rooms you are in answer; at most TriagePeek.limit rows.
+    func triagePeek(_ items: [(book: String, thread: String)]) async throws -> [TriagePeek] {
+        let list: [[String: Any]] = items.prefix(TriagePeek.limit).map { ["book_id": $0.book, "thread": $0.thread] }
+        return try await (send("POST", "/api/smart-inbox/triage", json: ["items": list]) as TriagePeek.Result).items
+    }
+
+    /// The triage's preview of one row's thread (decocms/chat#1648): its newest messages as the room sends them, oldest
+    /// first, at least the last 30 or all of the last 2 days, up to 80 (POST /api/smart-inbox/triage/thread).
+    func triageThread(_ bookID: String, thread: String) async throws -> TriageThread {
+        try await send("POST", "/api/smart-inbox/triage/thread", json: ["book_id": bookID, "thread": thread])
+    }
+
     /// `room.here` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): you are in the room's
     /// thread. `visible: false` (decocms/chat#1502, Gimenes msg 3748): the app is not in view; you stay online for
     /// 75 s, but the room reads nothing for you.
@@ -142,6 +155,24 @@ struct ChatAPI {
             "jsonrpc": "2.0", "id": 1, "method": "room.here",
             "params": ["room": bookID, "thread": thread, "here": true, "visible": visible],
         ])
+    }
+
+    /// `room.command` over the content API (POST /api/rpc, decocms/chat docs/content-rpc.md): one room command with no
+    /// room socket, as the web's `sendRoomCommandOnceHttp`. The room's refusal (a JSON-RPC `error`) throws.
+    func roomCommand(_ bookID: String, _ command: [String: Any]) async throws {
+        let answer: RPCAnswer = try await send("POST", "/api/rpc", json: [
+            "jsonrpc": "2.0", "id": 1, "method": "room.command", "params": ["room": bookID, "command": command],
+        ])
+        if let error = answer.error { throw APIError(status: error.code, message: error.message) }
+    }
+
+    private struct RPCAnswer: Decodable {
+        struct Failure: Decodable {
+            let code: Int
+            let message: String
+        }
+
+        let error: Failure?
     }
 
     func markRead(_ bookID: String) async throws {

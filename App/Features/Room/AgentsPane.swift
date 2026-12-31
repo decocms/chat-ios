@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Your agent in this room (agents.*): its state, Ligar / Desligar, each of
 /// your agents' delivery switch with context and limits, the queue of what
-/// you asked, Adicionar agent (Computador, Nuvem, Sessão) and the setup card.
+/// you asked, Adicionar agent (Computador, Nuvem) and the setup card.
 struct AgentsPane: View {
     let model: RoomModel
     let api: ChatAPI
@@ -12,7 +12,6 @@ struct AgentsPane: View {
     /// C01: the pane did not load (its foot says so, with "Tentar de novo").
     @State private var loadFailed: String?
     @State private var adding = false
-    @State private var copied = false
 
     private var mine: [FullAgent] {
         (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
@@ -302,13 +301,9 @@ struct AgentsPane: View {
             }
             if mine.isEmpty && statusRows.isEmpty {
                 // agents.setup
+                // The onboarding's prompt line, as the web's SetupInstructions (decocms/chat#1657).
                 Section("Conecte seu agent") {
-                    Text(Self.prompt(room: model.book.id)).font(.inter(.footnote, design: .monospaced)).textSelection(.enabled)
-                    Button(copied ? "Copiado" : "Copiar") {
-                        UIPasteboard.general.string = Self.prompt(room: model.book.id)
-                        copied = true
-                    }
-                    .accessibilityIdentifier(A11y.Agents.copySetup)
+                    PromptLine(prompt: Self.prompt(api: api, me: model.me, room: model.book.id), copyID: A11y.Agents.copySetup)
                     Text("esperando seu agent conectar…").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
                 }
             }
@@ -352,8 +347,10 @@ struct AgentsPane: View {
         ]
     }
 
-    static func prompt(room: String) -> String {
-        "Read https://chat.decocms.com/llms.txt and set up deco.chat for this project. Room: https://chat.decocms.com/b/\(room)"
+    /// The prompt to connect your agent to this room: the onboarding's, in its in-app form (web inAppPrompt,
+    /// decocms/chat#1657), for the AI you picked in the welcome on this device, else Claude.
+    static func prompt(api: ChatAPI, me: String?, room: String) -> String {
+        WelcomePrompt.inApp(origin: api.origin, email: me ?? "", room: room)
     }
 
     /// The room's one agents read of this open (RoomModel.agentsReads), shared with its header and pictures; `again`
@@ -616,7 +613,7 @@ struct AddAgentSheet: View {
 
     @ViewBuilder private var sheet: some View {
         heading("Conectar seu agent", "Cole este prompt na IA do outro computador: ela instala, entra nesta sala e fica ouvindo.")
-        promptBox(AgentsPane.prompt(room: model.book.id))
+        promptBox(AgentsPane.prompt(api: api, me: model.me, room: model.book.id))
         VStack(alignment: .leading, spacing: Spacing.md) {
             ForEach(Array([String(localized: "Abra o Claude Code ou o Codex no outro computador."), String(localized: "Cole o prompt."),
                            String(localized: "Quando o deco.chat abrir no navegador, clique em Permitir.")].enumerated()), id: \.offset) { i, line in

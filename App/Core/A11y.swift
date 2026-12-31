@@ -63,6 +63,8 @@ enum A11y {
         static let newRoom = "home.newRoom"
         static let newRoomText = "home.newRoomText"
         static let newRoomCreate = "home.newRoomCreate"
+        /// The home's notice (HomeModel.say), e.g. "Pedido enviado ao seu agent".
+        static let notice = "home.notice"
         static let newMessage = "home.newMessage"
         /// "Novo comunicado" on the floating +, and its sheet (web broadcasts/BroadcastComposer).
         static let newBroadcast = "home.newBroadcast"
@@ -179,6 +181,8 @@ enum A11y {
         static let welcome = "onboarding.welcome"
         static func agent(_ kind: String) -> String { "onboarding.agent.\(kind)" }
         static let skip = "onboarding.skip"
+        /// "Conectar depois" under the waiting card (web data-welcome-later).
+        static let later = "onboarding.later"
         static let copyPrompt = "onboarding.copyPrompt"
         static let waiting = "onboarding.waiting"
         static let notShown = "onboarding.notShown"
@@ -329,6 +333,10 @@ enum A11y {
         static let toggle = "agents.toggle"
         static let add = "agents.add"
         static let copySetup = "agents.copySetup"
+        /// "Adicionar agent" → Computador: the onboarding's prompt line's "Copiar prompt" (decocms/chat#1657).
+        static let copyPrompt = "agents.copyPrompt"
+        /// The prompt's one line (PromptLine), wherever it shows.
+        static let promptLine = "agents.promptLine"
         static let limits = "agents.limits"
         static let place = "agents.place"
         static let name = "agents.name"
@@ -343,7 +351,6 @@ enum A11y {
         static let wizardOff = "agents.wizardOff"
         static let wizardSend = "agents.wizardSend"
         static let wizardWhere = "agents.wizardWhere"
-        static let promptLine = "agents.promptLine"
         static func wizardMachine(_ id: String) -> String { "agents.wizardMachine.\(id)" }
         static func way(_ key: String) -> String { "agents.way.\(key)" }
         static let grants = "agents.grants"
@@ -583,34 +590,83 @@ enum A11y {
     enum Brief {
         static func root(_ id: Int) -> String { "brief.\(id)" }
         static let headline = "brief.headline"
+        /// "Feito aqui: …" under "Triar agora".
+        static let handled = "brief.handled"
         static func need(_ key: String) -> String { "brief.need.\(key)" }
-        static let needsMore = "brief.needs.more"
+        /// "voltou: …" on a need that came back.
+        static func backChip(_ key: String) -> String { "brief.need.back.\(key)" }
+        /// A box's "+N mais" (needs | done | stuck).
+        static func more(_ box: String) -> String { "brief.more.\(box)" }
         static let doneList = "brief.done.list"
         static let conclude = "brief.conclude"
         static func done(_ key: String) -> String { "brief.done.\(key)" }
-        static func doneConclude(_ key: String) -> String { "brief.done.conclude.\(key)" }
-        static func doneKeep(_ key: String) -> String { "brief.done.keep.\(key)" }
-        static func doneReceipt(_ key: String) -> String { "brief.done.receipt.\(key)" }
         static func stuck(_ key: String) -> String { "brief.stuck.\(key)" }
         static func remind(_ key: String) -> String { "brief.remind.\(key)" }
         static let remindCancel = "brief.remind.cancel"
         static let remindSend = "brief.remind.send"
+        /// A row's long-press menu.
+        static let menuOpen = "brief.menu.open"
+        static let menuConclude = "brief.menu.conclude"
+        static let menuSnooze = "brief.menu.snooze"
+        static let menuDismiss = "brief.menu.dismiss"
+        static let menuKeep = "brief.menu.keep"
+        /// "Dispensar N paradas…" and its list.
+        static let sweepOpen = "brief.sweep.open"
+        static let sweep = "brief.sweep"
+        static func sweepRow(_ key: String) -> String { "brief.sweep.row.\(key)" }
+        static let sweepCancel = "brief.sweep.cancel"
+        static let sweepConfirm = "brief.sweep.confirm"
         static let triage = "brief.triage"
-        static func card(_ key: String) -> String { "brief.card.\(key)" }
+        /// After a triage stopped midway: "X de Y · faltam N".
         static let progress = "brief.progress"
-        static let receipts = "brief.receipts"
-        static let actConclude = "brief.act.conclude"
-        static let actSnooze = "brief.act.snooze"
-        static let actReply = "brief.act.reply"
-        static let actKeep = "brief.act.keep"
-        static let actOpen = "brief.act.open"
-        static let actNext = "brief.act.next"
-        static let actStop = "brief.act.stop"
+        /// The end: "Tudo em dia" (card), its one line once seen, or "X de Y · faltam N".
         static let end = "brief.end"
+        static let endLine = "brief.end.line"
+        static let counts = "brief.end.counts"
+        static let next = "brief.end.next"
+        static func rest(_ key: String) -> String { "brief.end.rest.\(key)" }
+        static let resume = "brief.end.resume"
         static let back = "brief.back"
-        static let undo = "brief.undo"
-        static let undoButton = "brief.undo.button"
         static let error = "brief.error"
+    }
+
+    /// "Triar agora" as a focus mode (TriageFocusView; web TriageFocus.svelte `data-triage-*`).
+    enum Triage {
+        static let root = "triage.focus"
+        static let exit = "triage.exit"
+        static let open = "triage.open"
+        static let prev = "triage.prev"
+        static let next = "triage.next"
+        static func dot(_ index: Int) -> String { "triage.dot.\(index)" }
+        static let position = "triage.position"
+        static func item(_ key: String) -> String { "triage.item.\(key)" }
+        static let stamp = "triage.stamp"
+        /// "Não deu para salvar." on an item whose last action the server refused.
+        static let unsaved = "triage.unsaved"
+        static let title = "triage.title"
+        static let summary = "triage.summary"
+        static let files = "triage.files"
+        static let thread = "triage.thread"
+        /// "Mensagens anteriores estão na thread", at the top of what loaded.
+        static let older = "triage.older"
+        static let conclude = "triage.key.e"
+        static let snooze = "triage.key.s"
+        static func snoozeOption(_ n: Int) -> String { "triage.snooze.\(n)" }
+        static let snoozeDay = "triage.snooze.day"
+        static let snoozeConfirm = "triage.snooze.confirm"
+        static let reply = "triage.key.r"
+        static let replyField = "triage.reply.field"
+        static let replySend = "triage.reply.send"
+        static let replyCancel = "triage.reply.cancel"
+        /// The reply: the room's composer for the item, its row and its states.
+        static let replyArea = "triage.reply"
+        static let replySending = "triage.reply.sending"
+        static let replyStamp = "triage.reply.stamp"
+        static let replyRetry = "triage.reply.retry"
+        static let replyDiscard = "triage.reply.discard"
+        static let dismiss = "triage.key.d"
+        static func suggestion(_ index: Int) -> String { "triage.suggestion.\(index)" }
+        static let keep = "triage.key.m"
     }
 
     /// Inside one room.
@@ -618,6 +674,29 @@ enum A11y {
     enum Failure {
         static let line = "failure.line"
         static let retry = "failure.retry"
+    }
+
+    /// "Ícone da sala" (navigation.room-icon-picker), its banner (room-shell.icon-hint) and Nova sala's row
+    /// (home.new-room-icon).
+    enum RoomIcon {
+        static let sheet = "roomIcon.sheet"
+        static let title = "roomIcon.title"
+        static let state = "roomIcon.state"
+        static let agent = "roomIcon.agent"
+        static let agentAsk = "roomIcon.agentAsk"
+        static let agentOn = "roomIcon.agentOn"
+        static func idea(_ at: Int) -> String { "roomIcon.idea.\(at)" }
+        static let more = "roomIcon.more"
+        static let upload = "roomIcon.upload"
+        static let remove = "roomIcon.remove"
+        static let issue = "roomIcon.issue"
+        static let save = "roomIcon.save"
+        static let cancel = "roomIcon.cancel"
+        static let hint = "roomIcon.hint"
+        static let hintOpen = "roomIcon.hintOpen"
+        static let hintClose = "roomIcon.hintClose"
+        static let newRoomRow = "roomIcon.newRoomRow"
+        static let editRow = "roomIcon.editRow"
     }
 
     enum Room {
@@ -670,6 +749,8 @@ enum A11y {
         static let composer = "room.composer"
         static let receiveOnly = "room.receiveOnly"
         static let waitPill = "room.waitPill"
+        /// composer.wait-done, a task of yours in review (Pedido de ok): the chip that goes to the agent's ask.
+        static let reviewChip = "room.reviewChip"
         static let messageFold = "room.messageFold"
         static func tweet(_ id: String) -> String { "room.tweet.\(id)" }
         static let waitClose = "room.waitClose"
@@ -774,6 +855,8 @@ enum A11y {
         static func threadCardRename(_ epic: String) -> String { "room.threadCardRename.\(epic)" }
         static func threadCardRead(_ epic: String) -> String { "room.threadCardRead.\(epic)" }
         static let threadReadMenu = "room.threadReadMenu"
+        /// room-sidebar.thread-card-news: the card's "N novas" pill (web `data-thread-card-news`).
+        static func threadCardNews(_ epic: String) -> String { "room.threadCardNews.\(epic)" }
         /// A thread card's long press (web ThreadCards ThreadMenu): the link, "Não tenho interesse", "Deletar thread".
         static func threadCardCopyLink(_ epic: String) -> String { "room.threadCardCopyLink.\(epic)" }
         static func threadCardDismiss(_ epic: String) -> String { "room.threadCardDismiss.\(epic)" }

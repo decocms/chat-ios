@@ -15,9 +15,10 @@ struct RoomView: View {
     @State private var askAway = false
     /// composer.wait-done: the thread's wait is opened from its pill (web Composer.svelte `opened`).
     @State private var waitOpen = false
-    @State private var waitBusy = false
     /// ✓ Feito waiting 5 s for Desfazer before it reaches the server (web Composer.svelte `undo`).
     @State private var waitUndo: WaitUndo?
+    /// The ask the review chip goes to next (web Composer.svelte `jumpAt`), round the end; a new set starts over.
+    @State private var reviewAt = 0
     @State private var askSent: Set<Int> = []
     @State private var askClock = Date()
     /// The card's picked options, kept answers and tab (ComposerAsks.Slider): they stay while the composer has the turn.
@@ -81,6 +82,10 @@ struct RoomView: View {
     /// room-shell.rename-thread: the thread whose "Renomear thread" dialog is open, and what is typed in it.
     @State private var renaming: String?
     @State private var renameDraft = ""
+    /// navigation.room-icon-picker: "Ícone da sala" from the banner (room-shell.icon-hint).
+    @State private var iconPicker = false
+    /// The banner's ✕ in this visit, before the store is read again.
+    @State private var iconHintClosed = false
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
@@ -146,6 +151,12 @@ struct RoomView: View {
                             statusBar
                             if let names = othersInCall { joinBar(names) }
                             if let artifact { artifactBar(artifact) }
+                            if showsIconHint {
+                                RoomIconHint(title: model.title, tint: liveBook.tint, open: { iconPicker = true }) {
+                                    iconHintClosed = true
+                                    if let me = meEmail { RoomIconIdeas.HintStore().hide(email: me, room: model.book.id) }
+                                }
+                            }
                         }
                     }
                     .safeAreaInset(edge: .bottom) {
@@ -162,6 +173,7 @@ struct RoomView: View {
                             }
                         }
                         .onChange(of: waitingAsks.isEmpty) { _, none in if none { askAway = false } }
+                        .onChange(of: reviewJumps.map(\.msg)) { _, _ in reviewAt = 0 }
                         .onChange(of: model.thread) { _, _ in
                             // Leaving the thread sends what Desfazer still held (web onDestroy(settleUndo)).
                             settleWaitUndo()
@@ -240,9 +252,9 @@ struct RoomView: View {
                 ToolbarItem(placement: .topBarLeading) { backButton }
                 // Leading, after ←: centered, a long name runs under ← and the buttons (iOS 26 glass).
                 if #available(iOS 26, *) {
-                    ToolbarItem(placement: .topBarLeading) { header }.sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarLeading) { header.modifier(titleMenu) }.sharedBackgroundVisibility(.hidden)
                 } else {
-                    ToolbarItem(placement: .principal) { header }
+                    ToolbarItem(placement: .principal) { header.modifier(titleMenu) }
                 }
                 // Doc and Equipe, search, then ⋮. One item, so the bar can't fold a button into its overflow. Where
                 // the foot bar shows (a room's threads and main), only Busca and ⋮ (deco.chat msgs 3279, 3328): Doc is
@@ -326,7 +338,8 @@ struct RoomView: View {
                                          beenHere: !HomeModel.usesSampleData && model.wroteHere) { welcoming = true }
             }
             .sheet(isPresented: $welcoming, onDismiss: { Welcome.done(model.me) }) {
-                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id) {
+                WelcomeSheet(inviter: model.displayName(model.book.owner ?? ""), room: model.title, roomID: model.book.id,
+                             origin: api.origin, me: model.me) {
                     welcoming = false
                 }
             }
@@ -376,6 +389,18 @@ struct RoomView: View {
                 }
             }
             .sheet(isPresented: $showPoll) { PollCreateSheet(model: model) }
+            // The screenshots' test data (DECO_SAMPLE_DATA only): the room opens with "Ícone da sala" up.
+            .task {
+                if HomeModel.usesSampleData, ProcessInfo.processInfo.environment["DECO_SAMPLE_ROOM_ICON"] == "sheet" {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    iconPicker = true
+                }
+            }
+            .sheet(isPresented: $iconPicker) {
+                if let home = roomSwitching?.model {
+                    RoomIconSheet.forRoom(liveBook, model: home) { model.notice = String(localized: "Pedido enviado ao seu agent") }
+                }
+            }
             .sheet(isPresented: Binding(get: { model.history != nil }, set: { if !$0 { model.history = nil } })) {
                 HistorySheet(versions: model.history?.versions ?? [], model: model)
             }
@@ -549,6 +574,32 @@ struct RoomView: View {
             Button { pane = item } label: { Label(item.title, systemImage: item.icon) }
                 .accessibilityIdentifier(A11y.Pane.open(item.rawValue))
         }
+    }
+
+    /// The room as the home's /api/me has it now (the room keeps the row it opened with): a new icon shows at once.
+    private var liveBook: Book { roomSwitching?.model.me?.books.first { $0.id == model.book.id } ?? model.book }
+
+    private var meEmail: String? { roomSwitching?.model.me?.email ?? model.me }
+
+    /// room-shell.icon-hint: over the main conversation of a room you made in the last 7 days that has no icon, until
+    /// its ✕ (web RoomIconHint, iconIdeas.ts showsIconHint).
+    private var showsIconHint: Bool {
+        guard roomSwitching != nil, model.thread == RoomModel.main, !showThreads, !SmartInbox.isID(model.book.id) else { return false }
+        let book = liveBook, me = meEmail
+        let hidden = iconHintClosed || me.map { RoomIconIdeas.HintStore().hidden(email: $0, room: book.id) } ?? true
+        return RoomIconIdeas.showsHint(owner: book.owner, isDM: book.isDM || book.isChatChannel, isGroup: book.isGroup,
+                                       icon: book.icon, createdAt: book.createdAt, me: me,
+                                       now: Date().timeIntervalSince1970 * 1000, hidden: hidden)
+    }
+
+    /// room-shell.title-menu (web RoomHeader `roomMenu`, Pamela msg 10221): a long press on the room's name in the top
+    /// bar opens the list's room menu; ⋮ does not change. Not in a DM, a group, the chat channel, the smart Inbox or
+    /// the threads panel's bar; and, as on Android, not on a thread's title (its room icon is the button to the room's
+    /// threads there, and a menu over the whole title would take that tap).
+    private var titleMenu: RoomTitleMenu {
+        let on = roomSwitching != nil && !model.book.isConversation && !SmartInbox.isID(model.book.id) && !showThreads
+            && model.thread == RoomModel.main
+        return RoomTitleMenu(book: on ? liveBook : nil, home: roomSwitching?.model)
     }
 
     /// The room's thread list (web `roomThreads`, ThreadsPanel): a room's; not the smart Inbox, whose thread list is
@@ -899,13 +950,7 @@ struct RoomView: View {
                         } else {
                         MessageRow(
                             model: model, api: api, runs: model.reminderRuns(before: index, in: messages), message: message,
-                            // A reply always starts its own group: its quote sits on top of its name (web model.ts).
-                            grouped: message.replyTo == nil && previous.map { $0.author == message.author && $0.isAgent == message.isAgent
-                                && $0.agentName == message.agentName && message.ts - $0.ts < 5 * 60 * 1000
-                                // In the Inbox, chat's notice and chat's summary are two lines, each with its mark.
-                                && SmartInbox.isNotice(author: $0.author, clientID: $0.clientID)
-                                    == SmartInbox.isNotice(author: message.author, clientID: message.clientID)
-                                && Calendar.current.isDate($0.date, inSameDayAs: message.date) } ?? false,
+                            grouped: MessageRow.joins(message, after: previous),
                             attention: attention[message.id],
                             seen: seen[message.id] ?? [],
                             onReply: { model.replyingTo = model.message(message.id) ?? message; composerFocused = true },
@@ -913,6 +958,7 @@ struct RoomView: View {
                             onPerson: { person = $0 },
                             onAgent: { agentCard = AgentCardTarget($0, room: model.book.id) },
                             onThread: { model.open($0) },
+                            cardNews: cardNews,
                             onFile: { file in Task { await openFile(file) } },
                             onEmoji: { emojiFor = message; showEmoji = true },
                             onForward: { forwarding = [model.message(message.id) ?? message] },
@@ -1097,21 +1143,39 @@ struct RoomView: View {
             }
         } else if let wait = waitHere, waitOpen, model.editing == nil {
             // composer.wait-done (web ComposerAsk `waitNow`): the thread's wait in the composer's place.
-            WaitCard(wait: wait, busy: waitBusy, run: { action in runWait(wait, action) }, close: { waitOpen = false })
+            WaitCard(wait: wait, busy: false, run: { action in runWait(wait, action) }, close: { waitOpen = false })
         } else {
             VStack(spacing: 0) {
                 if waitingAsks.isEmpty, let wait = waitHere { WaitPill(wait: wait) { waitOpen = true } }
+                if waitingAsks.isEmpty, !reviewJumps.isEmpty {
+                    ReviewChip(jumps: reviewJumps, at: reviewAt) { jumpToReview() }
+                }
                 if waitUndo != nil { WaitUndoRow { undoWait() } }
                 composerBody
             }
         }
     }
 
-    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m › t), with no question of
-    /// your Claude waiting (web Composer.svelte `waitHere`).
+    /// composer.wait-done: this thread's highest wait on you that the bar handles (b › m), with no question of your
+    /// Claude waiting (web Composer.svelte `waitHere`). A task in review is the review chip's (reviewJumps).
     private var waitHere: Me.Wait? {
         guard waitingAsks.isEmpty else { return nil }
         return DoneWaits.first(DoneWaits.here(model.waits, room: model.book.id, thread: model.thread))
+    }
+
+    /// "Pedido de ok" (web Composer.svelte `jumps`, decocms/chat#1660): this thread's tasks of yours in review with an
+    /// ask to go to, the oldest ask first.
+    private var reviewJumps: [ReviewJumps.Jump<Me.Wait>] {
+        ReviewJumps.of(model.waits, room: model.book.id, thread: model.thread)
+    }
+
+    /// The review chip: to the next ask, scrolled to and lit as a link to a message is (chat.scroll-anchor, `follow`).
+    private func jumpToReview() {
+        let jumps = reviewJumps
+        guard !jumps.isEmpty else { return }
+        let next = jumps[reviewAt % jumps.count]
+        reviewAt = (reviewAt + 1) % jumps.count
+        Task { await follow(RoomLink(roomID: model.book.id, thread: model.thread, message: next.msg)) }
     }
 
     struct WaitUndo {
@@ -1141,16 +1205,6 @@ struct RoomView: View {
                 if !Task.isCancelled { settleWaitUndo() }
             }
             waitUndo = WaitUndo(wait: wait, hidden: hidden, timer: timer)
-        case let .task(status):
-            waitBusy = true
-            Task {
-                await model.command("task.status", ["id": String(wait.ref.dropFirst()), "status": status])
-                waitBusy = false
-                if model.notice == nil {
-                    model.hideWaits { $0.id == wait.id }
-                    waitOpen = false
-                }
-            }
         }
     }
 
@@ -1496,6 +1550,17 @@ struct RoomView: View {
         return true
     }
 
+    /// room-sidebar.thread-card-news (web controller.ts `unreadIn`): a thread card's "N novas", the number its "N
+    /// mensagens não lidas" line would show if it opened now (same read point, same messages, same "not yours"). Only
+    /// while the room says the thread is new for you (`unreadThreads`) and you follow it; 0 with no read point.
+    private func cardNews(_ epic: Epic) -> Int {
+        guard model.unreadThreads.contains(epic.id), model.follows(epic, origin: auth.origin) else { return 0 }
+        let lines = model.messages(in: epic.id).filter { !model.isHidden($0) }
+            .map { ThreadCardNews.Line(id: $0.id, author: $0.author, agent: $0.isAgent) }
+        return ThreadCardNews.count(lines, after: NewMessages.readPoint(room: readFrom, seen: seenIn[epic.id]),
+                                    me: model.me, unread: true)
+    }
+
     /// The @ button's count: your mentions in the thread after the read point that you have not seen.
     private func unreadMentions(_ shown: [Message]) -> [Int] {
         guard let me = model.me else { return [] }
@@ -1769,7 +1834,7 @@ private struct Person: Identifiable {
 }
 
 /// "Hoje", "Ontem", else the date (chat.messages).
-private struct DaySeparator: View {
+struct DaySeparator: View {
     let date: Date
 
     var body: some View {
@@ -2381,5 +2446,29 @@ private struct UnsentBar: View {
         .padding(.horizontal, 14).padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Room.unsent)
+    }
+}
+
+/// room-shell.title-menu: the room menu (RoomMenuItems) as the room name's long-press menu; what needs a sheet or a
+/// confirmation is the home's (HomeModel.menuAsk), presented over the room.
+struct RoomTitleMenu: ViewModifier {
+    let book: Book?
+    let home: HomeModel?
+
+    func body(content: Content) -> some View {
+        if let book, let home {
+            // A menu with a primary action opens on a long press (with the system's haptic) and does nothing on a tap,
+            // as the title did. A `.contextMenu` never fires on an iOS 26 toolbar item.
+            Menu {
+                RoomMenuItems(book: book, model: home) { home.menuAsk = $0 }
+            } label: {
+                content
+            } primaryAction: {}
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Toque longo abre o menu da sala"))
+        } else {
+            content
+        }
     }
 }

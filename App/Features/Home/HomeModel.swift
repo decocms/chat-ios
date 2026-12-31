@@ -84,6 +84,11 @@ final class HomeModel {
     /// that never opened). One at a time, the newest replaces the one on screen.
     private(set) var snack: Snack?
     @ObservationIgnored private var snackTimer: Task<Void, Never>?
+    /// A room menu's ask from a room's top bar (room-shell.title-menu): the home presents its sheet or confirmation.
+    var menuAsk: RoomMenuAsk?
+    /// A short notice of the home (NoticePill), such as "Pedido enviado ao seu agent"; it goes by itself.
+    private(set) var notice: String?
+    @ObservationIgnored private var noticeTimer: Task<Void, Never>?
 
     private var live: RoomSocket?
     private var reload: Task<Void, Never>?
@@ -617,6 +622,22 @@ final class HomeModel {
     func warn(_ error: Error, _ failure: String, context: String, retry: (() -> Void)? = nil) {
         let kind = Snack.actionKind(for: error, failure: failure, context: context)
         warn(kind, retry: retry)
+    }
+
+    /// A notice of the home for a moment (3 s, as the room's).
+    func say(_ text: String) {
+        noticeTimer?.cancel()
+        notice = text
+        noticeTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self, self.notice == text else { return }
+            self.notice = nil
+        }
+    }
+
+    func dismissNotice() {
+        noticeTimer?.cancel()
+        notice = nil
     }
 
     /// The snackbar's ✕.
