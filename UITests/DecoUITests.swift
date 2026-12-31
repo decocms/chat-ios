@@ -3310,28 +3310,55 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["agents.dismiss.1"].waitForExistence(timeout: 2), "still queued")
         app.scrollTo(app.buttons["agents.add"])
         app.buttons["agents.add"].tap()
-        // agents.add-wizard as 1B (thread 0d4fa0f9): one box with the computer that is on and Trazer.
-        let bring = app.buttons["agents.pick.m1.claude"]
-        XCTAssertTrue(bring.waitForExistence(timeout: 3), "no Trazer for the computer that is on")
-        captureScreen("agents-1b")
-        // Outras formas › Em outro computador: the prompt in its box, then back.
-        app.buttons["agents.way.computer"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agents.promptLine"].waitForExistence(timeout: 3), "no prompt box")
-        captureScreen("agents-1b-sheet")
-        app.buttons["agents.wizardBack"].tap()
-        // Outro computador: the off one folded under "1 desligado".
-        app.buttons["agents.wizardOther"].tap()
-        XCTAssertTrue(app.buttons["agents.wizardOff"].waitForExistence(timeout: 3), "the off computer is not folded")
-        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].exists, "an offline computer can be brought")
-        app.buttons["agents.wizardBack"].tap()
-        // Usar o Codex swaps the agent; Trazer adds it with the next free name and says it is on its way.
-        app.buttons["agents.wizardSwap"].tap()
+        // agents.add-dialog (decocms/chat#1780): the computer that is on has a button for each of its agents.
         let codex = app.buttons["agents.pick.m1.codex"]
-        XCTAssertTrue(codex.waitForExistence(timeout: 3), "Usar o Codex did not swap")
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no Codex button on the computer that is on")
+        XCTAssertTrue(app.buttons["agents.pick.m1.claude"].exists, "no Claude Code button on it")
+        XCTAssertTrue(app.descendants(matching: .any)["agents.wizardMachine.m2"].exists, "the off computer is not listed")
+        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].exists, "an offline computer can be brought")
+        captureScreen("add-agent-bring")
+        // Usar um prompt: the film, the prompt and the button that sends it; then back.
+        app.buttons["agents.way.prompt"].tap()
+        XCTAssertTrue(app.buttons["agents.wizardSend"].waitForExistence(timeout: 3), "no Mandar pro meu computador")
+        XCTAssertTrue(app.descendants(matching: .any)["agents.tutorial"].exists, "no film")
+        XCTAssertTrue(app.buttons["agents.promptLine"].label.contains("/llms.txt and set up deco.chat"), "not the short prompt")
+        captureScreen("add-agent-prompt")
+        app.buttons["agents.way.bring"].tap()
+        // One tap adds it and closes the sheet.
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no way back to the computers")
         codex.tap()
-        XCTAssertTrue(app.buttons["agents.wizardWhere"].waitForExistence(timeout: 3), "no \"está chegando\"")
-        XCTAssertTrue(app.staticTexts["@codex está chegando"].exists, "no free name")
-        captureScreen("agents-1b-arrived")
+        XCTAssertTrue(codex.waitForNonExistence(timeout: 5), "the sheet did not close on the new agent")
+        XCTAssertTrue(app.buttons["agents.add"].exists)
+    }
+
+    /// agents.add-dialog's other states (DECO_ADD_AGENT, sample data): what each one must say.
+    func testAddAgentStates() {
+        let expected: [(state: String, id: String, text: String?)] = [
+            ("failed", "agents.wizardError", "Não deu para adicionar o agent."),
+            ("noAi", "agents.wizardMachine.m1", "Instale o Claude Code ou o Codex nele."),
+            ("none", "agents.wizardDownload", "Nenhum computador conectado"),
+            ("off", "agents.wizardOff", "2 desligados"),
+            ("sent", "agents.wizardWaiting", nil),
+        ]
+        for (state, id, text) in expected {
+            let base = XCUIApplication()
+            base.launchEnvironment["DECO_ADD_AGENT"] = state
+            let app = launch(base, accessToken: "test-token")
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            app.showMainChat()
+            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+            openPane(app, "agents")
+            let add = app.buttons["agents.add"]
+            XCTAssertTrue(app.staticTexts["agents.state"].waitForExistence(timeout: 5))
+            app.scrollTo(add)
+            add.tap()
+            XCTAssertTrue(app.descendants(matching: .any)[id].waitForExistence(timeout: 5), "\(state): no \(id)")
+            if let text { XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists, "\(state): not \(text)") }
+            captureScreen("add-agent-\(state)")
+            app.terminate()
+        }
     }
 
     /// sandboxes.power/cost/terminal + log.
