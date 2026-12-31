@@ -21,6 +21,7 @@ struct InboxBriefView: View {
     /// Opens a row's thread, at what you last read (web SmartBrief `open`).
     let open: (_ book: String, _ thread: String) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: InboxBriefModel?
     @State private var more: Set<String> = []
     /// "Abrir a thread" in the triage: the row whose thread opens once the triage has closed.
@@ -54,6 +55,8 @@ struct InboxBriefView: View {
             }
         }
         .frame(maxWidth: 640, alignment: .leading)
+        // Without it the identifier takes the place of "Triar agora"'s and the headline's.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Brief.root(message.id))
         .onAppear { if self.model == nil { self.model = model } }
         .onChange(of: brief) { _, brief in model.update(brief) }
@@ -513,10 +516,10 @@ struct InboxBriefView: View {
             .padding(.leading, Spacing.lg).padding(.trailing, Spacing.sm).padding(.vertical, 10)
             ForEach(rows) { d in
                 Separator()
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { dismissedRow(d); bringBack(model, d) }
-                    VStack(alignment: .trailing, spacing: Spacing.sm) { dismissedRow(d); bringBack(model, d) }
-                }
+                // Side by side, as the web; with large text the button goes under the title.
+                let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Spacing.sm))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                stack { dismissedRow(d); bringBack(model, d) }
                 .padding(.leading, Spacing.lg).padding(.trailing, Spacing.md).padding(.vertical, Spacing.sm)
                 .frame(minHeight: 48)
                 .accessibilityElement(children: .contain)
@@ -537,7 +540,7 @@ struct InboxBriefView: View {
                 Text(recent ? String(localized: "dispensada agora") : String(localized: "dispensada há \(RoomRow.ago(d.since))"))
                     .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
             }
-            .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: "\(d.title), \(d.room)"))

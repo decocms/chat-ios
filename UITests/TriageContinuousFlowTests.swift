@@ -4,7 +4,7 @@ import XCTest
 /// inbox.brief-dismissed), on the sample Inbox's summary (BriefSample). Light and dark; leaves
 /// `deco-ui-triage-continuous-*` screenshots (make uishots). The rules: TriageContinuousTests.
 final class TriageContinuousFlowTests: XCTestCase {
-    private let banner = "5eb8262ac56f/t1", newsletter = "f94aedb83899/t2"
+    private let newsletter = "f94aedb83899/t2"
 
     override func setUp() { continueAfterFailure = false }
 
@@ -30,7 +30,7 @@ final class TriageContinuousFlowTests: XCTestCase {
             let first = title.label
             captureScreen("triage-continuous-queue-\(theme)")
 
-            app.buttons["triage.conclude"].tap()
+            app.buttons["triage.key.e"].tap()
             let undo = app.buttons["brief.undo"]
             XCTAssertTrue(undo.waitForExistence(timeout: 5), "no Desfazer after Concluir")
             XCTAssertNotEqual(title.label, first, "the triage did not go on")
@@ -41,7 +41,7 @@ final class TriageContinuousFlowTests: XCTestCase {
             XCTAssertFalse(app.descendants(matching: .any)["triage.stamp"].exists)
 
             // Settled again: the summary built 1.5 s later has a new ask in it.
-            app.buttons["triage.conclude"].tap()
+            app.buttons["triage.key.e"].tap()
             XCTAssertTrue(count.wait(label: "Feito hoje: 1 · 5 esperando"), "the new answer did not come back: \(count.label)")
             XCTAssertNotEqual(title.label, first, "the item on screen moved")
             app.swipeLeft()
@@ -65,14 +65,14 @@ final class TriageContinuousFlowTests: XCTestCase {
             let open = app.buttons["brief.dismissed.open"]
             XCTAssertTrue(open.waitForExistence(timeout: 15))
             XCTAssertEqual(open.label, "2 dispensadas · ver")
-            app.descendants(matching: .any)["brief.row.\(newsletter)"].press(forDuration: 1)
-            app.buttons["Dispensar até precisar de você"].firstMatch.tap()
+            app.descendants(matching: .any)["brief.need.\(newsletter)"].press(forDuration: 1)
+            app.buttons["brief.menu.dismiss"].tap()
             XCTAssertTrue(app.buttons["brief.undo"].waitForExistence(timeout: 5), "no Desfazer over the summary")
             XCTAssertTrue(open.wait(label: "3 dispensadas · ver"), open.label)
             captureScreen("triage-continuous-summary-undo-\(theme)")
             app.buttons["brief.undo"].tap()
             XCTAssertTrue(open.wait(label: "2 dispensadas · ver"), "Desfazer did not take it back")
-            XCTAssertTrue(app.descendants(matching: .any)["brief.row.\(newsletter)"].exists)
+            XCTAssertTrue(app.descendants(matching: .any)["brief.need.\(newsletter)"].exists)
 
             open.tap()
             let back = app.buttons["brief.bringBack.f94aedb83899/t6"]
@@ -93,7 +93,7 @@ final class TriageContinuousFlowTests: XCTestCase {
         let title = app.descendants(matching: .any)["triage.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         let first = title.label
-        app.buttons["triage.conclude"].tap()
+        app.buttons["triage.key.e"].tap()
         XCTAssertTrue(app.staticTexts["Não deu para salvar."].waitForExistence(timeout: 5))
         XCTAssertEqual(title.label, first)
         XCTAssertEqual(app.staticTexts["triage.position"].label, "Feito hoje: 0 · 2 esperando")
@@ -103,8 +103,8 @@ final class TriageContinuousFlowTests: XCTestCase {
         app = launch(theme: "light", env: ["DECO_SAMPLE_BRIEF": "few", "DECO_SAMPLE_BRIEF_REFUSE": "undo"])
         XCTAssertTrue(app.buttons["brief.triage"].waitForExistence(timeout: 15))
         app.buttons["brief.triage"].tap()
-        XCTAssertTrue(app.buttons["triage.conclude"].waitForExistence(timeout: 5))
-        app.buttons["triage.conclude"].tap()
+        XCTAssertTrue(app.buttons["triage.key.e"].waitForExistence(timeout: 5))
+        app.buttons["triage.key.e"].tap()
         XCTAssertTrue(app.buttons["brief.undo"].waitForExistence(timeout: 5))
         app.buttons["brief.undo"].tap()
         XCTAssertTrue(app.staticTexts["Não deu para desfazer."].waitForExistence(timeout: 5))
@@ -121,9 +121,9 @@ final class TriageContinuousFlowTests: XCTestCase {
             app.buttons["brief.triage"].tap()
             let count = app.staticTexts["triage.position"]
             XCTAssertTrue(count.waitForExistence(timeout: 5))
-            app.buttons["triage.conclude"].tap()
+            app.buttons["triage.key.e"].tap()
             XCTAssertTrue(count.wait(label: "Feito hoje: 1 · 1 esperando"), count.label)
-            app.buttons["triage.conclude"].tap()
+            app.buttons["triage.key.e"].tap()
             XCTAssertTrue(app.staticTexts["Tudo em dia"].waitForExistence(timeout: 8))
             XCTAssertTrue(app.staticTexts["Feito hoje: 2"].exists)
             XCTAssertTrue(app.buttons["brief.dismissed.link"].exists)
@@ -140,26 +140,33 @@ final class TriageContinuousFlowTests: XCTestCase {
 
     /// Large text, and a long title: the count, the buttons and "Trazer de volta" stay on screen.
     func testLargeText() {
-        let app = launch(theme: "dark", env: ["DECO_SAMPLE_BRIEF": "full"], size: "UICTContentSizeCategoryAccessibilityL")
-        let open = app.buttons["brief.dismissed.open"]
-        XCTAssertTrue(app.buttons["brief.triage"].waitForExistence(timeout: 15))
-        for _ in 0 ..< 4 where !open.isHittable { app.swipeUp() }
-        open.tap()
-        let back = app.buttons["brief.bringBack.f94aedb83899/t6"]
-        for _ in 0 ..< 4 where !back.isHittable { app.swipeUp() }
-        XCTAssertTrue(back.isHittable)
-        captureScreen("triage-continuous-large-dismissed")
-        for _ in 0 ..< 6 where !app.buttons["brief.triage"].isHittable { app.swipeDown() }
-        app.buttons["brief.triage"].tap()
+        let size = "UICTContentSizeCategoryAccessibilityL"
+        var app = launch(theme: "dark", env: ["DECO_SAMPLE_BRIEF": "full"], size: size)
+        let start = app.buttons["brief.triage"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        // Slowly: a swipe past the top loads older messages.
+        for _ in 0 ..< 6 where !start.isHittable { app.swipeDown(velocity: .slow) }
+        start.tap()
         XCTAssertTrue(app.staticTexts["triage.position"].waitForExistence(timeout: 5))
         // The third item has the long title.
         app.swipeLeft()
         app.swipeLeft()
-        app.buttons["triage.conclude"].tap()
+        app.buttons["triage.key.e"].tap()
         XCTAssertTrue(app.buttons["brief.undo"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["brief.undo"].isHittable)
-        XCTAssertTrue(app.buttons["triage.conclude"].isHittable, "the bar covers the buttons")
+        XCTAssertTrue(app.buttons["triage.key.e"].isHittable, "the bar covers the buttons")
         captureScreen("triage-continuous-large-triage")
+        app.terminate()
+
+        app = launch(theme: "dark", env: ["DECO_SAMPLE_BRIEF": "full"], size: size)
+        let open = app.buttons["brief.dismissed.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        for _ in 0 ..< 6 where !open.isHittable { app.swipeDown(velocity: .slow) }
+        open.tap()
+        let back = app.buttons["brief.bringBack.f94aedb83899/t6"]
+        for _ in 0 ..< 4 where !back.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(back.isHittable)
+        captureScreen("triage-continuous-large-dismissed")
     }
 
     private func launch(theme: String, env: [String: String], size: String? = nil) -> XCUIApplication {

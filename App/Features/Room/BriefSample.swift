@@ -62,19 +62,10 @@ enum BriefSample {
     static func refreshed(_ model: InboxBriefModel) {
         guard env["DECO_SAMPLE_BRIEF_ANSWER"] != nil else { return }
         var brief = model.brief
-        for i in brief.needs.indices where model.gone.contains(brief.needs[i].key) && brief.needs[i].refs.count == 1 {
-            brief.needs[i].refs.append("again-\(i)")
+        for i in brief.needs.indices where model.gone.contains(brief.needs[i].key) {
+            brief.needs[i].refs.append("again-\(brief.needs[i].refs.count)")
             brief.needs[i].line = "Voltei com a resposta: pode ser acima de R$ 199."
         }
         model.update(brief)
-    }
-}
-
-private extension TriageThread {
-    init(messages: [Message], names: [String: String], me: String, more: Bool) {
-        self.messages = messages
-        self.names = names
-        self.me = me
-        self.more = more
     }
 }

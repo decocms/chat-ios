@@ -220,7 +220,8 @@ final class InboxBriefModel {
     }
 
     private func save() {
-        guard !HomeModel.usesSampleData else { return }
+        // An answer that comes after you signed out writes nothing.
+        guard !HomeModel.usesSampleData, InboxBriefs.keeps(self) else { return }
         let saved = local.saved(id: id)
         guard saved != lastSaved, saved.replaces(LocalCache.read(BriefSaved.file)), let data = try? JSONEncoder().encode(saved) else { return }
         lastSaved = saved
@@ -789,6 +790,7 @@ final class InboxBriefModel {
 enum InboxBriefs {
     /// The summary whose "Desfazer" shows: the summary is a message in the timeline, so the room draws the bar at its
     /// foot (RoomView), and the triage over its buttons.
+    @MainActor
     @Observable
     final class Bar {
         fileprivate(set) var model: InboxBriefModel?
@@ -814,6 +816,8 @@ enum InboxBriefs {
         models[key] = model
         return model
     }
+
+    static func keeps(_ model: InboxBriefModel) -> Bool { models[model.id] === model }
 
     /// Sign-out: nothing of the last account stays.
     static func clear() {
