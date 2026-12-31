@@ -11,6 +11,9 @@ struct AppRelease: Decodable, Equatable {
         var en: [String]
         var pt_desc: [String]?
         var en_desc: [String]?
+        /// By position too: the line's news is in the phone apps. The notes are the desktop's, so a line without `true`
+        /// is not listed on a phone (decocms/chat-ux home.update-notes).
+        var phone: [Bool]?
     }
 
     var version: String
@@ -36,17 +39,24 @@ enum WhatsNew {
         var items: [Item]
     }
 
-    /// The newest version's items (newest by number), in English when the phone is and the notes have it, pt
-    /// otherwise; a repeated line once, at most `max`. nil: no notes.
+    /// The items for phones (`Note.phone`) of the newest version, by number, that has any; in English when the phone is
+    /// and the notes have it, pt otherwise; a repeated line once, at most `max`. nil: no news for a phone.
     static func content(_ release: AppRelease?, english: Bool) -> Content? {
-        guard let newest = release?.notes?.max(by: { compare($0.version, $1.version) < 0 }) else { return nil }
+        for note in (release?.notes ?? []).sorted(by: { compare($0.version, $1.version) > 0 }) {
+            if let content = content(note, english: english) { return content }
+        }
+        return nil
+    }
+
+    private static func content(_ newest: AppRelease.Note, english: Bool) -> Content? {
+        let phone = newest.phone ?? []
         let en = english && !newest.en.isEmpty
         let lines = en ? newest.en : newest.pt
         let descs = (en ? newest.en_desc : newest.pt_desc) ?? []
         var items: [Item] = []
         for (i, line) in lines.enumerated() {
             let title = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty, items.count < max, !items.contains(where: { $0.title == title }) else { continue }
+            guard i < phone.count, phone[i], !title.isEmpty, items.count < max, !items.contains(where: { $0.title == title }) else { continue }
             let desc = i < descs.count ? descs[i].trimmingCharacters(in: .whitespacesAndNewlines) : ""
             items.append(Item(title: title, desc: desc))
         }
@@ -63,22 +73,22 @@ enum WhatsNew {
         return 0
     }
 
-    /// The made-up notes `DECO_SAMPLE_DATA=1` shows (`DECO_WHATS_NEW=many|none|failed` for the long list, none, or a first read that
+    /// The made-up notes `DECO_SAMPLE_DATA=1` shows, the first one only for a computer (`DECO_WHATS_NEW=many|none|failed` for the long list, none, or a first read that
     /// fails).
     static func sample(_ mode: String?) -> AppRelease {
-        let all: [(String, String)] = [
-            ("Links de sala abrem no app", "Clicou num link de sala no navegador? Ele abre direto no deco.chat do computador."),
-            ("Conectar um app já abre o login", "Ao adicionar um app na sala, a tela de login dele aparece na hora."),
-            ("App que não carregou tem Tentar de novo", "Se um app da sala não carregar, um botão tenta de novo sem recarregar a página."),
-            ("Sala privada não gera link público", "Em sala privada, o link de um app fica só pra quem está na sala."),
-            ("Salas grandes sem travar", "Salas com milhares de mensagens rolam lisas, no computador e no celular."),
-            ("Voltar e Avançar no topo da sala", "Dois botões levam pra sala ou thread de antes."),
-            ("Menos CPU com a janela parada", "Numa sala grande, o app gasta menos bateria."),
-            ("Busca acha arquivos", "A busca agora encontra também os arquivos da sala."),
+        let all: [(String, String, Bool)] = [
+            ("Links de sala abrem no app", "Clicou num link de sala no navegador? Ele abre direto no deco.chat do computador.", false),
+            ("Conectar um app já abre o login", "Ao adicionar um app na sala, a tela de login dele aparece na hora.", true),
+            ("App que não carregou tem Tentar de novo", "Se um app da sala não carregar, um botão tenta de novo sem recarregar a página.", true),
+            ("Sala privada não gera link público", "Em sala privada, o link de um app fica só pra quem está na sala.", true),
+            ("Salas grandes sem travar", "Salas com milhares de mensagens rolam lisas, no computador e no celular.", true),
+            ("Voltar e Avançar no topo da sala", "Dois botões levam pra sala ou thread de antes.", true),
+            ("Menos bateria", "Numa sala grande, o app gasta menos bateria.", true),
+            ("Busca acha arquivos", "A busca agora encontra também os arquivos da sala.", true),
         ]
-        let picked = mode == "many" ? all : Array(all.prefix(3))
+        let picked = mode == "many" ? all : Array(all.prefix(4))
         if mode == "none" { return AppRelease(version: "1.11.222", notes: []) }
         return AppRelease(version: "1.11.222", notes: [.init(version: "1.11.222", pt: picked.map(\.0), en: [],
-                                                             pt_desc: picked.map(\.1), en_desc: nil)])
+                                                             pt_desc: picked.map(\.1), en_desc: nil, phone: picked.map(\.2))])
     }
 }

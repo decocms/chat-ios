@@ -16,7 +16,12 @@ struct WhatsNewSheet: View {
     /// The middle's own height (the list, the empty line or the spinner), measured: a line can wrap and the type can grow.
     @State private var middle: CGFloat = 100
 
-    private static let art: CGFloat = 144
+    /// The header: Dex's drawing (144) under 44 of plain sky, the ✕'s place, so it never covers the rocket (Pam).
+    private static let art: CGFloat = 188
+    /// The art at its one size, 0.24 of its pixels (3000 × 784): a wider sheet shows more of the sky on its left.
+    private static let artSize = CGSize(width: 720, height: 188.16)
+    /// From Dex's back to the art's right edge: the title wraps before it.
+    private static let drawing: CGFloat = 150
     /// The line over the button, the button (40) and its space.
     private static let foot: CGFloat = 1 + 12 + 40 + 16
 
@@ -87,9 +92,9 @@ struct WhatsNewSheet: View {
 
     private var header: some View {
         ZStack(alignment: .leading) {
-            // The sky on the art's left holds the text; a narrow screen crops it from the left (web `bg-cover bg-right`).
-            Color.clear.overlay(alignment: .trailing) {
-                Image("WhatsNewDexLaunch").resizable().aspectRatio(contentMode: .fill)
+            // The sky on the art's left holds the text; a narrow screen crops it from the left.
+            Color.clear.overlay(alignment: .bottomTrailing) {
+                Image("WhatsNewDexLaunch").resizable().frame(width: Self.artSize.width, height: Self.artSize.height)
             }
             .clipped()
             VStack(alignment: .leading, spacing: 2) {
@@ -101,7 +106,10 @@ struct WhatsNewSheet: View {
                     Text("Versão \(version)").font(.inter(size: 14)).foregroundStyle(Theme.brandGreen.opacity(0.8))
                 }
             }
-            .padding(.horizontal, 24)
+            // The type grows up to where two lines and the version still fit in the sky; the list has no limit.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 24).padding(.trailing, Self.drawing).padding(.bottom, 12)
         }
         .frame(height: Self.art)
         .frame(maxWidth: .infinity)
@@ -112,7 +120,7 @@ struct WhatsNewSheet: View {
                 .background(Circle().fill(Theme.card.opacity(0.7)))
                 .accessibilityLabel("Fechar")
                 .accessibilityIdentifier(A11y.WhatsNew.close)
-                .padding(12)
+                .padding(.top, 8).padding(.trailing, 12)
         }
     }
 
