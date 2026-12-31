@@ -962,16 +962,6 @@
         }
       }
     },
-    "24h · cerca de US$0,13/h na sua conta do freestyle.sh.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24h · about US$0.13/h on your freestyle.sh account."
-          }
-        }
-      }
-    },
     "50%": {
       "localizations": {
         "en": {
@@ -1737,16 +1727,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "With the lock on, opening the app or coming back after 5 minutes asks for Face ID."
-          }
-        }
-      }
-    },
-    "Com o computador ligado e o app do deco.chat aberto.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With the computer on and the deco.chat app open."
           }
         }
       }
@@ -3687,16 +3667,6 @@
         }
       }
     },
-    "Nome da máquina": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Machine name"
-          }
-        }
-      }
-    },
     "Nome da pasta": {
       "localizations": {
         "en": {
@@ -3827,16 +3797,6 @@
         }
       }
     },
-    "Nuvem": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cloud"
-          }
-        }
-      }
-    },
     "Não enviada": {
       "localizations": {
         "en": {
@@ -3903,16 +3863,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offline — %lld"
-          }
-        }
-      }
-    },
-    "Onde roda": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where it runs"
           }
         }
       }
@@ -4086,26 +4036,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Step %lld of 3"
-          }
-        }
-      }
-    },
-    "Passo 1 de 2": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step 1 of 2"
-          }
-        }
-      }
-    },
-    "Passo 2 de 2": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step 2 of 2"
           }
         }
       }
@@ -5306,16 +5236,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude token (sk-ant-…)"
-          }
-        }
-      }
-    },
-    "Trocar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change"
           }
         }
       }
@@ -12153,26 +12073,6 @@
         }
       }
     },
-    "Outro computador? Cole o prompt na IA dele.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another computer? Paste the prompt in its AI."
-          }
-        }
-      }
-    },
-    "Nenhum computador com o app deco.chat ainda.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No computer with the deco.chat app yet."
-          }
-        }
-      }
-    },
     "Voltar ao resumo": {
       "localizations": {
         "en": {
@@ -13199,6 +13099,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "Long press opens the room menu"
+          }
+        }
+      }
+    },
+    "Escolha onde ele roda. Um clique traz ele pra esta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick where it runs. One click brings it to this room."
+          }
+        }
+      }
+    },
+    "Mande isto pro seu computador e cole no Claude Code ou no Codex.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send this to your computer and paste it in Claude Code or Codex."
+          }
+        }
+      }
+    },
+    "Usar um prompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a prompt instead"
+          }
+        }
+      }
+    },
+    "Usar meus computadores": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use my computers instead"
+          }
+        }
+      }
+    },
+    "Nenhum computador conectado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer connected yet"
+          }
+        }
+      }
+    },
+    "Abra o app deco.chat no seu computador e ele aparece aqui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the deco.chat app on your computer and it shows up here."
+          }
+        }
+      }
+    },
+    "Baixar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        }
+      }
+    },
+    "Instale o Claude Code ou o Codex nele.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Claude Code or Codex on it."
+          }
+        }
+      }
+    },
+    "Esperando seu agent…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for your agent…"
+          }
+        }
+      }
+    },
+    "Mandar pro meu computador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to my computer"
+          }
+        }
+      }
+    },
+    "Abra o Claude Code, cole o prompt, aperte Enter e clique em Permitir no navegador.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Claude Code, paste the prompt, press Enter and click Allow in the browser."
+          }
+        }
+      }
+    },
+    "Conectando ao deco.chat…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to deco.chat…"
+          }
+        }
+      }
+    },
+    "Clique em Permitir no navegador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Allow in the browser"
+          }
+        }
+      }
+    },
+    "Conectado. Ouvindo esta sala.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. Listening to this room."
+          }
+        }
+      }
+    },
+    "%lld desligados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld offline"
+          }
+        }
+      }
+    },
+    "Esse nome já está em uso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That name is taken."
+          }
+        }
+      }
+    },
+    "Use letras minúsculas, números e -.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use lowercase letters, digits and -."
           }
         }
       }

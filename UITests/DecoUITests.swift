@@ -3310,16 +3310,55 @@ final class DecoUITests: XCTestCase {
         XCTAssertFalse(app.buttons["agents.dismiss.1"].waitForExistence(timeout: 2), "still queued")
         app.scrollTo(app.buttons["agents.add"])
         app.buttons["agents.add"].tap()
-        XCTAssertTrue(app.segmentedControls["agents.place"].waitForExistence(timeout: 3) || app.buttons["Computador"].exists, "no where-it-runs choice")
-        // agents.add-wizard: step 1 has a card per computer; the offline one can't be picked.
+        // agents.add-dialog (decocms/chat#1780): the computer that is on has a button for each of its agents.
         let codex = app.buttons["agents.pick.m1.codex"]
-        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no computer card with its agents")
-        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].isEnabled, "an offline computer can be picked")
-        captureScreen("agents")
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no Codex button on the computer that is on")
+        XCTAssertTrue(app.buttons["agents.pick.m1.claude"].exists, "no Claude Code button on it")
+        XCTAssertTrue(app.descendants(matching: .any)["agents.wizardMachine.m2"].exists, "the off computer is not listed")
+        XCTAssertFalse(app.buttons["agents.pick.m2.claude"].exists, "an offline computer can be brought")
+        captureScreen("add-agent-bring")
+        // Usar um prompt: the film, the prompt and the button that sends it; then back.
+        app.buttons["agents.way.prompt"].tap()
+        XCTAssertTrue(app.buttons["agents.wizardSend"].waitForExistence(timeout: 3), "no Mandar pro meu computador")
+        XCTAssertTrue(app.descendants(matching: .any)["agents.tutorial"].exists, "no film")
+        XCTAssertTrue(app.buttons["agents.promptLine"].label.contains("/llms.txt and set up deco.chat"), "not the short prompt")
+        captureScreen("add-agent-prompt")
+        app.buttons["agents.way.bring"].tap()
+        // One tap adds it and closes the sheet.
+        XCTAssertTrue(codex.waitForExistence(timeout: 3), "no way back to the computers")
         codex.tap()
-        let name = app.textFields["agents.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 3), "no step 2")
-        XCTAssertEqual(name.value as? String, "codex", "no free name suggested")
+        XCTAssertTrue(codex.waitForNonExistence(timeout: 5), "the sheet did not close on the new agent")
+        XCTAssertTrue(app.buttons["agents.add"].exists)
+    }
+
+    /// agents.add-dialog's other states (DECO_ADD_AGENT, sample data): what each one must say.
+    func testAddAgentStates() {
+        let expected: [(state: String, id: String, text: String?)] = [
+            ("failed", "agents.wizardError", "Não deu para adicionar o agent."),
+            ("noAi", "agents.wizardMachine.m1", "Instale o Claude Code ou o Codex nele."),
+            ("none", "agents.wizardDownload", "Nenhum computador conectado"),
+            ("off", "agents.wizardOff", "2 desligados"),
+            ("sent", "agents.wizardWaiting", nil),
+        ]
+        for (state, id, text) in expected {
+            let base = XCUIApplication()
+            base.launchEnvironment["DECO_ADD_AGENT"] = state
+            let app = launch(base, accessToken: "test-token")
+            let row = app.buttons["home.row.5eb8262ac56f"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            app.showMainChat()
+            XCTAssertTrue(app.buttons["pane.more"].waitForExistence(timeout: 10))
+            openPane(app, "agents")
+            let add = app.buttons["agents.add"]
+            XCTAssertTrue(app.staticTexts["agents.state"].waitForExistence(timeout: 5))
+            app.scrollTo(add)
+            add.tap()
+            XCTAssertTrue(app.descendants(matching: .any)[id].waitForExistence(timeout: 5), "\(state): no \(id)")
+            if let text { XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists, "\(state): not \(text)") }
+            captureScreen("add-agent-\(state)")
+            app.terminate()
+        }
     }
 
     /// sandboxes.power/cost/terminal + log.

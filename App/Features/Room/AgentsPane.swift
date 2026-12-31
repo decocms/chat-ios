@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Your agent in this room (agents.*): its state, Ligar / Desligar, each of
 /// your agents' delivery switch with context and limits, the queue of what
-/// you asked, Adicionar agent (Computador, Nuvem) and the setup card.
+/// you asked, Adicionar agent (AddAgentSheet) and the setup card.
 struct AgentsPane: View {
     let model: RoomModel
     let api: ChatAPI
@@ -12,6 +12,7 @@ struct AgentsPane: View {
     /// C01: the pane did not load (its foot says so, with "Tentar de novo").
     @State private var loadFailed: String?
     @State private var adding = false
+    @State private var adder = AddAgentModel()
 
     private var mine: [FullAgent] {
         (room?.agents ?? []).filter { $0.email == model.me && !removedLocally.contains($0.persona ?? "") }
@@ -314,7 +315,9 @@ struct AgentsPane: View {
                 FailureLine(text: error)
             }
         }
-        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room) { adding = false; Task { await load(again: true) } } }
+        .sheet(isPresented: $adding) { AddAgentSheet(model: model, api: api, room: room, adder: adder) { adding = false } }
+        // Added, also when the sheet was closed before the answer: the list has it.
+        .onChange(of: adder.added) { _, name in if name != nil { Task { await load(again: true) } } }
         .task { await load() }
         // The room's clock: the opening stages' time limits read it (web AgentRows.svelte `now`, every 10 s there).
         .task {
@@ -438,144 +441,6 @@ struct AgentLimits: View {
                  ?? "\(Int(percent))%")
                 .font(.inter(.caption2)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
         }
-    }
-}
-
-/// agents.where + agents.personas: Computador (a named agent on a machine
-/// running the deco.chat app, and the onboarding's prompt line for any other
-/// computer) or Nuvem (a sandbox). The web dropped "Numa sessão aberta" for the
-/// prompt line (decocms/chat#1657): the same prompt twice.
-struct AddAgentSheet: View {
-    let model: RoomModel
-    let api: ChatAPI
-    let room: AgentsRoom?
-    let done: () -> Void
-    @State private var place = "computer"
-    @State private var name = ""
-    @State private var picked: (machine: AgentsRoom.Machine, kind: String)?
-    @State private var error: String?
-
-    private static let runs = ["claude", "codex"]
-    static func kindName(_ kind: String) -> String { kind == "codex" ? "Codex" : "Claude Code" }
-
-    /// Web wizardCards: computers (not sandboxes), ready ones first; an older CLI = Claude only.
-    private var cards: [(machine: AgentsRoom.Machine, agents: [(kind: String, version: String?)], ready: Bool)] {
-        let all = (room?.machines ?? []).filter { $0.kind != "sandbox" }.map { machine in
-            let agents = Self.runs.map { kind in (kind: kind, version: machine.kinds == nil ? (kind == "claude" ? "" : nil) : machine.kinds?[kind]) }
-            return (machine: machine, agents: agents, ready: machine.online && agents.contains { $0.version != nil })
-        }
-        return all.filter(\.ready) + all.filter { !$0.ready }
-    }
-
-    /// The next free name for this kind here: claude, claude-2, …
-    private func freeName(_ kind: String) -> String {
-        let taken = Set((room?.agents ?? []).compactMap(\.name))
-        if !taken.contains(kind) { return kind }
-        return (2 ... 99).map { "\(kind)-\($0)" }.first { !taken.contains($0) } ?? kind
-    }
-
-    private func machineCard(_ card: (machine: AgentsRoom.Machine, agents: [(kind: String, version: String?)], ready: Bool)) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "laptopcomputer")
-                Text(card.machine.name).font(.inter(.subheadline).weight(.semibold))
-                Spacer()
-                if card.machine.online {
-                    Text("online").font(.inter(.caption)).foregroundStyle(Theme.success)
-                } else if let seen = card.machine.seen_at {
-                    Text("visto \(Date(timeIntervalSince1970: seen / 1000), format: .relative(presentation: .named))")
-                        .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                } else {
-                    Text("offline").font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                }
-            }
-            ForEach(card.agents, id: \.kind) { agent in
-                Button {
-                    picked = (card.machine, agent.kind)
-                    name = freeName(agent.kind)
-                } label: {
-                    HStack {
-                        Text("✻ \(Self.kindName(agent.kind))")
-                        Spacer()
-                        Text(agent.version == nil ? String(localized: "não instalado") : agent.version!.isEmpty ? "" : "v\(agent.version!)")
-                            .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
-                    }
-                }
-                .disabled(!card.machine.online || agent.version == nil)
-                .accessibilityIdentifier(A11y.Agents.pick(card.machine.id, agent.kind))
-            }
-        }
-        .opacity(card.ready ? 1 : 0.5)
-        .padding(.vertical, 4)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker("Onde roda", selection: $place) {
-                    Text("Computador").tag("computer")
-                    Text("Nuvem").tag("cloud")
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier(A11y.Agents.place)
-                switch place {
-                case "computer":
-                    // agents.add-wizard: step 1, one card per computer with its agents; step 2, the name.
-                    if let picked {
-                        Section {
-                            LabeledContent("Agent", value: "\(Self.kindName(picked.kind)) · \(picked.machine.name)")
-                            Button("Trocar") { self.picked = nil }.font(.inter(.footnote))
-                            TextField("Nome", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .accessibilityIdentifier(A11y.Agents.name)
-                        } header: { Text("Passo 2 de 2") } footer: {
-                            Text("Ele entra nesta sala ligado e responde por @\(name.isEmpty ? "nome" : name).")
-                        }
-                    } else {
-                        Section {
-                            ForEach(cards, id: \.machine.id) { card in machineCard(card) }
-                            if cards.isEmpty {
-                                Text("Nenhum computador com o app deco.chat ainda.")
-                                    .font(.inter(.footnote)).foregroundStyle(Theme.mutedForeground)
-                            }
-                        } header: { Text("Passo 1 de 2") } footer: { Text("Com o computador ligado e o app do deco.chat aberto.") }
-                        // The onboarding's prompt line (web AgentAddWizard, decocms/chat#1657): the AI installs and
-                        // connects everything, no terminal.
-                        Section {
-                            PromptLine(prompt: AgentsPane.prompt(api: api, me: model.me, room: model.book.id), copyID: A11y.Agents.copyPrompt)
-                        } footer: { Text("Outro computador? Cole o prompt na IA dele.") }
-                    }
-                case "cloud":
-                    Section { TextField("Nome da máquina", text: $name) } footer: {
-                        Text("24h · cerca de US$0,13/h na sua conta do freestyle.sh.")
-                    }
-                default:
-                    EmptyView()
-                }
-                if let error { Text(verbatim: error).foregroundStyle(Theme.destructive) }
-            }
-            .navigationTitle("Adicionar agent").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { done() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(place == "computer" ? "Adicionar" : "Criar") { Task { await create() } }
-                        .disabled(place == "computer" && picked == nil)
-                        .accessibilityIdentifier(A11y.Agents.create)
-                }
-            }
-        }
-
-    }
-
-    private func create() async {
-        guard !HomeModel.usesSampleData else { return done() }
-        do {
-            if place == "computer", let picked {
-                _ = try await api.createPersona(machine: picked.machine.id, kind: picked.kind, name: name, book: model.book.id)
-            } else if place == "cloud" {
-                try await api.createSandbox(model.book.id, name: name)
-            }
-            done()
-        } catch { self.error = ErrorText.say(error, String(localized: "Não deu para adicionar o agent."), context: "agents.add") }
     }
 }
 

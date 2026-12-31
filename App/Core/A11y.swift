@@ -333,14 +333,20 @@ enum A11y {
         static let toggle = "agents.toggle"
         static let add = "agents.add"
         static let copySetup = "agents.copySetup"
-        /// "Adicionar agent" → Computador: the onboarding's prompt line's "Copiar prompt" (decocms/chat#1657).
-        static let copyPrompt = "agents.copyPrompt"
         /// The prompt's one line (PromptLine), wherever it shows.
         static let promptLine = "agents.promptLine"
         static let limits = "agents.limits"
-        static let place = "agents.place"
-        static let name = "agents.name"
-        static let create = "agents.create"
+        /// agents.add-dialog (web data-agent-wizard*, data-agent-way, data-agent-tutorial; chat-android A11y.Agents).
+        static let wizard = "agents.wizard"
+        static let wizardClose = "agents.wizardClose"
+        static let wizardOff = "agents.wizardOff"
+        static let wizardSend = "agents.wizardSend"
+        static let wizardDownload = "agents.wizardDownload"
+        static let wizardError = "agents.wizardError"
+        static let wizardWaiting = "agents.wizardWaiting"
+        static let tutorial = "agents.tutorial"
+        static func wizardMachine(_ id: String) -> String { "agents.wizardMachine.\(id)" }
+        static func way(_ key: String) -> String { "agents.way.\(key)" }
         static let grants = "agents.grants"
         static func delivery(_ id: String) -> String { "agents.delivery.\(id)" }
         static func queued(_ id: Int) -> String { "agents.queued.\(id)" }
