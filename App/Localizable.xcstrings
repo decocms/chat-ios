@@ -12353,16 +12353,6 @@
         }
       }
     },
-    "%lld de %lld triados em %lld min": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld of %lld triaged in %lld min"
-          }
-        }
-      }
-    },
     "Paradas": {
       "localizations": {
         "en": {
@@ -12419,16 +12409,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't dismiss it."
-          }
-        }
-      }
-    },
-    "Feito: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done: %@"
           }
         }
       }
@@ -12533,16 +12513,6 @@
         }
       }
     },
-    "Continuar (%lld)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue (%lld)"
-          }
-        }
-      }
-    },
     "A dispensada volta quando alguém precisar de você.": {
       "localizations": {
         "en": {
@@ -12579,16 +12549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open the thread"
-          }
-        }
-      }
-    },
-    "faltam %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld left"
           }
         }
       }
@@ -12719,16 +12679,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "snoozed until %@"
-          }
-        }
-      }
-    },
-    "Anterior": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Previous"
           }
         }
       }
@@ -13199,6 +13149,186 @@
           "stringUnit": {
             "state": "translated",
             "value": "Long press opens the room menu"
+          }
+        }
+      }
+    },
+    "Feito hoje: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done today: %lld"
+          }
+        }
+      }
+    },
+    "%lld esperando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting"
+          }
+        }
+      }
+    },
+    "Feito hoje: %lld · %lld esperando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done today: %1$lld · %2$lld waiting"
+          }
+        }
+      }
+    },
+    "Continuar triagem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue triage"
+          }
+        }
+      }
+    },
+    "nova resposta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new answer"
+          }
+        }
+      }
+    },
+    "você trouxe de volta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you brought it back"
+          }
+        }
+      }
+    },
+    "1 dispensada · ver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 dismissed · view"
+          }
+        }
+      }
+    },
+    "%lld dispensadas · ver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dismissed · view"
+          }
+        }
+      }
+    },
+    "Ver as dispensadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the dismissed ones"
+          }
+        }
+      }
+    },
+    "Dispensadas hoje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed today"
+          }
+        }
+      }
+    },
+    "Saíram do Inbox só para você. Voltam sozinhas quando alguém precisar de você, ou agora, se trouxer de volta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They left the Inbox for you only. They come back by themselves when someone needs you, or now, if you bring them back."
+          }
+        }
+      }
+    },
+    "dispensada há %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed %@ ago"
+          }
+        }
+      }
+    },
+    "dispensada agora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dismissed now"
+          }
+        }
+      }
+    },
+    "Não deu para trazer de volta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not bring it back."
+          }
+        }
+      }
+    },
+    "Adiada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snoozed"
+          }
+        }
+      }
+    },
+    "Dispensada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed"
+          }
+        }
+      }
+    },
+    "Próximo item": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next item"
+          }
+        }
+      }
+    },
+    "Item anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous item"
           }
         }
       }

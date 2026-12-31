@@ -124,14 +124,26 @@ struct ChatAPI {
     }
 
     /// "Adiar" in chat's summary of the smart Inbox: the row is hidden until `until` (ms) (POST /api/smart-inbox/snooze).
-    func snoozeBrief(_ bookID: String, thread: String, until: Double) async throws {
-        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: ["book_id": bookID, "thread": thread, "until": Int64(until)])
+    /// `undo`: the 5 s "Desfazer" of a snooze (until = now), counted apart (decocms/chat#1763).
+    func snoozeBrief(_ bookID: String, thread: String, until: Double, undo: Bool = false) async throws {
+        var body: [String: Any] = ["book_id": bookID, "thread": thread, "until": Int64(until)]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/smart-inbox/snooze", json: body)
     }
 
     /// "Não fechar" on a "parece concluída" row of the summary (decocms/chat#1379): the thread is not offered as done
     /// again until it has a newer line (POST /api/smart-inbox/keep).
-    func keepBrief(_ bookID: String, thread: String) async throws {
-        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: ["book_id": bookID, "thread": thread])
+    /// `undo`: its 5 s "Desfazer", the thread can be offered as done again (decocms/chat#1763).
+    func keepBrief(_ bookID: String, thread: String, undo: Bool = false) async throws {
+        var body: [String: Any] = ["book_id": bookID, "thread": thread]
+        if undo { body["undo"] = true }
+        let _: Ignored = try await send("POST", "/api/smart-inbox/keep", json: body)
+    }
+
+    /// The continuous triage (decocms/chat#1763, `Book.briefRefresh`): your summary of the day built again now. The card
+    /// changes in place, through the room; the answer only says how (posted | updated | same | skip).
+    func refreshBrief() async throws {
+        let _: Ignored = try await send("POST", "/api/smart-inbox/brief", json: [:])
     }
 
     /// The triage's focus mode (decocms/chat#1643): the **Agora:** summary, the pull requests and the files of each row,
@@ -929,19 +941,23 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
     /// A DM, or a group conversation (dms.group): archived under "Conversas", not with the rooms.
     var dm = false
     var group = false
+    /// The room's icon version (nil = none; absent on older servers): `/api/books/<id>/icon?v=<icon>`.
+    var icon: Double? = nil
 
     var isConversation: Bool { dm || group }
 
-    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false) {
+    init(id: String, title: String, archived_at: Double?, summary: String?, dm: Bool = false, group: Bool = false,
+         icon: Double? = nil) {
         self.id = id
         self.title = title
         self.archived_at = archived_at
         self.summary = summary
         self.dm = dm
         self.group = group
+        self.icon = icon
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group }
+    enum CodingKeys: String, CodingKey { case id, title, archived_at, summary, dm, group, icon }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -956,6 +972,7 @@ struct ArchivedRoom: Decodable, Equatable, Identifiable {
         }
         dm = flag(.dm)
         group = flag(.group)
+        icon = (try? c.decodeIfPresent(Double.self, forKey: .icon)) ?? nil
     }
 
     /// The archive's two lists, as the web's ArchivedPanel: rooms, then DMs and groups ("Conversas").

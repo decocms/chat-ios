@@ -192,7 +192,8 @@ struct Avatar: View {
         .overlay { if photo != nil { Circle().strokeBorder(Theme.hairline, lineWidth: 1) } }
         .overlay { if selected { Circle().strokeBorder(Theme.foreground, lineWidth: 2) } }
         .accessibilityHidden(true)
-        .task(id: photoVersion) {
+        // Again when the app is back and the failures are forgotten (RemoteImages.retryFailed).
+        .task(id: "\(photoVersion ?? -1)|\(RemoteImages.shared.generation)") {
             guard let photoVersion else { return }
             let path = RemoteImages.avatarPath(email, version: photoVersion)
             photo = RemoteImages.shared.cached(path)

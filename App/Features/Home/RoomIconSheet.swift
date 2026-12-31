@@ -413,7 +413,11 @@ extension RoomIconSheet {
         let api = model.api, id = book.id
         return RoomIconSheet(api: api, title: book.title, tint: tint ?? book.tint, room: book, me: model.me?.email,
                              onSave: { png in
-                                 if !HomeModel.usesSampleData { _ = try await api.setIcon(id, png: png) }
+                                 // The new icon draws at once everywhere, without loading back what was just sent.
+                                 if !HomeModel.usesSampleData, let icon = try await api.setIcon(id, png: png), let image = UIImage(data: png),
+                                    let path = Book(id: id, title: book.title, updatedAt: 0, icon: icon).iconPath {
+                                     RemoteImages.shared.remember(path, image)
+                                 }
                                  await model.load()
                              },
                              onRemove: {

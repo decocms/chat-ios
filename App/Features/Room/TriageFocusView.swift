@@ -3,7 +3,9 @@ import SwiftUI
 /// "Triar agora" as a focus mode (web smart-inbox/TriageFocus.svelte, decocms/chat#1618, #1643, #1648; chat-ux
 /// inbox.triage-focus), as the web's phone sheet: a full-screen cover over the Inbox, one item at a time.
 ///
-/// - Top: "Sair", then ‹ dots › "k de n" (no item names).
+/// - Top: "Sair", then "Feito hoje: N · N esperando": a continuous queue has no size (decocms/chat#1763). A thread that
+///   came back after you acted on it is the next item, with "voltou: nova resposta". The summary is built again each
+///   minute while this is on screen (and by the model after each action).
 /// - The item: the room · what to do (and its stamp once handled), the title (a tap opens the thread), "Resumo da
 ///   thread" (the thread doc's **Agora:** paragraph from the server; without one, the brief's own line) and its files
 ///   and pull requests.
@@ -15,8 +17,8 @@ import SwiftUI
 ///   room's own composer bound to the item's thread (InboxBriefModel.Reply), with 2–3 short answers over it; the reply
 ///   shows dimmed with "enviando…" until the room's copy lands, then "respondida" and on to the next item.
 /// - Swiping the item sideways moves to the next or the previous one; it follows the finger.
-/// - Every action goes to the server at once (Pamela, m7349: no "Desfazer"); while it is on its way the item's buttons
-///   wait, and its stamp shows once the server took it. Going back to a handled item shows its stamp and offers what
+/// - Every action goes to the server at once; while it is on its way the item's buttons wait, and its stamp shows once the
+///   server took it, with 5 s of "Desfazer" over the buttons (BriefUndoBar). Going back to a handled item shows its stamp and offers what
 ///   the routes can still do (TriageRules.allows); a refused action leaves the item as it was, with "Não deu para
 ///   salvar." on it.
 ///
@@ -35,12 +37,14 @@ struct TriageFocusView: View {
     @FocusState private var fieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.roomSwitching) private var roomSwitching
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let items = model.items
         let at = model.triage?.at ?? 0
         VStack(spacing: 0) {
-            header(items, at: at)
+            header
             if let item = model.current {
                 page(item)
                     .id(item.id)
@@ -49,6 +53,14 @@ struct TriageFocusView: View {
                     .opacity(TriageRules.swipeOpacity(Double(dx)))
                     .triageSwipe(dx: $dx) { end in swiped(end, at: at, count: items.count) }
                     .transition(.opacity)
+                    // Over the item's foot, above the buttons; the item does not move.
+                    .overlay(alignment: .bottom) {
+                        if let undo = model.undo {
+                            BriefUndoBar(model: model, undo: undo).padding(.bottom, Spacing.lg)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .snappy, value: model.undo?.id)
             } else {
                 Spacer(minLength: 0)
             }
@@ -61,55 +73,56 @@ struct TriageFocusView: View {
         // A new item starts clean.
         .onChange(of: model.current?.id) { _, _ in fieldFocused = false }
         .sheet(isPresented: $picking) { dayPicker }
+        // Only while the app is on screen.
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(TriageRules.refreshEvery))
+                if !Task.isCancelled { model.refresh() }
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11y.Triage.root)
     }
 
-    // MARK: top: Sair, ‹ dots › k de n
+    // MARK: top: Sair, "Feito hoje: N · N esperando"
 
-    private func header(_ items: [InboxBriefModel.Item], at: Int) -> some View {
-        ZStack {
-            HStack {
-                Button("Sair") { model.stopTriage() }
-                    .buttonStyle(.deco(.ghost)).controlSize(.small).foregroundStyle(Theme.mutedForeground)
-                    .accessibilityIdentifier(A11y.Triage.exit)
-                Spacer(minLength: 0)
-            }
-            progress(items, at: at)
+    private var header: some View {
+        // Side by side with "Sair", never over it: with a long count the text shrinks before it is cut.
+        HStack(spacing: Spacing.sm) {
+            exit
+            progress.frame(maxWidth: .infinity)
+            // "Sair"'s own width on the other side, so the count sits in the middle.
+            exit.hidden().accessibilityHidden(true)
         }
         .padding(.horizontal, Spacing.md).padding(.top, Spacing.sm).padding(.bottom, Spacing.xs)
     }
 
-    private func progress(_ items: [InboxBriefModel.Item], at: Int) -> some View {
-        // The dots share about 160 pt: up to 20 pt each, never under 6.
-        let width = max(6, min(20, 160 / CGFloat(max(1, items.count))))
-        return HStack(spacing: 10) {
-            Button { model.go(at - 1) } label: { DecoIcon("chevron-left", size: 16) }
-                .buttonStyle(.decoIcon).foregroundStyle(Theme.mutedForeground)
-                .disabled(at == 0)
-                .accessibilityLabel(Text("Anterior"))
-                .accessibilityIdentifier(A11y.Triage.prev)
-            HStack(spacing: 4) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    Capsule()
-                        .fill(i == at ? Theme.foreground : item.stamp != nil ? Theme.mutedForeground : Theme.input)
-                        .frame(width: width, height: 4)
-                        .frame(height: 16)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.go(i) }
-                        .accessibilityIdentifier(A11y.Triage.dot(i))
-                }
-            }
-            .accessibilityHidden(true)
-            Text(verbatim: TriageRules.position(at, of: items.count))
-                .font(.inter(size: 13)).monospacedDigit().foregroundStyle(Theme.mutedForeground)
-                .accessibilityIdentifier(A11y.Triage.position)
-            Button { model.go(at + 1) } label: { DecoIcon("chevron-right", size: 16) }
-                .buttonStyle(.decoIcon).foregroundStyle(Theme.mutedForeground)
-                .disabled(at >= items.count - 1)
-                .accessibilityLabel(Text("Próxima"))
-                .accessibilityIdentifier(A11y.Triage.next)
-        }
+    private var exit: some View {
+        Button("Sair") { model.stopTriage() }
+            .buttonStyle(.deco(.ghost)).controlSize(.small).foregroundStyle(Theme.mutedForeground)
+            .fixedSize()
+            .accessibilityIdentifier(A11y.Triage.exit)
+    }
+
+    /// What you did today and what still waits, the item on screen included. VoiceOver takes the swipe for itself, so this
+    /// (as the title) has its moves, and "Desfazer", as actions.
+    private var progress: some View {
+        (Text(verbatim: TriageRules.doneToday(model.doneToday)).foregroundStyle(Theme.foreground)
+            + Text(verbatim: " · " + TriageRules.waiting(model.queue.count)).foregroundStyle(Theme.mutedForeground))
+            .font(.inter(size: 13)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(minHeight: 32)
+            .accessibilityValue(Text(verbatim: model.current?.row.title ?? ""))
+            .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityActions { moves }
+            .accessibilityIdentifier(A11y.Triage.position)
+    }
+
+    @ViewBuilder private var moves: some View {
+        if model.canGoOn { Button("Próximo item") { model.step(1) } }
+        if model.canGoBack { Button("Item anterior") { model.step(-1) } }
+        if model.undo?.phase == .ready { Button("Desfazer") { model.runUndo() } }
     }
 
     // MARK: the item: its card over its thread
@@ -126,14 +139,27 @@ struct TriageFocusView: View {
 
     private func card(_ item: InboxBriefModel.Item) -> some View {
         let row = item.row
+        // Its icon from your rooms (/api/me), as the summary's rows draw it.
+        let book = roomSwitching?.model.me?.books.first { $0.id == row.book } ?? Book(id: row.book, title: row.room, updatedAt: 0)
         return VStack(alignment: .leading, spacing: Spacing.md) {
             HStack(spacing: Spacing.sm) {
-                RoomIcon(book: Book(id: row.book, title: row.room, updatedAt: 0), size: 20)
+                RoomIcon(book: book, size: 20)
                 Text(verbatim: "\(row.room) · \(place(row))").lineLimit(1)
                 if let stamp = item.stamp { stampBadge(stamp) }
                 Spacer(minLength: 0)
             }
             .font(.inter(.caption)).foregroundStyle(Theme.mutedForeground)
+            // It came back with a new answer after you acted on it, or a dismissed thread came back and says why (web
+            // data-triage-back).
+            if item.stamp == nil {
+                if item.answered {
+                    BackPill(text: "\(String(localized: "voltou")): \(String(localized: "nova resposta"))")
+                        .accessibilityIdentifier(A11y.Triage.answered)
+                } else if let back = row.back {
+                    BackPill(text: "\(String(localized: "voltou")): \(InboxBriefView.backText(back))")
+                        .accessibilityIdentifier(A11y.Triage.back)
+                }
+            }
             Button { open(row) } label: {
                 Text(verbatim: row.title).font(.inter(size: 20, weight: .semibold)).foregroundStyle(Theme.foreground)
                     .multilineTextAlignment(.leading).lineLimit(3)
@@ -142,6 +168,7 @@ struct TriageFocusView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(Text("Abrir a thread"))
+            .accessibilityActions { moves }
             .accessibilityIdentifier(A11y.Triage.title)
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 label("Resumo da thread")
