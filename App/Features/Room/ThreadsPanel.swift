@@ -386,7 +386,7 @@ private struct ThreadRow: View {
             // room-sidebar.thread-row: the person who opened the thread, stable, never who spoke last (web inbox.ts
             // `creator`), beside the room (a DM has no threads list). A done thread shows it at 45% (web InboxRow.svelte
             // `done`, opacity-45).
-            ThreadRowIcon(room: model.book, opener: ThreadIcon.opener(owner: owner, first: first?.author).map {
+            ThreadRowIcon(room: model.roomFace, opener: ThreadIcon.opener(owner: owner, first: first?.author).map {
                 .init(email: $0, name: model.displayName($0), photoVersion: model.avatars[$0])
             }, ring: model.thread == id ? Theme.muted : Theme.background)
             .opacity(muted ? 0.45 : 1)

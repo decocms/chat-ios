@@ -41,6 +41,13 @@ final class RemoteImages {
 
     func load(_ path: String) async -> UIImage? {
         if let image = cache[path] { return image }
+        // The UI tests' room icon: no server to ask, so a plain blue picture stands for it.
+        if HomeModel.usesSampleData, ProcessInfo.processInfo.environment["DECO_SAMPLE_ICONS"] != nil, path.hasPrefix("/api/books/") {
+            return UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+                UIColor(red: 0, green: 0, blue: 1, alpha: 1).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+            }
+        }
         if failures.blocks(path, now: Date()) { return nil }
         if let task = inFlight[path] { return await task.value.0 }
         guard let origin, let token, !HomeModel.usesSampleData else { return nil }

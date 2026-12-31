@@ -2276,6 +2276,21 @@ final class DecoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["room.status"].label.contains("Feito"), "status didn't change")
     }
 
+    /// room-sidebar.thread-row: a thread's row shows its room's own icon (plain blue in the samples), as main's row does,
+    /// not the marble of a room without one.
+    func testThreadRowsShowTheRoomsOwnIcon() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["DECO_SAMPLE_ICONS"] = "1"
+        _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
+        app.showAllThreads()
+        let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        captureScreen("thread-rows-room-icon")
+        // The room's half is 31 pt, the opener over its corner: more than a third of it is in sight.
+        let leading = row.frame.divided(atDistance: 72, from: .minXEdge).slice
+        XCTAssertGreaterThan(try pixels(of: [0, 0, 255], in: leading), 31 * 31 * 4 / 3, "no room icon in the thread's row")
+    }
+
     /// room-sidebar thread-row + thread-menu + suggestions in the phone's threads panel (web #1481).
     func testDrawer() {
         let app = openSampleRoom()
