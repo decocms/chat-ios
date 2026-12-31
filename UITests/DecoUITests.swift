@@ -2282,7 +2282,10 @@ final class DecoUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["DECO_SAMPLE_ICONS"] = "1"
         _ = launch(app, accessToken: "test-token", url: "https://chat.decocms.com/b/5eb8262ac56f")
-        XCTAssertTrue(app.buttons["room.threadPill.all"].waitForExistence(timeout: 20), "the room didn't open on its threads list")
+        // A link opens the room's main chat; Threads, in the foot bar, its list.
+        let threads = app.buttons["threadBar.threads"]
+        XCTAssertTrue(threads.waitForExistence(timeout: 20), "the room didn't open")
+        threads.tap()
         app.showAllThreads()
         let row = app.buttons["room.thread.c2c2c2c2"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
