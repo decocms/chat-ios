@@ -31,8 +31,10 @@ struct HomeView: View {
     enum Sheet: Identifiable {
         case newRoom, newBroadcast(BroadcastAudience.Room?), newMessage, edit(Book), move(Book), profile(ProfileLink)
         case agents(String)
+        case whatsNew
         var id: String {
             switch self {
+            case .whatsNew: "whatsNew"
             case let .agents(room): "agents-\(room)"
             case .newRoom: "newRoom"
             case let .newBroadcast(room): "newBroadcast-\(room?.id ?? "")"
@@ -139,6 +141,8 @@ struct HomeView: View {
                 MoveToFolderSheet(book: book, model: model)
             case let .profile(link):
                 MentionProfile(api: model.api, link: link)
+            case .whatsNew:
+                WhatsNewSheet(api: model.api)
             }
         }
         // A new folder made where its row is not on screen (Recentes, a chip, a search): its name in an alert.
@@ -435,6 +439,10 @@ struct HomeView: View {
             // onboarding.tour: "Ver o tour" (web the guide's menu, AppNavigation.svelte), on the home's tab.
             Button { tab = .chats; Tour.shared.start() } label: { Label { Text("Ver o tour") } icon: { DecoIcon("play", size: IconSize.sm) } }
                 .accessibilityIdentifier(A11y.Home.tour)
+            // home.update-notes: on a phone only the window, no update banner (Pam, thread 1497d9bb msg 10775); with
+            // the guide and the tour, as the web's "?" menu (decocms/chat#1765).
+            Button { sheet = .whatsNew } label: { Label("Novidades", systemImage: "sparkles") }
+                .accessibilityIdentifier(A11y.Home.whatsNew)
             Button { path.append(HomeScreen.archived) } label: { Label("Salas arquivadas", image: "Icon-archive") }
                 .accessibilityIdentifier(A11y.Home.archived)
             Button { path.append(HomeScreen.company) } label: { Label("Salas da empresa", systemImage: "building.2") }

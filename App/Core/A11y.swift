@@ -11,12 +11,25 @@ enum A11y {
         static let sessionEnded = "auth.sessionEnded"
     }
 
+    /// "O que há de novo" (home.update-notes; Android `A11y.WhatsNew`).
+    enum WhatsNew {
+        static let sheet = "whatsNew.sheet"
+        static let list = "whatsNew.list"
+        static let close = "whatsNew.close"
+        static let empty = "whatsNew.empty"
+        static let failed = "whatsNew.failed"
+        /// "Fechar", at the foot.
+        static let done = "whatsNew.done"
+    }
+
     /// Home: your rooms.
     enum Home {
         static let list = "home.list"
         static let switcher = "home.switcher"
         static let guide = "home.guide"
         static let tour = "home.tour"
+        /// "Novidades" on Você: opens "O que há de novo" (home.update-notes).
+        static let whatsNew = "home.whatsNew"
         static func call(_ roomID: String) -> String { "home.call.\(roomID)" }
         static let order = "home.order"
         static let organize = "home.organize"
