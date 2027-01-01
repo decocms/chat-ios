@@ -585,14 +585,13 @@ struct ChatAPI {
         let _: Ignored = try await send("POST", "/api/books/\(bookID)/connections/\(id)/signout", json: [:])
     }
 
-    /// An app's UI: its HTML and the tool it belongs to.
-    /// The app's page and its tool's inputSchema (the answer's `tool`, web AppFrame appToolInfo), nil when not said.
-    func appUI(_ bookID: String, connection: String, tool: String) async throws -> (html: String, inputSchema: Any?) {
+    /// An app's HTML and its MCP tool descriptor, when the server includes one.
+    func appUI(_ bookID: String, connection: String, tool: String) async throws -> (html: String, tool: [String: Any]?) {
         let t = tool.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tool
         let data = try await raw("GET", "/api/books/\(bookID)/connections/\(connection)/ui?tool=\(t)", body: nil, contentType: nil)
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let html = object?["html"] as? String else { throw APIError(status: 500, message: String(localized: "App sem página")) }
-        return (html, (object?["tool"] as? [String: Any])?["inputSchema"])
+        return (html, object?["tool"] as? [String: Any])
     }
 
     /// A connection's tool; the answer is the MCP CallToolResult as JSON.
