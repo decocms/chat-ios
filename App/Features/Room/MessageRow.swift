@@ -1024,11 +1024,11 @@ struct HookFace<Placeholder: View>: View {
     let path: String?
     var size: CGFloat = 40
     @ViewBuilder var placeholder: Placeholder
-    @State private var image: UIImage?
+    @State private var picture = PathImage<UIImage>()
 
     var body: some View {
         ZStack {
-            if let image {
+            if let image = picture.image(for: path) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 placeholder
@@ -1037,9 +1037,18 @@ struct HookFace<Placeholder: View>: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size < 40 ? 10 : 14))
         .task(id: path) {
-            guard let path, !HomeModel.usesSampleData else { return }
-            image = RemoteImages.shared.cached(path)
-            if image == nil { image = await RemoteImages.shared.load(path) }
+            guard !Task.isCancelled else { return }
+            guard let path, !HomeModel.usesSampleData else {
+                picture.set(nil, for: nil)
+                return
+            }
+            let images = RemoteImages.shared
+            let cached = images.cached(path)
+            picture.set(cached, for: path)
+            if cached == nil {
+                let image = await images.load(path)
+                picture.set(image, for: path)
+            }
         }
     }
 }
