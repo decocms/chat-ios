@@ -116,6 +116,8 @@ targets:
       # Room icons' failure and version rules (UITests/RoomIconTests.swift) call them directly.
       - path: App/Core/ImageFailures.swift
       - path: App/Core/RoomIconVersion.swift
+      # Agent and bot pictures are scoped to the current path (UITests/PathImageTests.swift).
+      - path: App/Core/PathImage.swift
       # What you did with the summary: what comes back, "Desfazer", "Feito hoje" (UITests/TriageContinuousTests.swift).
       - path: App/Core/BriefLocal.swift
       # The triage's queue, swipe, snooze days and words (UITests/TriageRulesTests.swift) call it directly.
