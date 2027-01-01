@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 /// Default arguments of an MCP app (apps.default-args, web shared/appArgs.ts): a URL query after the tool in a doc
@@ -66,10 +67,28 @@ enum AppToolInfo {
            let toolName = descriptor["name"] as? String, !toolName.isEmpty,
            let schema = descriptor["inputSchema"] as? [String: Any], schema["type"] as? String == "object",
            schema["properties"] == nil || schema["properties"] is [String: [String: Any]],
-           schema["required"] == nil || schema["required"] is [String] {
-            return ["tool": descriptor]
+           schema["required"] == nil || schema["required"] is [String],
+           descriptor["title"] == nil || descriptor["title"] is String,
+           descriptor["description"] == nil || descriptor["description"] is String,
+           descriptor["_meta"] == nil || descriptor["_meta"] is [String: Any],
+           validAnnotations(descriptor["annotations"]) {
+            return descriptor
         }
-        return ["tool": ["name": name, "title": title.isEmpty ? name : title, "inputSchema": ["type": "object"]]]
+        return ["name": name, "title": title.isEmpty ? name : title, "inputSchema": ["type": "object"]]
+    }
+
+    // The Web SDK requires its known annotation fields to have the right type. Keep extension fields intact.
+    private static func validAnnotations(_ value: Any?) -> Bool {
+        guard let value else { return true }
+        guard let annotations = value as? [String: Any],
+              annotations["title"] == nil || annotations["title"] is String else { return false }
+        let hints = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]
+        return hints.allSatisfy { key in
+            guard let hint = annotations[key] else { return true }
+            // JSONSerialization bridges booleans and numbers to NSNumber. The SDK rejects numeric hints.
+            guard let number = hint as? NSNumber else { return false }
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+        }
     }
 }
 

@@ -81,7 +81,7 @@ final class AppHost {
     private var firstResult: Any = [:]
     /// The opening call's input: the default args the tool takes (apps.default-args).
     private var toolInput: [String: Any] = [:]
-    private var toolInfo: [String: Any]?
+    private var openingTool: [String: Any]?
     @ObservationIgnored private var audioTail: Task<Void, Never>?
     private var page = UUID()
 
@@ -101,9 +101,10 @@ final class AppHost {
                 firstResult = Self.textResult(roomRead())
             case let .connection(id, tool, title, args):
                 let ui = try await api.appUI(model.book.id, connection: id, tool: tool)
-                toolInfo = AppToolInfo.connection(name: tool, title: title, descriptor: ui.tool)
+                let descriptor = AppToolInfo.connection(name: tool, title: title, descriptor: ui.tool)
+                openingTool = descriptor
                 // Default args: only the keys the tool's inputSchema declares (all when it declares none), web AppFrame.
-                toolInput = AppArgs.input(args, schema: ui.tool?["inputSchema"])
+                toolInput = AppArgs.input(args, schema: descriptor["inputSchema"])
                 html = ui.html
                 firstResult = (try? await api.callTool(model.book.id, connection: id, name: tool, arguments: toolInput)) ?? [:]
             }
@@ -179,7 +180,7 @@ final class AppHost {
                 "room": ["id": model.book.id, "title": model.title],
                 "deco-chat/compose": !model.book.isChatChannel,
             ]
-            if let toolInfo { context["toolInfo"] = toolInfo }
+            if let openingTool { context["toolInfo"] = ["tool": openingTool] }
             return [
                 "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                 "hostInfo": ["name": "deco.chat iOS", "version": "1"],
